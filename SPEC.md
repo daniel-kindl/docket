@@ -3,11 +3,11 @@
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
 - Specification version: 0.5
-- Status: DRAFT
+- Status: REVIEWED - AWAITING OWNER APPROVAL
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-25
 - Approval reference: none
-- Independent review: none
+- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL, commit `277206d`
 - Approved snapshot: none
 - Supersedes: none
 - Revision reason: findings of the first four independent reviews, and skills for agents (D-020)
@@ -340,4 +340,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | 0.2 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the review: claims, submissions, completion by merge, one-time addresses, time rules, error codes | commit `3a8b57a` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.3 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the second review: cases of `start_task`, no move to Done by the owner, one review for each submission, repeated calls, input rules, R-064. Skills for agents at the owner's request: D-020, R-065, R-066 | commit `f213c43` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.4 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the third review: blockers and claims, repeated calls, relations of Dump items, evidence for the skills | commit `c65fcc8` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
-| 0.5 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the fourth review: relations of archived items and of finished tasks | none | none | none |
+| 0.5 | REVIEWED | Claude Opus 5.6, 2026-12-25 | Findings of the fourth review: relations of archived items and of finished tasks | commit `277206d` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | none |
