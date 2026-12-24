@@ -2,15 +2,15 @@
 
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
-- Specification version: 0.5
-- Status: REVIEWED - AWAITING OWNER APPROVAL
+- Specification version: 0.6
+- Status: DRAFT
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-25
 - Approval reference: none
-- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL, commit `277206d`
+- Independent review: none for this version
 - Approved snapshot: none
 - Supersedes: none
-- Revision reason: findings of the first four independent reviews, and skills for agents (D-020)
+- Revision reason: the owner and agents are told apart everywhere (D-021)
 
 ## 1. Problem statement
 
@@ -77,6 +77,7 @@ Owner decisions (session of 2026-12-24 and 2026-12-25):
 - D-018: The stack is TypeScript on Node LTS, Hono, Zod, the official MCP SDK, SQLite through `better-sqlite3` with plain SQL, React, Vite, TanStack Query, plain CSS, server-sent events, and Pragmatic drag and drop if it passes a test on the owner's phone.
 - D-019: The name is Docket. The repository is public, under Apache-2.0. Docket serves one owner.
 - D-020 (2026-12-25): Docket has skill files that teach agents how to use it. They have the same version as the app.
+- D-021 (2026-12-25): The UI, the logs and each other record show whether the owner or an agent did something.
 
 Assumptions. The approval of this specification confirms them.
 
@@ -241,7 +242,7 @@ Table 4. Error codes.
 
 ### Views, calendar and roadmap
 
-- R-034: A saved view has a name, a scope (all, workspaces or projects), a filter, a grouping, a sort order and a layout (board, list, calendar, roadmap). The filter covers text, category, status, label, priority, milestone, due date, completion date, creator and claim state. Dates can be relative, such as "this week". Docket starts with a board for each project and a board of all projects. Only the owner changes views. Agents use them. AC-034: The views "high priority in one workspace as a board" and "completed this week as a list" can be saved, survive a reload, and return the same tasks in the UI and through `find`; each filter alone selects exactly the expected tasks of a prepared set in both. Trace: R-034 -> AC-034 -> browser and MCP test.
+- R-034: A saved view has a name, a scope (all, workspaces or projects), a filter, a grouping, a sort order and a layout (board, list, calendar, roadmap). The filter covers text, category, status, label, priority, milestone, due date, completion date, creator (R-067) and claim state. Dates can be relative, such as "this week". Docket starts with a board for each project and a board of all projects. Only the owner changes views. Agents use them. AC-034: The views "high priority in one workspace as a board" and "completed this week as a list" can be saved, survive a reload, and return the same tasks in the UI and through `find`; each filter alone selects exactly the expected tasks of a prepared set in both. Trace: R-034 -> AC-034 -> browser and MCP test.
 - R-035: A board has one column for each status when it shows one project, and for each category when it shows several, unless the view groups by priority, label, milestone or project. The owner drags a card to another column to change that value. With the grouping by project, a card cannot be dragged to another project. Each drag also has a way without dragging. AC-035: A drag of a card changes the value and survives a reload; the same change works with the keyboard only and with taps on a phone; a refused change puts the card back and says why. Trace: R-035 -> AC-035 -> browser test on desktop and phone sizes.
 - R-036: The list layout shows tasks as rows with sortable fields, and changes status, priority, milestone and due date for several selected tasks at once. AC-036: A change of 10 selected tasks changes all of them and is in each history. Trace: R-036 -> AC-036 -> browser test.
 - R-037: The calendar has a month and a week layout. It shows due dates and milestone targets, completed tasks on their completion day, and the tracked time of each day by project. The owner drags a due date or a target to another day. AC-037: A set of prepared entries appears on the correct days, also around a change to summer time; a drag changes the date and survives a reload; a completed entry cannot be dragged. Trace: R-037 -> AC-037 -> browser test.
@@ -255,6 +256,8 @@ Table 4. Error codes.
 - R-042: Changes appear in each open page without a reload, and a page that was disconnected gets the current state. AC-042: A change through MCP is visible in two open browsers within 2 seconds; after a server restart, both pages show the current state within 10 seconds without a reload. Trace: R-042 -> AC-042 -> browser test.
 - R-043: Search finds text in task titles, descriptions, comments, Dump items, page titles, file names and milestones, and opens a task from its ID. AC-043: One prepared word in each of these places is found, also by its first letters and without diacritics; the search for an ID opens its task. Trace: R-043 -> AC-043 -> browser and MCP test.
 - R-044: Each page works on a phone, with a keyboard only, and with a light and a dark theme. AC-044: At 360 px width, no page scrolls sideways except inside a board, the calendar or the roadmap; an automatic check for WCAG 2.2 AA finds no violation on each page in both themes; the owner completes UC-1 on their phone. Trace: R-044 -> AC-044 -> browser test and a manual run on the phone.
+- R-067: Each place that shows who did something names one of three kinds of actor: the owner, an agent, or Docket itself ("system"). An agent is shown with the name of its key and, when it acted with a claim, the public claim number. This covers the creator and the holder of a task, comments, history, reviews, hand-overs, questions and answers, images, time entries, milestones, projects, Dump notes and relations, and cancellations. In the UI, each kind has its own icon and text, so that the difference does not depend on color, and it looks the same on each page. An action keeps its actor after the key is renamed or revoked, with the name that the key has now. The answers to agents contain the same facts. A view can filter by the kind of the creator and by key. AC-067: For one action of each listed type, done once by the owner, by two different keys and, where it exists, by the system, the UI and the MCP answers show the correct kind and name; in a picture without colors the kinds can still be told apart; after a key is renamed and revoked, its old actions show the new name and "agent"; the filter "created by agents" returns exactly the tasks of the two keys. Trace: R-067 -> AC-067 -> browser and MCP test.
+- R-068: The server log has one entry for each change and each refused request, with the time, the kind of actor, the name of the key and the claim number where they exist, the action, the ID of the thing and the result. It contains no text of tasks, comments or Dump items. R-059 applies. AC-068: After a scripted sequence by the owner, two keys and the system, the entries of each actor can be selected by the actor fields alone and match the sequence; a marker text from a task, a comment and a Dump item is not in the log; a request with a wrong key is logged as "unknown". Trace: R-068 -> AC-068 -> integration test.
 
 ### Dump
 
@@ -296,7 +299,7 @@ Table 4. Error codes.
 - C-005: Tests can move the clock and replace the addresses of GitHub and ntfy and the name resolver. The production image refuses a movable clock.
 - C-006: Docket needs read access only on GitHub. It works without webhooks, because no public address leads to it.
 - C-007: Only the owner releases an image, deploys it, and changes the settings of the home server, such as the Tailscale HTTPS address, which does not exist today.
-- C-008: Known limit. An agent on the owner's machine can use the owner's logged-in browser. The rules stop mistakes, not an agent that attacks its host.
+- C-008: Known limit. An agent on the owner's machine can use the owner's logged-in browser, and its actions then show as the owner's. Agents that share one key show the same name. The rules stop mistakes, not an agent that attacks its host.
 - C-009: Known limit. An agent can edit a task after the owner wrote it, also its goal. The history shows it, and Docket shows on a Done task whether agents changed the title or description.
 - C-010: A Ready task is the owner's OK to do that work. It is not an OK for what the owner's agent rules forbid, such as a merge, a release or a deployment. The server instructions say this.
 
@@ -327,7 +330,7 @@ The order does not reduce the scope: V1 is complete when all eight are.
 
 ## 8. Evidence-based definition of done
 
-- Each criterion AC-001 to AC-066 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
+- Each criterion AC-001 to AC-068 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
 - The runs with real clients (AC-014, AC-065, AC-066), on the phone (AC-044, AC-046) and on the home server (AC-062, AC-063) are recorded with the date and the versions.
 - An independent review of the final revision has no open finding.
 - The owner has completed one real task of a real project through Docket.
@@ -341,3 +344,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | 0.3 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the second review: cases of `start_task`, no move to Done by the owner, one review for each submission, repeated calls, input rules, R-064. Skills for agents at the owner's request: D-020, R-065, R-066 | commit `f213c43` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.4 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the third review: blockers and claims, repeated calls, relations of Dump items, evidence for the skills | commit `c65fcc8` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.5 | REVIEWED | Claude Opus 5.6, 2026-12-25 | Findings of the fourth review: relations of archived items and of finished tasks | commit `277206d` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | none |
+| 0.6 | DRAFT | Claude Opus 5.6, 2026-12-25 | The owner and agents are told apart: D-021, R-067, R-068, C-008 | none | none | none |
