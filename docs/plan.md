@@ -1,0 +1,144 @@
+# Plan: Docket V1
+
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.7, APPROVED, commit `eabafd1`.
+
+This plan does not authorize implementation. The owner starts each slice, or a range of slices.
+
+## Goal
+
+An agent takes a task and brings it to Done through an interface made for agents. The owner sees on one page what waits for them, and completes it.
+
+## Acceptance criteria
+
+All 68 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete.
+
+| Slice | Completes |
+| --- | --- |
+| 1 | AC-010, AC-053, AC-056 |
+| 2 | AC-020 |
+| 4 | AC-022, AC-024, AC-027, AC-042, AC-052 |
+| 5 | AC-005, AC-007, AC-016, AC-017, AC-018 |
+| 6 | AC-021, AC-025, AC-054, AC-055, AC-058, AC-064 |
+| 7 | AC-023, AC-026, AC-028, AC-029, AC-030, AC-040 |
+| 8 | AC-031, AC-032, AC-033 |
+| 9 | AC-014, AC-060, AC-061, AC-068 |
+| 10 | AC-001, AC-003, AC-041 |
+| 11 | AC-035 |
+| 12 | AC-004, AC-011, AC-034, AC-036 |
+| 13 | AC-045, AC-047, AC-049, AC-051 |
+| 14 | AC-012, AC-019, AC-048, AC-050 |
+| 15 | AC-046 |
+| 16 | AC-002, AC-038, AC-039, AC-043 |
+| 17 | AC-008, AC-037 |
+| 18 | AC-006, AC-009, AC-013, AC-015, AC-044, AC-057, AC-059, AC-062, AC-063, AC-065, AC-066, AC-067 |
+
+Slice 18 completes the criteria that speak about all tools, all pages or all text fields. Their tests start in the slice that first needs them and grow with each slice.
+
+## Out of scope
+
+SPEC.md section 4, above all: starting agents, import from GitHub, a command-line client, recurring tasks, Gantt bars and offline use.
+
+## Risks and open questions
+
+- **Agents may not follow the flow.** The tests prove the rules, but not that a real client reads the instructions and gets a review. Slice 1 ends with a run in Claude Code, and slice 3 with one in all three clients, before more tools exist.
+- **Dragging and sharing on the phone.** Pragmatic drag and drop builds on the browser's own dragging. Sharing needs an installed app and HTTPS. Slice 3 tests both on the owner's phone. If the drag library fails, C-001 allows another one. If sharing fails, R-046 needs a decision of the owner.
+- **The fake GitHub can be wrong.** Slice 7 therefore also reads real pull requests of a public repository.
+- **TypeScript version.** On 2026-12-25 `typescript-eslint` 8.77.0 supports TypeScript below 6.1, but the latest is 7.1.2. The plan uses 6.0, as the owner's other repositories do.
+- **The native SQLite module on the home server.** Its CPU has no AVX2 (C-002). Slice 9 starts the image there. A quick start of the module there in slice 3 finds a problem early.
+- **The repository is public.** Each pull request checks for home addresses, host names and secrets (C-003).
+- Open questions: none.
+
+## How each slice is delivered
+
+- One pull request for each slice, with an independent review by another agent CLI. The owner merges.
+- The acceptance tests start the real server and use only MCP, HTTP and a real browser. A later slice does not weaken an earlier acceptance test.
+- Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
+- A slice adds a dependency only when it uses it.
+- Until Docket holds its own work, this file has the state. After slice 9 the owner can move the later slices into Docket.
+
+## Slices
+
+### 1. An agent brings a task that the owner wrote to Done, and the owner completes it
+
+Depends on: none
+
+Evidence first. Write the harness, which starts the built server with an empty data folder and a movable clock, with an MCP client and a browser. Then these failing tests:
+
+- UC-1: the owner logs in, creates a project and a task in the browser. An agent with a key calls `next_task`, `submit_for_review` with a `revision`, `record_review` and `finish_task`. The owner sees the summary, the check steps and the review on "Waiting for you" and selects **Complete**. After a restart, the task is still Completed (AC-010).
+- No key, a wrong key and a revoked key get 401. A new key works without a restart. Names are unique, also after a revoke. The key text is not in the database (AC-053).
+- The rules for `Host`, `Origin`, cookies and separate sessions on the two addresses (AC-056).
+- Without a session, no page except the login gives content. The login limit works (part of AC-054). A key opens no web route, and a cookie does not open MCP (part of AC-055).
+- `finish_task` without an approved submission is refused, and the error names the next call (parts of AC-013, AC-023 and AC-025).
+- A task of an agent is not startable (part of AC-004). To prove it now, the test creates it through a `create_tasks` with `project`, `title` and `description` only.
+- Script and raw HTML in a title, a description and a summary do not run (part of AC-057).
+- Owner, agent and system look different, with a name and an icon (part of AC-067).
+
+Work:
+
+- The server with the web API, the MCP endpoint, SQLite with its first migration, and the UI in one process. A command sets the password.
+- The rules module that both interfaces call, with the categories and the moves that this slice needs. One set of schemas (C-004).
+- The tools `next_task` without filters, `get_task`, `create_tasks` with the three fields, `submit_for_review` with `revision`, `record_review` and `finish_task`. Fields and tools of later slices do not exist yet and are refused as unknown.
+- The pages: login, "Waiting for you", a plain list of the tasks of a project, the task page, and the keys. The look of these pages follows a design direction that the owner chooses with `dk-design` first.
+- `AGENTS.md`, `CLAUDE.md`, `LICENSE`, a README with the local start, the configs from the `homebase` templates, and CI for format, lint, types, tests and browser tests.
+
+Verification: the acceptance tests in CI. By hand: Claude Code on the desktop, connected to a local Docket, gets the prompt of AC-014 and brings one task to Done. The owner completes it in the browser.
+
+Needs OK:
+
+- The owner's start of this slice.
+- The public repository `daniel-kindl/docket` on GitHub and the first push, which publishes SPEC.md and this plan. Without it, there is no CI and no pull request.
+- The design direction.
+- Branch protection, if wanted.
+
+Done when: CI is green, and the run by hand is recorded with the version of the client.
+
+### 2. Several agents work at the same time without a collision, and one can continue the work of another
+Depends on 1. `start_task`, takeover, `log_progress`, `release_task`, the 20 parallel calls of AC-011, priority and due date in the order of work.
+
+### 3. The owner knows that real clients and the phone work as planned
+Depends on 2. A time-boxed experiment of at most one day. Its code is discarded. It answers four questions: do Claude Code, Codex and Antigravity finish a task with the server instructions alone; does the drag library work with touch on the phone; does an installed Docket receive shared text and images; does `better-sqlite3` start on the home server. The phone reaches the desktop through USB. Needs OK: a temporary HTTPS address through Tailscale, if USB is not enough for sharing, and the test on the home server.
+
+### 4. An agent asks the owner, and the owner answers, sends back or cancels from the home page
+Depends on 2. `ask_owner`, `cancel_task`, three failed reviews, returned tasks, ntfy, and live updates in the open page.
+
+### 5. An agent turns a goal into complete, linked tasks, and the owner sees who changed what
+Depends on 4. Checklists, labels, links, blockers, versions, `create_tasks` and `update_task` in full, `request_id`, and the history.
+
+### 6. An agent hands over work with screenshots, and both sides comment
+Depends on 5. Comments, one-time addresses, images, `prepare_upload`, `get_file`, `comment`, and the protection of finished tasks.
+
+### 7. The owner merges a pull request, and the task is Completed
+Depends on 6. Linked pull requests, the check at the hand-over, the reads each minute, warnings, and failures of the token. Needs OK: a GitHub token that can only read.
+
+### 8. The owner sees how long each task took
+Depends on 7. The time of agents, the owner's timer, totals, and `report_time`.
+
+### 9. The owner uses Docket each day on the home server
+Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work`, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
+
+### 10. The owner arranges workspaces, projects and their own statuses
+Depends on 9. Archive and restore, `list_projects`, `save_project`, and the quick form for a task on each page.
+
+### 11. The owner moves work on a board, on the desktop and on the phone
+Depends on 10. The board of one project and of all projects, dragging, and the ways without dragging.
+
+### 12. The owner and agents find and select tasks with search, lists and saved views
+Depends on 11. `find`, filters, the list with changes of several tasks, and views in `next_task`.
+
+### 13. The owner puts any idea into the Dump and makes a task from it
+Depends on 10. Can run in parallel with 11. Text, links, files, page titles with the limits of R-051, and states.
+
+### 14. Agents find ideas, connect them and suggest tasks
+Depends on 12 and 13. `get_idea`, `annotate_idea`, search in the Dump, the marks for untrusted text, and the skill `docket-ideas`.
+
+### 15. The owner shares from the phone to the Dump
+Depends on 13 and on the answer of slice 3. Can run in parallel with 14. Needs the HTTPS address of slice 9.
+
+### 16. The owner plans milestones on a roadmap
+Depends on 12 and 14. `save_milestone`, progress, Now, Next and Later, the time line, and milestones in tasks, boards and search.
+
+### 17. The owner sees plans and past work in a calendar
+Depends on 16. Month and week, dragging of dates, completed tasks and tracked time by day.
+
+### 18. The owner accepts V1
+Depends on 15 and 17. The skill `docket-plan`, the build checks of the skills, the criteria that cover all tools and pages, the measurements on the home server, the runs in each client and on the phone, and the complete documentation. Needs OK: only the owner releases V1.
