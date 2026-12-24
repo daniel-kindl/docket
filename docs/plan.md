@@ -10,27 +10,26 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 68 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete.
+All 68 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |
 | 1 | AC-010, AC-053, AC-056 |
-| 2 | AC-020 |
-| 4 | AC-022, AC-024, AC-027, AC-042, AC-052 |
-| 5 | AC-005, AC-007, AC-016, AC-017, AC-018 |
-| 6 | AC-021, AC-025, AC-054, AC-055, AC-058, AC-064 |
+| 4 | AC-024, AC-027, AC-042, AC-052 |
+| 5 | AC-005, AC-007, AC-017, AC-018 |
+| 6 | AC-016, AC-021, AC-025, AC-055, AC-058 |
 | 7 | AC-023, AC-026, AC-028, AC-029, AC-030, AC-040 |
-| 8 | AC-031, AC-032, AC-033 |
-| 9 | AC-014, AC-060, AC-061, AC-068 |
-| 10 | AC-003, AC-041 |
+| 8 | AC-022, AC-031, AC-032, AC-033 |
+| 9 | AC-014, AC-060, AC-061 |
+| 10 | AC-003, AC-020, AC-041 |
 | 11 | AC-035 |
 | 12 | AC-001, AC-004, AC-011, AC-036 |
-| 13 | AC-045, AC-047, AC-049, AC-051 |
-| 14 | AC-012, AC-019, AC-048, AC-050 |
+| 13 | AC-045, AC-047, AC-051, AC-068 |
+| 14 | AC-012, AC-019, AC-048, AC-049, AC-050, AC-064 |
 | 15 | AC-046 |
 | 16 | AC-002, AC-034, AC-038, AC-039, AC-043 |
 | 17 | AC-008, AC-037 |
-| 18 | AC-006, AC-009, AC-013, AC-015, AC-044, AC-057, AC-059, AC-062, AC-063, AC-065, AC-066, AC-067 |
+| 18 | AC-006, AC-009, AC-013, AC-015, AC-044, AC-054, AC-057, AC-059, AC-062, AC-063, AC-065, AC-066, AC-067 |
 
 Slice 18 completes the criteria that speak about all tools, all pages or all text fields. Their tests start in the slice that first needs them and grow with each slice.
 
@@ -44,7 +43,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - **Dragging and sharing on the phone.** Pragmatic drag and drop builds on the browser's own dragging. Sharing needs an installed app and HTTPS. Slice 3 tests both on the owner's phone. If the drag library fails, C-001 allows another one. If sharing fails, R-046 needs a decision of the owner.
 - **The fake GitHub can be wrong.** Slice 7 therefore also reads real pull requests of a public repository.
 - **TypeScript version.** On 2026-12-25 `typescript-eslint` 8.77.0 supports TypeScript below 6.1, but the latest is 7.1.2. The plan uses 6.0, as the owner's other repositories do.
-- **The native SQLite module on the home server.** Its CPU has no AVX2 (C-002). Slice 9 starts the image there. A quick start of the module there in slice 3 finds a problem early.
+- **The native SQLite module on the home server.** Its CPU has no AVX2 (C-002). Slice 9 starts the image there. It can be tried there before slice 1, because it needs none of our code, and in slice 3 at the latest.
 - **The repository is public.** Each pull request checks for home addresses, host names and secrets (C-003).
 - Open questions: none.
 
@@ -53,6 +52,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - One pull request for each slice, with an independent review by another agent CLI. The owner merges.
 - The acceptance tests start the real server and use only MCP, HTTP and a real browser. A later slice does not weaken an earlier acceptance test.
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
+- Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
 - Until Docket holds its own work, this file has the state. After slice 9 the owner can move the later slices into Docket.
 
@@ -89,6 +89,7 @@ Needs OK:
 - The public repository `daniel-kindl/docket` on GitHub and the first push, which publishes SPEC.md and this plan. Without it, there is no CI and no pull request.
 - The design direction.
 - Branch protection, if wanted.
+- Optional: a short start of `better-sqlite3` on the home server before the slice, as the unprivileged agent user and without a change to any service.
 
 Done when: CI is green, and the run by hand is recorded with the version of the client.
 
@@ -96,13 +97,13 @@ Done when: CI is green, and the run by hand is recorded with the version of the 
 Depends on 1. `start_task`, takeover, `log_progress`, `release_task`, the 20 parallel calls of AC-011, priority and due date in the order of work.
 
 ### 3. The owner knows that real clients and the phone work as planned
-Depends on 2. A time-boxed experiment of at most one day. Its code is discarded. It answers four questions: do Claude Code, Codex and Antigravity finish a task with the server instructions alone; does the drag library work with touch on the phone; does an installed Docket receive shared text and images; does `better-sqlite3` start on the home server. The phone reaches the desktop through USB. Needs OK: a temporary HTTPS address through Tailscale, if USB is not enough for sharing, and the test on the home server.
+Depends on 2. A time-boxed experiment of at most one day. Its code is discarded. It answers four questions: do Claude Code, Codex and Antigravity finish a task with the server instructions alone; does the drag library work with touch on the phone; does an installed Docket receive shared text and images; does `better-sqlite3` start on the home server, if this is not known yet. The phone reaches the desktop through USB. Needs OK: a temporary HTTPS address through Tailscale, if USB is not enough for sharing, and the test on the home server.
 
 ### 4. An agent asks the owner, and the owner answers, sends back or cancels from the home page
 Depends on 2. `ask_owner`, `cancel_task`, three failed reviews, returned tasks, ntfy, and live updates in the open page.
 
 ### 5. An agent turns a goal into complete, linked tasks, and the owner sees who changed what
-Depends on 4. Checklists, labels, links, blockers, versions, `create_tasks` and `update_task` in full, `request_id`, and the history.
+Depends on 4. Checklists, labels, links, blockers, versions, `create_tasks` and `update_task` in full, `request_id`, the history, and the deletion of a task by the owner.
 
 ### 6. An agent hands over work with screenshots, and both sides comment
 Depends on 5. Comments, one-time addresses, images, `prepare_upload`, `get_file`, `comment`, and the protection of finished tasks.
@@ -114,7 +115,7 @@ Depends on 6. Linked pull requests, the check at the hand-over, the reads each m
 Depends on 7. The time of agents, the owner's timer, totals, and `report_time`.
 
 ### 9. The owner uses Docket each day on the home server
-Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work`, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
+Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work` with the build checks of AC-065 and AC-066, which each later skill extends, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
 
 ### 10. The owner arranges workspaces, projects and their own statuses
 Depends on 9. Archive and restore, `list_projects`, `save_project`, and the quick form for a task on each page.
@@ -141,4 +142,4 @@ Depends on 12 and 14. `save_milestone`, progress, Now, Next and Later, the time 
 Depends on 16. Month and week, dragging of dates, completed tasks and tracked time by day.
 
 ### 18. The owner accepts V1
-Depends on 15 and 17. The skill `docket-plan`, the build checks of the skills, the criteria that cover all tools and pages, the measurements on the home server, the runs in each client and on the phone, and the complete documentation. Needs OK: only the owner releases V1.
+Depends on 15 and 17. The skill `docket-plan`, the criteria that cover all tools and pages, the measurements on the home server, the runs in each client and on the phone, and the complete documentation. Needs OK: only the owner releases V1.
