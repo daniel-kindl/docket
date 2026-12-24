@@ -10,7 +10,7 @@
 - Independent review: none
 - Approved snapshot: none
 - Supersedes: none
-- Revision reason: findings of the first and second independent reviews
+- Revision reason: findings of the first and second independent reviews, and skills for agents (D-020)
 
 ## 1. Problem statement
 
@@ -40,7 +40,7 @@ Existing boards are made for people. An agent needs other things: one call that 
 
 ## 4. Scope and boundaries
 
-In scope: one service with a web UI for the owner and an MCP server for agents; tasks, claims, reviews, time, views, milestones, the Dump; the read-only check of GitHub pull requests; ntfy notifications; the container image and the daily backup copy.
+In scope: one service with a web UI for the owner and an MCP server for agents; tasks, claims, reviews, time, views, milestones, the Dump; the read-only check of GitHub pull requests; ntfy notifications; the skills for agents; the container image and the daily backup copy.
 
 Out of scope for V1:
 
@@ -76,6 +76,7 @@ Owner decisions (session of 2026-12-24 and 2026-12-25):
 - D-017: Docket is reachable through Tailscale with HTTPS and on the home LAN with plain HTTP. The owner accepts that the password and the keys cross the LAN unencrypted.
 - D-018: The stack is TypeScript on Node LTS, Hono, Zod, the official MCP SDK, SQLite through `better-sqlite3` with plain SQL, React, Vite, TanStack Query, plain CSS, server-sent events, and Pragmatic drag and drop if it passes a test on the owner's phone.
 - D-019: The name is Docket. The repository is public, under Apache-2.0. Docket serves one owner.
+- D-020 (2026-12-25): Docket has skill files that teach agents how to use it. They have the same version as the app.
 
 Assumptions. The approval of this specification confirms them.
 
@@ -94,6 +95,7 @@ Assumptions. The approval of this specification confirms them.
 - A-013: Docket cannot verify that a reviewer was independent or that a commit was really reviewed. It records what the agent reports.
 - A-014: R-064 limits D-012: agents edit tasks only until they are Done, Completed or Cancelled. This protects what was handed over.
 - A-015: A task cannot move to another project in V1, because its ID contains the project key.
+- A-016: There are three skills, one for each kind of work with Docket (R-065). They are in this repository, in the `SKILL.md` format that the owner's clients already load, and are installed from the release tag. Docket does not install or update them on a client.
 
 Open questions: none
 Blockers: none
@@ -155,6 +157,8 @@ Table 2. Moves between categories. "Holder" is the agent session with the claim.
 - R-017: A change of the title, the description or the checklist through `update_task` names the version that the agent read. The UI does the same. An old version is refused, and the error returns the current one. A checklist item whose text changes gets a new ID and is not ticked. `log_progress` ticks items by ID, and an unknown ID is refused. AC-017: Two edits based on the same version, one from the UI and one from MCP, end with one saved and one refused, and no text is lost without a message; after the owner reorders the checklist and rewrites one item, a tick with the earlier IDs hits the correct item or is refused. Trace: R-017 -> AC-017 -> browser and MCP test.
 - R-018: `create_tasks` creates up to 50 tasks in one call. Each can have a `ref`, a name that is valid in this call only, and other tasks in the call can name it as a blocker. Each can name a source item of the Dump. All are created or none. AC-018: A call with the tasks `a`, `b` blocked by `a`, and `c` blocked by `b` and by an existing task creates them with these blockers and returns the ID for each `ref`; the same call with an unknown `ref` creates none and names it. Trace: R-018 -> AC-018 -> MCP test.
 - R-019: Text from the Dump, page titles and file names are marked as untrusted material in each answer to an agent, also in search results and in a history, apart from the instructions of Docket and from the text of the task. AC-019: For an item with the text "ignore your rules", a page title and a file name with the same text, each tool that returns them, before and after a task is made from the item, puts the text only in fields that are marked as untrusted; the server instructions explain the mark. Trace: R-019 -> AC-019 -> contract test.
+- R-065: The repository contains three skills: `docket-work` takes a task from the claim to Done, `docket-plan` turns a goal into tasks, blockers and milestones, and `docket-ideas` sorts the Dump and suggests tasks. Each covers when to use it, the usual order of the calls, what to do after each error that can occur in it, and C-010. AC-065: In Claude Code, Codex and Antigravity, one prompt for each skill that does not name it, on prepared data, makes the client load the skill and gives the expected state in Docket. Trace: R-065 -> AC-065 -> recorded run in each client.
+- R-066: The skills and the app are released together with one version number, which each skill names. The server instructions name the version of the server. A skill tells the agent to compare both and, when they differ, to follow the tool descriptions of the server and to tell the owner how to update the skill. AC-066: The build fails when a skill has another version than the app, or names a tool, an input field or an error code that the server does not have; with an older skill installed, a recorded run finishes its task and reports both versions and the update command. Trace: R-066 -> AC-066 -> build check with a wrong example of each kind, and a recorded run.
 
 Table 3. Tools. A field with `?` is optional. The tools that R-016 names also take `request_id?`.
 
@@ -281,7 +285,7 @@ Table 4. Error codes.
 - R-060: Docket runs as one container with one data folder. A saved change survives a crash. A new version updates the database at the start, or stops without a change to it. AC-060: After a kill during 100 parallel writes, each confirmed write is there and the database passes its integrity check; a start with a database of the previous version works; a failed update leaves the old database usable. Trace: R-060 -> AC-060 -> container test.
 - R-061: Once a day, at a configured time, Docket writes a complete and consistent copy of the database and all files to the backup folder, while it runs. The last good copy stays until the new one is complete. A missed copy is made at the next start. The UI shows the time of the last copy and a failure. AC-061: A copy made during writes restores to a working Docket with all tasks, files and history up to that moment; a full disk keeps the old copy and shows the failure. Trace: R-061 -> AC-061 -> container test with a restore.
 - R-062: Docket stays fast with 5,000 tasks, 50,000 comments and 1,000 Dump items. AC-062: On the home server with this data, a script makes 200 calls each of `get_task` on tasks with 10 comments, `find` with one word and 50 hits, `list_projects`, and `next_task` with a successful claim. Each answer has the expected content, and for each of the four tools at least 190 of its 200 calls take less than 300 ms. On the LAN, a board with 200 cards shows them all and a card can be dragged within 2 seconds after the page is opened. The process uses less than 512 MB of memory. Trace: R-062 -> AC-062 -> measurement on the home server.
-- R-063: The documentation tells the owner how to install, connect each client, configure HTTPS through Tailscale, back up, restore and update, with placeholders for all addresses. AC-063: The owner follows it on the home server from an empty state to a completed first task and a tested restore, without another source. Trace: R-063 -> AC-063 -> owner's run.
+- R-063: The documentation tells the owner how to install, connect each client, install and update the skills, configure HTTPS through Tailscale, back up, restore and update, with placeholders for all addresses. AC-063: The owner follows it on the home server from an empty state to a completed first task and a tested restore, without another source. Trace: R-063 -> AC-063 -> owner's run.
 
 ### Constraints
 
@@ -314,17 +318,17 @@ Outgoing connections go only to GitHub, to the ntfy address and to the pages of 
 2. Parallel claims, stale claims, questions, send-back and failed reviews. These have the largest risk for correct behavior.
 3. A test of drag and drop and of the share menu on the owner's phone, because they can change C-001 and R-046.
 4. Pull requests, notifications and time.
-5. The container, the backup and the documentation. The owner can now use Docket each day.
+5. The container, the backup, the skill `docket-work` and the documentation. The owner can now use Docket each day.
 6. Projects and statuses in full, search, saved views, board and list.
-7. The Dump.
-8. Milestones, the calendar and the roadmap.
+7. The Dump, with the skill `docket-ideas`.
+8. Milestones, the calendar and the roadmap, with the skill `docket-plan`.
 
 The order does not reduce the scope: V1 is complete when all eight are.
 
 ## 8. Evidence-based definition of done
 
-- Each criterion AC-001 to AC-064 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
-- The runs with real clients (AC-014), on the phone (AC-044, AC-046) and on the home server (AC-062, AC-063) are recorded with the date and the versions.
+- Each criterion AC-001 to AC-066 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
+- The runs with real clients (AC-014, AC-065, AC-066), on the phone (AC-044, AC-046) and on the home server (AC-062, AC-063) are recorded with the date and the versions.
 - An independent review of the final revision has no open finding.
 - The owner has completed one real task of a real project through Docket.
 
@@ -334,4 +338,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | --- | --- | --- | --- | --- | --- | --- |
 | 0.1 | DRAFT | Claude Opus 5.6, 2026-12-25 | First draft | commit `2007909` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.2 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the review: claims, submissions, completion by merge, one-time addresses, time rules, error codes | commit `3a8b57a` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
-| 0.3 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the second review: cases of `start_task`, no move to Done by the owner, one review for each submission, repeated calls, input rules, R-064 | none | none | none |
+| 0.3 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the second review: cases of `start_task`, no move to Done by the owner, one review for each submission, repeated calls, input rules, R-064. Skills for agents at the owner's request: D-020, R-065, R-066 | none | none | none |
