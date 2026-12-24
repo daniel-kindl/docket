@@ -3,11 +3,11 @@
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
 - Specification version: 0.7
-- Status: DRAFT
+- Status: REVIEWED - AWAITING OWNER APPROVAL
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-25
 - Approval reference: none
-- Independent review: none for this version
+- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL, commit `72aaa81`
 - Approved snapshot: none
 - Supersedes: none
 - Revision reason: the owner and agents are told apart everywhere (D-021)
@@ -345,4 +345,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | 0.4 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the third review: blockers and claims, repeated calls, relations of Dump items, evidence for the skills | commit `c65fcc8` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.5 | REVIEWED | Claude Opus 5.6, 2026-12-25 | Findings of the fourth review: relations of archived items and of finished tasks | commit `277206d` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | none |
 | 0.6 | DRAFT | Claude Opus 5.6, 2026-12-25 | The owner and agents are told apart: D-021, R-067, R-068, C-008 | commit `a4dd35e` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
-| 0.7 | DRAFT | Claude Opus 5.6, 2026-12-25 | Findings of the review of 0.6: key numbers, claim numbers, log after a deletion | none | none | none |
+| 0.7 | REVIEWED | Claude Opus 5.6, 2026-12-25 | Findings of the review of 0.6: key numbers, claim numbers, log after a deletion | commit `72aaa81` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | none |
