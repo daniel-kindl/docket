@@ -12,7 +12,7 @@ const CLAUDE = { kind: 'agent', name: 'Claude' };
 const CODEX = { kind: 'agent', name: 'Codex' };
 const OWNER = { kind: 'owner' };
 
-async function open(options: { database?: string } = {}): Promise<void> {
+async function open(options: { database?: string; statements?: string } = {}): Promise<void> {
   docket = await Docket.start(options);
   owner = await docket.login();
 }
@@ -653,4 +653,35 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
     expect((await owner.send('DELETE', `/api/tasks/${id}`)).status).toBe(200);
   }
   expect((await codex.use('next_task')).data.checklist).toMatchObject([{ id: 1, text: 'One' }]);
+});
+
+it('an update keeps each move of submissions and a review at the same time', async () => {
+  await docket.stop();
+  // HARB-3 is Ready. One claim submits, gets a review and submits again in one millisecond.
+  const at = `'2027-01-04T09:07:00.000Z'`;
+  const moves = [
+    ['active', `'agent', 1, 1`, 'NULL'],
+    ['review', `'agent', 1, 1`, 'NULL'],
+    ['active', `'system', NULL, NULL`, '1'],
+    ['review', `'agent', 1, 1`, 'NULL'],
+  ].map(
+    ([category = '', actor = '', submission = '']) =>
+      `INSERT INTO moves (task, category, actor, key, claim, at, note, submission)
+       VALUES ('HARB-3', '${category}', ${actor}, ${at}, '', ${submission});`,
+  );
+  const statements = `
+    INSERT INTO submissions (task, number, revision, note, key, claim, at)
+      VALUES ('HARB-3', 1, 'r1', '', 1, 1, ${at}), ('HARB-3', 2, 'r2', '', 1, 1, ${at});
+    INSERT INTO reviews (task, submission, reviewer, outcome, findings, key, at)
+      VALUES ('HARB-3', 1, 'R', 'request_changes', '["One"]', 2, ${at});
+    ${moves.join('')}`;
+  await open({ database: 'version-3.sql', statements });
+  const { activity } = (await read('/api/tasks/HARB-3')) as {
+    activity: { text: string; change: { old: string; new: string } | null }[];
+  };
+  const submissions = activity.filter(({ text }) => text.startsWith('Submission'));
+  expect(submissions).toMatchObject([
+    { text: 'Submission 2', change: { old: 'active', new: 'review' } },
+    { text: 'Submission 1', change: { old: 'active', new: 'review' } },
+  ]);
 });

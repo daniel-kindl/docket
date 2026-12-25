@@ -85,12 +85,17 @@ export class Docket {
   ) {}
 
   static async start(
-    options: { password?: boolean; env?: Record<string, string>; database?: string } = {},
+    options: {
+      password?: boolean;
+      env?: Record<string, string>;
+      database?: string;
+      statements?: string;
+    } = {},
   ): Promise<Docket> {
     const docket = new Docket(await takePort(), options.env ?? {});
     docket.writeClock();
     if (options.database !== undefined) {
-      docket.loadDatabase(options.database);
+      docket.loadDatabase(options.database, options.statements);
     }
     if (options.password !== false) {
       const result = docket.command(['set-password'], `${PASSWORD}\n`);
@@ -122,12 +127,13 @@ export class Docket {
   }
 
   /** Puts a database of an earlier version into the data folder, before the first start. */
-  private loadDatabase(fixture: string): void {
+  private loadDatabase(fixture: string, statements = ''): void {
     const data = join(this.folder, 'data');
     mkdirSync(data);
     const db = new Database(join(data, 'docket.db'));
     db.pragma('foreign_keys = OFF');
     db.exec(readFileSync(join(import.meta.dirname, '../fixtures', fixture), 'utf8'));
+    db.exec(statements);
     db.close();
   }
 
