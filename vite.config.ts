@@ -4,6 +4,9 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   root: 'src/ui',
   plugins: [react()],
+  // Without the file and line of each element, which the development build does not need to
+  // warn, its size stays under the limit and does not depend on the folder of the checkout.
+  oxc: { jsx: { runtime: 'automatic', development: false } },
   build: {
     outDir: '../../dist/ui',
     emptyOutDir: true,
