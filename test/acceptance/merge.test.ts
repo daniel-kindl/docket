@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { address, commit, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { approve, code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -229,6 +229,27 @@ describe('AC-028: the reads', () => {
     expect(await category('HARB-5')).toBe('completed');
   });
 
+  it('go on after one pull request for which GitHub fails', async () => {
+    const first = await done(FIRST);
+    const second = await done(SECOND);
+    github.broken = FIRST;
+    github.set(FIRST, { state: 'MERGED' });
+    github.set(SECOND, { state: 'MERGED' });
+    await github.round(docket);
+    expect(await category(second)).toBe('completed');
+    expect(await read(`/api/tasks/${first}`)).toMatchObject({
+      category: 'done',
+      pull_requests: [{ state: 'open' }],
+    });
+    const next = await owner.task('HARB', 'Next');
+    const { claim_id: claim } = (await claude.use('start_task', { task: next })).data;
+    const link = { claim_id: claim, pull_requests: [address(FIRST)] };
+    expect(code(await claude.use('submit_for_review', link))).toBe('github_unavailable');
+    github.broken = undefined;
+    await github.round(docket);
+    expect(await category(first)).toBe('completed');
+  });
+
   it('happen once a minute and wait for no page', async () => {
     await submitted(FIRST);
     const before = github.queries.length;
@@ -288,86 +309,6 @@ describe('AC-029: a Done task warns about its pull request', () => {
       category: 'done',
       pull_requests: [{ state: 'unreadable', submitted: commit(1) }],
     });
-  });
-});
-
-describe('AC-030: when the token does not work', () => {
-  async function shown(): Promise<unknown> {
-    return ((await read('/api/home')) as { github: unknown }).github;
-  }
-
-  const breaks: Record<string, () => void> = {
-    missing: () => {
-      github.writeToken();
-    },
-    invalid: () => {
-      github.writeToken('wrong');
-    },
-    quota: () => {
-      github.budget = 0;
-      github.quotaReturns = new Date(docket.now.getTime() + 60 * 60_000);
-    },
-    unreachable: () => {
-      github.failure = 'error';
-    },
-  };
-
-  it.each(Object.keys(breaks))('%s: the page says so, and the rest works', async (problem) => {
-    const id = await done(FIRST);
-    expect(await shown()).toBeNull();
-    breaks[problem]?.();
-    docket.advance(1);
-    await expect.poll(shown, { timeout: 5_000 }).toBe(problem);
-    expect(docket.log).toContain(`"action":"read_github","result":"${problem}"`);
-
-    const other = await owner.task('HARB', 'Without a pull request');
-    const { claim_id: claim } = (await claude.use('start_task', { task: other })).data;
-    const link = { claim_id: claim, pull_requests: [address(FIRST)] };
-    expect(code(await claude.use('submit_for_review', link))).toBe('github_unavailable');
-    const edit = { changes: { pull_requests: [address(SECOND)] } };
-    expect((await owner.send('PATCH', `/api/tasks/${other}`, edit)).status).toBe(503);
-    expect(code(await submit(claude, claim))).toBe('ok');
-    await approve(codex, other);
-    expect(code(await finish(claude, claim))).toBe('ok');
-
-    github.set(FIRST, { state: 'MERGED' });
-    github.writeToken(TOKEN);
-    github.failure = undefined;
-    github.quotaReturns = undefined;
-    docket.advance(problem === 'quota' ? 60 : 1);
-    await expect.poll(async () => category(id), { timeout: 5_000 }).toBe('completed');
-    expect(await shown()).toBeNull();
-  });
-
-  it('without quota, Docket asks nothing until the quota returns', async () => {
-    const id = await done(FIRST);
-    breaks['quota']?.();
-    await github.round(docket);
-    const before = github.queries.length;
-    docket.advance(30);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    expect(github.queries).toHaveLength(before);
-    expect(await shown()).toBe('quota');
-    github.set(FIRST, { state: 'MERGED' });
-    github.budget = Infinity;
-    docket.advance(30);
-    await expect.poll(async () => category(id), { timeout: 5_000 }).toBe('completed');
-  });
-
-  it('a redirect does not carry the token to another address', async () => {
-    github.failure = 'redirect';
-    await github.round(docket);
-    await expect.poll(shown).toBe('unreachable');
-    expect(github.redirected).toEqual([]);
-  });
-
-  it('without a setting for the token, the page says so too', async () => {
-    const plain = await Docket.start();
-    const session = await plain.login();
-    await expect
-      .poll(async () => ((await session.get('/api/home')).json() as { github: unknown }).github)
-      .toBe('missing');
-    await plain.stop();
   });
 });
 

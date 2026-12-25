@@ -55,6 +55,7 @@
     "check:unused": "knip --max-issues 0 --treat-config-hints-as-errors",
     "test:acceptance": "vitest run",
     "test:browser": "playwright test",
+    "real:github": "vitest run --config vitest.real.config.ts",
     "start": "node dist/server/main.js serve"
   },
   "allowScripts": {

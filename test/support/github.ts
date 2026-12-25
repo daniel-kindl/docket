@@ -48,6 +48,8 @@ export class FakeGitHub {
   readonly redirected: string[] = [];
   /** How GitHub fails now. */
   failure: 'error' | 'silent' | 'redirect' | 'broken' | 'hidden_checks' | 'secondary' | undefined;
+  /** The one pull request for which GitHub has an internal error. */
+  broken: string | undefined;
   /** When the quota is used up, the time of its return. */
   quotaReturns: Date | undefined;
   /** The queries that are left before the quota is used up. */
@@ -232,6 +234,11 @@ export class FakeGitHub {
         data[alias] = null;
         const message = 'Could not resolve to a Repository.';
         errors.push({ type: 'NOT_FOUND', path: [alias], message });
+        continue;
+      }
+      if (name === this.broken) {
+        data[alias] = { pullRequest: null };
+        errors.push({ path: [alias, 'pullRequest'], message: 'Something went wrong' });
         continue;
       }
       const { title, state, isDraft, head, checks } = pull;
