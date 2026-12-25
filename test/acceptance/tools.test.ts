@@ -26,7 +26,13 @@ const valid: Record<string, Record<string, unknown>> = {
   move_task: { task: 'HARB-1', to: 'backlog', reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
   release_task: { claim_id: 'c', note: 'n', request_id: 'q' },
-  submit_for_review: { claim_id: 'c', revision: 'r', note: 'n', request_id: 'q' },
+  submit_for_review: {
+    claim_id: 'c',
+    pull_requests: ['https://github.com/octo/harbor/pull/1'],
+    revision: 'r',
+    note: 'n',
+    request_id: 'q',
+  },
   record_review: {
     task: 'HARB-1',
     submission: 1,
@@ -63,7 +69,7 @@ const required: Record<string, string[]> = {
   move_task: ['task', 'to'],
   log_progress: ['claim_id'],
   release_task: ['claim_id', 'note'],
-  submit_for_review: ['claim_id', 'revision'],
+  submit_for_review: ['claim_id'],
   record_review: ['task', 'submission', 'reviewer', 'outcome'],
   finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
   ask_owner: ['claim_id', 'question'],
