@@ -1,16 +1,8 @@
 // The one set of schemas for MCP, the web API and the UI (SPEC.md, C-004).
 import { z } from 'zod';
 
-export const CATEGORIES = [
-  'backlog',
-  'ready',
-  'active',
-  'review',
-  'done',
-  'completed',
-  'cancelled',
-] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type Category =
+  'backlog' | 'ready' | 'active' | 'review' | 'done' | 'completed' | 'cancelled';
 
 const line = (max: number): z.ZodString => z.string().trim().min(1).max(max);
 const text = (max: number): z.ZodString => z.string().max(max);

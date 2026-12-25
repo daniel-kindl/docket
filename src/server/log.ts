@@ -1,5 +1,5 @@
 /** One line for each change and each refused request, without any content (SPEC.md, R-068). */
-export interface LogEntry {
+interface LogEntry {
   actor: 'owner' | 'agent' | 'system' | 'unknown';
   /** The number and the name of the key. */
   key?: number | undefined;

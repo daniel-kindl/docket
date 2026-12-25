@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
   '.js': 'text/javascript; charset=utf-8',
   '.woff2': 'font/woff2',
 };

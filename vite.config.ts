@@ -11,7 +11,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     rolldownOptions: {
       onLog: (level, log) => {
-        if (level === 'warn') {
+        // Libraries mark files for React servers. A build for the browser has only one side.
+        const isServerMark = log.code === 'MODULE_LEVEL_DIRECTIVE';
+        if (level === 'warn' && !isServerMark) {
           throw new Error(`The build has a warning: ${log.message}`);
         }
       },
