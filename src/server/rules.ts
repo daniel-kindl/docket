@@ -6,7 +6,6 @@ import {
   type Category,
   type Handover,
   type Home,
-  type Notification,
   type OwnerAction,
   type OwnerForm,
   type OwnerReply,
@@ -388,12 +387,11 @@ export class Rules {
     };
   }
 
-  private listQuestions(id: string): (StoredQuestion & { notification: Notification })[] {
+  private listQuestions(id: string): StoredQuestion[] {
     return this.db
       .prepare<
         [string],
-        ActorColumns &
-          Omit<StoredQuestion, 'by' | 'options'> & { options: string; notification: Notification }
+        ActorColumns & Omit<StoredQuestion, 'by' | 'options'> & { options: string }
       >(
         `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, last_move,
            notification,

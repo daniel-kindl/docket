@@ -5,6 +5,7 @@ import type {
   Category,
   Handover,
   Note,
+  Notification,
   OwnerAction,
   OwnerForm,
   Review,
@@ -38,6 +39,7 @@ export interface StoredQuestion {
   answer: string | null;
   /** The last move of the task before the end. */
   last_move: number | null;
+  notification: Notification;
 }
 
 export interface StoredNote extends Note {
@@ -192,8 +194,11 @@ function hasOwnEntry({ to, by }: Move): boolean {
   );
 }
 
-function questionEntries({ by, at, text, options, ended_at, answer }: StoredQuestion): Entry[] {
-  const asked = { by, at, text: 'Asked you', details: [text, ...options] };
+function questionEntries(question: StoredQuestion): Entry[] {
+  const { by, at, text, options, ended_at, answer, notification } = question;
+  // The question itself is gone from the page when it has an end.
+  const result = notification === 'failed' ? '. The notification failed' : '';
+  const asked = { by, at, text: `Asked you${result}`, details: [text, ...options] };
   return ended_at === null
     ? [asked]
     : [
