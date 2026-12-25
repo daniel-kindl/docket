@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -151,8 +152,11 @@ export class Docket {
     };
   }
 
+  /** In one step. A server that reads an empty clock can stop. */
   private writeClock(): void {
-    writeFileSync(join(this.folder, 'clock'), new Date(this.time).toISOString());
+    const next = join(this.folder, 'clock-next');
+    writeFileSync(next, new Date(this.time).toISOString());
+    renameSync(next, join(this.folder, 'clock'));
   }
 
   /** Puts a database of an earlier version into the data folder, before the first start. */
