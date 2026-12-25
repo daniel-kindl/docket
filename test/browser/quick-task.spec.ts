@@ -1,0 +1,152 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { Docket, type Owner, PASSWORD } from '../support/docket.ts';
+
+let docket: Docket;
+let owner: Owner;
+
+test.beforeEach(async ({ page }) => {
+  docket = await Docket.start();
+  owner = await docket.login();
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+});
+
+test.afterEach(async () => {
+  await docket.stop();
+});
+
+test('AC-041: a shortcut, a title and Enter create a task from five pages', async ({ page }) => {
+  await owner.project('Anchor', 'ANCH');
+  await owner.project('Harbor', 'HARB');
+  const id = await owner.task('HARB', 'Show tide times');
+  const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/keys'];
+  for (const [index, path] of paths.entries()) {
+    await page.goto(docket.origin + path);
+    await expect(page.getByRole('button', { name: 'Add task' })).toBeVisible();
+    await expect(page.locator('main h1').first()).toBeVisible();
+    await page.keyboard.press('Alt+n');
+    const dialog = page.getByRole('dialog', { name: 'Add task' });
+    await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+    await page.keyboard.type(`Quick ${index}`);
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(docket.origin + path);
+    const created = `HARB-${index + 2}`;
+    await expect(page.getByRole('navigation').getByRole('status')).toHaveText(`${created} created`);
+    const task = (await owner.get(`/api/tasks/${created}`)).json();
+    expect(task).toMatchObject({ title: `Quick ${index}`, category: 'ready' });
+  }
+  await page.getByRole('navigation').getByRole('status').getByRole('link').click();
+  await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
+});
+
+test('the quick form remembers another project, and leads to the first one', async ({ page }) => {
+  await page.keyboard.press('Alt+n');
+  const dialog = page.getByRole('dialog', { name: 'Add task' });
+  await expect(dialog.getByText('No projects')).toBeVisible();
+  await dialog.getByRole('link', { name: 'Open projects' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+  await owner.project('Anchor', 'ANCH');
+  await owner.project('Harbor', 'HARB');
+  await page.getByRole('button', { name: 'Add task' }).click();
+  await expect(dialog.getByLabel('Project')).toHaveValue('ANCH');
+  await dialog.getByLabel('Title').fill('In Harbor');
+  await dialog.getByLabel('Project').selectOption('HARB');
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+n');
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+});
+
+test('the quick form fits on a phone, in both themes', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.reload();
+    const button = page.getByRole('button', { name: 'Add task' });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    await button.click();
+    await page.getByRole('dialog').getByLabel('Title').fill(`In ${colorScheme}`);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('navigation').getByRole('status')).toBeInViewport({ ratio: 1 });
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+});
+
+test('the message about a new task does not come back', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await page.keyboard.press('Alt+n');
+  await page.getByRole('dialog').getByLabel('Title').fill('Show tide times');
+  await page.keyboard.press('Enter');
+  const message = page.getByRole('link', { name: 'HARB-1 created' });
+  await message.click();
+  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  await page.getByRole('link', { name: 'Waiting for you' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(message).toHaveCount(0);
+});
+
+test('the quick form closes and takes the title also when the projects come late', async ({
+  page,
+}) => {
+  const dialog = page.getByRole('dialog', { name: 'Add task' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await page.keyboard.press('Alt+n');
+  await expect(dialog.getByText('No projects')).toBeVisible();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+
+  await owner.project('Harbor', 'HARB');
+  let answer = (): void => undefined;
+  const late = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route('**/api/projects', async (route) => {
+    await late;
+    await route.continue();
+  });
+  await page.goto(`${docket.origin}/keys`);
+  await page.keyboard.press('Alt+n');
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+n');
+  await expect(cancel).toBeVisible();
+  answer();
+  await expect(dialog.getByLabel('Title')).toBeFocused();
+});
+
+test('only the exact shortcut opens the quick form, and not from a text field', async ({
+  page,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  const id = await owner.task('HARB', 'Show tide times');
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Add task' });
+  for (const keys of ['Alt+Shift+n', 'Alt+Meta+n', 'Alt+Control+n', 'n']) {
+    await page.keyboard.press(keys);
+  }
+  await page.getByRole('textbox').first().focus();
+  // The second time without a release is a repetition.
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('n');
+  await page.keyboard.down('n');
+  await page.keyboard.up('n');
+  await page.keyboard.up('Alt');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('heading', { name: 'Show tide times' }).click();
+  await page.keyboard.press('Alt+n');
+  await expect(dialog).toBeVisible();
+});

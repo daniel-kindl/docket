@@ -323,7 +323,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.json({ ...rules.getHome(), login, github: github.problem, backup: backup.state }),
   );
 
-  app.get('/api/projects', (c) => c.json({ projects: rules.listProjects() }));
+  app.get('/api/projects', (c) => c.json(rules.listProjects()));
   app.post('/api/projects', async (c) => {
     const { name, key } = await readBody(c, webInputs.project);
     rules.createProject(name, key);

@@ -9,6 +9,7 @@ import { LoginPage } from './pages/login.tsx';
 import { ProjectPage, ProjectsPage } from './pages/projects.tsx';
 import { TaskPage } from './pages/task.tsx';
 import { TimePage } from './pages/time.tsx';
+import { QuickTask } from './quick.tsx';
 import './styles.css';
 
 function NavLink({
@@ -55,8 +56,10 @@ function Shell({ children }: { children: ReactNode }): JSX.Element {
         <NavLink href="/keys" isCurrent={path === '/keys'}>
           Keys
         </NavLink>
+        <QuickTask />
         {data?.login === true && (
           <button
+            className="logout"
             type="button"
             onClick={() => {
               logout.mutate();

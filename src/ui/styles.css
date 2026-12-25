@@ -177,8 +177,8 @@ nav {
   font-weight: 700;
 }
 
-nav a,
-nav button {
+nav > a,
+nav > button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -193,19 +193,34 @@ nav button {
   text-decoration: none;
 }
 
-nav a:hover,
-nav button:hover {
+nav > a:hover,
+nav > button:hover {
   background: var(--hover);
 }
 
-nav a[aria-current] {
+nav > a[aria-current] {
   background: var(--selected);
   color: var(--ink);
   font-weight: 600;
 }
 
-nav button {
+nav > .add {
+  margin-top: 12px;
+}
+
+nav > .logout {
   margin-top: auto;
+}
+
+nav kbd {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+nav > [role='status'] a {
+  display: block;
+  padding: 4px 8px;
+  color: var(--ink);
 }
 
 .count {
@@ -923,12 +938,39 @@ th {
     display: none;
   }
 
-  nav a,
-  nav button {
+  nav > a,
+  nav > button {
     justify-content: center;
     min-height: 48px;
-    margin: 0;
     font-size: 12px;
+    text-align: center;
+  }
+
+  nav > a,
+  nav > button,
+  nav > .add,
+  nav > .logout {
+    grid-row: 2;
+    margin: 0;
+    padding: 4px;
+  }
+
+  nav kbd {
+    display: none;
+  }
+
+  /* A row of its own over all entries, so that it covers nothing. */
+  nav > [role='status'] {
+    grid-row: 1;
+    grid-column: 1 / span 5;
+  }
+
+  nav:has(> .logout) > [role='status'] {
+    grid-column-end: span 6;
+  }
+
+  nav > [role='status'] a {
+    padding: 12px;
     text-align: center;
   }
 

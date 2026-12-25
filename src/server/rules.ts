@@ -18,6 +18,7 @@ import {
   type Period,
   type Priority,
   type Project,
+  type ProjectList,
   type ProjectPage,
   type PullChecks,
   type PullRequest,
@@ -382,8 +383,8 @@ export class Rules {
     });
   }
 
-  listProjects(): Project[] {
-    return this.db
+  listProjects(): ProjectList {
+    const projects = this.db
       .prepare<[], Project>(
         `SELECT key, name,
            (SELECT count(*) FROM tasks
@@ -392,6 +393,13 @@ export class Rules {
          FROM projects ORDER BY name COLLATE NOCASE, key`,
       )
       .all();
+    const last = this.db
+      .prepare<[], string>(
+        `SELECT project FROM tasks WHERE actor = 'owner' ORDER BY row DESC LIMIT 1`,
+      )
+      .pluck()
+      .get();
+    return { projects, last_used: last ?? null };
   }
 
   getProject(key: string): ProjectPage {

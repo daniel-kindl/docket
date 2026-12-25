@@ -5,7 +5,7 @@ import type {
   CurrentText,
   Home,
   Key,
-  Project,
+  ProjectList,
   ProjectPage,
   Task,
   TimePage,
@@ -121,7 +121,7 @@ export const queries = {
   }),
   projects: queryOptions({
     queryKey: ['projects'],
-    queryFn: async () => (await send('GET', '/api/projects')) as { projects: Project[] },
+    queryFn: async () => (await send('GET', '/api/projects')) as ProjectList,
   }),
   project: (key: string) =>
     queryOptions({

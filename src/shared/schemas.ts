@@ -724,6 +724,12 @@ export interface Project {
   open_tasks: number;
 }
 
+export interface ProjectList {
+  projects: Project[];
+  /** Where the owner created a task last. */
+  last_used: string | null;
+}
+
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;

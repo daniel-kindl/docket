@@ -248,12 +248,15 @@ export function DialogButton({
   name = label,
   title,
   className = 'button',
+  shortcut,
   children,
 }: {
   label: string;
   name?: string;
   title: string;
   className?: string;
+  /** The letter that opens the dialog together with Alt. */
+  shortcut?: string;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -266,23 +269,58 @@ export function DialogButton({
       dialog?.close();
     }
   }, [isOpen]);
+  useEffect(() => {
+    if (shortcut === undefined) {
+      return undefined;
+    }
+    const open = (event: KeyboardEvent): void => {
+      const { altKey, ctrlKey, metaKey, shiftKey, code, target } = event;
+      // The code, because Alt changes the letter on some keyboards.
+      if (!altKey || ctrlKey || metaKey || shiftKey || code !== `Key${shortcut}`) {
+        return;
+      }
+      const hasDialog = document.querySelector('dialog[open]') !== null;
+      if (event.repeat) {
+        // The shortcut is still down, and must not write into the field that has the focus now.
+        if (hasDialog) {
+          event.preventDefault();
+        }
+        return;
+      }
+      // In a text field, the same keys can write a letter.
+      if (target instanceof Element && target.matches('input, textarea, select')) {
+        return;
+      }
+      event.preventDefault();
+      if (!hasDialog) {
+        setIsOpen(true);
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [shortcut]);
   return (
     <>
       <button
         type="button"
         className={className}
-        aria-label={name}
+        aria-label={name === label ? undefined : name}
+        aria-keyshortcuts={shortcut === undefined ? undefined : `Alt+${shortcut}`}
         onClick={() => {
           setIsOpen(true);
         }}
       >
         {label}
+        {shortcut !== undefined && <kbd aria-hidden="true">Alt {shortcut}</kbd>}
       </button>
       <dialog
         ref={dialogRef}
         aria-label={title}
-        onClose={() => {
-          setIsOpen(false);
+        onClose={({ currentTarget }) => {
+          // The event comes late, so the dialog can be open again.
+          setIsOpen(currentTarget.open);
         }}
       >
         {isOpen && (
