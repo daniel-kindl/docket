@@ -55,5 +55,8 @@
     "test:acceptance": "vitest run",
     "test:browser": "playwright test",
     "start": "node dist/server/main.js serve"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
   }
 }
