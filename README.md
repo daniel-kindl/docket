@@ -197,7 +197,7 @@ To update it, run the same command with the new version.
 | `cancel_task`       | Cancels a task with a reason. You can reopen it                                         |
 | `comment`           | Comments on a task                                                                      |
 | `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                                 |
-| `list_projects`     | Returns workspaces, projects, their statuses and the labels of each project             |
+| `list_projects`     | Returns workspaces, projects, their statuses, the labels of each project and views      |
 | `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
 | `save_workspace`    | Creates or edits a workspace                                                            |
 | `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |
