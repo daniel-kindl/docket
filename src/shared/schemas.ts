@@ -370,16 +370,97 @@ const filter = z.strictObject({
 });
 export type Filter = z.output<typeof filter>;
 
+/** The filter of a view. Its scope has the workspaces and the projects. */
+const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
+  // A view keeps a filter whose statuses were all removed, so it must be able to send it back.
+  statuses: z.array(z.int().positive()).max(50).optional().describe('An empty list selects nothing'),
+});
+export type ViewFilter = z.output<typeof viewFilter>;
+
+const VIEW_LAYOUTS = ['board', 'list'] as const;
+export type ViewLayout = (typeof VIEW_LAYOUTS)[number];
+
+export const SORT_KEYS = [
+  'priority',
+  'due',
+  'created',
+  'since',
+  'title',
+  'status',
+  'project',
+] as const;
+const viewSort = z.strictObject({
+  by: z
+    .enum(SORT_KEYS)
+    .describe(
+      'priority: the most urgent first. due: tasks without a date are last. status: by category, then place. project: the order of the lists',
+    ),
+  descending: z.boolean().default(false),
+});
+export type ViewSort = z.output<typeof viewSort>;
+
+const viewNumber = z.int().positive().describe('Number of a saved view, from list_projects');
+
+const viewScope = z.union(
+  [
+    z.literal('all'),
+    z.strictObject({ workspaces: z.array(workspaceNumber).min(1).max(50) }),
+    z.strictObject({ projects: z.array(projectKey).min(1).max(50) }),
+  ],
+  { error: 'must be "all", {workspaces} or {projects}, with 1 to 50 of them' },
+);
+export type ViewScope = z.output<typeof viewScope>;
+
+const viewFields = {
+  name: name(100).optional(),
+  scope: viewScope.optional().describe('Which projects. Required for a new view'),
+  filter: viewFilter.nullable().optional().describe('The whole filter. null clears it'),
+  sort: viewSort.nullable().optional().describe('null clears it'),
+  layout: z.enum(VIEW_LAYOUTS).optional().describe('Required for a new view'),
+};
+
+interface ViewInput {
+  view?: unknown;
+  name?: unknown;
+  scope?: unknown;
+  filter?: unknown;
+  sort?: unknown;
+  layout?: unknown;
+}
+
+/** A new view needs a name, a scope and a layout, and an edit at least one field. */
+function checkView(input: ViewInput, context: z.RefinementCtx): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  if (input.view === undefined) {
+    for (const field of ['name', 'scope', 'layout'] as const) {
+      if (input[field] === undefined) {
+        add(field, 'is required for a new view');
+      }
+    }
+    return;
+  }
+  const { view: _, ...fields } = input;
+  if (Object.values(fields).every((value) => value === undefined)) {
+    add('view', 'must come with at least one field to change');
+  }
+}
+
 export const toolInputs = {
   next_task: z.strictObject({
     project: projectKey.optional().describe('Only tasks of this project'),
     label: label.optional().describe('Only tasks with this label'),
+    view: viewNumber.optional().describe('Only tasks of this saved view'),
   }),
   find: z.strictObject({
     query: query
       .optional()
       .describe('Words of the title, description, comments or file names, or a task ID'),
     filter: filter.optional(),
+    view: viewNumber
+      .optional()
+      .describe('The tasks of this saved view in its order. query and filter narrow them'),
     limit: z
       .int()
       .positive()
@@ -542,6 +623,13 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkStatus),
+  save_view: z
+    .strictObject({
+      view: viewNumber.optional().describe('To edit it. Without it, a new one'),
+      ...viewFields,
+      request_id: requestId,
+    })
+    .superRefine(checkView),
   report_time: z
     .strictObject({
       from: periodDay.describe('First day, such as 2027-01-04'),
@@ -589,12 +677,49 @@ const fromJson = (value: unknown): unknown => {
 /** Whether a text is the ID of a task, in capital or small letters. */
 export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpperCase()).success;
 
+const pageLimit = z.preprocess(fromForm, z.int().positive().max(1_000).default(50));
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const filled = (value: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== ''));
+
+/** The filter of a form: an empty field is no value, and the labels are one text with commas. */
+function fromFilterForm(value: unknown): unknown {
+  if (!isObject(value)) {
+    return value;
+  }
+  const { labels: list, due, completed, ...rest } = filled(value);
+  const split = splitList(list);
+  return {
+    ...rest,
+    ...(split === undefined || (Array.isArray(split) && split.length === 0)
+      ? {}
+      : { labels: split }),
+    ...(due === undefined ? {} : { due: isObject(due) ? filled(due) : due }),
+    ...(completed === undefined
+      ? {}
+      : { completed: isObject(completed) ? filled(completed) : completed }),
+  };
+}
+
+const viewForm = z.strictObject({
+  ...viewFields,
+  filter: z.preprocess(fromFilterForm, viewFields.filter),
+  sort: z.preprocess(emptyAs(null), viewFields.sort),
+});
+
 export const webInputs = {
   find: z.strictObject({
     query: query.optional(),
     filter: z.preprocess(fromJson, filter.optional()),
-    limit: z.preprocess(fromForm, z.int().positive().max(1_000).default(50)),
+    limit: pageLimit,
   }),
+  view: viewForm.superRefine(checkView),
+  viewEdit: viewForm.refine((edit) => Object.values(edit).some((value) => value !== undefined), {
+    error: 'must name at least one field',
+  }),
+  viewPage: z.strictObject({ limit: pageLimit }),
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({
     workspace: z.preprocess(
@@ -1077,6 +1202,8 @@ export interface ProjectList {
   deleted: Deletion[];
   /** Where the owner created a task last. */
   last_used: string | null;
+  /** The saved views, in the order of their numbers. */
+  views: Pick<SavedView, 'view' | 'name'>[];
 }
 
 /** A column of a board: a category over all projects, a status on the board of one. */
@@ -1124,10 +1251,32 @@ export interface Board {
   columns: BoardColumn[];
 }
 
+/** A saved view. It names nothing that was deleted. */
+export interface SavedView {
+  view: number;
+  name: string;
+  scope: ViewScope;
+  filter: ViewFilter;
+  sort: ViewSort | null;
+  layout: ViewLayout;
+  created_by: Actor;
+}
+
+/** What the page of a view shows. */
+export type ViewPage = Omit<SavedView, 'layout'> & { actions: 'delete'[] } & (
+    | {
+        layout: 'list';
+        tasks: TaskRow[];
+        /** All tasks of the view, also the ones that are not in this answer. */
+        total: number;
+      }
+    | { layout: 'board'; columns: BoardColumn[] }
+  );
+
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
-  kind: 'task' | 'project' | 'workspace';
+  kind: 'task' | 'project' | 'workspace' | 'view';
   by: Actor;
   at: string;
 }

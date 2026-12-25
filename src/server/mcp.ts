@@ -72,6 +72,8 @@ Docket measures the time of your claim from your calls, so you report no time. A
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
+A saved view holds a scope, a filter and a sort order. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
+
 Each project has one or more statuses in each category, and a task has one of its category. A move puts it into the first one. Change it inside the category with update_task and changes.status, with a number from list_projects. save_status adds, renames and orders statuses. Only the owner removes one.
 
 A Done task waits for the owner. Where the owner set agents_complete for the project, move_task to completed accepts a task that was handed over without a pull request. Do this only when the person asks for it.
@@ -88,8 +90,8 @@ const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
-    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project and label limit it to their tasks. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
-  find: 'Lists tasks as short rows: those with each word of query, those that pass the filter, or all. A task ID as query comes first. Unfinished tasks come in the order of work, then finished ones, the newest first. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
+    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project, label and view limit it to their tasks, and the sort of a view does not change the order. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+  find: 'Lists tasks as short rows: those with each word of query, those that pass the filter, or all. A task ID as query comes first. Unfinished tasks come in the order of work, then finished ones, the newest first. view lists the tasks of a saved view, in its sort order, and query and filter narrow them. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
@@ -120,12 +122,14 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   report_time:
     'Returns the minutes of a period for each project, task and kind: working and review by agents, the timer of the owner, and waiting for the owner.',
   list_projects:
-    'Returns the workspaces and projects, the statuses of each project in order, and the labels that each project uses. Call it to find a project key, a workspace number or a status number.',
+    'Returns the workspaces and projects, the statuses of each project in order, the labels that each project uses and the saved views. With workspace, only the views of all projects and those of this workspace. Call it to find a project key, a workspace number, a status number or a view number.',
   save_project:
     'Creates a project with a workspace, a name and a key, or edits the one that project names. Its key and workspace never change. Its description holds the rules of the project for the agents that work on its tasks.',
   save_workspace: 'Creates a workspace, or renames, orders, archives or restores one.',
   save_status:
     'Adds a status to a category of a project, or renames or orders one. The first status of a category is its default, which each move to the category uses. The category of a status never changes.',
+  save_view:
+    'Creates a saved view with a name, a scope, a layout and optionally a filter and a sort, or edits the one that view names. A field that is absent stays as it is.',
   get_file:
     'Returns a small version of an image and a one-time address for the original, which works with GET for ten minutes.',
 };
@@ -366,6 +370,7 @@ function listProjects(
   rules: Rules,
 ): Record<string, unknown> {
   const { workspaces, projects, statuses, labels } = rules.projects.describe(workspace);
+  const views = rules.views.list(workspace);
   // A project can use more labels than one answer has space for.
   const groups = labels.flatMap(({ project, labels: all }) =>
     Array.from({ length: Math.ceil(all.length / LABEL_GROUP) }, (_, index) => ({
@@ -380,6 +385,7 @@ function listProjects(
     ...of('projects', projects, 'description'),
     ...of('statuses', statuses),
     ...of('labels', groups),
+    ...of('views', views),
   ];
   const state = stateOf([workspace, all]);
   const start = positionOf(
@@ -397,6 +403,7 @@ function listProjects(
     projects: [],
     statuses: [],
     labels: [],
+    views: [],
   };
   const end = fill(answer, all, start);
   return {
@@ -408,11 +415,13 @@ function listProjects(
 
 /** The found tasks in parts of at most `limit` short rows. */
 function find(
-  { query, filter, limit = 50, cursor }: ToolInput<'find'>,
+  { query, filter, view, limit = 50, cursor }: ToolInput<'find'>,
   rules: Rules,
 ): Record<string, unknown> {
-  const { ids } = rules.find({ query, filter });
-  const state = stateOf([query, filter, limit, ids]);
+  const { ids } = rules.find({ query, filter, view });
+  // A change of the view ends its cursors, also one that selects the same tasks.
+  const saved = view === undefined ? null : rules.views.show(view);
+  const state = stateOf([query, filter, saved, limit, ids]);
   const { entry: start } = positionOf(
     cursor,
     state,
@@ -441,17 +450,22 @@ function nothingToStart(input: ToolInput<'next_task'>, rules: Rules): Outcome {
   const stale = tasks.map(({ id, title, category, status, holder }) => {
     return { id, title, category, status, holder };
   });
-  const isLimited = input.project !== undefined || input.label !== undefined;
+  const { project, label, view } = input;
+  const limits = Object.entries({ project, label, view }).flatMap(([field, value]) =>
+    value === undefined ? [] : [field],
+  );
+  const isLimited = limits.length > 0;
   const takeOver = 'To continue one of the stale tasks, call start_task with take_over: true.';
   const sentences = isLimited
     ? [
         'No task of this selection can be started.',
         ...(total === 0 ? ['Tell the owner and stop, or'] : [takeOver, 'Or']),
-        'call next_task without project and label, which can give another task.',
+        `call next_task without ${limits.join(' and ')}, which can give another task.`,
       ]
     : ['No task can be started.', total === 0 ? 'Tell the owner and stop.' : takeOver];
   if (total > stale.length) {
-    sentences.push('find with the claim state "stale" lists all.');
+    const where = view === undefined ? '' : `view ${view} and `;
+    sentences.push(`find with ${where}the claim state "stale" lists all.`);
   }
   return { data: { task: null, stale, stale_total: total, next: sentences.join(' ') } };
 }
@@ -788,6 +802,14 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
       return {
         data: { status, next: 'list_projects shows the statuses of each project.' },
         changed: { ids: [save.project], item: `status-${status}` },
+      };
+    }
+    case 'save_view': {
+      const save = readInput(toolInputs.save_view, input);
+      const view = rules.views.save(save, { kind: 'agent', key });
+      return {
+        data: { view, next: 'list_projects shows the views. find and next_task take view.' },
+        changed: { ids: [String(view)] },
       };
     }
     case 'report_time':

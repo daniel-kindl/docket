@@ -190,7 +190,7 @@ export class Projects {
   }
 
   /** What the page of the projects shows. */
-  list(): ProjectList {
+  list(): Omit<ProjectList, 'views'> {
     const workspaces = this.listWorkspaces();
     const projects = this.listStored();
     const shown = (archived: 0 | 1): Workspace[] => {
@@ -221,7 +221,7 @@ export class Projects {
       workspaces: shown(0),
       projects: rows(false),
       archived: { workspaces: shown(1), projects: rows(true) },
-      deleted: this.listDeleted(`kind IN ('project', 'workspace')`),
+      deleted: this.listDeleted(`kind IN ('project', 'workspace', 'view')`),
       last_used: last ?? null,
     };
   }
@@ -500,6 +500,15 @@ export class Projects {
         )
         .run(hashSecret(key), key);
       this.db.prepare('DELETE FROM statuses WHERE project = ?').run(key);
+      // The key leaves the scopes of the views. A scope without a project selects nothing.
+      this.db
+        .prepare(
+          `UPDATE views SET scope = json_object('projects', json((
+             SELECT json_group_array(value) FROM json_each(views.scope, '$.projects')
+             WHERE value <> ?)))
+           WHERE EXISTS (SELECT 1 FROM json_each(views.scope, '$.projects') WHERE value = ?)`,
+        )
+        .run(key, key);
       this.db.prepare('DELETE FROM projects WHERE key = ?').run(key);
       this.db.prepare('UPDATE deletions SET project = NULL WHERE project = ?').run(key);
       this.recordDeletion('project', at);

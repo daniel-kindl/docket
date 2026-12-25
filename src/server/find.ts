@@ -32,7 +32,7 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
   values: [JSON.stringify(list)],
 });
 
-const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
+export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
   where:
     conditions.length === 0
       ? '1'
@@ -243,6 +243,24 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
   return join(conditions, 'AND');
 }
 
+/** A task of an archived project is left out, unless its project is one of these. */
+export const unlessArchived = (named: string[]): Condition =>
+  join(
+    [
+      { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] },
+      inList('tasks.project', named),
+    ],
+    'OR',
+  );
+
+/** The tasks of a saved view. */
+export interface Selection {
+  /** Its scope and its filter, without the tasks of archived projects. */
+  condition: Condition;
+  /** The order of its sort, before the order of `find` for ties. */
+  order: string | null;
+}
+
 export interface Found {
   /** The IDs of all found tasks, in their order. */
   ids: string[];
@@ -253,22 +271,22 @@ export interface Found {
 /**
  * The named task first, then the unfinished ones in the order of work, then the finished ones with
  * the newest first. A task of an archived project is found only when the filter names the project,
- * or the query is its ID.
+ * or the query is its ID. A view with a sort has its own order, and keeps its own rule for
+ * archived projects.
  */
 export function findTasks(
   db: Db,
-  { query, filter = {} }: { query?: string | undefined; filter?: Filter | undefined },
+  {
+    query,
+    filter = {},
+    view,
+  }: { query?: string | undefined; filter?: Filter | undefined; view?: Selection | undefined },
   moment: Moment,
 ): Found {
   const named = namedBy(query) ?? '';
-  const shown = join(
-    [
-      { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] },
-      inList('tasks.project', filter.projects ?? []),
-      { where: 'tasks.id = ?', values: [named] },
-    ],
-    'OR',
-  );
+  const shown =
+    view?.condition ??
+    join([unlessArchived(filter.projects ?? []), { where: 'tasks.id = ?', values: [named] }], 'OR');
   const { where, values } = join(
     [
       ...(query === undefined ? [] : [searchCondition(query)]),
@@ -277,14 +295,15 @@ export function findTasks(
     ],
     'AND',
   );
+  const sorted = view?.order ?? null;
   const ids = db
     .prepare<(string | number)[], string>(
       `SELECT tasks.id FROM tasks WHERE ${where}
-       ORDER BY tasks.id = ? DESC, ${FINISHED},
+       ORDER BY ${sorted ?? 'tasks.id = ? DESC'}, ${FINISHED},
          CASE WHEN ${FINISHED} THEN tasks.since END DESC,
          CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`,
     )
     .pluck()
-    .all(...values, named);
+    .all(...values, ...(sorted === null ? [named] : []));
   return { ids, opens: ids[0] === named ? named : null };
 }
