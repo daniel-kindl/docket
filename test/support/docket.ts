@@ -1,0 +1,325 @@
+// Starts the built server as a separate process. The tests use only its public
+// boundaries: the command line, HTTP, MCP and a browser.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+export const PASSWORD = 'correct horse battery staple';
+export const SECURE_ORIGIN = 'https://docket.example';
+const MAIN = join(import.meta.dirname, '../../dist/server/main.js');
+const START = Date.parse('2027-01-04T09:00:00Z');
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => {
+        resolve(port);
+      });
+    });
+  });
+}
+
+export interface Answer {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  text: string;
+  json: () => unknown;
+}
+
+export interface Call {
+  method?: string;
+  host?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+}
+
+export class Docket {
+  readonly folder = mkdtempSync(join(tmpdir(), 'docket-test-'));
+  log = '';
+  private child: ChildProcess | undefined;
+  private time = START;
+
+  private constructor(
+    readonly port: number,
+    private readonly extra: Record<string, string>,
+  ) {}
+
+  static async start(
+    options: { password?: boolean; env?: Record<string, string> } = {},
+  ): Promise<Docket> {
+    const docket = new Docket(await freePort(), options.env ?? {});
+    docket.writeClock();
+    if (options.password !== false) {
+      const result = docket.command(['set-password'], `${PASSWORD}\n`);
+      if (result.status !== 0) {
+        throw new Error(`set-password failed: ${result.stderr}`);
+      }
+    }
+    await docket.run();
+    return docket;
+  }
+
+  get origin(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  private get env(): NodeJS.ProcessEnv {
+    return {
+      PATH: process.env['PATH'],
+      DOCKET_DATA: join(this.folder, 'data'),
+      DOCKET_LISTEN: `127.0.0.1:${this.port}`,
+      DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
+      DOCKET_TEST_CLOCK: join(this.folder, 'clock'),
+      ...this.extra,
+    };
+  }
+
+  private writeClock(): void {
+    writeFileSync(join(this.folder, 'clock'), new Date(this.time).toISOString());
+  }
+
+  /** Moves the clock of the server forward. */
+  advance(minutes: number): void {
+    this.time += minutes * 60_000;
+    this.writeClock();
+  }
+
+  command(args: string[], input = ''): { status: number | null; stdout: string; stderr: string } {
+    return spawnSync(process.execPath, [MAIN, ...args], {
+      env: this.env,
+      input,
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+  }
+
+  private async run(): Promise<void> {
+    const child = spawn(process.execPath, ['--throw-deprecation', MAIN, 'serve'], {
+      env: this.env,
+    });
+    this.child = child;
+    const collect = (chunk: Buffer): void => {
+      this.log += chunk.toString();
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (child.exitCode !== null) {
+        throw new Error(`The server stopped: ${this.log}`);
+      }
+      const up = await this.call('/api/login').then(
+        (answer) => answer.status === 200,
+        () => false,
+      );
+      if (up) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`The server did not start: ${this.log}`);
+  }
+
+  private async halt(signal: NodeJS.Signals): Promise<void> {
+    const child = this.child;
+    if (child?.exitCode !== null) {
+      return;
+    }
+    await new Promise((resolve) => {
+      child.once('exit', resolve);
+      child.kill(signal);
+    });
+  }
+
+  async restart(): Promise<void> {
+    await this.halt('SIGTERM');
+    await this.run();
+  }
+
+  async stop(): Promise<void> {
+    await this.halt('SIGKILL');
+    rmSync(this.folder, { recursive: true, force: true });
+  }
+
+  /** One raw HTTP request, so that a test controls each header. */
+  async call(path: string, call: Call = {}): Promise<Answer> {
+    const body = call.body === undefined ? undefined : JSON.stringify(call.body);
+    return new Promise((resolve, reject) => {
+      const outgoing = request(
+        {
+          host: '127.0.0.1',
+          port: this.port,
+          path,
+          method: call.method ?? 'GET',
+          headers: {
+            host: call.host ?? `127.0.0.1:${this.port}`,
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...call.headers,
+          },
+        },
+        (incoming) => {
+          let text = '';
+          incoming.setEncoding('utf8');
+          incoming.on('data', (chunk: string) => (text += chunk));
+          incoming.on('end', () => {
+            resolve({
+              status: incoming.statusCode ?? 0,
+              headers: incoming.headers,
+              text,
+              json: () => JSON.parse(text) as unknown,
+            });
+          });
+        },
+      );
+      outgoing.on('error', reject);
+      outgoing.end(body);
+    });
+  }
+
+  /** Logs in on one of the two addresses and returns a caller with the session. */
+  async login(origin = this.origin): Promise<Owner> {
+    const owner = new Owner(this, origin);
+    const answer = await owner.post('/api/login', { password: PASSWORD });
+    if (answer.status !== 200) {
+      throw new Error(`Login failed: ${answer.status} ${answer.text}`);
+    }
+    owner.takeCookie(answer);
+    return owner;
+  }
+
+  /** All bytes of the data folder, to look for text that must not be there. */
+  storedBytes(): string {
+    const data = join(this.folder, 'data');
+    return readdirSync(data, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'latin1'))
+      .join('\n');
+  }
+}
+
+export class Owner {
+  cookie = '';
+
+  constructor(
+    private readonly docket: Docket,
+    readonly origin: string,
+  ) {}
+
+  takeCookie(answer: Answer): void {
+    this.cookie = setCookie(answer).split(';')[0] ?? '';
+  }
+
+  private get headers(): Record<string, string> {
+    return this.cookie === '' ? {} : { cookie: this.cookie };
+  }
+
+  async get(path: string): Promise<Answer> {
+    return this.docket.call(path, { host: new URL(this.origin).host, headers: this.headers });
+  }
+
+  async send(method: string, path: string, body: unknown = {}): Promise<Answer> {
+    return this.docket.call(path, {
+      method,
+      body,
+      host: new URL(this.origin).host,
+      headers: { ...this.headers, origin: this.origin },
+    });
+  }
+
+  async post(path: string, body: unknown = {}): Promise<Answer> {
+    return this.send('POST', path, body);
+  }
+
+  /** Creates a key and returns its number and its text. */
+  async key(name: string): Promise<{ number: number; key: string }> {
+    const answer = await this.post('/api/keys', { name });
+    if (answer.status !== 201) {
+      throw new Error(`Key failed: ${answer.status} ${answer.text}`);
+    }
+    return answer.json() as { number: number; key: string };
+  }
+
+  async project(name: string, key: string): Promise<void> {
+    const answer = await this.post('/api/projects', { name, key });
+    if (answer.status !== 201) {
+      throw new Error(`Project failed: ${answer.status} ${answer.text}`);
+    }
+  }
+
+  async task(project: string, title: string, description = ''): Promise<string> {
+    const answer = await this.post('/api/tasks', { project, title, description });
+    if (answer.status !== 201) {
+      throw new Error(`Task failed: ${answer.status} ${answer.text}`);
+    }
+    return (answer.json() as { id: string }).id;
+  }
+}
+
+export function setCookie(answer: Answer): string {
+  const header = answer.headers['set-cookie'];
+  return Array.isArray(header) ? (header[0] ?? '') : (header ?? '');
+}
+
+interface TaskData {
+  id: string;
+  category: string;
+  description: string;
+}
+
+/** The fields that the tests read. Which ones are present depends on the tool. */
+interface ToolData {
+  task: TaskData | null;
+  tasks: [TaskData, ...TaskData[]];
+  claim_id: string;
+  category: string;
+  submission: number;
+  review: unknown;
+  next: string;
+  error: { code: string; message: string; next: string };
+}
+
+export interface ToolResult {
+  ok: boolean;
+  data: ToolData;
+}
+
+export class Agent {
+  private constructor(private readonly client: Client) {}
+
+  static async connect(docket: Docket, key: string): Promise<Agent> {
+    const client = new Client({ name: 'docket-test', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`${docket.origin}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${key}` } },
+    });
+    // The SDK's own types do not agree under exactOptionalPropertyTypes.
+    await client.connect(transport);
+    return new Agent(client);
+  }
+
+  get instructions(): string {
+    return this.client.getInstructions() ?? '';
+  }
+
+  async tools(): Promise<{ name: string; inputSchema: unknown }[]> {
+    return (await this.client.listTools()).tools;
+  }
+
+  async use(name: string, input: Record<string, unknown> = {}): Promise<ToolResult> {
+    const result = await this.client.callTool({ name, arguments: input });
+    const content = result.content as { type: string; text: string }[];
+    return {
+      ok: result.isError !== true,
+      data: JSON.parse(content[0]?.text ?? 'null') as ToolData,
+    };
+  }
+
+  async close(): Promise<void> {
+    await this.client.close();
+  }
+}
