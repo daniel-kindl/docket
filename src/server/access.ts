@@ -1,0 +1,177 @@
+// The owner's password and sessions, and the keys of agents.
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import type { Key, NewKey } from '../shared/schemas.ts';
+import type { Clock } from './clock.ts';
+import type { Db } from './database.ts';
+import { Refusal } from './errors.ts';
+
+const MINUTE = 60_000;
+const LOGIN_WINDOW = 15 * MINUTE;
+const LOGIN_TRIES = 5;
+const SESSION_IDLE = 30 * 24 * 60 * MINUTE;
+const PASSWORD_LENGTH = 12;
+const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 };
+
+/** For random secrets only. A password needs scrypt. */
+export function hashSecret(secret: string): string {
+  return createHash('sha256').update(secret).digest('hex');
+}
+
+export function newSecret(prefix: string): string {
+  return prefix + randomBytes(32).toString('base64url');
+}
+
+export interface AgentKey {
+  number: number;
+  name: string;
+}
+
+export class Access {
+  constructor(
+    private readonly db: Db,
+    private readonly now: Clock,
+  ) {}
+
+  setPassword(password: string): void {
+    if (password.length < PASSWORD_LENGTH) {
+      throw new Error(`The password needs at least ${PASSWORD_LENGTH} characters.`);
+    }
+    const salt = randomBytes(16);
+    const hash = scryptSync(password, salt, 32, SCRYPT);
+    const value = `${salt.toString('hex')}:${hash.toString('hex')}`;
+    this.db
+      .transaction(() => {
+        this.db
+          .prepare(
+            `INSERT INTO settings (name, value) VALUES ('password', ?)
+             ON CONFLICT (name) DO UPDATE SET value = excluded.value`,
+          )
+          .run(value);
+        this.db.prepare('DELETE FROM sessions').run();
+        this.db.prepare('DELETE FROM login_failures').run();
+      })
+      .immediate();
+  }
+
+  private storedPassword(): string | undefined {
+    return this.db
+      .prepare<[], string>(`SELECT value FROM settings WHERE name = 'password'`)
+      .pluck()
+      .get();
+  }
+
+  hasPassword(): boolean {
+    return this.storedPassword() !== undefined;
+  }
+
+  /**
+   * Returns the token of a new session. It runs without a pause between the count and the check,
+   * so parallel tries cannot pass the limit.
+   */
+  login(password: string, origin: string): { token: string } | 'wrong' | 'limited' {
+    const now = this.now();
+    // The limit lasts 15 minutes from the fifth failure, and a failure counts for 15 minutes.
+    this.db
+      .prepare('DELETE FROM login_failures WHERE at <= ?')
+      .run(new Date(now.getTime() - LOGIN_WINDOW).toISOString());
+    const failures = this.db
+      .prepare<[], number>('SELECT count(*) FROM login_failures')
+      .pluck()
+      .get();
+    if ((failures ?? 0) >= LOGIN_TRIES) {
+      return 'limited';
+    }
+    if (!this.isPassword(password)) {
+      this.db.prepare('INSERT INTO login_failures (at) VALUES (?)').run(now.toISOString());
+      if ((failures ?? 0) + 1 >= LOGIN_TRIES) {
+        this.db.prepare('UPDATE login_failures SET at = ?').run(now.toISOString());
+      }
+      return 'wrong';
+    }
+    this.db.prepare('DELETE FROM login_failures').run();
+    const token = newSecret('');
+    this.db
+      .prepare('INSERT INTO sessions (token_hash, origin, used_at) VALUES (?, ?, ?)')
+      .run(hashSecret(token), origin, now.toISOString());
+    return { token };
+  }
+
+  private isPassword(password: string): boolean {
+    const [salt, hash] = (this.storedPassword() ?? '').split(':');
+    if (salt === undefined || hash === undefined) {
+      return false;
+    }
+    const actual = scryptSync(password, Buffer.from(salt, 'hex'), 32, SCRYPT);
+    return timingSafeEqual(actual, Buffer.from(hash, 'hex'));
+  }
+
+  /** A session is valid for the address on which it began, and only there. */
+  useSession(token: string, origin: string): boolean {
+    const now = this.now();
+    this.db
+      .prepare('DELETE FROM sessions WHERE used_at <= ?')
+      .run(new Date(now.getTime() - SESSION_IDLE).toISOString());
+    return (
+      this.db
+        .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ? AND origin = ?')
+        .run(now.toISOString(), hashSecret(token), origin).changes === 1
+    );
+  }
+
+  logout(token: string): void {
+    this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashSecret(token));
+  }
+
+  findKey(key: string): AgentKey | undefined {
+    return this.db
+      .prepare<[string], AgentKey>(
+        'SELECT number, name FROM keys WHERE key_hash = ? AND revoked_at IS NULL',
+      )
+      .get(hashSecret(key));
+  }
+
+  listKeys(): Key[] {
+    return this.db
+      .prepare<[], Key>('SELECT number, name, created_at, revoked_at FROM keys ORDER BY number')
+      .all();
+  }
+
+  createKey(name: string): NewKey {
+    this.refuseUsedName(name);
+    const key = newSecret('dkt_');
+    const { lastInsertRowid } = this.db
+      .prepare('INSERT INTO keys (name, key_hash, created_at) VALUES (?, ?, ?)')
+      .run(name, hashSecret(key), this.now().toISOString());
+    return { number: Number(lastInsertRowid), name, key };
+  }
+
+  renameKey(number: number, name: string): void {
+    this.refuseUsedName(name, number);
+    const { changes } = this.db
+      .prepare('UPDATE keys SET name = ? WHERE number = ?')
+      .run(name, number);
+    this.refuseMissing(changes, number);
+  }
+
+  revokeKey(number: number): void {
+    const { changes } = this.db
+      .prepare('UPDATE keys SET revoked_at = coalesce(revoked_at, ?) WHERE number = ?')
+      .run(this.now().toISOString(), number);
+    this.refuseMissing(changes, number);
+  }
+
+  private refuseUsedName(name: string, except = 0): void {
+    const used = this.db
+      .prepare('SELECT 1 FROM keys WHERE name = ? AND number <> ?')
+      .get(name, except);
+    if (used !== undefined) {
+      throw new Refusal('conflict', `A key named "${name}" exists already.`, 'Use another name.');
+    }
+  }
+
+  private refuseMissing(changes: number, number: number): void {
+    if (changes === 0) {
+      throw new Refusal('not_found', `Key ${number} does not exist.`, 'Load the list of keys.');
+    }
+  }
+}
