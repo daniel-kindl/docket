@@ -418,6 +418,19 @@ describe('AC-006 in part: the deletion of a task', () => {
     expect((await claude.use('next_task')).data.task?.id).toBe(waiting);
   });
 
+  it('removes the name that an agent gave it in create_tasks', async () => {
+    const tasks = ['kept-name', 'gone-name'].map((ref) => ({ project: 'HARB', title: 'T', ref }));
+    await claude.use('create_tasks', { tasks, request_id: 'r' });
+    expect(docket.storedBytes()).toContain('gone-name');
+    await owner.send('DELETE', '/api/tasks/HARB-2');
+    expect(docket.storedBytes()).not.toContain('gone-name');
+    const again = await claude.use('create_tasks', { tasks, request_id: 'r' });
+    expect(again.data.tasks).toEqual([
+      { id: 'HARB-1', ref: 'kept-name', category: 'backlog' },
+      { id: 'HARB-2', category: 'backlog' },
+    ]);
+  });
+
   it('answers a late edit without the old text', async () => {
     const id = await owner.task('HARB', 'Gone', 'Secret text');
     const late = { task: id, version: 7, changes: { title: 'New' }, request_id: 'r' };

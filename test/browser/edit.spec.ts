@@ -119,6 +119,40 @@ test('AC-017 in part: a refused edit keeps what the owner wrote and shows the cu
   expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('Both');
 });
 
+test('a refused edit takes over what the owner did not change', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task', 'First');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('My title');
+  const changes = { description: 'Theirs', checklist: [{ text: 'Their item' }] };
+  await agent.use('update_task', { task: id, version: 1, changes });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('changed');
+  await expect(dialog.getByLabel('Description')).toHaveValue('Theirs');
+  await expect(dialog.getByLabel('Item 1', { exact: true })).toHaveValue('Their item');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const { data } = await agent.use('get_task', { task: id });
+  expect(data).toMatchObject({
+    task: { title: 'My title', description: 'Theirs' },
+    checklist: [{ text: 'Their item' }],
+  });
+});
+
+test('a page shows that another one deleted the task', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Wrong one');
+  await openTask(page, docket, id);
+  await owner.send('DELETE', `/api/tasks/${id}`);
+  await expect(page.getByRole('alert')).toContainText(id);
+  await expect(page.getByText('Wrong one')).toHaveCount(0);
+});
+
 test('the owner deletes a task after a confirmation', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Wrong one');
   await openTask(page, docket, id);

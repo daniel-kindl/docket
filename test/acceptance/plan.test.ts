@@ -162,6 +162,28 @@ describe('AC-005: blockers', () => {
     expect(code(await update('HARB-1', { blocked_by: ['HARB-3'] }))).toBe('ok');
   });
 
+  it('refuse a cycle over more tasks than an answer can name', async () => {
+    const chain = (first: number): Record<string, unknown>[] =>
+      Array.from({ length: 50 }, (_, index) => ({
+        ref: `t${index}`,
+        blocked_by:
+          index === 0 ? (first === 1 ? [] : [`HARB-${first - 1}`]) : [`ref:t${index - 1}`],
+      }));
+    await create(chain(1));
+    await create(chain(51));
+    const { message } = (await update('HARB-1', { blocked_by: ['HARB-100'] })).data.error;
+    expect(message).toContain('HARB-1 waits for HARB-100');
+    expect(message).toContain('81 more');
+    expect(message.length).toBeLessThan(1_000);
+  });
+
+  it('do not mark a cancelled task', async () => {
+    await create([{ ref: 'a' }, { blocked_by: ['ref:a'] }]);
+    expect(await read('/api/tasks/HARB-2')).toMatchObject({ blocked: true });
+    await owner.post('/api/tasks/HARB-2/cancel');
+    expect(await read('/api/tasks/HARB-2')).toMatchObject({ blocked: false });
+  });
+
   it('AC-011 in part: a blocked returned task is left out', async () => {
     const blocker = await owner.task('HARB', 'Blocker', '', { priority: 'low' });
     const id = await owner.task('HARB', 'Returned');
