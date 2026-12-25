@@ -376,7 +376,7 @@ export class Rules {
   /** A label has one spelling in a project: the first one. */
   private spellLabels(project: string, labels: string[]): string[] {
     // SQLite compares only the letters A to Z without case.
-    const fold = (label: string): string => label.normalize('NFC').toLowerCase();
+    const fold = (label: string): string => label.toLowerCase();
     const known = this.db
       .prepare<[string], string>(
         `SELECT value FROM tasks, json_each(tasks.labels)
@@ -386,7 +386,7 @@ export class Rules {
       .all(project);
     // The last entry of a name wins, so the oldest spelling comes last.
     const spelling = new Map(
-      [...labels.toReversed(), ...known].map((label) => [fold(label), label.normalize('NFC')]),
+      [...labels.toReversed(), ...known].map((label) => [fold(label), label]),
     );
     return [...new Set(labels.map((label) => spelling.get(fold(label)) ?? label))];
   }

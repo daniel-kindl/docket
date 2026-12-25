@@ -44,7 +44,15 @@ const reply = limited(line(1_200), 1_200);
 const FINDINGS_SPACE = 4_100;
 
 // The form of the owner and the history separate labels with a comma.
-const label = name(40).refine((value) => !value.includes(','), 'must not contain a comma');
+const label = z
+  .string()
+  .trim()
+  // One stored form for each letter, before its length counts.
+  .normalize('NFC')
+  .min(1)
+  .max(40)
+  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value), 'must be one line of plain text')
+  .refine((value) => !value.includes(','), 'must not contain a comma');
 const webAddress = z
   .url({ protocol: /^https?$/, error: 'must be an address that begins with http:// or https://' })
   .max(2_000)
