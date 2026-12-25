@@ -8,12 +8,12 @@ import type {
   Priority,
   ProjectList,
   ProjectStatus,
-  SavedView,
   ViewFilter,
+  ViewPage,
   ViewScope,
 } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
-import { CATEGORY_NAMES, PRIORITY_NAMES } from './format.ts';
+import { actorName, CATEGORY_NAMES, PRIORITY_NAMES } from './format.ts';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const DAYS = {
@@ -58,12 +58,16 @@ interface State {
   categories: Category[];
   priorities: Priority[];
   statuses: number[];
+  /** The filter names statuses that are all deleted, so it selects nothing. */
+  deletedStatus: boolean;
   labels: string;
   due: DayChoice;
   completed: DayChoice;
   owner: boolean;
   anyAgent: boolean;
-  agents: string[];
+  /** The numbers of their keys. A key keeps its number, and another one can take its name. */
+  agents: number[];
+  system: boolean;
   claim: string;
   sort: string;
   direction: 'asc' | 'desc';
@@ -76,7 +80,7 @@ function toChoice(value: ViewFilter['due']): DayChoice {
   return { word: BETWEEN, from: value.from ?? '', to: value.to ?? '' };
 }
 
-function toState(view: SavedView | undefined, preset: ViewScope | undefined): State {
+function toState(view: ViewPage | undefined, preset: ViewScope | undefined): State {
   const scope = view?.scope ?? preset ?? 'all';
   const filter = view?.filter ?? {};
   const creators = filter.created_by ?? [];
@@ -90,14 +94,16 @@ function toState(view: SavedView | undefined, preset: ViewScope | undefined): St
     categories: filter.categories ?? [],
     priorities: filter.priorities ?? [],
     statuses: filter.statuses ?? [],
+    deletedStatus: filter.statuses?.length === 0,
     labels: filter.labels?.join(', ') ?? '',
     due: toChoice(filter.due),
     completed: toChoice(filter.completed),
     owner: creators.some(({ kind }) => kind === 'owner'),
-    anyAgent: creators.some((creator) => creator.kind === 'agent' && creator.name === undefined),
+    anyAgent: creators.some((creator) => creator.kind === 'agent' && creator.key === undefined),
     agents: creators.flatMap((creator) =>
-      creator.kind === 'agent' && creator.name !== undefined ? [creator.name] : [],
+      creator.kind === 'agent' && creator.key !== undefined ? [creator.key] : [],
     ),
+    system: creators.some(({ kind }) => kind === 'system'),
     claim: filter.claim ?? '',
     sort: view?.sort?.by ?? '',
     direction: view?.sort?.descending === true ? 'desc' : 'asc',
@@ -116,14 +122,22 @@ const dayOf = ({ word, from, to }: DayChoice): unknown => (word === BETWEEN ? { 
 const list = (field: string, values: unknown[]): object =>
   values.length === 0 ? {} : { [field]: values };
 
-/** `kept` has what the form does not show. */
-function filterOf(state: State, statuses: number[] | undefined, kept: ViewFilter): object {
+/** An empty list of statuses stays only for those that are gone, so the view does not widen. */
+function statusesOf({ statuses, deletedStatus }: State): number[] | undefined {
+  if (statuses.length > 0) {
+    return statuses;
+  }
+  return deletedStatus ? [] : undefined;
+}
+
+function filterOf(state: State): object {
   const creators = [
     ...(state.owner ? [{ kind: 'owner' }] : []),
+    ...state.agents.map((key) => ({ kind: 'agent', key })),
     ...(state.anyAgent ? [{ kind: 'agent' }] : []),
-    ...state.agents.map((name) => ({ kind: 'agent', name })),
-    ...(kept.created_by ?? []).filter(({ kind }) => kind === 'system'),
+    ...(state.system ? [{ kind: 'system' }] : []),
   ];
+  const statuses = statusesOf(state);
   return {
     text: state.text,
     ...list('categories', state.categories),
@@ -143,39 +157,13 @@ const sortOf = ({ sort, direction }: State): unknown =>
 const isSame = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
 
-/**
- * The statuses belong to the project of the scope, so they go with another scope. An empty list of
- * statuses that are gone stays, so that the view does not become wider.
- */
-function statusesOf(
-  state: State,
-  initial: State,
-  shown: ProjectStatus[],
-  kept: ViewFilter,
-): number[] | undefined {
-  const isSameScope = isSame(scopeOf(state), scopeOf(initial));
-  const statuses = isSameScope
-    ? state.statuses
-    : state.statuses.filter((number) => shown.some(({ status }) => status === number));
-  if (statuses.length > 0) {
-    return statuses;
-  }
-  return isSameScope && kept.statuses?.length === 0 ? [] : undefined;
-}
-
 /** All fields of a new view, and of an edit those that are not as before. */
-function toBody(
-  state: State,
-  initial: State,
-  shown: ProjectStatus[],
-  view: SavedView | undefined,
-): object {
-  const kept = view?.filter ?? {};
+function toBody(state: State, initial: State, view: ViewPage | undefined): object {
   const all = (of: State): [string, unknown][] => [
     ['name', of.name],
     ['layout', of.layout],
     ['scope', scopeOf(of)],
-    ['filter', filterOf(of, statusesOf(of, initial, shown, kept), kept)],
+    ['filter', filterOf(of)],
     ['sort', sortOf(of)],
   ];
   const before = new Map(all(initial));
@@ -334,18 +322,88 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
   );
 }
 
+/**
+ * The statuses of the one project of the scope, and those that the filter has from other places,
+ * which the owner can only remove.
+ */
+function StatusFields({
+  state,
+  set,
+  statuses,
+  projectName,
+  view,
+}: Omit<FieldsProps, 'data'> & {
+  statuses: ProjectStatus[];
+  projectName: string;
+  view: ViewPage | undefined;
+}): JSX.Element | null {
+  // The names of the statuses that were in the filter or that the owner checked.
+  const [names, setNames] = useState(
+    () =>
+      new Map(
+        view?.filter_statuses.map(({ status, name, project }) => [status, `${project}: ${name}`]),
+      ),
+  );
+  const own = new Set(statuses.map(({ status }) => status));
+  const others = [...new Set([...(view?.filter.statuses ?? []), ...state.statuses])].filter(
+    (number) => !own.has(number),
+  );
+  const options: [number | 'deleted', string][] = [
+    ...statuses.map(({ status, name }): [number, string] => [status, name]),
+    ...others.map((number): [number, string] => [number, names.get(number) ?? '']),
+    ...(view?.filter.statuses?.length === 0
+      ? [['deleted', 'Deleted status'] satisfies ['deleted', string]]
+      : []),
+  ];
+  if (options.length === 0) {
+    return null;
+  }
+  return (
+    <Checks
+      title="Status"
+      options={options}
+      chosen={[...state.statuses, ...(state.deletedStatus ? ['deleted' as const] : [])]}
+      onChange={(chosen) => {
+        const numbers = chosen.filter((value) => value !== 'deleted');
+        setNames((old) => {
+          const added = statuses
+            .filter(({ status }) => numbers.includes(status))
+            .map(({ status, name }): [number, string] => [status, `${projectName}: ${name}`]);
+          return new Map([...old, ...added]);
+        });
+        set({ statuses: numbers, deletedStatus: chosen.includes('deleted') });
+      }}
+    />
+  );
+}
+
 function FilterFields({
   state,
   set,
   statuses,
+  projectName,
   keys,
-}: Omit<FieldsProps, 'data'> & { statuses: ProjectStatus[]; keys: Key[] }): JSX.Element {
-  // The names of the view, and of each key.
-  const agents = [...new Set([...keys.map(({ name }) => name), ...state.agents])];
+  view,
+}: Omit<FieldsProps, 'data'> & {
+  statuses: ProjectStatus[];
+  projectName: string;
+  keys: Key[];
+  view: ViewPage | undefined;
+}): JSX.Element {
+  // The keys of now, and those of the view that the page does not have yet.
+  const agents = new Map([
+    ...(view?.filter.created_by ?? []).flatMap((creator): [number, string][] =>
+      creator.kind === 'agent' && creator.key !== undefined
+        ? [[creator.key, creator.name ?? '']]
+        : [],
+    ),
+    ...keys.map(({ number, name }): [number, string] => [number, name]),
+  ]);
   const creators = [
     ...(state.owner ? ['owner'] : []),
+    ...state.agents.map((key) => `key ${key}`),
     ...(state.anyAgent ? ['any'] : []),
-    ...state.agents.map((name) => `agent ${name}`),
+    ...(state.system ? ['system'] : []),
   ];
   return (
     <>
@@ -367,16 +425,13 @@ function FilterFields({
           set({ categories });
         }}
       />
-      {statuses.length > 0 && (
-        <Checks
-          title="Status"
-          options={statuses.map(({ status, name }) => [status, name])}
-          chosen={state.statuses}
-          onChange={(chosen) => {
-            set({ statuses: chosen });
-          }}
-        />
-      )}
+      <StatusFields
+        state={state}
+        set={set}
+        statuses={statuses}
+        projectName={projectName}
+        view={view}
+      />
       <Checks
         title="Priority"
         options={Object.entries(PRIORITY_NAMES) as [Priority, string][]}
@@ -415,15 +470,17 @@ function FilterFields({
         title="Created by"
         options={[
           ['owner', 'Owner'],
-          ...agents.map((name): [string, string] => [`agent ${name}`, name]),
+          ...[...agents].map(([key, name]): [string, string] => [`key ${key}`, name]),
           ['any', 'Any agent'],
+          ['system', actorName({ kind: 'system' })],
         ]}
         chosen={creators}
         onChange={(chosen) => {
           set({
             owner: chosen.includes('owner'),
             anyAgent: chosen.includes('any'),
-            agents: agents.filter((name) => chosen.includes(`agent ${name}`)),
+            agents: [...agents.keys()].filter((key) => chosen.includes(`key ${key}`)),
+            system: chosen.includes('system'),
           });
         }}
       />
@@ -445,7 +502,7 @@ export function ViewForm({
   close,
   onDone,
 }: {
-  view?: SavedView;
+  view?: ViewPage;
   scope?: ViewScope;
   close: () => void;
   onDone: (view: number) => void;
@@ -477,7 +534,7 @@ export function ViewForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        const body = toBody(state, base.state, statuses, base.view);
+        const body = toBody(state, base.state, base.view);
         if (base.view !== undefined && Object.keys(body).length === 0) {
           close();
         } else {
@@ -503,7 +560,14 @@ export function ViewForm({
         }}
       />
       <ScopeFields state={state} set={set} data={projects.data} />
-      <FilterFields state={state} set={set} statuses={statuses} keys={keys.data.keys} />
+      <FilterFields
+        state={state}
+        set={set}
+        statuses={statuses}
+        projectName={isOne ? (project.data?.name ?? '') : ''}
+        keys={keys.data.keys}
+        view={base.view}
+      />
       <Select
         label="Sort"
         value={state.sort}

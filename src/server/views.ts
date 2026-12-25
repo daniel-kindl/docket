@@ -7,12 +7,20 @@ import {
   type SavedView,
   type ToolInput,
   type ViewFilter,
+  type ViewPage,
   type ViewScope,
   type ViewSort,
 } from '../shared/schemas.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
-import { filterCondition, join, unlessArchived, type Moment, type Selection } from './find.ts';
+import {
+  filterCondition,
+  join,
+  keyOf,
+  unlessArchived,
+  type Moment,
+  type Selection,
+} from './find.ts';
 import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { toActor } from './view.ts';
@@ -94,7 +102,7 @@ function filterNow({ created_by, statuses, ...filter }: StoredFilter, known: Kno
       return { kind: creator.kind };
     }
     // A key is never deleted.
-    return { kind: 'agent', name: known.keys.get(creator.key) ?? '' };
+    return { kind: 'agent', name: known.keys.get(creator.key) ?? '', key: creator.key };
   });
   return {
     ...filter,
@@ -171,6 +179,18 @@ export class Views {
     return this.toView(this.find(number), this.readKnown());
   }
 
+  /** The statuses that a filter names, for the page of its view. */
+  statusNames(numbers: number[]): ViewPage['filter_statuses'] {
+    return this.db
+      .prepare<[string], ViewPage['filter_statuses'][number]>(
+        `SELECT statuses.number AS status, statuses.name, projects.name AS project
+         FROM statuses JOIN projects ON projects.key = statuses.project
+         WHERE statuses.number IN (SELECT value FROM json_each(?))
+         ORDER BY statuses.number`,
+      )
+      .all(JSON.stringify(numbers));
+  }
+
   /** The views in the order of their numbers, all or those that a workspace has a part in. */
   list(workspace?: number): SavedView[] {
     const known = this.readKnown();
@@ -237,20 +257,14 @@ export class Views {
   private toStored(filter: ViewFilter): StoredFilter {
     filterCondition(this.db, filter, this.moment());
     const { created_by, ...rest } = filter;
-    const find = this.db
-      .prepare<[string], number>('SELECT number FROM keys WHERE name = ?')
-      .pluck();
     return {
       ...rest,
       ...(created_by === undefined
         ? {}
         : {
             created_by: created_by.map((creator): StoredCreator => {
-              if (creator.kind !== 'agent' || creator.name === undefined) {
-                return { kind: creator.kind };
-              }
-              // The check above found the key. No key has the number 0.
-              return { kind: 'agent', key: find.get(creator.name) ?? 0 };
+              const key = creator.kind === 'agent' ? keyOf(this.db, creator) : undefined;
+              return key === undefined ? { kind: creator.kind } : { kind: 'agent', key };
             }),
           }),
     };

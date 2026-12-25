@@ -344,7 +344,15 @@ const anyOf = <Item extends z.ZodType>(item: Item): z.ZodOptional<z.ZodArray<Ite
   z.array(item).min(1).max(50).optional();
 const creator = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('owner') }),
-  z.strictObject({ kind: z.literal('agent'), name: name(40).optional() }),
+  z.strictObject({
+    kind: z.literal('agent'),
+    name: name(40).optional(),
+    key: z
+      .int()
+      .positive()
+      .optional()
+      .describe('Number of the key, as a view answers it. With a name too, this counts'),
+  }),
   z.strictObject({ kind: z.literal('system') }),
 ]);
 
@@ -1259,7 +1267,11 @@ export interface SavedView {
 }
 
 /** What the page of a view shows. */
-export type ViewPage = Omit<SavedView, 'layout'> & { actions: 'delete'[] } & (
+export type ViewPage = Omit<SavedView, 'layout'> & {
+  actions: 'delete'[];
+  /** The statuses of the filter, with their projects, for the form of the view. */
+  filter_statuses: { status: number; name: string; project: string }[];
+} & (
     | {
         layout: 'list';
         tasks: TaskRow[];

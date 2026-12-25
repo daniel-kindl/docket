@@ -146,7 +146,7 @@ function claimCondition(state: NonNullable<Filter['claim']>, { now }: Moment): C
 
 const SEE_PROJECTS = 'Call list_projects to see what there is, or leave the value out.';
 // No tool lists the keys.
-const SEE_KEYS = 'Use a name that answers show in created_by, or leave the name out.';
+const SEE_KEYS = 'Use a name or a key number that answers show in created_by, or leave it out.';
 
 function missing(field: string, thing: string, next = SEE_PROJECTS): Refusal {
   return new Refusal('not_found', `filter.${field}: there is no ${thing}.`, next);
@@ -162,18 +162,33 @@ function checkNamed(db: Db, field: string, thing: string, sql: string, list: unk
   }
 }
 
+/** The number of the key that a creator names. A number counts more than a name. */
+export function keyOf(
+  db: Db,
+  { key, name }: { key?: number | undefined; name?: string | undefined },
+): number | undefined {
+  if (key === undefined && name === undefined) {
+    return undefined;
+  }
+  const [column, value, thing] =
+    key === undefined ? (['name', name, 'name'] as const) : (['number', key, 'number'] as const);
+  const found = db
+    .prepare<[unknown], number>(`SELECT number FROM keys WHERE ${column} = ?`)
+    .pluck()
+    .get(value);
+  if (found === undefined) {
+    throw missing('created_by', `key with the ${thing} ${value}`, SEE_KEYS);
+  }
+  return found;
+}
+
 function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): Condition {
-  const find = db.prepare<[string], number>('SELECT number FROM keys WHERE name = ?').pluck();
   return join(
     creators.map((creator) => {
-      if (creator.kind !== 'agent' || creator.name === undefined) {
-        return { where: 'tasks.actor = ?', values: [creator.kind] };
-      }
-      const key = find.get(creator.name);
-      if (key === undefined) {
-        throw missing('created_by', `key with the name ${creator.name}`, SEE_KEYS);
-      }
-      return { where: `(tasks.actor = 'agent' AND tasks.key = ?)`, values: [key] };
+      const key = creator.kind === 'agent' ? keyOf(db, creator) : undefined;
+      return key === undefined
+        ? { where: 'tasks.actor = ?', values: [creator.kind] }
+        : { where: `(tasks.actor = 'agent' AND tasks.key = ?)`, values: [key] };
     }),
     'OR',
   );

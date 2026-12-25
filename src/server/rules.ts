@@ -1220,7 +1220,11 @@ export class Rules {
   /** What the page of a view shows: the first tasks of a list, or the columns of a board. */
   getView(number: number, limit: number): ViewPage {
     const { layout, ...view } = this.views.show(number);
-    const page = { ...view, actions: ['delete' as const] };
+    const page = {
+      ...view,
+      actions: ['delete' as const],
+      filter_statuses: this.views.statusNames(view.filter.statuses ?? []),
+    };
     if (layout === 'list') {
       const { ids } = this.find({ view: number });
       return { ...page, layout, tasks: this.listRows(ids.slice(0, limit)), total: ids.length };

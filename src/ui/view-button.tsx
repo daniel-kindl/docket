@@ -1,6 +1,6 @@
 // The button that opens the dialog of a view. The form has a chunk of its own.
 import { lazy, Suspense, type JSX } from 'react';
-import type { SavedView, ViewScope } from '../shared/schemas.ts';
+import type { ViewPage, ViewScope } from '../shared/schemas.ts';
 import { DialogButton, Pending } from './parts.tsx';
 
 const ViewForm = lazy(async () => {
@@ -20,7 +20,7 @@ export function ViewButton({
   onDone,
 }: {
   /** The view to edit. Without it, a new one. */
-  view?: SavedView;
+  view?: ViewPage;
   /** What a new view from a board has. */
   scope?: ViewScope;
   className?: string;
