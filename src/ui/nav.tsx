@@ -6,6 +6,7 @@ import type { ProjectList } from '../shared/schemas.ts';
 import { client, followChanges, queries, send } from './api.ts';
 import { DialogButton } from './parts.tsx';
 import { QuickTask } from './quick.tsx';
+import { ViewButton } from './view-button.tsx';
 
 /** The same width as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');
@@ -69,6 +70,30 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
   );
 }
 
+/** The saved views, and the way to a new one. */
+function Views({ list, onClick }: { list: ProjectList; onClick?: () => void }): JSX.Element {
+  const [, navigate] = useLocation();
+  return (
+    <div className="boards" role="group" aria-label="Views">
+      <div className="muted group-name" aria-hidden="true">
+        Views
+      </div>
+      {list.views.map(({ view, name }) => (
+        <NavLink key={view} href={`/views/${view}`} onClick={onClick}>
+          {name}
+        </NavLink>
+      ))}
+      <ViewButton
+        className="new-view"
+        onDone={(view) => {
+          onClick?.();
+          navigate(`/views/${view}`);
+        }}
+      />
+    </div>
+  );
+}
+
 /** The pages that are not about what waits or what moves. */
 function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
   const [path] = useLocation();
@@ -94,7 +119,7 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
   );
 }
 
-/** The boards of the projects, and the way out. */
+/** The boards of the projects, the views and the way out. */
 function Below({
   withLogout,
   onClick,
@@ -113,7 +138,12 @@ function Below({
   });
   return (
     <>
-      {data !== undefined && <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />}
+      {data !== undefined && (
+        <>
+          <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
+          <Views list={data} {...(onClick === undefined ? {} : { onClick })} />
+        </>
+      )}
       {withLogout && (
         <button
           className="logout"

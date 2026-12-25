@@ -6,8 +6,8 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Board, BoardCard, BoardColumn, Category, ColumnId } from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
@@ -15,6 +15,7 @@ import { formatMinutes } from '../format.ts';
 import { useIsPhone } from '../nav.tsx';
 import { ActorIcon, Field, FormEnd, Pending, TaskMarks } from '../parts.tsx';
 import { NewTaskOfAll } from '../quick.tsx';
+import { ViewButton } from '../view-button.tsx';
 import { NewTask } from './projects.tsx';
 import '../board.css';
 
@@ -396,9 +397,14 @@ function MoveDialog({
   );
 }
 
-export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element {
-  const query = useQuery(queries.board(projectKey));
-  const isPhone = useIsPhone();
+/** The columns of a board with their dragging, below the head of its page. */
+export function BoardView({
+  query,
+  head,
+}: {
+  query: UseQueryResult<Board>;
+  head: (board: Board) => ReactNode;
+}): JSX.Element {
   const { mutateAsync } = useMutation({
     mutationFn: async (move: { id: string; column: ColumnId; comment?: string }) =>
       send('POST', `/api/tasks/${encodeURIComponent(move.id)}/column`, {
@@ -537,26 +543,10 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   if (board === undefined || (query.error instanceof ApiError && query.error.status === 404)) {
     return <Pending error={query.error} />;
   }
-  const { project, columns } = board;
-  const title = project?.name ?? 'All projects';
+  const { columns } = board;
   return (
     <>
-      <title>{`${title} · Docket`}</title>
-      <header className="top">
-        <h1>{title}</h1>
-        {project?.archived === true && <span className="muted">Archived</span>}
-        <span className="space" />
-        {project === null ? (
-          !isPhone && <NewTaskOfAll />
-        ) : (
-          <>
-            <Link href={`/projects/${project.key}`} className="button">
-              List
-            </Link>
-            <NewTask project={project.key} />
-          </>
-        )}
-      </header>
+      {head(board)}
       {problem !== '' && (
         <p className="board-problem danger" role="alert">
           {problem}
@@ -602,4 +592,47 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
       )}
     </>
   );
+}
+
+function BoardHead({ project }: { project: Board['project'] }): JSX.Element {
+  const isPhone = useIsPhone();
+  const [, navigate] = useLocation();
+  const title = project?.name ?? 'All projects';
+  const newView = !isPhone && (
+    <ViewButton
+      scope={project === null ? 'all' : { projects: [project.key] }}
+      onDone={(view) => {
+        navigate(`/views/${view}`);
+      }}
+    />
+  );
+  return (
+    <>
+      <title>{`${title} · Docket`}</title>
+      <header className="top">
+        <h1>{title}</h1>
+        {project?.archived === true && <span className="muted">Archived</span>}
+        <span className="space" />
+        {project === null ? (
+          <>
+            {newView}
+            {!isPhone && <NewTaskOfAll />}
+          </>
+        ) : (
+          <>
+            <Link href={`/projects/${project.key}`} className="button">
+              List
+            </Link>
+            {newView}
+            <NewTask project={project.key} />
+          </>
+        )}
+      </header>
+    </>
+  );
+}
+
+export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element {
+  const query = useQuery(queries.board(projectKey));
+  return <BoardView query={query} head={({ project }) => <BoardHead project={project} />} />;
 }

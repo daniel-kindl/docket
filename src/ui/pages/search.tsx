@@ -3,12 +3,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import { client, queries } from '../api.ts';
-import { Pending, TaskList } from '../parts.tsx';
+import { FIRST_TASKS, Pending, TaskResults } from '../parts.tsx';
 
-/** How many tasks the page shows at first, and adds on request. */
-const STEP = 50;
-/** The most that one answer of the server has. */
-const MOST = 1_000;
 /** A search starts after this pause in the typing. */
 const PAUSE = 200;
 
@@ -16,8 +12,8 @@ const pathOf = (query: string): string =>
   query.trim() === '' ? '/search' : `/search?${new URLSearchParams({ q: query }).toString()}`;
 
 function Results({ query }: { query: string }): JSX.Element | null {
-  const [more, setMore] = useState({ query, limit: STEP });
-  const limit = more.query === query ? more.limit : STEP;
+  const [more, setMore] = useState({ query, limit: FIRST_TASKS });
+  const limit = more.query === query ? more.limit : FIRST_TASKS;
   const { data, error } = useQuery({
     ...queries.find(query, limit),
     enabled: query !== '',
@@ -30,27 +26,15 @@ function Results({ query }: { query: string }): JSX.Element | null {
   return (
     <>
       {(data === undefined || error !== null) && <Pending error={error} />}
-      {data?.total === 0 && <p className="pending muted">No task found.</p>}
-      {data !== undefined && data.total > 0 && (
-        <>
-          <p className="total muted" role="status">
-            {data.total === 1 ? '1 task' : `${data.total} tasks`}
-          </p>
-          <TaskList tasks={data.tasks} />
-          {data.total > data.tasks.length && limit < MOST && (
-            <div className="total">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setMore({ query, limit: limit + STEP });
-                }}
-              >
-                Show more
-              </button>
-            </div>
-          )}
-        </>
+      {data !== undefined && (
+        <TaskResults
+          tasks={data.tasks}
+          total={data.total}
+          limit={limit}
+          onMore={(next) => {
+            setMore({ query, limit: next });
+          }}
+        />
       )}
     </>
   );

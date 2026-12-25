@@ -11,6 +11,7 @@ import type {
   ProjectPage,
   Task,
   TimePage,
+  ViewPage,
 } from '../shared/schemas.ts';
 
 export class ApiError extends Error {
@@ -173,6 +174,14 @@ export const queries = {
           'GET',
           `/api/find?${new URLSearchParams({ query, limit: String(limit) }).toString()}`,
         )) as FindPage,
+    }),
+  view: (number: string, limit: number) =>
+    queryOptions({
+      queryKey: ['view', number, limit],
+      queryFn: async () =>
+        (await send('GET', `/api/views/${encodeURIComponent(number)}?limit=${limit}`)) as ViewPage,
+      // The times of the cards go on.
+      refetchInterval: 60_000,
     }),
   keys: queryOptions({
     queryKey: ['keys'],
