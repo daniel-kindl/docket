@@ -17,6 +17,7 @@ import {
   type ToolInput,
   type ToolName,
 } from '../shared/schemas.ts';
+import { READY_RULE } from '../shared/ready.ts';
 import { hashSecret, type AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
 import { readPulls, type GitHub, type Reads } from './github.ts';
@@ -29,7 +30,9 @@ import type { AgentRequest, NewClaim, Rules } from './rules.ts';
 /** The start of each one-time address. The secret follows. */
 export const ONCE_PATH = '/once/';
 
-const INSTRUCTIONS = `Docket holds the tasks of one owner. You take a task, do it, get it reviewed and hand it over. The owner then accepts it.
+const explain = (
+  version: string,
+): string => `This is Docket ${version}. It holds the tasks of one owner. You take a task, do it, get it reviewed and hand it over. The owner then accepts it.
 
 The flow:
 1. next_task gives you the most urgent task and a secret claim_id. Keep the claim_id. The next steps need it. start_task does the same for a task that you name.
@@ -44,7 +47,7 @@ Docket reads each linked pull request from GitHub. A submission has the head com
 
 Several agents can work at the same time, each on its own task. Your claim is stale after two hours without a call for this task. Another agent can then take the task over with start_task and take_over. During long work, call log_progress to keep it. If you must stop, call release_task and say why.
 
-A task in Ready is the OK to do that work, also when an agent moved it there. It is not an OK for what your own rules forbid, such as a merge, a release or a deployment. Leave these to the owner.
+${READY_RULE}
 
 Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question. Your claim ends, and the task waits for the answer. owner_reply has the last answer or comment of the owner. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
 
@@ -682,7 +685,7 @@ export async function answerMcp(
 ): Promise<Response> {
   const server = new McpServer(
     { name: 'docket', version },
-    { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
+    { capabilities: { tools: {} }, instructions: explain(version) },
   );
   server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: TOOLS }));
   server.server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>

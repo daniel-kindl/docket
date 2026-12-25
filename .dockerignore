@@ -1,0 +1,9 @@
+*
+!.npmrc
+!LICENSE
+!package.json
+!package-lock.json
+!src
+!tsconfig.json
+!tsconfig.server.json
+!vite.config.ts

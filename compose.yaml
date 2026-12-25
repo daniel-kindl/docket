@@ -1,0 +1,24 @@
+# Docket on a home server. README.md has the steps.
+services:
+  docket:
+    image: ghcr.io/daniel-kindl/docket:0.1.0
+    restart: unless-stopped
+    # The owner of the folders below: id -u and id -g
+    user: '1000:1000'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ports:
+      - '8420:8420'
+    environment:
+      # Each address under which you open Docket. The first HTTPS one is in the messages.
+      DOCKET_ORIGINS: http://192.0.2.10:8420,https://docket.example.ts.net
+      DOCKET_TIME_ZONE: Europe/Prague
+      DOCKET_BACKUP: /backup
+      DOCKET_BACKUP_TIME: '03:00'
+      # DOCKET_NTFY_FILE: /secrets/ntfy
+      # DOCKET_GITHUB_TOKEN_FILE: /secrets/github-token
+    volumes:
+      - ./data:/data
+      - ./backup:/backup
+      - ./secrets:/secrets:ro

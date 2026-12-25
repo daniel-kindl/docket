@@ -52,9 +52,12 @@
     "check:lint": "eslint --max-warnings 0 .",
     "check:types": "tsc",
     "check:hints": "node scripts/hints.ts",
+    "check:skills": "node scripts/skills.ts",
     "check:unused": "knip --max-issues 0 --treat-config-hints-as-errors",
     "test:acceptance": "vitest run",
     "test:browser": "playwright test",
+    "container": "node scripts/container.ts",
+    "container:test": "vitest run --config vitest.container.config.ts",
     "real:github": "vitest run --config vitest.real.config.ts",
     "start": "node dist/server/main.js serve"
   },
