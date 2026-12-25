@@ -1,0 +1,458 @@
+// Slice 5: edits with a version, the checklist, the history, long answers and the deletion.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Agent, Docket, type Answer, type Item, type Owner } from '../support/docket.ts';
+import { approve, code, finish, submit } from '../support/steps.ts';
+
+let docket: Docket;
+let owner: Owner;
+let claude: Agent;
+let codex: Agent;
+
+const CLAUDE = { kind: 'agent', name: 'Claude' };
+const CODEX = { kind: 'agent', name: 'Codex' };
+const OWNER = { kind: 'owner' };
+
+async function open(options: { database?: string } = {}): Promise<void> {
+  docket = await Docket.start(options);
+  owner = await docket.login();
+}
+
+beforeEach(async () => {
+  await open();
+  claude = await Agent.connect(docket, (await owner.key('Claude')).key);
+  codex = await Agent.connect(docket, (await owner.key('Codex')).key);
+  await owner.project('Harbor', 'HARB');
+});
+
+afterEach(async () => {
+  await docket.stop();
+});
+
+async function read(path: string): Promise<unknown> {
+  return (await owner.get(path)).json();
+}
+
+async function edit(id: string, changes: unknown, version?: number): Promise<Answer> {
+  return owner.send('PATCH', `/api/tasks/${id}`, { changes, version });
+}
+
+async function checklist(id: string): Promise<Item[]> {
+  return (await codex.use('get_task', { task: id })).data.checklist;
+}
+
+describe('update_task', () => {
+  it('sets, keeps and clears fields', async () => {
+    const id = await owner.task('HARB', 'Old', 'Old text', { priority: 'high', due: '2027-01-31' });
+    const updated = await claude.use('update_task', {
+      task: id,
+      version: 1,
+      changes: { title: 'New', labels: ['map'], links: [{ url: 'https://example.com' }] },
+    });
+    expect(updated.data).toMatchObject({ task: id, version: 2, category: 'ready' });
+    expect((await claude.use('get_task', { task: id })).data).toMatchObject({
+      task: { title: 'New', description: 'Old text', priority: 'high', due: '2027-01-31' },
+      labels: ['map'],
+    });
+    const cleared = await claude.use('update_task', {
+      task: id,
+      version: 2,
+      changes: { description: null, priority: null, due: null, labels: null, links: null },
+    });
+    expect(cleared.data.version).toBe(3);
+    expect((await claude.use('get_task', { task: id })).data).toMatchObject({
+      task: { title: 'New', description: '', priority: 'normal', due: null },
+      labels: [],
+      links: [],
+    });
+  });
+
+  it('refuses what is not complete or not allowed', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const other = await owner.task('HARB', 'Other');
+    const { claim_id: claim } = (await claude.use('start_task', { task: other })).data;
+    const tries: [Record<string, unknown>, string][] = [
+      [{ changes: {} }, 'invalid_input'],
+      [{ changes: { title: null }, version: 1 }, 'invalid_input'],
+      [{ changes: { title: 'No version' } }, 'invalid_input'],
+      [{ changes: { description: 'No version' } }, 'invalid_input'],
+      [{ changes: { checklist: [] } }, 'invalid_input'],
+      [{ changes: { project: 'DOCK' } }, 'invalid_input'],
+      [{ changes: { category: 'done' } }, 'invalid_input'],
+      [{ changes: { priority: 'low' }, claim_id: claim }, 'claim_ended'],
+      [{ changes: { blocked_by: ['HARB-9'] } }, 'not_found'],
+    ];
+    for (const [input, expected] of tries) {
+      expect(code(await claude.use('update_task', { task: id, ...input }))).toBe(expected);
+    }
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ version: 1, activity: [{}] });
+  });
+
+  it('AC-021 in part: keeps the claim alive with the claim_id only', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const { claim_id: claim } = (await claude.use('next_task')).data;
+    docket.advance(100);
+    const change = { task: id, changes: { priority: 'low' } };
+    expect(code(await claude.use('update_task', { ...change, claim_id: claim }))).toBe('ok');
+    docket.advance(100);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ stale: false });
+    await claude.use('update_task', { task: id, changes: { priority: 'high' } });
+    docket.advance(20);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ stale: true });
+  });
+
+  it('is not possible for an agent in a finished task yet', async () => {
+    const id = await owner.task('HARB', 'A task');
+    await owner.post(`/api/tasks/${id}/complete`);
+    const change = { task: id, changes: { priority: 'low' } };
+    expect(code(await claude.use('update_task', change))).toBe('not_allowed');
+    expect((await edit(id, { priority: 'low' })).status).toBe(200);
+  });
+});
+
+describe('AC-017: two edits of the same version', () => {
+  it('end with one saved and one refused, which gets the current text', async () => {
+    const id = await owner.task('HARB', 'A task', 'First');
+    expect((await edit(id, { description: 'By the owner' }, 1)).status).toBe(200);
+    const late = await claude.use('update_task', {
+      task: id,
+      version: 1,
+      changes: { description: 'By the agent', priority: 'low' },
+    });
+    expect(late.data.error).toMatchObject({
+      code: 'version_conflict',
+      current: { version: 2, title: 'A task', description: 'By the owner', checklist: [] },
+    });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      description: 'By the owner',
+      priority: 'normal',
+    });
+
+    const change = { task: id, version: 2, changes: { description: 'By the agent' } };
+    expect(code(await claude.use('update_task', change))).toBe('ok');
+    const refused = await edit(id, { title: 'Late' }, 2);
+    expect(refused.status).toBe(409);
+    expect(refused.json()).toMatchObject({
+      error: { code: 'version_conflict', current: { version: 3, description: 'By the agent' } },
+    });
+    // A field without a version is not affected.
+    expect((await edit(id, { due: '2027-02-01' })).status).toBe(200);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ version: 3 });
+  });
+
+  it('do not mix up the items of a checklist', async () => {
+    const id = await owner.task('HARB', 'A task');
+    await edit(id, { checklist: [{ text: 'One' }, { text: 'Two' }, { text: 'Three' }] }, 1);
+    const { claim_id: claim } = (await claude.use('next_task')).data;
+    expect(await checklist(id)).toMatchObject([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    expect((await claude.use('log_progress', { claim_id: claim, tick: [2] })).data.version).toBe(3);
+
+    // The owner did not see the tick, so the edit is refused and the tick stays.
+    const items = [
+      { id: 3, text: 'Three' },
+      { id: 2, text: 'Two, but better' },
+      { id: 1, text: 'One' },
+    ];
+    expect((await edit(id, { checklist: items }, 2)).status).toBe(409);
+    expect((await edit(id, { checklist: items }, 3)).status).toBe(200);
+    expect(await checklist(id)).toEqual([
+      { id: 3, text: 'Three', done: false },
+      { id: 4, text: 'Two, but better', done: false },
+      { id: 1, text: 'One', done: false },
+    ]);
+
+    const tick = async (tick: number[]): Promise<string> =>
+      code(await claude.use('log_progress', { claim_id: claim, note: 'N', tick }));
+    expect(await tick([2])).toBe('invalid_input');
+    expect(await tick([1, 2])).toBe('invalid_input');
+    expect(await tick([1])).toBe('ok');
+    expect(await checklist(id)).toMatchObject([
+      { id: 3, done: false },
+      { id: 4, done: false },
+      { id: 1, done: true },
+    ]);
+    // A refused tick saves no note.
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ notes: [{ text: 'N' }] });
+    expect((await read(`/api/tasks/${id}`)) as { notes: unknown[] }).toHaveProperty(
+      'notes.length',
+      1,
+    );
+  });
+
+  it('keep the tick of an item, and refuse a wrong or a repeated ID', async () => {
+    const id = await owner.task('HARB', 'A task');
+    await edit(id, { checklist: [{ text: 'One', done: true }] }, 1);
+    await edit(id, { checklist: [{ id: 1, text: 'One' }, { text: 'Two' }] }, 2);
+    const items = [
+      { id: 1, text: 'One', done: true },
+      { id: 2, text: 'Two', done: false },
+    ];
+    expect(await checklist(id)).toEqual(items);
+    expect((await edit(id, { checklist: [{ id: 7, text: 'One' }] }, 3)).status).toBe(400);
+    expect((await edit(id, { checklist: [items[0], items[0]] }, 3)).status).toBe(400);
+    expect((await edit(id, { checklist: [{ id: 1, text: 'One', done: false }] }, 3)).status).toBe(
+      200,
+    );
+    // The ID of a removed item is never used again.
+    await edit(id, { checklist: [{ id: 1, text: 'One' }, { text: 'Three' }] }, 4);
+    expect(await checklist(id)).toMatchObject([{ id: 1, done: false }, { id: 3 }]);
+  });
+});
+
+it('AC-025 in part: an open item keeps a task from Done, and the error lists all reasons', async () => {
+  const id = await owner.task('HARB', 'A task');
+  await edit(id, { checklist: [{ text: 'Test on the phone' }] }, 1);
+  const { claim_id: claim } = (await claude.use('next_task')).data;
+  await submit(claude, claim);
+  const all = await claude.use('finish_task', {
+    claim_id: claim,
+    summary: 'S',
+    how_to_check: 'H',
+    ui_change: true,
+  });
+  expect(all.data.error).toMatchObject({ code: 'not_ready_to_finish' });
+  expect(all.data.error.message).toMatch(/approval/);
+  expect(all.data.error.message).toMatch(/checklist/);
+  expect(all.data.error.message).toMatch(/image/);
+  await approve(codex, id);
+  const open = await finish(claude, claim);
+  expect(code(open)).toBe('not_ready_to_finish');
+  expect(open.data.error.message).toContain('checklist');
+  expect(open.data.error.next).toContain('log_progress');
+  await claude.use('log_progress', { claim_id: claim, tick: [1] });
+  expect(code(await finish(claude, claim))).toBe('ok');
+});
+
+it('AC-007: the history has each change with its actor and both values', async () => {
+  const id = await owner.task('HARB', 'Tides', 'Old text');
+  const blocker = await owner.task('HARB', 'Blocker');
+  docket.advance(1);
+  const change = { task: id, version: 1, changes: { description: 'New text' } };
+  await claude.use('update_task', change);
+  docket.advance(1);
+  await codex.use('update_task', { task: id, changes: { due: '2027-02-01' } });
+  docket.advance(1);
+  await edit(id, { due: '2027-03-01', priority: 'urgent', labels: ['map', 'night'] });
+  docket.advance(1);
+  await edit(id, { checklist: [{ text: 'One' }, { text: 'Two' }] }, 2);
+  docket.advance(1);
+  const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+  docket.advance(1);
+  await claude.use('log_progress', { claim_id: claim, tick: [2] });
+  await claude.use('update_task', { task: id, claim_id: claim, changes: { due: '2027-03-01' } });
+  docket.advance(1);
+  await claude.use('update_task', {
+    task: id,
+    claim_id: claim,
+    changes: { blocked_by: [blocker] },
+  });
+  docket.advance(1);
+  await claude.use('cancel_task', { task: id, claim_id: claim, reason: 'No use' });
+  const entry = (by: object, field: string, old: string, value: string): unknown =>
+    expect.objectContaining({ by, change: { field, old, new: value } });
+  const { activity } = (await read(`/api/tasks/${id}`)) as { activity: { text: string }[] };
+  expect(activity.toReversed()).toEqual([
+    expect.objectContaining({ by: OWNER, text: 'Created in Ready' }),
+    entry(CLAUDE, 'description', 'Old text', 'New text'),
+    entry(CODEX, 'due', '', '2027-02-01'),
+    entry(OWNER, 'priority', 'normal', 'urgent'),
+    entry(OWNER, 'due', '2027-02-01', '2027-03-01'),
+    entry(OWNER, 'labels', '', 'map, night'),
+    entry(OWNER, 'checklist', '', '[ ] One\n[ ] Two'),
+    entry({ ...CLAUDE, claim: 1 }, 'category', 'ready', 'active'),
+    entry({ ...CLAUDE, claim: 1 }, 'checklist', '[ ] One\n[ ] Two', '[ ] One\n[x] Two'),
+    entry({ ...CLAUDE, claim: 1 }, 'blocked_by', '', blocker),
+    entry({ ...CLAUDE, claim: 1 }, 'category', 'active', 'cancelled'),
+  ]);
+  expect(activity[0]).toMatchObject({ text: 'Cancelled the task', details: ['No use'] });
+  expect(activity.map((line) => line.text)).toContain('Changed the description');
+});
+
+describe('AC-015 in part: a long answer', () => {
+  it('stays under the limit, and its cursors return the rest once', async () => {
+    const quotes = (count: number): string => '"'.repeat(count);
+    const items = Array.from({ length: 50 }, (_, index) => ({
+      text: `${index} `.padEnd(50, '"'),
+    }));
+    const links = Array.from({ length: 20 }, (_, index) => ({
+      url: `https://example.com/${index}/`.padEnd(1_000, 'a'),
+      label: quotes(100),
+    }));
+    const labels = Array.from({ length: 20 }, (_, index) => `${index} `.padEnd(40, '"'));
+    const created = await claude.use('create_tasks', {
+      tasks: [
+        ...Array.from({ length: 20 }, (_, index) => ({
+          ref: `b${index}`,
+          project: 'HARB',
+          title: quotes(200),
+        })),
+        {
+          ref: 'long',
+          project: 'HARB',
+          title: quotes(200),
+          description: quotes(5_000),
+          checklist: items,
+          links,
+          labels,
+          blocked_by: Array.from({ length: 20 }, (_, index) => `ref:b${index}`),
+        },
+      ],
+    });
+    expect(JSON.stringify(created.data).length).toBeLessThanOrEqual(20_000);
+    const task = 'HARB-21';
+    const late = { task, version: 9, changes: { title: 'Late' } };
+    const conflict = await claude.use('update_task', late);
+    expect(code(conflict)).toBe('version_conflict');
+    expect(JSON.stringify(conflict.data).length).toBeLessThanOrEqual(20_000);
+
+    await edit(task, { blocked_by: null });
+    await claude.use('move_task', { task, to: 'ready' });
+    const first = await claude.use('next_task');
+    const { claim_id: claim } = first.data;
+    for (let number = 1; number <= 30; number++) {
+      await claude.use('log_progress', { claim_id: claim, note: `${number} `.padEnd(1_000, '"') });
+    }
+    const seen = { checklist: [], links: [], labels: [], notes: [] } as Record<string, unknown[]>;
+    const { activity } = (await read(`/api/tasks/${task}`)) as { activity: unknown[] };
+    let answer = await codex.use('get_task', { task });
+    expect(answer.data.task?.description).toBe(quotes(5_000));
+    let count = 0;
+    for (;;) {
+      expect(JSON.stringify(answer.data).length).toBeLessThanOrEqual(20_000);
+      for (const [name, entries] of Object.entries(seen)) {
+        entries.push(...((answer.data as unknown as Record<string, unknown[]>)[name] ?? []));
+      }
+      const { cursor } = answer.data;
+      if (cursor === null || ++count > 20) {
+        break;
+      }
+      answer = await codex.use('get_task', { task, cursor });
+      expect(answer.data.task).toMatchObject({ id: task });
+    }
+    expect(count).toBeGreaterThan(1);
+    expect(seen['checklist']).toMatchObject(items);
+    expect(seen['links']).toEqual(links);
+    expect(seen['labels']).toEqual(labels);
+    const numbers = (seen['notes'] as { text: string }[]).map((note) => parseInt(note.text, 10));
+    expect(numbers).toEqual(Array.from({ length: 30 }, (_, index) => 30 - index));
+    // Reading changes nothing.
+    expect(await read(`/api/tasks/${task}`)).toMatchObject({ activity });
+  });
+
+  it('refuses a cursor of an earlier state and a wrong one', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const { claim_id: claim } = (await claude.use('next_task')).data;
+    for (let number = 1; number <= 30; number++) {
+      await claude.use('log_progress', { claim_id: claim, note: '"'.repeat(1_000) });
+    }
+    const { cursor } = (await codex.use('get_task', { task: id })).data;
+    expect(cursor).toEqual(expect.any(String));
+    expect(code(await codex.use('get_task', { task: id, cursor }))).toBe('ok');
+    await claude.use('log_progress', { claim_id: claim, note: 'New' });
+    const old = await codex.use('get_task', { task: id, cursor });
+    expect(old.data.error).toMatchObject({ code: 'invalid_input' });
+    expect(old.data.error.message).toContain('cursor');
+    expect(code(await codex.use('get_task', { task: id, cursor: 'x' }))).toBe('invalid_input');
+  });
+});
+
+describe('AC-006 in part: the deletion of a task', () => {
+  it('removes its text everywhere, and unblocks what it blocked', async () => {
+    const marker = 'zebramarker';
+    const id = await owner.task('HARB', marker, marker);
+    const waiting = await owner.task('HARB', 'Waiting');
+    await edit(waiting, { blocked_by: [id] });
+    await edit(
+      id,
+      {
+        description: 'Other',
+        checklist: [{ text: marker }],
+        labels: [marker],
+        links: [{ url: `https://example.com/${marker}` }],
+      },
+      1,
+    );
+    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+    const note = { claim_id: claim, note: marker, request_id: marker };
+    await claude.use('log_progress', note);
+    await claude.use('submit_for_review', { claim_id: claim, revision: marker, note: marker });
+    const review = { task: id, submission: 1, reviewer: marker, outcome: 'request_changes' };
+    await codex.use('record_review', { ...review, findings: [marker] });
+    await claude.use('ask_owner', { claim_id: claim, question: marker, options: [marker] });
+    await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: marker });
+    const { claim_id: second } = (await claude.use('next_task')).data;
+    await claude.use('cancel_task', { task: id, claim_id: second, reason: marker });
+    expect(code(await codex.use('next_task'))).toBe('ok');
+
+    expect(docket.storedBytes()).toContain(marker);
+    expect((await owner.send('DELETE', `/api/tasks/${id}`)).status).toBe(200);
+    expect(docket.storedBytes()).not.toContain(marker);
+    expect((await owner.get(`/api/tasks/${id}`)).status).toBe(404);
+    expect((await owner.send('DELETE', `/api/tasks/${id}`)).status).toBe(404);
+    expect(code(await codex.use('get_task', { task: id }))).toBe('not_found');
+    expect(code(await claude.use('log_progress', { claim_id: second }))).toBe('claim_ended');
+    expect(await read('/api/home')).toMatchObject({ cancelled: [] });
+    const project = await owner.get('/api/projects/HARB');
+    expect(project.json()).toMatchObject({
+      tasks: [{ id: waiting, blocked: false }],
+      deleted: [{ kind: 'task', by: OWNER, at: '2027-01-04T09:00:00.000Z' }],
+    });
+    expect(project.text).not.toContain(marker);
+    expect(docket.log).not.toContain(marker);
+    expect(docket.log).toMatch(/"action":"delete_task","id":"HARB-1","result":"ok"/);
+
+    // The number is not used again.
+    expect(await owner.task('HARB', 'Next')).toBe('HARB-3');
+  });
+
+  it('makes a task startable that only this one blocked', async () => {
+    const blocker = await owner.task('HARB', 'Blocker', '', { priority: 'low' });
+    const waiting = await owner.task('HARB', 'Waiting');
+    await edit(waiting, { blocked_by: [blocker] });
+    expect(code(await claude.use('start_task', { task: waiting }))).toBe('not_startable');
+    docket.advance(1);
+    await owner.send('DELETE', `/api/tasks/${blocker}`);
+    expect(await read(`/api/tasks/${waiting}`)).toMatchObject({
+      blocked_by: [],
+      activity: [{ by: OWNER, change: { field: 'blocked_by', old: blocker, new: '' } }, {}, {}],
+    });
+    expect((await claude.use('next_task')).data.task?.id).toBe(waiting);
+  });
+
+  it('answers a late edit without the old text', async () => {
+    const id = await owner.task('HARB', 'Gone', 'Secret text');
+    const late = { task: id, version: 7, changes: { title: 'New' }, request_id: 'r' };
+    expect(code(await claude.use('update_task', late))).toBe('version_conflict');
+    await owner.send('DELETE', `/api/tasks/${id}`);
+    const again = await claude.use('update_task', late);
+    expect(code(again)).toBe('not_found');
+    expect(JSON.stringify(again.data)).not.toContain('Secret');
+  });
+});
+
+it('AC-060 in part: updates a database of version 3 and keeps its data', async () => {
+  await docket.stop();
+  await open({ database: 'version-3.sql' });
+  codex = await Agent.connect(docket, (await owner.key('New agent')).key);
+  expect(await read('/api/tasks/HARB-1')).toMatchObject({
+    category: 'done',
+    priority: 'high',
+    due: '2027-01-31',
+    version: 1,
+    checklist: [],
+    labels: [],
+    links: [],
+    blocked_by: [],
+    handover: { review: { submission: 2 } },
+    owner_reply: { text: 'Once more' },
+  });
+  expect(await read('/api/home')).toMatchObject({
+    questions: [{ id: 'HARB-2', question: { options: ['A', 'B'] } }],
+    cancelled: [{ id: 'HARB-4', cancellation: { reason: 'No use' } }],
+  });
+  const change = { task: 'HARB-3', version: 1, changes: { checklist: [{ text: 'One' }] } };
+  expect(code(await codex.use('update_task', change))).toBe('ok');
+  for (const id of ['HARB-1', 'HARB-2']) {
+    expect((await owner.send('DELETE', `/api/tasks/${id}`)).status).toBe(200);
+  }
+  expect((await codex.use('next_task')).data.checklist).toMatchObject([{ id: 1, text: 'One' }]);
+});

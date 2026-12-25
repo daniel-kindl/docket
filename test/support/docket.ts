@@ -332,6 +332,15 @@ interface TaskData {
   description: string;
   priority: string;
   due: string | null;
+  version: number;
+  /** The name of a new task in its call. */
+  ref?: string;
+}
+
+export interface Item {
+  id: number;
+  text: string;
+  done: boolean;
 }
 
 interface NoteData {
@@ -346,6 +355,13 @@ interface ToolData {
   tasks: [TaskData, ...TaskData[]];
   claim_id: string;
   category: string;
+  version: number;
+  checklist: Item[];
+  labels: string[];
+  links: unknown[];
+  blocked_by: unknown[];
+  /** Reads the rest of a long answer. */
+  cursor: string | null;
   submission: number;
   review: unknown;
   /** The newest first. */
@@ -360,7 +376,7 @@ interface ToolData {
   stale: { id: string }[];
   stale_total: number;
   next: string;
-  error: { code: string; message: string; next: string };
+  error: { code: string; message: string; next: string; current?: unknown };
 }
 
 export interface ToolResult {
