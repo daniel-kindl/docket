@@ -9,6 +9,7 @@ import {
   type ChecklistItem,
   type Comment,
   type FieldChange,
+  type Filter,
   type Handover,
   type Home,
   type Image,
@@ -47,7 +48,16 @@ import {
   uniqueLinks,
 } from './content.ts';
 import { clearLog, type Db } from './database.ts';
+import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
+import {
+  filterCondition,
+  findTasks,
+  fold,
+  STALE_AFTER,
+  type Condition,
+  type Found,
+} from './find.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
@@ -128,7 +138,6 @@ const TASKS = `
   LEFT JOIN keys AS holders ON holders.number = claims.key
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
-const STALE_AFTER = 2 * 60 * 60 * 1000;
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
 const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
@@ -283,6 +292,7 @@ export class Rules {
     private readonly now: Clock,
     private readonly files: ImageFiles,
     private readonly time: TimeLog,
+    private readonly days: Days,
 
     /** Runs after each change that is stored. */
     private readonly onChange: () => void,
@@ -442,8 +452,6 @@ export class Rules {
 
   /** A label has one spelling in a project: the first one. */
   private spellLabels(project: string, labels: string[]): string[] {
-    // SQLite compares only the letters A to Z without case.
-    const fold = (label: string): string => label.toLowerCase();
     const known = this.db
       .prepare<[string], string>(
         `SELECT value FROM tasks, json_each(tasks.labels)
@@ -717,6 +725,7 @@ export class Rules {
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
       this.forgetPulls();
       this.forgetRef(id);
+      this.scrubSearch();
       this.db
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
         .run(project, at);
@@ -1399,32 +1408,73 @@ export class Rules {
 
   // Claims. One transaction for each call, so only one agent gets a task.
 
+  /** All tasks that a query and a filter select. */
+  find(input: { query?: string | undefined; filter?: Filter | undefined }): Found {
+    return findTasks(this.db, input, { now: this.now().toISOString(), days: this.days });
+  }
+
+  /** The rows of these tasks, in their order. */
+  listRows(ids: string[]): TaskRow[] {
+    const now = this.now().toISOString();
+    const rows = new Map(
+      this.db
+        .prepare<[string], TaskColumns>(
+          `${TASKS} WHERE tasks.id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(ids))
+        .map((row) => [row.id, toRow(row, now)]),
+    );
+    return ids.flatMap((id) => rows.get(id) ?? []);
+  }
+
+  /** The tasks that `next_task` can take from: all, or those of a project or with a label. */
+  private selection(
+    { project, label }: ToolInput<'next_task'>,
+    filter: Filter,
+    now: string,
+  ): Condition {
+    if (project !== undefined) {
+      this.projects.find(project);
+    }
+    return filterCondition(
+      this.db,
+      {
+        ...filter,
+        ...(project === undefined ? {} : { projects: [project] }),
+        ...(label === undefined ? {} : { labels: [label] }),
+      },
+      { now, days: this.days },
+    );
+  }
+
   /** Claims the first startable task: the returned ones first, then in the order of work. */
-  nextTask(key: AgentKey): NewClaim | undefined {
+  nextTask(limit: ToolInput<'next_task'>, key: AgentKey): NewClaim | undefined {
     return this.change((at) => {
+      const { where, values } = this.selection(limit, {}, at);
       const id = this.db
-        .prepare<[], string>(
-          `SELECT id FROM tasks WHERE category = 'ready'
+        .prepare<(string | number)[], string>(
+          `SELECT id FROM tasks WHERE ${where} AND category = 'ready'
            AND project NOT IN (${ARCHIVED_PROJECTS}) AND NOT EXISTS (
              SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL
            ) AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS}) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
         )
         .pluck()
-        .get();
+        .get(...values);
       return id === undefined ? undefined : this.claim(id, 'ready', key, at);
     });
   }
 
   /** The first stale tasks in the order of work, and how many there are. */
-  listStale(): { tasks: TaskRow[]; total: number } {
+  listStale(limit: ToolInput<'next_task'>): { tasks: TaskRow[]; total: number } {
     const now = this.now().toISOString();
+    // The condition of `find`, so that both list the same tasks.
+    const { where, values } = this.selection(limit, { claim: 'stale' }, now);
     const stale = this.db
-      .prepare<[], TaskColumns>(
-        `${TASKS} WHERE claims.task IS NOT NULL AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+      .prepare<(string | number)[], TaskColumns>(
+        `${TASKS} WHERE ${where} AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          ORDER BY ${WORK_ORDER}`,
       )
-      .all()
-      .filter((row) => isStale(row, now));
+      .all(...values);
     return {
       tasks: stale.slice(0, STALE_LIST).map((row) => toRow(row, now)),
       total: stale.length,
@@ -1673,7 +1723,9 @@ export class Rules {
         .prepare<[number], string>('DELETE FROM comments WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
-      return this.recordDeletion('comment', number, id, at);
+      const task = this.recordDeletion('comment', number, id, at);
+      this.scrubSearch();
+      return task;
     };
     const task = this.change(remove, () => {
       isGone = clearLog(this.db);
@@ -1689,13 +1741,23 @@ export class Rules {
         .prepare<[number], string>('DELETE FROM images WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
-      return this.recordDeletion('image', number, id, at);
+      const task = this.recordDeletion('image', number, id, at);
+      this.scrubSearch();
+      return task;
     };
     const task = this.change(remove, () => {
       this.files.removeDeleted([number]);
       isGone = clearLog(this.db);
     });
     return { task, isGone };
+  }
+
+  /**
+   * The index of the search keeps parts of deleted words where its pages divide, also with
+   * secure-delete. Only a new index from the stored entries has none (SPEC.md, R-006).
+   */
+  private scrubSearch(): void {
+    this.db.prepare(`INSERT INTO search (search) VALUES ('rebuild')`).run();
   }
 
   private recordDeletion(

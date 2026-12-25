@@ -74,6 +74,9 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
   const [path] = useLocation();
   return (
     <>
+      <NavLink href="/search" onClick={onClick}>
+        Search
+      </NavLink>
       <NavLink
         href="/projects"
         isCurrent={path.startsWith('/projects') && !path.endsWith('/board')}
@@ -126,11 +129,43 @@ function Below({
   );
 }
 
+/** The key `/` goes to the search, when no field takes it and no dialog is open. */
+function useSearchKey(): void {
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    const open = (event: KeyboardEvent): void => {
+      const { key, ctrlKey, metaKey, altKey, target } = event;
+      if (key !== '/' || ctrlKey || metaKey || altKey) {
+        return;
+      }
+      const isField =
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable]') !== null;
+      if (isField || document.querySelector('dialog[open]') !== null) {
+        return;
+      }
+      event.preventDefault();
+      // The field is there on the search page only.
+      const field = document.getElementById('search');
+      if (field === null) {
+        navigate('/search');
+      } else {
+        field.focus();
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [navigate]);
+}
+
 export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path] = useLocation();
   const { data } = useQuery(queries.home);
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
+  useSearchKey();
   const withLogout = data?.login === true;
   return (
     <div className="shell">

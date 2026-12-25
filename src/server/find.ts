@@ -1,0 +1,290 @@
+// Which tasks a filter and a search select, as SQL (SPEC.md, R-034, R-043). Each value of a caller
+// is bound, so none of it is read as SQL or as the query syntax of the index.
+import { isTaskId, type DayWord, type Filter, type Period } from '../shared/schemas.ts';
+import type { Db } from './database.ts';
+import type { Days } from './days.ts';
+import { Refusal } from './errors.ts';
+import { WORK_ORDER } from './order.ts';
+import { ARCHIVED_PROJECTS } from './projects.ts';
+
+/** A claim without activity for this long is stale (SPEC.md, R-021). */
+export const STALE_AFTER = 2 * 60 * 60 * 1000;
+
+/** Labels that differ in small and capital letters only are one. SQLite folds only A to Z. */
+export const fold = (label: string): string => label.toLowerCase();
+
+const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
+
+/** A part of a WHERE clause about the table `tasks`, and the values of its placeholders. */
+export interface Condition {
+  where: string;
+  values: (string | number)[];
+}
+
+/** The moment, and the time zone of the days. */
+export interface Moment {
+  now: string;
+  days: Days;
+}
+
+const inList = (column: string, list: (string | number)[]): Condition => ({
+  where: `${column} IN (SELECT value FROM json_each(?))`,
+  values: [JSON.stringify(list)],
+});
+
+const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
+  where:
+    conditions.length === 0
+      ? '1'
+      : `(${conditions.map(({ where }) => where).join(` ${operator} `)})`,
+  values: conditions.flatMap(({ values }) => values),
+});
+
+/** Each word of the text must be somewhere in the task, also as the start of a longer word. */
+function textCondition(text: string): Condition {
+  const words = text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  if (words.length === 0) {
+    return { where: '0', values: [] };
+  }
+  return join(
+    [...new Set(words)].map((word) => ({
+      where: 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)',
+      values: [`"${word.replaceAll('"', '""')}"*`],
+    })),
+    'AND',
+  );
+}
+
+/** The task that a text names by its ID, if it is one. */
+const namedBy = (text: string | undefined): string | undefined =>
+  text !== undefined && isTaskId(text) ? text.toUpperCase() : undefined;
+
+function searchCondition(text: string): Condition {
+  const id = namedBy(text);
+  const words = textCondition(text);
+  return id === undefined ? words : join([{ where: 'tasks.id = ?', values: [id] }, words], 'OR');
+}
+
+function periodOf(word: DayWord, { now, days }: Moment): Period {
+  const today = days.toLocal(now).slice(0, 10);
+  const day = (shift: number): Period => {
+    const at = days.add(today, shift);
+    return { from: at, to: at };
+  };
+  const week = (shift: number): Period => {
+    const from = days.add(days.weekOf(now).from, 7 * shift);
+    return { from, to: days.add(from, 6) };
+  };
+  switch (word) {
+    case 'yesterday':
+      return day(-1);
+    case 'today':
+      return day(0);
+    case 'tomorrow':
+      return day(1);
+    case 'last_week':
+      return week(-1);
+    case 'this_week':
+      return week(0);
+    case 'next_week':
+      return week(1);
+    case 'last_month':
+      return days.monthOf(today, -1);
+    case 'this_month':
+      return days.monthOf(today, 0);
+    case 'next_month':
+      return days.monthOf(today, 1);
+  }
+}
+
+function dueCondition(due: NonNullable<Filter['due']>, moment: Moment): Condition {
+  if (due === 'none') {
+    return { where: 'tasks.due IS NULL', values: [] };
+  }
+  if (due === 'overdue') {
+    const today = moment.days.toLocal(moment.now).slice(0, 10);
+    return { where: `(tasks.due < ? AND NOT ${FINISHED})`, values: [today] };
+  }
+  const { from, to } = typeof due === 'string' ? periodOf(due, moment) : due;
+  return join(
+    [
+      { where: 'tasks.due IS NOT NULL', values: [] },
+      ...(from === undefined ? [] : [{ where: 'tasks.due >= ?', values: [from] }]),
+      ...(to === undefined ? [] : [{ where: 'tasks.due <= ?', values: [to] }]),
+    ],
+    'AND',
+  );
+}
+
+function completedCondition(
+  completed: NonNullable<Filter['completed']>,
+  moment: Moment,
+): Condition {
+  const { from, to } = typeof completed === 'string' ? periodOf(completed, moment) : completed;
+  const { days } = moment;
+  const start = (day: string): string => new Date(days.startOf(day)).toISOString();
+  return join(
+    [
+      { where: `tasks.category = 'completed'`, values: [] },
+      ...(from === undefined ? [] : [{ where: 'tasks.since >= ?', values: [start(from)] }]),
+      ...(to === undefined ? [] : [{ where: 'tasks.since < ?', values: [start(days.add(to, 1))] }]),
+    ],
+    'AND',
+  );
+}
+
+function claimCondition(state: NonNullable<Filter['claim']>, { now }: Moment): Condition {
+  const open = 'SELECT 1 FROM claims WHERE task = tasks.id AND ended_at IS NULL';
+  if (state === 'none') {
+    return { where: `NOT EXISTS (${open})`, values: [] };
+  }
+  // The same border as for the rows: stale from the moment when two hours have passed.
+  const border = new Date(Date.parse(now) - STALE_AFTER).toISOString();
+  const compare = state === 'stale' ? '<=' : '>';
+  return { where: `EXISTS (${open} AND active_at ${compare} ?)`, values: [border] };
+}
+
+const SEE_PROJECTS = 'Call list_projects to see what there is, or leave the value out.';
+// No tool lists the keys.
+const SEE_KEYS = 'Use a name that answers show in created_by, or leave the name out.';
+
+function missing(field: string, thing: string, next = SEE_PROJECTS): Refusal {
+  return new Refusal('not_found', `filter.${field}: there is no ${thing}.`, next);
+}
+
+/** A filter that names a thing which does not exist is a mistake, not an empty result. */
+function checkNamed(db: Db, field: string, thing: string, sql: string, list: unknown[]): void {
+  const statement = db.prepare<[unknown], number>(sql).pluck();
+  for (const value of list) {
+    if (statement.get(value) === undefined) {
+      throw missing(field, `${thing} ${String(value)}`);
+    }
+  }
+}
+
+function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): Condition {
+  const find = db.prepare<[string], number>('SELECT number FROM keys WHERE name = ?').pluck();
+  return join(
+    creators.map((creator) => {
+      if (creator.kind !== 'agent' || creator.name === undefined) {
+        return { where: 'tasks.actor = ?', values: [creator.kind] };
+      }
+      const key = find.get(creator.name);
+      if (key === undefined) {
+        throw missing('created_by', `key with the name ${creator.name}`, SEE_KEYS);
+      }
+      return { where: `(tasks.actor = 'agent' AND tasks.key = ?)`, values: [key] };
+    }),
+    'OR',
+  );
+}
+
+/** Each label in a spelling that a task has. */
+function labelCondition(db: Db, labels: string[]): Condition {
+  const wanted = new Set(labels.map(fold));
+  const spellings = db
+    .prepare<[], string>('SELECT DISTINCT value FROM tasks, json_each(tasks.labels)')
+    .pluck()
+    .all()
+    .filter((label) => wanted.has(fold(label)));
+  const own = inList('value', spellings);
+  return {
+    where: `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`,
+    values: own.values,
+  };
+}
+
+/** All fields of a filter. It does not leave out the tasks of archived projects. */
+export function filterCondition(db: Db, filter: Filter, moment: Moment): Condition {
+  const { workspaces, projects, statuses, text, categories, priorities } = filter;
+  const { labels, due, completed, created_by, claim } = filter;
+  const conditions: Condition[] = [];
+  if (workspaces !== undefined) {
+    const sql = 'SELECT 1 FROM workspaces WHERE number = ?';
+    checkNamed(db, 'workspaces', 'workspace', sql, workspaces);
+    const own = inList('workspace', workspaces);
+    conditions.push({
+      where: `tasks.project IN (SELECT key FROM projects WHERE ${own.where})`,
+      values: own.values,
+    });
+  }
+  if (projects !== undefined) {
+    checkNamed(db, 'projects', 'project', 'SELECT 1 FROM projects WHERE key = ?', projects);
+    conditions.push(inList('tasks.project', projects));
+  }
+  if (statuses !== undefined) {
+    checkNamed(db, 'statuses', 'status', 'SELECT 1 FROM statuses WHERE number = ?', statuses);
+    conditions.push(inList('tasks.status', statuses));
+  }
+  if (text !== undefined) {
+    conditions.push(searchCondition(text));
+  }
+  if (categories !== undefined) {
+    conditions.push(inList('tasks.category', categories));
+  }
+  if (priorities !== undefined) {
+    conditions.push(inList('tasks.priority', priorities));
+  }
+  if (labels !== undefined) {
+    conditions.push(labelCondition(db, labels));
+  }
+  if (due !== undefined) {
+    conditions.push(dueCondition(due, moment));
+  }
+  if (completed !== undefined) {
+    conditions.push(completedCondition(completed, moment));
+  }
+  if (created_by !== undefined) {
+    conditions.push(creatorCondition(db, created_by));
+  }
+  if (claim !== undefined) {
+    conditions.push(claimCondition(claim, moment));
+  }
+  return join(conditions, 'AND');
+}
+
+export interface Found {
+  /** The IDs of all found tasks, in their order. */
+  ids: string[];
+  /** The task that the query names by its ID, when it is one of them. */
+  opens: string | null;
+}
+
+/**
+ * The named task first, then the unfinished ones in the order of work, then the finished ones with
+ * the newest first. A task of an archived project is found only when the filter names the project,
+ * or the query is its ID.
+ */
+export function findTasks(
+  db: Db,
+  { query, filter = {} }: { query?: string | undefined; filter?: Filter | undefined },
+  moment: Moment,
+): Found {
+  const named = namedBy(query) ?? '';
+  const shown = join(
+    [
+      { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] },
+      inList('tasks.project', filter.projects ?? []),
+      { where: 'tasks.id = ?', values: [named] },
+    ],
+    'OR',
+  );
+  const { where, values } = join(
+    [
+      ...(query === undefined ? [] : [searchCondition(query)]),
+      filterCondition(db, filter, moment),
+      shown,
+    ],
+    'AND',
+  );
+  const ids = db
+    .prepare<(string | number)[], string>(
+      `SELECT tasks.id FROM tasks WHERE ${where}
+       ORDER BY tasks.id = ? DESC, ${FINISHED},
+         CASE WHEN ${FINISHED} THEN tasks.since END DESC,
+         CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`,
+    )
+    .pluck()
+    .all(...values, named);
+  return { ids, opens: ids[0] === named ? named : null };
+}

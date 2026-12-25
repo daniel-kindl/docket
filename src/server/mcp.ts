@@ -76,7 +76,7 @@ Each project has one or more statuses in each category, and a task has one of it
 
 A Done task waits for the owner. Where the owner set agents_complete for the project, move_task to completed accepts a task that was handed over without a pull request. Do this only when the person asks for it.
 
-If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
+If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it. Use find before create_tasks, so that a task is not created twice.
 
 Each error has a code, a message and the next useful action.`;
 
@@ -88,7 +88,8 @@ const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
-    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project and label limit it to their tasks. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+  find: 'Lists tasks as short rows: those with each word of query, those that pass the filter, or all. A task ID as query comes first. Unfinished tasks come in the order of work, then finished ones, the newest first. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
@@ -305,8 +306,8 @@ function stateOf(content: unknown): string {
   return hashSecret(JSON.stringify(content)).slice(0, 16);
 }
 
-function cursorOf({ entry, inText }: Position, all: Entry[], state: string): string | null {
-  return entry >= all.length ? null : `${entry}.${inText}.${state}`;
+function cursorOf({ entry, inText }: Position, count: number, state: string): string | null {
+  return entry >= count ? null : `${entry}.${inText}.${state}`;
 }
 
 /** Without a cursor, the start. */
@@ -336,7 +337,7 @@ function fillTask(
     comments_left_out: rest.filter((entry) => entry.part === 'comments').length,
     notes_left_out: rest.filter((entry) => entry.part === 'notes').length,
     entries_left_out: rest.length,
-    cursor: cursorOf(end, all, state),
+    cursor: cursorOf(end, all.length, state),
   };
 }
 
@@ -398,7 +399,61 @@ function listProjects(
     labels: [],
   };
   const end = fill(answer, all, start);
-  return { ...answer, entries_left_out: all.length - end.entry, cursor: cursorOf(end, all, state) };
+  return {
+    ...answer,
+    entries_left_out: all.length - end.entry,
+    cursor: cursorOf(end, all.length, state),
+  };
+}
+
+/** The found tasks in parts of at most `limit` short rows. */
+function find(
+  { query, filter, limit = 50, cursor }: ToolInput<'find'>,
+  rules: Rules,
+): Record<string, unknown> {
+  const { ids } = rules.find({ query, filter });
+  const state = stateOf([query, filter, limit, ids]);
+  const { entry: start } = positionOf(
+    cursor,
+    state,
+    () =>
+      new Refusal(
+        'invalid_input',
+        'cursor: the found tasks changed, or this cursor is not from this search.',
+        'Call find without a cursor to read the tasks again.',
+      ),
+  );
+  const rows = rules
+    .listRows(ids.slice(start, start + limit))
+    .map(({ minutes: _, ...value }): Entry => ({ part: 'tasks', isList: true, value }));
+  const answer = { tasks: [], total: ids.length };
+  const end = start + fill(answer, rows, { entry: 0, inText: 0 }).entry;
+  return {
+    ...answer,
+    entries_left_out: Math.max(0, ids.length - end),
+    cursor: cursorOf({ entry: end, inText: 0 }, ids.length, state),
+  };
+}
+
+/** The answer of `next_task` when nothing can be started. */
+function nothingToStart(input: ToolInput<'next_task'>, rules: Rules): Outcome {
+  const { tasks, total } = rules.listStale(input);
+  const stale = tasks.map(({ id, title, category, status, holder }) => {
+    return { id, title, category, status, holder };
+  });
+  const isLimited = input.project !== undefined || input.label !== undefined;
+  const takeOver = 'To continue one of the stale tasks, call start_task with take_over: true.';
+  const sentences = isLimited
+    ? [
+        'No task of this selection can be started.',
+        ...(total === 0 ? ['Tell the owner and stop, or'] : [takeOver, 'Or']),
+        'call next_task without project and label, which can give another task.',
+      ]
+    : ['No task can be started.', total === 0 ? 'Tell the owner and stop.' : takeOver];
+  if (total > stale.length) {
+    sentences.push('find with the claim state "stale" lists all.');
+  }
+  return { data: { task: null, stale, stale_total: total, next: sentences.join(' ') } };
 }
 
 /** What an agent needs to work on a task or to review it. */
@@ -538,27 +593,12 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
   const { rules, files, key, origin } = caller;
   switch (name) {
     case 'next_task': {
-      readInput(toolInputs.next_task, input);
-      const next = rules.nextTask(key);
-      if (next === undefined) {
-        const { tasks, total } = rules.listStale();
-        const stale = tasks.map(({ id, title, category, status, holder }) => {
-          return { id, title, category, status, holder };
-        });
-        return {
-          data: {
-            task: null,
-            stale,
-            stale_total: total,
-            next:
-              total === 0
-                ? 'No task can be started. Tell the owner and stop.'
-                : 'No task can be started. To continue one of the stale tasks, call start_task with take_over: true.',
-          },
-        };
-      }
-      return claimed(next, rules);
+      const limit = readInput(toolInputs.next_task, input);
+      const next = rules.nextTask(limit, key);
+      return next === undefined ? nothingToStart(limit, rules) : claimed(next, rules);
     }
+    case 'find':
+      return { data: find(readInput(toolInputs.find, input), rules) };
     case 'start_task':
       return claimed(rules.startTask(readInput(toolInputs.start_task, input), key), rules);
     case 'move_task': {

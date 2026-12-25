@@ -11,7 +11,6 @@ import type {
 import { ApiError, leave, queries, send } from '../api.ts';
 import { ChangeForm } from '../edit.tsx';
 import {
-  ActorIcon,
   ActorLabel,
   DialogButton,
   Field,
@@ -20,7 +19,7 @@ import {
   Pending,
   PriorityOptions,
   SendForm,
-  TaskMarks,
+  TaskList,
   Time,
 } from '../parts.tsx';
 import { ProjectStatuses } from '../statuses.tsx';
@@ -401,19 +400,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
       {data.tasks.length === 0 ? (
         <p className="pending muted">No tasks</p>
       ) : (
-        <ul className="rows">
-          {data.tasks.map((task) => (
-            <li key={task.id}>
-              <Link href={`/tasks/${task.id}`} className="row">
-                <span className="muted id">{task.id}</span>
-                <span className="strong wide">{task.title}</span>
-                <TaskMarks task={task} />
-                {task.holder !== null && <ActorIcon actor={task.holder} />}
-                <span className="muted state">{task.status.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <TaskList tasks={data.tasks} />
       )}
       <ProjectStatuses project={data.key} statuses={data.statuses} />
       <Deleted entries={data.deleted} />

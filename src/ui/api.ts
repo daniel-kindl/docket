@@ -4,6 +4,7 @@ import { navigate } from 'wouter/use-browser-location';
 import type {
   Board,
   CurrentText,
+  FindPage,
   Home,
   Key,
   ProjectList,
@@ -163,6 +164,15 @@ export const queries = {
         )) as Board,
       // The times of the cards go on.
       refetchInterval: 60_000,
+    }),
+  find: (query: string, limit: number) =>
+    queryOptions({
+      queryKey: ['find', query, limit],
+      queryFn: async () =>
+        (await send(
+          'GET',
+          `/api/find?${new URLSearchParams({ query, limit: String(limit) }).toString()}`,
+        )) as FindPage,
     }),
   keys: queryOptions({
     queryKey: ['keys'],

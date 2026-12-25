@@ -319,8 +319,75 @@ const localTime = z.iso
   .datetime({ local: true, precision: -1, error: 'must be a time such as 2027-01-04T10:00' })
   .regex(/^2.{15}$/, 'must be a time such as 2027-01-04T10:00');
 
+const CLAIM_STATES = ['none', 'held', 'stale'] as const;
+/** Days, weeks and months that are over or go on, as words relative to today. */
+const PAST_WORDS = [
+  'yesterday',
+  'today',
+  'last_week',
+  'this_week',
+  'last_month',
+  'this_month',
+] as const;
+const DAY_WORDS = [...PAST_WORDS, 'tomorrow', 'next_week', 'next_month'] as const;
+export type DayWord = (typeof DAY_WORDS)[number];
+
+const query = line(200);
+const period = z
+  .strictObject({ from: dueDate.optional(), to: dueDate.optional() })
+  .refine(({ from, to }) => from !== undefined || to !== undefined, 'must have from, to or both')
+  .refine(
+    ({ from, to }) => from === undefined || to === undefined || from <= to,
+    'must not have from after to',
+  );
+const anyOf = <Item extends z.ZodType>(item: Item): z.ZodOptional<z.ZodArray<Item>> =>
+  z.array(item).min(1).max(50).optional();
+const creator = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('owner') }),
+  z.strictObject({ kind: z.literal('agent'), name: name(40).optional() }),
+  z.strictObject({ kind: z.literal('system') }),
+]);
+
+/** Which tasks a list has. All given fields hold, and the values of a list are alternatives. */
+const filter = z.strictObject({
+  workspaces: anyOf(workspaceNumber),
+  projects: anyOf(projectKey),
+  text: query.optional().describe('Words, as in query'),
+  categories: anyOf(category),
+  statuses: anyOf(statusNumber),
+  priorities: anyOf(z.enum(PRIORITIES)),
+  labels: anyOf(label),
+  due: z.union([z.enum([...DAY_WORDS, 'overdue', 'none']), period]).optional(),
+  completed: z
+    .union([z.enum(PAST_WORDS), period])
+    .optional()
+    .describe('Tasks that are Completed now, by the day when they became Completed'),
+  created_by: anyOf(creator),
+  claim: z
+    .enum(CLAIM_STATES)
+    .optional()
+    .describe('none: nobody holds it. stale: no activity for two hours. held: else'),
+});
+export type Filter = z.output<typeof filter>;
+
 export const toolInputs = {
-  next_task: z.strictObject({}),
+  next_task: z.strictObject({
+    project: projectKey.optional().describe('Only tasks of this project'),
+    label: label.optional().describe('Only tasks with this label'),
+  }),
+  find: z.strictObject({
+    query: query
+      .optional()
+      .describe('Words of the title, description, comments or file names, or a task ID'),
+    filter: filter.optional(),
+    limit: z
+      .int()
+      .positive()
+      .max(200)
+      .optional()
+      .describe('The most tasks of one answer. Default: 50'),
+    cursor: listCursor,
+  }),
   get_task: z.strictObject({
     task: taskId,
     cursor: z.string().min(1).max(100).optional().describe('From a long answer, to read the rest'),
@@ -507,7 +574,27 @@ const fromForm = (value: unknown): unknown =>
   typeof value === 'string' && value !== '' ? Number(value) : emptyAs(undefined)(value);
 const formNumber = z.preprocess(fromForm, position.optional());
 
+/** The filter comes as JSON in the address. What is no JSON is refused as no object. */
+const fromJson = (value: unknown): unknown => {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+};
+
+/** Whether a text is the ID of a task, in capital or small letters. */
+export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpperCase()).success;
+
 export const webInputs = {
+  find: z.strictObject({
+    query: query.optional(),
+    filter: z.preprocess(fromJson, filter.optional()),
+    limit: z.preprocess(fromForm, z.int().positive().max(1_000).default(50)),
+  }),
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({
     workspace: z.preprocess(
@@ -628,6 +715,15 @@ export interface TaskRow {
   since: string;
   /** The whole minutes since then. */
   minutes: number;
+}
+
+/** The tasks that the search page shows. */
+export interface FindPage {
+  tasks: TaskRow[];
+  /** All found tasks, also the ones that are not in this answer. */
+  total: number;
+  /** The task that the query names by its ID. */
+  opens: string | null;
 }
 
 /** What an agent left for the next one. */

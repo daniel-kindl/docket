@@ -1,17 +1,29 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode, type JSX } from 'react';
+import { lazy, StrictMode, Suspense, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Route, Switch } from 'wouter';
 import { client } from './api.ts';
 import { Shell } from './nav.tsx';
-import { BoardPage } from './pages/board.tsx';
 import { HomePage } from './pages/home.tsx';
 import { KeysPage } from './pages/keys.tsx';
 import { LoginPage } from './pages/login.tsx';
 import { ProjectPage, ProjectsPage } from './pages/projects.tsx';
+import { SearchPage } from './pages/search.tsx';
 import { TaskPage } from './pages/task.tsx';
 import { TimePage } from './pages/time.tsx';
+import { Pending } from './parts.tsx';
 import './styles.css';
+
+// The board brings the library for dragging, so it has a chunk of its own.
+const BoardPage = lazy(async () => {
+  try {
+    const board = await import('./pages/board.tsx');
+    return { default: board.BoardPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
 
 function App(): JSX.Element {
   return (
@@ -27,13 +39,22 @@ function App(): JSX.Element {
             </Route>
             <Route path="/waiting/:id">{({ id }) => <HomePage opened={id} />}</Route>
             <Route path="/board">
-              <BoardPage key="" />
+              <Suspense fallback={<Pending error={null} />}>
+                <BoardPage key="" />
+              </Suspense>
+            </Route>
+            <Route path="/search">
+              <SearchPage />
             </Route>
             <Route path="/projects">
               <ProjectsPage />
             </Route>
             <Route path="/projects/:key/board">
-              {({ key }) => <BoardPage key={key} projectKey={key} />}
+              {({ key }) => (
+                <Suspense fallback={<Pending error={null} />}>
+                  <BoardPage key={key} projectKey={key} />
+                </Suspense>
+              )}
             </Route>
             <Route path="/projects/:key">{({ key }) => <ProjectPage projectKey={key} />}</Route>
             <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
