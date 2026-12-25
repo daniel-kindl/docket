@@ -192,6 +192,43 @@ test('AC-042: two open pages follow a change and a restart', async ({
   await Promise.all(contexts.map(async (context) => context.close()));
 });
 
+test('AC-042: a change during the first load of a page is not lost', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Changed at once');
+  await login(page, docket);
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('link', { name: /Harbor/ }).click();
+  const row = page.getByRole('link', { name: /Changed at once/ });
+  await expect(row).toBeVisible();
+
+  // The first answer is read before the change and arrives after it.
+  const isRead = Promise.withResolvers<undefined>();
+  const isChanged = Promise.withResolvers<undefined>();
+  await page.route(
+    `**/api/tasks/${id}`,
+    async (route) => {
+      const response = await route.fetch();
+      isRead.resolve(undefined);
+      await isChanged.promise;
+      await route.fulfill({ response }).catch(() => undefined);
+    },
+    { times: 1 },
+  );
+  await row.click();
+  await isRead.promise;
+  await owner.post(`/api/tasks/${id}/complete`);
+  await page.waitForTimeout(500);
+  isChanged.resolve(undefined);
+  await expect(page.getByRole('listitem', { name: 'Completed' })).toHaveAttribute(
+    'aria-current',
+    'step',
+    { timeout: 2_000 },
+  );
+});
+
 test('a new question does not take away what the owner writes', async ({
   page,
   docket,

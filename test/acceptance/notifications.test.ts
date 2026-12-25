@@ -99,6 +99,24 @@ describe('AC-052', () => {
   });
 });
 
+it('AC-052: sends the message of a question that was answered while another one waited', async () => {
+  await open(ntfy.env);
+  ntfy.answers = ['silent'];
+  const first = await ask();
+  await expect.poll(() => ntfy.messages.length).toBe(1);
+  const second = await ask();
+  await owner.post(`/api/tasks/${second}/answer`, { question: 1, text: 'A' });
+  await expect
+    .poll(() => ntfy.messages.map((message) => message.body), { timeout: 10_000 })
+    .toEqual([first, first, second].map((id) => `${id} needs you`));
+});
+
+it('AC-052: needs an HTTPS address for the link', async () => {
+  await open({});
+  const env = { ...ntfy.env, DOCKET_ORIGINS: 'http://localhost:8420' };
+  await expect(Docket.start({ password: false, env })).rejects.toThrow('HTTPS');
+});
+
 describe('AC-059 in part: without an address', () => {
   it.each(['no setting', 'no file', 'an empty file'])('%s turns off only this', async (kind) => {
     ntfy.write('\n');

@@ -139,6 +139,24 @@ it('AC-011 in part: returned tasks come first, by priority, until the next claim
   expect(order).toEqual([normal, urgent, asked, low]);
 });
 
+it('AC-012 in part: the last reply is the last one, also at the same time', async () => {
+  const id = await handOver('Two replies');
+  await owner.post(`/api/tasks/${id}/send-back`, { comment: 'First reply' });
+  const { claim_id: claim } = (await claude.use('next_task')).data;
+  await claude.use('ask_owner', { claim_id: claim, question: 'And now?' });
+  await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Second reply' });
+  const next = await claude.use('next_task');
+  expect(next.data.owner_reply).toMatchObject({ kind: 'answer', text: 'Second reply' });
+  await submit(claude, next.data.claim_id);
+  await approve(codex, id, 2);
+  await finish(claude, next.data.claim_id);
+  await owner.post(`/api/tasks/${id}/send-back`, { comment: 'Third reply' });
+  expect((await claude.use('next_task')).data.owner_reply).toMatchObject({
+    kind: 'send_back',
+    text: 'Third reply',
+  });
+});
+
 describe('a cancellation', () => {
   it('by an agent needs a reason, and the owner sees it for seven days', async () => {
     const id = await owner.task('HARB', 'Old idea');
@@ -194,6 +212,19 @@ describe('a cancellation', () => {
       activity: [{ by: { ...CLAUDE, claim: 1 }, text: 'Cancelled the task' }, {}, {}],
     });
     expect(code(await submit(claude, claim))).toBe('claim_ended');
+  });
+
+  it('of a claimed task says whether another agent can take it over', async () => {
+    const { id } = await claimNew('Silent');
+    const cancel = async (): Promise<{ message: string; next: string }> =>
+      (await codex.use('cancel_task', { task: id, reason: 'R' })).data.error;
+    docket.advance(119);
+    expect((await cancel()).next).not.toContain('take_over');
+    docket.advance(1);
+    const stale = await cancel();
+    expect(stale).toMatchObject({ code: 'already_claimed' });
+    expect(stale.message).toContain('silent');
+    expect(stale.next).toContain('take_over');
   });
 
   it('by an agent works in Backlog and Review, and not in a finished task', async () => {
