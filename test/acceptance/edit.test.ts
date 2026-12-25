@@ -159,6 +159,21 @@ describe('update_task', () => {
     ]);
   });
 
+  it('shows one move for two submissions at the same time', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+    await submit(claude, claim);
+    await submit(claude, claim);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      activity: [
+        { text: 'Submission 2', change: null },
+        { text: 'Submission 1', change: { old: 'active', new: 'review' } },
+        {},
+        {},
+      ],
+    });
+  });
+
   it('keeps one spelling of a label with any letters', async () => {
     const labels = [['\u010cas'], ['\u010das', 'C\u030cAS'], ['c\u030cas']];
     const tasks = labels.map((names) => ({ project: 'HARB', title: 'T', labels: names }));
@@ -610,6 +625,12 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
   await docket.stop();
   await open({ database: 'version-3.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
+  const { activity } = (await read('/api/tasks/HARB-1')) as {
+    activity: { text: string; change: { old: string; new: string } | null }[];
+  };
+  const moved = activity.filter(({ text }) => text.startsWith('Submission'));
+  expect(moved.length).toBeGreaterThan(0);
+  expect(moved.map(({ change }) => change?.new)).toEqual(moved.map(() => 'review'));
   expect(await read('/api/tasks/HARB-1')).toMatchObject({
     category: 'done',
     priority: 'high',
