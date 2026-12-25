@@ -186,7 +186,7 @@ describe('AC-001 in part: workspaces and projects', () => {
         workspace: port,
         name: 'Ports',
         archived: true,
-        created_by: { kind: 'agent', name: 'Claude' },
+        created_by: { kind: 'agent', name: 'Antigravity' },
       },
     ]);
     expect(listing.projects.every((project) => project.archived)).toBe(true);
