@@ -1,5 +1,5 @@
 // Slice 6: images on a task, with one-time addresses for agents.
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
@@ -399,7 +399,9 @@ it('keeps the images over a restart, and an image does not change the version', 
 });
 
 it('an interlaced image that needs too much memory has no preview', async () => {
-  const file = await upload(interlaced(7_000, 7_000));
+  const bytes = await interlaced(7_000, 7_000);
+  expect(await sizeOf(bytes)).toEqual({ width: 7_000, height: 7_000 });
+  const file = await upload(bytes);
   const got = await codex.use('get_file', { file });
   expect(got.data).toMatchObject({ preview: false, width: 7_000 });
   expect(got.pictures).toEqual([]);
@@ -432,4 +434,36 @@ it('R-068 in part: the log names the comment and the image', async () => {
   const { comment } = (await claude.use('comment', { task, text: 'x' })).data;
   expect(docket.log).toContain(`"result":"ok","item":"image-${file}"`);
   expect(docket.log).toContain(`"result":"ok","item":"comment-${comment}"`);
+});
+
+it.each(['png', 'jpeg', 'gif', 'webp'] as const)(
+  'AC-058 in part: refuses a part of a large %s, which has no preview',
+  async (format) => {
+    const bytes = await picture(8_000, 7_000, format);
+    for (const part of [64, Math.floor(bytes.length / 2), bytes.length - 1]) {
+      const address = await prepare(bytes.length);
+      const answer = await docket.bytes('PUT', address, bytes.subarray(0, part));
+      expect([part, answer.status]).toEqual([part, 415]);
+    }
+    expect(files()).toEqual([]);
+    const file = await upload(bytes);
+    expect((await codex.use('get_file', { file })).data).toMatchObject({ preview: false });
+  },
+  30_000,
+);
+
+it('leaves nothing under a number that the next image gets', async () => {
+  // A folder with the name of the next original makes the last step of the storage fail.
+  const blocker = join(docket.folder, 'data', 'files', '1');
+  mkdirSync(join(blocker, 'x'), { recursive: true });
+  const bytes = await picture(300, 200);
+  expect((await docket.bytes('PUT', await prepare(bytes.length), bytes)).status).toBe(500);
+  expect(files()).toEqual(['1']);
+  expect(await read()).toMatchObject({ images: [], activity: [{}] });
+  rmdirSync(join(blocker, 'x'));
+  rmdirSync(blocker);
+  const file = await upload(await picture(8_000, 7_000));
+  expect(file).toBe(1);
+  expect((await codex.use('get_file', { file })).pictures).toEqual([]);
+  expect((await owner.get(`/api/files/${file}/preview`)).status).toBe(404);
 });

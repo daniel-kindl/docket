@@ -246,7 +246,7 @@ const MIGRATIONS = [
     row INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,
     project TEXT NOT NULL REFERENCES projects (key),
-        actor TEXT NOT NULL,
+    actor TEXT NOT NULL,
     at TEXT NOT NULL
   ) STRICT;
   `,

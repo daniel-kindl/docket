@@ -1520,7 +1520,8 @@ export class Rules {
     doer: Doer,
     claim: number | null = null,
   ): number {
-    return this.change((at) => {
+    let number: number | undefined;
+    const store = (at: string): number => {
       this.findRow(task);
       if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
         throw new Refusal('not_found', 'This address does not work any more.', '', task);
@@ -1544,10 +1545,19 @@ export class Rules {
           claim,
           at,
         );
-      const number = Number(lastInsertRowid);
+      number = Number(lastInsertRowid);
       this.files.keep(image, number);
       return number;
-    });
+    };
+    try {
+      return this.change(store);
+    } catch (error) {
+      // The next image gets this number, so nothing may stay under it.
+      if (number !== undefined) {
+        this.files.remove([number]);
+      }
+      throw error;
+    }
   }
 
   private isRevoked(key: AgentKey): boolean {

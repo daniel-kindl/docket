@@ -11,15 +11,18 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeSync,
+  writeFileSync,
 } from 'node:fs';
-import { open, rm } from 'node:fs/promises';
+import { open, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { FILE_LIMIT } from '../shared/schemas.ts';
 import { Refusal } from './errors.ts';
+import { isComplete, readFormat } from './formats.ts';
 
+/** The names that this module gives. Other files in the folder are not from Docket. */
+const OWN_NAME = /^(?:new-.+|\d+(?:\.webp)?)$/;
 const PREVIEW_SIDE = 1_568;
 const PREVIEW_PIXELS = 50_000_000;
 /**
@@ -42,23 +45,6 @@ export interface NewImage {
   preview: Buffer | undefined;
 }
 
-type Format = 'png' | 'jpeg' | 'gif' | 'webp';
-
-/** The format that the first bytes say. The browser of the owner goes by them too. */
-function readFormat(start: Buffer): Format | undefined {
-  if (start.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) {
-    return 'png';
-  }
-  if (start.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) {
-    return 'jpeg';
-  }
-  const text = start.toString('latin1');
-  if (/^GIF8[79]a/.test(text)) {
-    return 'gif';
-  }
-  return /^RIFF[^]{4}WEBP/.test(text) ? 'webp' : undefined;
-}
-
 function wrongType(): Refusal {
   return new Refusal(
     'wrong_type',
@@ -72,10 +58,15 @@ function tooLarge(limit: number): Refusal {
   return new Refusal('too_large', `The file has more than ${bytes} bytes.`, 'Send a smaller one.');
 }
 
-function sync(path: string): void {
-  const file = openSync(path, 'r');
-  fsyncSync(file);
-  closeSync(file);
+/** Opens a file, and closes it also after an error. A full sync makes it survive a crash. */
+function withSync(path: string, flags: 'r' | 'w', work: (file: number) => void): void {
+  const file = openSync(path, flags, 0o600);
+  try {
+    work(file);
+    fsyncSync(file);
+  } finally {
+    closeSync(file);
+  }
 }
 
 export class ImageFiles {
@@ -154,6 +145,11 @@ export class ImageFiles {
         width * height <= PREVIEW_PIXELS && (!facts.isProgressive || bytes <= INTERLACED_BYTES);
 
       const preview = isSmall ? await this.drawPreview(path) : undefined;
+      // The preview decodes the whole image. Without one, at least its structure must be whole.
+      if (preview === undefined && !isComplete(await readFile(path), format)) {
+        throw wrongType();
+      }
+
       return { type: `image/${format}`, width, height, preview };
     } catch {
       throw wrongType();
@@ -177,23 +173,26 @@ export class ImageFiles {
     return preview;
   }
 
-  /** Gives the files of a new image their number. It runs in the transaction that stores the row. */
+  /**
+   * Gives the files of a new image their number. It runs in the transaction that stores the row.
+   * If this or the transaction fails, `remove` must follow, because the number is used again.
+   */
   keep(image: NewImage, number: number): void {
-    if (image.preview !== undefined) {
-      const file = openSync(this.path(number, true), 'w', 0o600);
-      writeSync(file, image.preview);
-      fsyncSync(file);
-      closeSync(file);
+    const { path, preview } = image;
+    if (preview !== undefined) {
+      withSync(this.path(number, true), 'w', (file) => {
+        writeFileSync(file, preview);
+      });
     }
-    renameSync(image.path, this.path(number));
+    renameSync(path, this.path(number));
     // The names must survive a crash of the machine too.
-    sync(this.folder);
+    withSync(this.folder, 'r', () => undefined);
   }
 
   remove(numbers: number[]): void {
     for (const number of numbers) {
-      rmSync(this.path(number), { force: true });
       rmSync(this.path(number, true), { force: true });
+      rmSync(this.path(number), { force: true });
     }
   }
 
@@ -201,7 +200,7 @@ export class ImageFiles {
   clean(numbers: number[]): void {
     const known = new Set(numbers.flatMap((number) => [String(number), `${number}.webp`]));
     for (const name of readdirSync(this.folder)) {
-      if (!known.has(name)) {
+      if (OWN_NAME.test(name) && !known.has(name)) {
         rmSync(join(this.folder, name));
       }
     }

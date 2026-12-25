@@ -393,7 +393,9 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.get('/api/files/:number', (c) => sendImage(c, pathNumber(c), 'inline'));
   app.get('/api/files/:number/preview', (c) => {
-    const preview = files.readPreview(pathNumber(c));
+    const { file, preview: hasPreview } = rules.getImage(pathNumber(c));
+    const preview = hasPreview ? files.readPreview(file) : undefined;
+
     return preview === undefined
       ? refuse(c, 404, 'not_found', 'There is no such file.')
       : c.body(preview, 200, { 'content-type': 'image/webp' });

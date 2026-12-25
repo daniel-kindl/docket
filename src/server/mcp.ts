@@ -509,7 +509,7 @@ function useTool(name: ToolName, input: unknown, caller: Caller): Outcome {
             ? 'The small version is in this answer. For the original, use GET with the address, without a key.'
             : 'The image has too many pixels for a small version. For the original, use GET with the address, without a key.',
         },
-        picture: files.readPreview(file),
+        picture: image.preview ? files.readPreview(file) : undefined,
       };
     }
   }
