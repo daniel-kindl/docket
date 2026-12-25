@@ -9,14 +9,24 @@ export function QuickTask(): JSX.Element {
   // The projects load with the page, so the form knows the last one when it opens.
   const { data, error } = useQuery(queries.projects);
   const [path] = useLocation();
-  // Another page does not show it any more.
   const [created, setCreated] = useState<{ id: string; path: string }>();
+  // The message is over when the owner opens another page.
+  if (created !== undefined && created.path !== path) {
+    setCreated(undefined);
+  }
   return (
     <>
       <DialogButton label="Add task" title="Add task" className="add" shortcut="N">
         {(close) =>
           data === undefined ? (
-            <Pending error={error} />
+            <>
+              <Pending error={error} />
+              <div className="buttons">
+                <button type="button" className="button" onClick={close}>
+                  Cancel
+                </button>
+              </div>
+            </>
           ) : data.projects.length === 0 ? (
             <>
               <p>No projects</p>
@@ -24,6 +34,9 @@ export function QuickTask(): JSX.Element {
                 <Link href="/projects" className="button main" onClick={close}>
                   Open projects
                 </Link>
+                <button type="button" className="button" onClick={close}>
+                  Cancel
+                </button>
               </div>
             </>
           ) : (
@@ -36,7 +49,7 @@ export function QuickTask(): JSX.Element {
                 close();
               }}
             >
-              <Field label="Title" name="title" maxLength={200} />
+              <Field label="Title" name="title" maxLength={200} autoFocus />
               <Field label="Project" name="project">
                 <select name="project" defaultValue={data.last_used ?? undefined}>
                   {data.projects.map(({ key, name }) => (
@@ -51,7 +64,7 @@ export function QuickTask(): JSX.Element {
         }
       </DialogButton>
       <div role="status">
-        {created?.path === path && <Link href={`/tasks/${created.id}`}>{created.id} created</Link>}
+        {created !== undefined && <Link href={`/tasks/${created.id}`}>{created.id} created</Link>}
       </div>
     </>
   );

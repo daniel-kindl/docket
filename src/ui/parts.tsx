@@ -274,10 +274,18 @@ export function DialogButton({
       return undefined;
     }
     const open = (event: KeyboardEvent): void => {
+      const { altKey, ctrlKey, metaKey, shiftKey, code, target } = event;
       // The code, because Alt changes the letter on some keyboards.
-      const isShortcut = event.altKey && !event.ctrlKey && event.code === `Key${shortcut}`;
-      if (isShortcut && document.querySelector('dialog[open]') === null) {
-        event.preventDefault();
+      if (!altKey || ctrlKey || metaKey || shiftKey || code !== `Key${shortcut}`) {
+        return;
+      }
+      // In a text field, the same keys can write a letter. A repetition is from the shortcut.
+      const isText = target instanceof Element && target.matches('input, textarea, select');
+      if (isText && !event.repeat) {
+        return;
+      }
+      event.preventDefault();
+      if (document.querySelector('dialog[open]') === null) {
         setIsOpen(true);
       }
     };
@@ -303,8 +311,9 @@ export function DialogButton({
       <dialog
         ref={dialogRef}
         aria-label={title}
-        onClose={() => {
-          setIsOpen(false);
+        onClose={({ currentTarget }) => {
+          // The event comes late, so the dialog can be open again.
+          setIsOpen(currentTarget.open);
         }}
       >
         {isOpen && (

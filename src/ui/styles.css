@@ -217,7 +217,7 @@ nav kbd {
   font-size: 12px;
 }
 
-nav [role='status'] a {
+nav > [role='status'] a {
   display: block;
   padding: 4px 8px;
   color: var(--ink);
@@ -959,13 +959,17 @@ th {
     display: none;
   }
 
-  /* A row of its own, so that it covers nothing. There are five entries or more. */
-  nav [role='status'] {
+  /* A row of its own over all entries, so that it covers nothing. */
+  nav > [role='status'] {
     grid-row: 1;
     grid-column: 1 / span 5;
   }
 
-  nav [role='status'] a {
+  nav:has(> .logout) > [role='status'] {
+    grid-column-end: span 6;
+  }
+
+  nav > [role='status'] a {
     padding: 12px;
     text-align: center;
   }
