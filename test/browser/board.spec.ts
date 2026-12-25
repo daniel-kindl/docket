@@ -58,6 +58,20 @@ const card = (page: Page, name: string, title: string): Locator =>
 const announced = (page: Page, text: string): Locator =>
   page.getByRole('status').filter({ hasText: text });
 
+/**
+ * `dragTo` scrolls the target into view before the drag has begun, so on a board that scrolls it
+ * would drag whatever is then under the pointer. This starts the drag first.
+ */
+async function dragFar(page: Page, from: Locator, to: Locator): Promise<void> {
+  await from.hover();
+  await page.mouse.down();
+  const box = await from.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 12, (box?.y ?? 0) + 12, { steps: 4 });
+  await to.hover();
+  await to.hover();
+  await page.mouse.up();
+}
+
 async function handOver(owner: Owner, agent: Agent, title: string): Promise<string> {
   const id = await owner.task('HARB', title);
   const claim = (await agent.use('start_task', { task: id })).data.claim_id;
@@ -391,7 +405,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await targets(dialog, 'comment');
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
-        await card(page, 'Ready', 'Long').dragTo(column(page, 'Done'));
+        await dragFar(page, card(page, 'Ready', 'Long'), column(page, 'Done'));
         await expect(page.getByRole('alert')).toBeVisible();
         await check(`${path} refused`);
         await targets(page.getByRole('main'), `${path} refused`);
