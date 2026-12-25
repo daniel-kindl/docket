@@ -3,6 +3,8 @@ export type ErrorCode =
   | 'invalid_input'
   | 'not_found'
   | 'not_allowed'
+  | 'not_startable'
+  | 'already_claimed'
   | 'claim_ended'
   | 'submission_outdated'
   | 'not_ready_to_finish'

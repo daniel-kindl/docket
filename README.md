@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it.
 
-Docket is in development. This version has projects, tasks, the agent flow and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
+Docket is in development. This version has projects, tasks, the agent flow for several agents at the same time, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
 
 ## Run it
 
@@ -35,14 +35,18 @@ claude mcp add --transport http docket http://localhost:8420/mcp --header "Autho
 
 Then ask: "Take the next task from Docket and finish it."
 
-| Tool                | What                                             |
-| ------------------- | ------------------------------------------------ |
-| `next_task`         | Claims the oldest Ready task                     |
-| `get_task`          | Reads a task with its last submission and review |
-| `create_tasks`      | Adds tasks to Backlog, where they wait for you   |
-| `submit_for_review` | Hands in an exact revision                       |
-| `record_review`     | Saves the review by another agent                |
-| `finish_task`       | Hands the approved work over to you              |
+| Tool                | What                                                                        |
+| ------------------- | --------------------------------------------------------------------------- |
+| `next_task`         | Claims the first Ready task by priority, due date and age                   |
+| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours |
+| `log_progress`      | Saves a note for the next agent and keeps the claim                         |
+| `release_task`      | Gives a task back with a note                                               |
+| `move_task`         | Moves a task from Backlog to Ready or back                                  |
+| `get_task`          | Reads a task with its last submission and review                            |
+| `create_tasks`      | Adds tasks to Backlog, where they wait                                      |
+| `submit_for_review` | Hands in an exact revision                                                  |
+| `record_review`     | Saves the review by another agent                                           |
+| `finish_task`       | Hands the approved work over to you                                         |
 
 ## Development
 

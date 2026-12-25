@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import type { Actor, OwnerAction, Task } from '../shared/schemas.ts';
+import type { Actor, OwnerAction, Task, TaskRow } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { actorName, formatTime } from './format.ts';
+import { actorName, formatDay, formatTime, PRIORITY_NAMES } from './format.ts';
 
 // Actors: round for the owner, square for an agent, a gear for Docket.
 
@@ -230,6 +230,24 @@ export function DialogButton({
 }
 
 // Tasks
+
+/** What is special about a task. A normal task has none of these. */
+export function TaskMarks({
+  task: { priority, due, stale },
+}: {
+  task: Pick<TaskRow, 'priority' | 'due' | 'stale'>;
+}): JSX.Element | null {
+  if (priority === 'normal' && due === null && !stale) {
+    return null;
+  }
+  return (
+    <span className="marks muted">
+      {stale && <span className="danger">Stale</span>}
+      {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
+      {due !== null && <span>Due {formatDay(due)}</span>}
+    </span>
+  );
+}
 
 const ACTIONS: Record<OwnerAction, string> = { release: 'Move to Ready', complete: 'Complete' };
 

@@ -1,13 +1,14 @@
 // Starts the built server as a separate process. The tests use only its public
 // boundaries: the command line, HTTP, MCP and a browser.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import Database from 'better-sqlite3';
 
 export const PASSWORD = 'correct horse battery staple';
 export const SECURE_ORIGIN = 'https://docket.example';
@@ -52,10 +53,13 @@ export class Docket {
   ) {}
 
   static async start(
-    options: { password?: boolean; env?: Record<string, string> } = {},
+    options: { password?: boolean; env?: Record<string, string>; database?: string } = {},
   ): Promise<Docket> {
     const docket = new Docket(await freePort(), options.env ?? {});
     docket.writeClock();
+    if (options.database !== undefined) {
+      docket.loadDatabase(options.database);
+    }
     if (options.password !== false) {
       const result = docket.command(['set-password'], `${PASSWORD}\n`);
       if (result.status !== 0) {
@@ -83,6 +87,16 @@ export class Docket {
 
   private writeClock(): void {
     writeFileSync(join(this.folder, 'clock'), new Date(this.time).toISOString());
+  }
+
+  /** Puts a database of an earlier version into the data folder, before the first start. */
+  private loadDatabase(fixture: string): void {
+    const data = join(this.folder, 'data');
+    mkdirSync(data);
+    const db = new Database(join(data, 'docket.db'));
+    db.pragma('foreign_keys = OFF');
+    db.exec(readFileSync(join(import.meta.dirname, '../fixtures', fixture), 'utf8'));
+    db.close();
   }
 
   /** Moves the clock of the server forward. */
@@ -252,8 +266,13 @@ export class Owner {
     }
   }
 
-  async task(project: string, title: string, description = ''): Promise<string> {
-    const answer = await this.post('/api/tasks', { project, title, description });
+  async task(
+    project: string,
+    title: string,
+    description = '',
+    more: { priority?: string; due?: string } = {},
+  ): Promise<string> {
+    const answer = await this.post('/api/tasks', { project, title, description, ...more });
     if (answer.status !== 201) {
       throw new Error(`Task failed: ${answer.status} ${answer.text}`);
     }
@@ -270,6 +289,14 @@ interface TaskData {
   id: string;
   category: string;
   description: string;
+  priority: string;
+  due: string | null;
+}
+
+interface NoteData {
+  by: { kind: string; name?: string; claim?: number };
+  at: string;
+  text: string;
 }
 
 /** The fields that the tests read. Which ones are present depends on the tool. */
@@ -280,6 +307,11 @@ interface ToolData {
   category: string;
   submission: number;
   review: unknown;
+  /** The newest first. */
+  notes: NoteData[];
+  notes_left_out: number;
+  stale: { id: string }[];
+  stale_total: number;
   next: string;
   error: { code: string; message: string; next: string };
 }

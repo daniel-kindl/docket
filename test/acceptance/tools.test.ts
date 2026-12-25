@@ -22,6 +22,10 @@ const valid: Record<string, Record<string, unknown>> = {
   next_task: {},
   get_task: { task: 'HARB-1' },
   create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }] },
+  start_task: { task: 'HARB-1', take_over: true },
+  move_task: { task: 'HARB-1', to: 'backlog' },
+  log_progress: { claim_id: 'c', note: 'n' },
+  release_task: { claim_id: 'c', note: 'n' },
   submit_for_review: { claim_id: 'c', revision: 'r', note: 'n' },
   record_review: { task: 'HARB-1', submission: 1, reviewer: 'r', outcome: 'approve', findings: [] },
   finish_task: { claim_id: 'c', summary: 's', how_to_check: 'h', ui_change: false },
@@ -30,6 +34,10 @@ const required: Record<string, string[]> = {
   next_task: [],
   get_task: ['task'],
   create_tasks: ['tasks'],
+  start_task: ['task'],
+  move_task: ['task', 'to'],
+  log_progress: ['claim_id'],
+  release_task: ['claim_id', 'note'],
   submit_for_review: ['claim_id', 'revision'],
   record_review: ['task', 'submission', 'reviewer', 'outcome'],
   finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
@@ -80,5 +88,8 @@ describe('AC-009 in part: the tools of this version', () => {
     }
     expect(agent.instructions).toMatch(/another agent/i);
     expect(agent.instructions).toMatch(/merge/i);
+    for (const word of ['start_task', 'log_progress', 'release_task', 'move_task', 'two hours']) {
+      expect(agent.instructions).toContain(word);
+    }
   });
 });

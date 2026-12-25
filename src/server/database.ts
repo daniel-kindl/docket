@@ -98,6 +98,34 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX moves_by_task ON moves (task, row);
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal';
+  ALTER TABLE tasks ADD COLUMN due TEXT;
+
+  -- The last activity of a claim (SPEC.md, R-021), and why it ended.
+  ALTER TABLE claims ADD COLUMN active_at TEXT NOT NULL DEFAULT '';
+  ALTER TABLE claims ADD COLUMN end_reason TEXT;
+  UPDATE claims SET active_at = max(
+    started_at,
+    coalesce((SELECT max(submissions.at) FROM submissions
+      WHERE submissions.task = claims.task AND claim = claims.number), ''),
+    coalesce((SELECT max(reviews.at) FROM reviews
+      JOIN submissions ON submissions.task = reviews.task AND submissions.number = submission
+      WHERE reviews.task = claims.task AND claim = claims.number), '')
+  );
+
+  -- What an agent leaves for the next one. The last note of a claim can be its release.
+  CREATE TABLE notes (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    key INTEGER NOT NULL REFERENCES keys (number),
+    claim INTEGER NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX notes_by_task ON notes (task, row);
+  `,
 ];
 
 export function openDatabase(path: string): Db {

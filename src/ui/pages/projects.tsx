@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import { queries } from '../api.ts';
-import { CATEGORY_NAMES } from '../format.ts';
-import { ActorIcon, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
+import { CATEGORY_NAMES, PRIORITY_NAMES } from '../format.ts';
+import { ActorIcon, DialogButton, Field, Pending, SendForm, TaskMarks } from '../parts.tsx';
 
 export function ProjectsPage(): JSX.Element {
   const { data, error } = useQuery(queries.projects);
@@ -70,6 +70,18 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
               <Field label="Description" name="description">
                 <textarea name="description" rows={8} maxLength={10_000} />
               </Field>
+              <div className="pair">
+                <Field label="Priority" name="priority">
+                  <select name="priority" defaultValue="normal">
+                    {Object.entries(PRIORITY_NAMES).map(([priority, label]) => (
+                      <option key={priority} value={priority}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Due date" name="due" type="date" required={false} />
+              </div>
             </SendForm>
           )}
         </DialogButton>
@@ -83,6 +95,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
               <Link href={`/tasks/${task.id}`} className="row">
                 <span className="muted id">{task.id}</span>
                 <span className="strong wide">{task.title}</span>
+                <TaskMarks task={task} />
                 {task.holder !== null && <ActorIcon actor={task.holder} />}
                 <span className="muted state">{CATEGORY_NAMES[task.category]}</span>
               </Link>
