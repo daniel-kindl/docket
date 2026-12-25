@@ -373,7 +373,11 @@ export type Filter = z.output<typeof filter>;
 /** The filter of a view. Its scope has the workspaces and the projects. */
 const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
   // A view keeps a filter whose statuses were all removed, so it must be able to send it back.
-  statuses: z.array(z.int().positive()).max(50).optional().describe('An empty list selects nothing'),
+  statuses: z
+    .array(z.int().positive())
+    .max(50)
+    .optional()
+    .describe('An empty list selects nothing'),
 });
 export type ViewFilter = z.output<typeof viewFilter>;
 

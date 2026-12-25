@@ -219,7 +219,11 @@ export class Views {
             'workspace',
             scope.workspaces.find((number) => !known.workspaces.has(number)),
           ] as const)
-        : (['projects', 'project', scope.projects.find((key) => !known.projects.has(key))] as const);
+        : ([
+            'projects',
+            'project',
+            scope.projects.find((key) => !known.projects.has(key)),
+          ] as const);
     if (missing !== undefined) {
       throw new Refusal(
         'not_found',
@@ -233,7 +237,9 @@ export class Views {
   private toStored(filter: ViewFilter): StoredFilter {
     filterCondition(this.db, filter, this.moment());
     const { created_by, ...rest } = filter;
-    const find = this.db.prepare<[string], number>('SELECT number FROM keys WHERE name = ?').pluck();
+    const find = this.db
+      .prepare<[string], number>('SELECT number FROM keys WHERE name = ?')
+      .pluck();
     return {
       ...rest,
       ...(created_by === undefined
