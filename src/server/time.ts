@@ -198,12 +198,7 @@ export class TimeLog {
   }
 
   /** Changes the start or the end of an entry, in local time. Returns the task. */
-  correct(
-    number: number,
-    change: TimeChange,
-
-    at: string,
-  ): string {
+  correct(number: number, change: TimeChange, at: string): string {
     const entry = this.findOwn(number);
     const { task, started_at, ended_at } = entry;
     const refuse = (message: string): never => {
