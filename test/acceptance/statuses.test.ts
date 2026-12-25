@@ -407,9 +407,11 @@ describe('AC-003: statuses of a project', () => {
     expect(await read(`/api/tasks/${held.id}`)).toMatchObject({ status: { name: 'Playtest' } });
     // A status of another project is not one of this project.
     const foreign = await numberOf('ANCH', 'Review');
-    expect(
-      await refused(owner.send('DELETE', `/api/projects/HARB/statuses/${foreign}`)),
-    ).toMatchObject([404, 'not_found']);
+    expect(await refused(owner.send('DELETE', `/api/projects/HARB/statuses/${foreign}`))).toEqual([
+      404,
+      'not_found',
+      expect.any(String),
+    ]);
 
     await ok(remove({ target: String(spare) }));
     for (const id of [held.id, other.id]) {
@@ -427,7 +429,11 @@ describe('AC-003: statuses of a project', () => {
       ['Spare', 2],
     ]);
     await good(claude.use('log_progress', { claim_id: held.claim, note: 'More' }));
-    expect(await refused(remove({ target: review }))).toMatchObject([404, 'not_found']);
+    expect(await refused(remove({ target: review }))).toEqual([
+      404,
+      'not_found',
+      expect.any(String),
+    ]);
     // A status without a task needs no target.
     const empty = await add('HARB', 'done', 'Shipped');
     await ok(owner.send('DELETE', `/api/projects/HARB/statuses/${empty}`));
@@ -439,7 +445,7 @@ describe('AC-003: statuses of a project', () => {
       expect(
         await refused(owner.send('DELETE', `/api/projects/HARB/statuses/${status}`)),
         category,
-      ).toMatchObject([409, 'conflict']);
+      ).toEqual([409, 'conflict', expect.any(String)]);
     }
     expect(await statusesOf('HARB')).toHaveLength(7);
     expect((await page('HARB')).statuses.map(({ actions }) => actions)).toEqual(Array(7).fill([]));
@@ -558,16 +564,17 @@ describe('R-003: save_status', () => {
       expect([http, error], JSON.stringify(body)).toEqual([400, 'invalid_input']);
       expect(message).toContain(field);
     }
-    expect(await refused(owner.post('/api/projects/HARB/statuses', { name: 'A' }))).toMatchObject([
+    expect(await refused(owner.post('/api/projects/HARB/statuses', { name: 'A' }))).toEqual([
       400,
       'invalid_input',
+      expect.any(String),
     ]);
     expect(
       await refused(owner.post('/api/projects/PIER/statuses', { category: 'done', name: 'A' })),
-    ).toMatchObject([404, 'not_found']);
+    ).toEqual([404, 'not_found', expect.any(String)]);
     expect(
       await refused(owner.send('PATCH', `/api/projects/ANCH/statuses/${status}`, { name: 'A' })),
-    ).toMatchObject([404, 'not_found']);
+    ).toEqual([404, 'not_found', expect.any(String)]);
     expect(await statusesOf('HARB')).toHaveLength(8);
   });
 
