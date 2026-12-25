@@ -15,13 +15,13 @@ All 71 criteria of SPEC.md section 5. A slice adds the tests for its own part of
 | Slice | Completes |
 | --- | --- |
 | 1 | AC-010, AC-053, AC-056 |
-| 4 | AC-024, AC-027, AC-042, AC-052, AC-070 |
+| 4 | AC-024, AC-027, AC-042, AC-052 |
 | 5 | AC-005, AC-007, AC-017, AC-018 |
 | 6 | AC-016, AC-021, AC-025, AC-055 |
 | 7 | AC-023, AC-026, AC-028, AC-029, AC-030 |
 | 8 | AC-022, AC-031, AC-032, AC-033 |
 | 9 | AC-014, AC-060, AC-061 |
-| 10 | AC-003, AC-020, AC-040, AC-041, AC-069 |
+| 10 | AC-003, AC-020, AC-040, AC-041, AC-069, AC-070 |
 | 11 | AC-035 |
 | 12 | AC-001, AC-004, AC-011, AC-036 |
 | 13 | AC-047, AC-051, AC-068 |
