@@ -69,9 +69,19 @@ If the cursor of an answer is not null, call get_task with it to read the rest. 
 
 Docket measures the time of your claim from your calls, so you report no time. A pause of two hours or more does not count.
 
+The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
+
+A Done task waits for the owner. Where the owner set agents_complete for the project, move_task to completed accepts a task that was handed over without a pull request. Do this only when the person asks for it.
+
 If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
 
 Each error has a code, a message and the next useful action.`;
+
+const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
+  ready: 'An agent can take it now. Call start_task to do it yourself.',
+  backlog: 'It waits in Backlog. Call move_task to make it Ready again.',
+  completed: 'The task is finished. Call next_task for another one.',
+};
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
@@ -79,7 +89,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
-    'Moves a task from Backlog to Ready, so that an agent can take it, or from Ready back to Backlog. To reopen a Done, Completed or Cancelled task, move it to Ready with a reason.',
+    'Moves a task from Backlog to Ready, so that an agent can take it, or from Ready back to Backlog. To reopen a Done, Completed or Cancelled task, move it to Ready with a reason. In a project with agents_complete, to completed accepts a Done task that was handed over without a pull request.',
   log_progress:
     'Saves a note for the next agent and keeps your claim. Without a note, it only keeps the claim.',
   release_task:
@@ -105,6 +115,11 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     'Returns a one-time address for one image of a task. Send the bytes to it with PUT within ten minutes. PNG, JPEG, GIF and WebP, up to 25 MB.',
   report_time:
     'Returns the minutes of a period for each project, task and kind: working and review by agents, the timer of the owner, and waiting for the owner.',
+  list_projects:
+    'Returns the workspaces and projects, and the labels that each project uses. Call it to find a project key or a workspace number.',
+  save_project:
+    'Creates a project with a workspace, a name and a key, or edits the one that project names. Its key and workspace never change. Its description holds the rules of the project for the agents that work on its tasks.',
+  save_workspace: 'Creates a workspace, or renames, orders, archives or restores one.',
   get_file:
     'Returns a small version of an image and a one-time address for the original, which works with GET for ten minutes.',
 };
@@ -141,6 +156,7 @@ export interface Caller {
 const ANSWER_LIMIT = 20_000 - 700;
 // A text that is longer cannot have an answer of its own, so it comes in parts.
 const LONG_ENTRY = ANSWER_LIMIT - 1_000;
+const LABEL_GROUP = 50;
 const SHORTEST_PART = 1_000;
 
 /** Without what only the pages of the owner show. The review has the findings. */
@@ -158,22 +174,37 @@ function agentPull({ title, ...pull }: PullRequest): object {
   return { ...pull, untrusted: { title } };
 }
 
+/**
+ * One thing that an answer can leave out. `long` names the field of its value that can come in
+ * parts.
+ */
+interface Entry {
+  part: string;
+  isList: boolean;
+  value: unknown;
+  long?: 'text' | 'description';
+}
+
+type About = ReturnType<Rules['projects']['about']>;
+
 /** What can be left out of the first answer, one entry after the other, the important first. */
-function entries(task: Task): { part: string; isList: boolean; value: unknown }[] {
-  const single = (part: string, value: unknown): ReturnType<typeof entries> =>
-    value === null ? [] : [{ part, isList: false, value }];
-  const list = (part: string, values: unknown[]): ReturnType<typeof entries> =>
-    values.map((value) => ({ part, isList: true, value }));
+function entries(task: Task, { repository, description }: About): Entry[] {
+  const single = (part: string, value: unknown, long: Entry['long'] = 'text'): Entry[] =>
+    value === null ? [] : [{ part, isList: false, value, long }];
+  const list = (part: string, values: unknown[]): Entry[] =>
+    values.map((value) => ({ part, isList: true, value, long: 'text' }));
   return [
     ...single('open_question', task.question === null ? null : agentQuestion(task.question)),
     ...single('cancellation', task.cancellation),
     ...single('reopening', task.reopening),
+    ...single('repository', repository),
     ...list('pull_requests', task.pull_requests.map(agentPull)),
     ...list('checklist', task.checklist),
     ...list('blocked_by', task.blocked_by),
     ...list('labels', task.labels),
     ...list('links', task.links),
     ...list('images', task.images.map(agentImage)),
+    ...single('project_description', description === '' ? null : { text: description }),
     ...list('comments', task.comments.toReversed()),
     ...list('notes', task.notes),
   ];
@@ -195,88 +226,167 @@ function startOf(text: string, space: number): string {
   return text.slice(0, isCut ? fits - 1 : fits);
 }
 
-/** The part of a long comment that fits, from this character on. */
+/** The part of a long text that fits, from this character on. */
 function partOf(
   value: unknown,
+  field: Entry['long'],
   from: number,
   space: number,
-): { text: string; from: number } | undefined {
-  const { text, ...rest } = value as { text?: unknown };
+): { length: number; isWhole: boolean; value: object } | undefined {
+  if (field === undefined || typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const { [field]: text, ...rest } = value as Record<string, unknown>;
   if (typeof text !== 'string' || (from === 0 && JSON.stringify(value).length <= LONG_ENTRY)) {
     return undefined;
   }
-  const left = space - JSON.stringify({ ...rest, text: '', from }).length;
-  return left < SHORTEST_PART
-    ? undefined
-    : { ...rest, text: startOf(text.slice(from), left), from };
+  const left = space - JSON.stringify({ ...rest, [field]: '', from }).length;
+  if (left < SHORTEST_PART) {
+    return undefined;
+  }
+  const piece = startOf(text.slice(from), left);
+  const isWhole = from + piece.length >= text.length;
+  return { length: piece.length, isWhole, value: { ...rest, [field]: piece, from } };
+}
+
+/** Where a cursor continues: at this entry, and in it at this character of its text. */
+interface Position {
+  entry: number;
+  inText: number;
 }
 
 /**
- * Adds the entries that fit to an answer, and the cursor for the rest. It starts with this entry,
- * and in it with this character of its text.
+ * Adds the entries that fit to an answer. It starts at this position, and returns the one of the
+ * rest.
  */
 function fill(
   answer: Record<string, unknown>,
-  task: Task,
-  start = 0,
-  startInText = 0,
-): Record<string, unknown> {
-  const all = entries(task);
+  all: Entry[],
+  { entry, inText }: Position,
+): Position {
   let length = JSON.stringify(answer).length;
-  let end = start;
-  let endInText = startInText;
-  for (const { part, isList, value } of all.slice(start)) {
+  let end = entry;
+  let endInText = inText;
+  for (const { part, isList, value, long } of all.slice(entry)) {
     const names = answer[part] === undefined ? part.length + 6 : 0;
     const space = ANSWER_LIMIT - length - names - 1;
-    const cut = partOf(value, endInText, space);
-    const shown = cut ?? value;
+    const cut = partOf(value, long, endInText, space);
+    const shown = cut?.value ?? value;
     const size = JSON.stringify(shown).length;
     if (size > space) {
       break;
     }
     length += size + 1 + names;
     answer[part] = isList ? [...((answer[part] ?? []) as unknown[]), shown] : shown;
-    if (cut !== undefined) {
-      endInText += cut.text.length;
-      if (endInText < (value as { text: string }).text.length) {
-        break;
-      }
+    if (cut?.isWhole === false) {
+      endInText += cut.length;
+      break;
     }
     endInText = 0;
     end++;
   }
-  const rest = all.slice(end);
+  return { entry: end, inText: endInText };
+}
+
+const CURSOR = /^(\d{1,6})\.(\d{1,5})\.([0-9a-f]{16})$/;
+
+/** A cursor is valid only for the content from which it was made. */
+function stateOf(content: unknown): string {
+  return hashSecret(JSON.stringify(content)).slice(0, 16);
+}
+
+function cursorOf({ entry, inText }: Position, all: Entry[], state: string): string | null {
+  return entry >= all.length ? null : `${entry}.${inText}.${state}`;
+}
+
+/** Without a cursor, the start. */
+function positionOf(cursor: string | undefined, state: string, refusal: () => Refusal): Position {
+  if (cursor === undefined) {
+    return { entry: 0, inText: 0 };
+  }
+  const match = CURSOR.exec(cursor);
+  if (match?.[3] !== state) {
+    throw refusal();
+  }
+  return { entry: Number(match[1]), inText: Number(match[2]) };
+}
+
+/** Adds the entries of a task that fit, and the cursor for the rest. */
+function fillTask(
+  answer: Record<string, unknown>,
+  all: Entry[],
+  start: Position,
+  state: string,
+): Record<string, unknown> {
+  const end = fill(answer, all, start);
+  const rest = all.slice(end.entry);
   return {
     ...answer,
     left_out: rest.filter((entry) => !entry.isList).map((entry) => entry.part),
     comments_left_out: rest.filter((entry) => entry.part === 'comments').length,
     notes_left_out: rest.filter((entry) => entry.part === 'notes').length,
     entries_left_out: rest.length,
-    cursor: rest.length === 0 ? null : `${end}.${endInText}.${stateOf(task)}`,
+    cursor: cursorOf(end, all, state),
   };
 }
 
-/** A cursor is valid only for the text and the entries from which it was made. */
-function stateOf(task: Task): string {
-  return hashSecret(JSON.stringify([task.id, task.version, entries(task)])).slice(0, 16);
+const taskState = (task: Task, all: Entry[]): string => stateOf([task.id, task.version, all]);
+
+function readCursor(cursor: string, task: Task, about: About): Record<string, unknown> {
+  const all = entries(task, about);
+  const state = taskState(task, all);
+  const start = positionOf(
+    cursor,
+    state,
+    () =>
+      new Refusal(
+        'invalid_input',
+        `cursor: ${task.id} changed, or this cursor is not from an answer about it.`,
+        'Call get_task without a cursor to read the task again.',
+        task.id,
+      ),
+  );
+  return fillTask({ task: { id: task.id, version: task.version } }, all, start, state);
 }
 
-function readCursor(cursor: string, task: Task): Record<string, unknown> {
-  const match = /^(\d{1,6})\.(\d{1,5})\.([0-9a-f]{16})$/.exec(cursor);
-  if (match?.[3] !== stateOf(task)) {
-    throw new Refusal(
-      'invalid_input',
-      `cursor: ${task.id} changed, or this cursor is not from an answer about it.`,
-      'Call get_task without a cursor to read the task again.',
-      task.id,
-    );
-  }
-  const short = { task: { id: task.id, version: task.version } };
-  return fill(short, task, Number(match[1]), Number(match[2]));
+/** The workspaces and projects, and the labels that each project uses, in parts. */
+function listProjects(
+  { workspace, cursor }: ToolInput<'list_projects'>,
+  rules: Rules,
+): Record<string, unknown> {
+  const { workspaces, projects, labels } = rules.projects.describe(workspace);
+  // A project can use more labels than one answer has space for.
+  const groups = labels.flatMap(({ project, labels: all }) =>
+    Array.from({ length: Math.ceil(all.length / LABEL_GROUP) }, (_, index) => ({
+      project,
+      labels: all.slice(index * LABEL_GROUP, (index + 1) * LABEL_GROUP),
+    })),
+  );
+  const of = (part: string, values: unknown[], long?: Entry['long']): Entry[] =>
+    values.map((value) => ({ part, isList: true, value, ...(long === undefined ? {} : { long }) }));
+  const all = [
+    ...of('workspaces', workspaces),
+    ...of('projects', projects, 'description'),
+    ...of('labels', groups),
+  ];
+  const state = stateOf([workspace, all]);
+  const start = positionOf(
+    cursor,
+    state,
+    () =>
+      new Refusal(
+        'invalid_input',
+        'cursor: the projects changed, or this cursor is not from this list.',
+        'Call list_projects without a cursor to read the list again.',
+      ),
+  );
+  const answer = { workspaces: [], projects: [], labels: [] };
+  const end = fill(answer, all, start);
+  return { ...answer, entries_left_out: all.length - end.entry, cursor: cursorOf(end, all, state) };
 }
 
 /** What an agent needs to work on a task or to review it. */
-function context(task: Task): Record<string, unknown> {
+function context(task: Task, about: About): Record<string, unknown> {
   const submission = task.submissions.at(-1);
   // The input limits make these parts fit into one answer.
 
@@ -303,6 +413,8 @@ function context(task: Task): Record<string, unknown> {
     open_question: null,
     cancellation: null,
     reopening: null,
+    repository: null,
+    project_description: null,
     pull_requests: [],
     checklist: [],
     blocked_by: [],
@@ -312,7 +424,8 @@ function context(task: Task): Record<string, unknown> {
     comments: [],
     notes: [],
   };
-  return fill(answer, task);
+  const all = entries(task, about);
+  return fillTask(answer, all, { entry: 0, inText: 0 }, taskState(task, all));
 }
 
 /** What a holder does next, also when it took the task over from another agent. */
@@ -333,9 +446,10 @@ function nextStep({ category, submissions, reviews, owner_reply, reopening }: Ta
     : `Let another agent review the last submission. It calls get_task, then record_review with submission ${last}. If the work is not complete, call submit_for_review with a new revision.`;
 }
 
-function claimed({ task, claimId, claim }: NewClaim): Outcome {
+function claimed({ task, claimId, claim }: NewClaim, rules: Rules): Outcome {
+  const about = rules.projects.about(task.project.key);
   return {
-    data: { ...context(task), claim_id: claimId, next: nextStep(task) },
+    data: { ...context(task, about), claim_id: claimId, next: nextStep(task) },
     changed: { ids: [task.id], claim },
   };
 }
@@ -426,10 +540,10 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
           },
         };
       }
-      return claimed(next);
+      return claimed(next, rules);
     }
     case 'start_task':
-      return claimed(rules.startTask(readInput(toolInputs.start_task, input), key));
+      return claimed(rules.startTask(readInput(toolInputs.start_task, input), key), rules);
     case 'move_task': {
       const move = readInput(toolInputs.move_task, input);
       rules.moveTask(move, key);
@@ -437,10 +551,7 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
         data: {
           task: move.task,
           category: move.to,
-          next:
-            move.to === 'ready'
-              ? 'An agent can take it now. Call start_task to do it yourself.'
-              : 'It waits in Backlog. Call move_task to make it Ready again.',
+          next: MOVED[move.to],
         },
         changed: { ids: [move.task] },
       };
@@ -471,7 +582,10 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
     case 'get_task': {
       const { task: id, cursor } = readInput(toolInputs.get_task, input);
       const task = rules.getTask(id);
-      return { data: cursor === undefined ? context(task) : readCursor(cursor, task) };
+      const about = rules.projects.about(task.project.key);
+      return {
+        data: cursor === undefined ? context(task, about) : readCursor(cursor, task, about),
+      };
     }
     case 'update_task': {
       const update = readInput(toolInputs.update_task, input);
@@ -591,6 +705,24 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
           next: 'Send the bytes of the file to the address with PUT, without a key. The answer has the number of the file.',
         },
         changed: { ids: [upload.task], claim },
+      };
+    }
+    case 'list_projects':
+      return { data: listProjects(readInput(toolInputs.list_projects, input), rules) };
+    case 'save_project': {
+      const save = readInput(toolInputs.save_project, input);
+      const project = rules.projects.saveProject(save, { kind: 'agent', key });
+      return {
+        data: { project, next: 'list_projects shows the projects.' },
+        changed: { ids: [project] },
+      };
+    }
+    case 'save_workspace': {
+      const save = readInput(toolInputs.save_workspace, input);
+      const workspace = rules.projects.saveWorkspace(save);
+      return {
+        data: { workspace, next: 'Use this number in save_project.' },
+        changed: { ids: [String(workspace)] },
       };
     }
     case 'report_time':

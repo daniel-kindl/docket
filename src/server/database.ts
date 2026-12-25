@@ -363,6 +363,45 @@ const MIGRATIONS = [
     FROM tasks LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL
     WHERE category = 'done' OR questions.number IS NOT NULL;
   `,
+  `
+  CREATE TABLE workspaces (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    archived_at TEXT
+  ) STRICT;
+  INSERT INTO workspaces (name, position) VALUES ('General', 1);
+
+  -- SQLite adds a reference only with NULL as its default. Each project has a workspace.
+  ALTER TABLE projects ADD COLUMN workspace INTEGER REFERENCES workspaces (number);
+  ALTER TABLE projects ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE projects ADD COLUMN repository TEXT;
+  ALTER TABLE projects ADD COLUMN description TEXT NOT NULL DEFAULT '';
+  ALTER TABLE projects ADD COLUMN archived_at TEXT;
+  ALTER TABLE projects ADD COLUMN agents_complete INTEGER NOT NULL DEFAULT 0;
+  UPDATE projects SET workspace = 1, position = ordered.place
+  FROM (
+    SELECT key, row_number() OVER (ORDER BY name COLLATE NOCASE, key) AS place FROM projects
+  ) AS ordered
+  WHERE ordered.key = projects.key;
+
+  -- An entry of a deletion stays when its project goes, without the key (SPEC.md, R-006).
+  CREATE TABLE new_deletions (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    project TEXT,
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL,
+    task TEXT REFERENCES tasks (id)
+  ) STRICT;
+  INSERT INTO new_deletions (row, kind, project, actor, at, task)
+    SELECT row, kind, project, actor, at, task FROM deletions;
+  DROP TABLE deletions;
+  ALTER TABLE new_deletions RENAME TO deletions;
+
+  -- A task ID is never used again, so neither is the key of a deleted project that had a task.
+  CREATE TABLE deleted_keys (key_hash TEXT PRIMARY KEY) STRICT;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

@@ -6,6 +6,7 @@ import { queries } from '../api.ts';
 import { CATEGORY_NAMES, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import {
   ActorIcon,
+  ActorLabel,
   Ask,
   Images,
   Markdown,
@@ -115,6 +116,11 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
         </div>
         {task.cancellation !== null && <Reason label="Cancelled" value={task.cancellation} />}
         {task.reopening !== null && <Reason label="Reopened" value={task.reopening} />}
+        {task.completion !== null && (
+          <span className="fact muted">
+            Completed by <ActorLabel actor={task.completion.by} /> <Time at={task.completion.at} />
+          </span>
+        )}
         {task.question === null ? (
           <Proof task={task} />
         ) : (
@@ -177,9 +183,12 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const problem = data?.github ?? null;
   const timer = data?.timer ?? null;
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
-  const found = [...waiting, ...(data?.cancelled ?? []), ...(data?.reopened ?? [])].find(
-    (task) => task.id === opened,
-  );
+  const found = [
+    ...waiting,
+    ...(data?.cancelled ?? []),
+    ...(data?.reopened ?? []),
+    ...(data?.completed ?? []),
+  ].find((task) => task.id === opened);
   // A new question comes first, but it must not replace what the owner reads or writes.
   const task = found ?? waiting.find((entry) => entry.id === shown) ?? waiting[0];
   if (task !== undefined && task.id !== shown) {
@@ -226,6 +235,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
             )}
             <Queue name="Cancelled by agents" tasks={data.cancelled} selected={task?.id} />
             <Queue name="Reopened by agents" tasks={data.reopened} selected={task?.id} />
+            <Queue name="Completed by agents" tasks={data.completed} selected={task?.id} />
             {data.working.length > 0 && <Working tasks={data.working} />}
           </div>
           {task !== undefined && (

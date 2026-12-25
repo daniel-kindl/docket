@@ -6,7 +6,6 @@ import {
   type Category,
   type ChecklistItem,
   type Comment,
-  type Deletion,
   type FieldChange,
   type Handover,
   type Home,
@@ -17,8 +16,6 @@ import {
   type OwnerReply,
   type Period,
   type Priority,
-  type Project,
-  type ProjectList,
   type ProjectPage,
   type PullChecks,
   type PullRequest,
@@ -50,6 +47,7 @@ import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
+import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import type { TimeLog } from './time.ts';
 import {
   categoryName,
@@ -115,7 +113,7 @@ const OPEN_BLOCKERS = `
   WHERE blockers.task = tasks.id AND blocking.category NOT IN ('completed', 'cancelled')`;
 
 const TASKS = `
-  SELECT tasks.id, tasks.project, projects.name AS project_name, title, description, category,
+  SELECT tasks.id, tasks.project, projects.name AS project_name, title, tasks.description, category,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
     version, checklist, last_item, labels, links, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
@@ -133,7 +131,6 @@ const STALE_AFTER = 2 * 60 * 60 * 1000;
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
 const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
-const DELETED_LIST = 20;
 /** The tasks of a longer cycle would not fit into an answer. */
 const CYCLE_LIST = 20;
 /** How long the home page shows what agents cancelled or reopened. */
@@ -264,6 +261,11 @@ function lastCancellation(category: Category, moves: Move[]): Reasoned | null {
   return category === 'cancelled' && last !== undefined ? toReasoned(last) : null;
 }
 
+function lastCompletion(category: Category, moves: Move[]): Task['completion'] {
+  const last = moves.at(-1);
+  return category === 'completed' && last !== undefined ? { by: last.by, at: last.at } : null;
+}
+
 /** The owner gives no reason, or the task has it as `owner_reply`. */
 function lastReopening(moves: Move[]): Reasoned | null {
   const last = moves.findLast((move, index) => {
@@ -276,6 +278,7 @@ function lastReopening(moves: Move[]): Reasoned | null {
 export class Rules {
   /** The last read that was saved for each pull request. */
   private readonly newest = new Map<string, number>();
+  readonly projects: Projects;
 
   constructor(
     private readonly db: Db,
@@ -285,7 +288,9 @@ export class Rules {
 
     /** Runs after each change that is stored. */
     private readonly onChange: () => void,
-  ) {}
+  ) {
+    this.projects = new Projects(db, (work, finish) => this.change(work, finish));
+  }
 
   /**
    * Runs a change completely or not at all. A change can be a part of another one. `finish` does
@@ -368,70 +373,13 @@ export class Rules {
       );
   }
 
-  // Projects
-
-  createProject(name: string, key: string): void {
-    this.change((at) => {
-      const { changes } = this.db
-        .prepare(
-          'INSERT INTO projects (key, name, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
-        )
-        .run(key, name, at);
-      if (changes === 0) {
-        throw new Refusal('conflict', `The key ${key} is used already.`, 'Use another key.');
-      }
-    });
-  }
-
-  listProjects(): ProjectList {
-    const projects = this.db
-      .prepare<[], Project>(
-        `SELECT key, name,
-           (SELECT count(*) FROM tasks
-            WHERE project = projects.key AND category NOT IN ('completed', 'cancelled')
-           ) AS open_tasks
-         FROM projects ORDER BY name COLLATE NOCASE, key`,
-      )
-      .all();
-    const last = this.db
-      .prepare<[], string>(
-        `SELECT project FROM tasks WHERE actor = 'owner' ORDER BY row DESC LIMIT 1`,
-      )
-      .pluck()
-      .get();
-    return { projects, last_used: last ?? null };
-  }
-
   getProject(key: string): ProjectPage {
-    const { name } = this.findProject(key);
+    const page = this.projects.page(key);
     const tasks = this.db
       .prepare<[string], TaskColumns>(`${TASKS} WHERE tasks.project = ? ORDER BY tasks.row DESC`)
       .all(key);
     const now = this.now().toISOString();
-    const deleted = this.db
-      .prepare<[string, number], Omit<Deletion, 'by'> & { actor: 'owner' }>(
-        `SELECT row AS number, kind, actor, at FROM deletions
-                  WHERE project = ? AND kind = 'task' ORDER BY row DESC LIMIT ?`,
-      )
-      .all(key, DELETED_LIST)
-      .map(({ actor, ...deletion }) => ({ ...deletion, by: { kind: actor } }));
-    return { key, name, tasks: tasks.map((task) => toRow(task, now)), deleted };
-  }
-
-  private findProject(key: string): { name: string } {
-    const project = this.db
-      .prepare<[string], { name: string }>('SELECT name FROM projects WHERE key = ?')
-      .get(key);
-    if (project === undefined) {
-      const keys = this.db.prepare<[], string>('SELECT key FROM projects ORDER BY key LIMIT 50');
-      const known = keys.pluck().all().join(', ');
-      throw new Refusal(
-        'not_found',
-        `There is no project ${key}.`,
-        known === '' ? 'Ask the owner to create a project.' : `Use one of these keys: ${known}.`,
-      );
-    }
-    return project;
+    return { ...page, tasks: tasks.map((task) => toRow(task, now)) };
   }
 
   // Tasks
@@ -444,7 +392,7 @@ export class Rules {
     const category: Category = doer.kind === 'owner' ? 'ready' : 'backlog';
     return this.change((at) => {
       const created = input.tasks.map((task) => {
-        this.findProject(task.project);
+        this.projects.find(task.project);
         const number = this.db
           .prepare<[string], number>(
             'UPDATE projects SET last_number = last_number + 1 WHERE key = ? RETURNING last_number',
@@ -929,6 +877,7 @@ export class Rules {
             },
       owner_reply: lastReply(questions, moves),
       cancellation: lastCancellation(row.category, moves),
+      completion: lastCompletion(row.category, moves),
       reopening: lastReopening(moves),
       text_changed: this.findTextChange(row),
       images,
@@ -1021,15 +970,18 @@ export class Rules {
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db
       .prepare<[string], TaskColumns>(
-        `${TASKS} WHERE category IN ('done', 'active', 'review') OR questions.number IS NOT NULL
-           OR (category = 'cancelled' AND since > ?)
+        `${TASKS} WHERE (category IN ('done', 'active', 'review') OR questions.number IS NOT NULL
+           OR (category IN ('cancelled', 'completed') AND since > ?))
+           AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          ORDER BY since, tasks.row`,
       )
       .all(recent);
     const reopened = this.db
       .prepare<[string], string>(
-        `SELECT task FROM moves WHERE category = 'ready' AND actor = 'agent' AND at > ?
-                  GROUP BY task ORDER BY max(row)`,
+        `SELECT task FROM moves JOIN tasks ON tasks.id = task
+         WHERE moves.category = 'ready' AND moves.actor = 'agent' AND at > ?
+           AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+         GROUP BY task ORDER BY max(moves.row)`,
       )
       .pluck()
       .all(recent)
@@ -1051,6 +1003,10 @@ export class Rules {
         (task) => task.cancellation?.by.kind === 'agent',
       ),
       reopened,
+      // Docket completes a task after a merge, so only agents count here.
+      completed: tasks((row) => row.category === 'completed').filter(
+        (task) => task.completion?.by.kind === 'agent',
+      ),
       timer: this.time.runningTimer(now.toISOString()),
     };
   }
@@ -1233,12 +1189,44 @@ export class Rules {
     }
   }
 
+  /** Whether an agent may complete this task now (SPEC.md, R-069). */
+  private refuseCompletion({ id, project, category }: TaskColumns): void {
+    const refuse = (problem: string): Refusal =>
+      new Refusal('not_allowed', problem, 'Leave this step to the owner.', id);
+    // `completed` is a wrong value of `to` for a task that is not Done, as a test of an earlier
+    // slice expects it. Each refusal of a Done task is `not_allowed`.
+    if (category !== 'done') {
+      throw new Refusal(
+        'invalid_input',
+        `to: ${id} is in ${categoryName(category)}, and only a Done task can be completed.`,
+        'Leave this step to the owner.',
+        id,
+      );
+    }
+    if (this.projects.find(project).agents_complete === 0) {
+      throw refuse(`The owner does not let agents complete the tasks of ${project}.`);
+    }
+    const handover = this.findHandover(id) ?? 0;
+    if (this.listLinked(id).length > 0 || this.listSubmitted(id, handover).length > 0) {
+      throw refuse(`${id} has a pull request, so the merge or the owner completes it.`);
+    }
+    const last = this.lastSubmission(id);
+    if (last?.number !== handover || last.valid === 0 || last.outcome !== 'approve') {
+      throw refuse(`The submission that ${id} handed over is not valid and approved any more.`);
+    }
+  }
+
   /** An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2). */
   moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): void {
     this.change((at) => {
       const row = this.findRow(task);
       const { category } = row;
       this.refuseOpenQuestion(row);
+      if (to === 'completed') {
+        this.refuseCompletion(row);
+        this.move(task, to, { kind: 'agent', key }, null, at);
+        return;
+      }
       const isReopening = to === 'ready' && isFinished(category);
       if (!isReopening && category !== (to === 'ready' ? 'backlog' : 'ready')) {
         throw new Refusal(
@@ -1299,7 +1287,8 @@ export class Rules {
     return this.change((at) => {
       const id = this.db
         .prepare<[], string>(
-          `SELECT id FROM tasks WHERE category = 'ready' AND NOT EXISTS (
+          `SELECT id FROM tasks WHERE category = 'ready'
+           AND project NOT IN (${ARCHIVED_PROJECTS}) AND NOT EXISTS (
              SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL
            ) AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS}) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
         )
@@ -1313,7 +1302,10 @@ export class Rules {
   listStale(): { tasks: TaskRow[]; total: number } {
     const now = this.now().toISOString();
     const stale = this.db
-      .prepare<[], TaskColumns>(`${TASKS} WHERE claims.task IS NOT NULL ORDER BY ${WORK_ORDER}`)
+      .prepare<[], TaskColumns>(
+        `${TASKS} WHERE claims.task IS NOT NULL AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+         ORDER BY ${WORK_ORDER}`,
+      )
       .all()
       .filter((row) => isStale(row, now));
     return {
@@ -1356,18 +1348,27 @@ export class Rules {
           id,
         );
       }
+      const stale = isStale(row, at);
+      if (holder !== null && (!stale || input.take_over !== true)) {
+        throw new Refusal(
+          'already_claimed',
+          holderText(row, stale),
+          stale
+            ? 'Call start_task with take_over: true to continue this work.'
+            : 'Call next_task for another task.',
+          id,
+        );
+      }
+      // Each case that is left would claim. The holder of a claim goes on without this call.
+      if (this.projects.isArchived(row.project)) {
+        throw new Refusal(
+          'not_startable',
+          `${id} belongs to an archived project, so nobody can start it.`,
+          'Call next_task for another task.',
+          id,
+        );
+      }
       if (holder !== null) {
-        const stale = isStale(row, at);
-        if (!stale || input.take_over !== true) {
-          throw new Refusal(
-            'already_claimed',
-            holderText(row, stale),
-            stale
-              ? 'Call start_task with take_over: true to continue this work.'
-              : 'Call next_task for another task.',
-            id,
-          );
-        }
         this.endClaim(id, 'taken_over', at);
       }
       return this.claim(id, category, key, at);
@@ -1789,7 +1790,7 @@ export class Rules {
     moment: number | undefined,
   ): { report: TimeReport; now: number } {
     if (project !== undefined) {
-      this.findProject(project);
+      this.projects.find(project);
     }
     const now = moment ?? this.now().getTime();
     return { report: this.time.report(period, project, now), now };
@@ -1797,7 +1798,7 @@ export class Rules {
 
   getTimePage(period: Period | undefined, project: string | undefined): TimePage {
     if (project !== undefined) {
-      this.findProject(project);
+      this.projects.find(project);
     }
     return this.time.page(period, project, this.now().toISOString());
   }

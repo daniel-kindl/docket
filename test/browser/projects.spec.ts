@@ -153,7 +153,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
 
   await expect(page.getByRole('list', { name: 'Reopened by agents' })).toContainText(reopened.id);
   await open('Completed by agents', 'List the boats');
-  await expect(section(byAgent.id)).toContainText('Completed by Claude');
+  await expect(section(byAgent.id)).toContainText(/Completed by.*Claude/);
   await expect(page).toHaveURL(new RegExp(`/waiting/${byAgent.id}$`));
 
   docket.advance(7 * 24 * 60 + 1);

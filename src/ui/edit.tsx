@@ -430,3 +430,71 @@ export function Checklist({ task }: { task: Task }): JSX.Element {
     </section>
   );
 }
+
+/** One field of a short form. */
+export interface ChangeField {
+  name: string;
+  label: string;
+  value: string;
+  type?: 'number';
+  min?: number;
+  maxLength?: number;
+  placeholder?: string;
+  required?: boolean;
+  isLong?: boolean;
+}
+
+/**
+ * Sends only the fields that the owner changed, so that a change of an agent to another field
+ * stays.
+ */
+export function ChangeForm({
+  path,
+  fields,
+  close,
+}: {
+  path: string;
+  fields: ChangeField[];
+  close: () => void;
+}): JSX.Element {
+  // The page can load again while the owner writes. The form stays as it is.
+  const [base] = useState(() => fields);
+  const [values, setValues] = useState(() =>
+    Object.fromEntries(fields.map(({ name, value }) => [name, value])),
+  );
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (changes: object) => send('PATCH', path, changes),
+    onSuccess: close,
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const changed = base.filter(({ name, value }) => values[name] !== value);
+        if (changed.length === 0) {
+          close();
+        } else {
+          mutate(Object.fromEntries(changed.map(({ name }) => [name, values[name]])));
+        }
+      }}
+    >
+      {base.map(({ name, label, value: _, isLong = false, ...input }) => {
+        const shown = {
+          name,
+          value: values[name] ?? '',
+          onChange: ({ target }: { target: { value: string } }): void => {
+            setValues({ ...values, [name]: target.value });
+          },
+        };
+        return isLong ? (
+          <Field key={name} label={label} name={name}>
+            <textarea rows={8} maxLength={input.maxLength} {...shown} />
+          </Field>
+        ) : (
+          <Field key={name} label={label} {...input} {...shown} />
+        );
+      })}
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+    </form>
+  );
+}

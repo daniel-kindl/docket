@@ -503,15 +503,27 @@ describe('AC-006 in part: the owner deletes what is empty', () => {
     await owner.project('Harbor', 'HARB');
     await owner.task('HARB', 'A task');
     for (const path of ['/api/projects/HARB', '/api/workspaces/1']) {
-      expect(await refused(remove(path))).toMatchObject([409, 'conflict']);
+      expect(await refused(remove(path))).toEqual([409, 'conflict', expect.any(String)]);
     }
     const spare = await saveWorkspace({ name: 'Spare' });
     await ok(remove(`/api/workspaces/${spare}`));
     await ok(remove('/api/tasks/HARB-1'));
     await ok(remove('/api/projects/HARB'));
-    expect(await refused(remove('/api/workspaces/1'))).toMatchObject([409, 'conflict']);
-    expect(await refused(remove('/api/projects/HARB'))).toMatchObject([404, 'not_found']);
-    expect(await refused(remove('/api/workspaces/9'))).toMatchObject([404, 'not_found']);
+    expect(await refused(remove('/api/workspaces/1'))).toEqual([
+      409,
+      'conflict',
+      expect.any(String),
+    ]);
+    expect(await refused(remove('/api/projects/HARB'))).toEqual([
+      404,
+      'not_found',
+      expect.any(String),
+    ]);
+    expect(await refused(remove('/api/workspaces/9'))).toEqual([
+      404,
+      'not_found',
+      expect.any(String),
+    ]);
   });
 
   it('leaves only an entry, and never uses the ID of a task again', async () => {
@@ -545,9 +557,10 @@ describe('AC-006 in part: the owner deletes what is empty', () => {
     const again = await claude.use('save_project', { workspace: 1, name: 'New', key: 'HARB' });
     expect(code(again)).toBe('invalid_input');
     expect(again.data.error.message).toContain('key');
-    expect(await refused(owner.post('/api/projects', { name: 'New', key: 'HARB' }))).toMatchObject([
+    expect(await refused(owner.post('/api/projects', { name: 'New', key: 'HARB' }))).toEqual([
       409,
       'conflict',
+      expect.any(String),
     ]);
     // A key without a task is free again, and has no old entries.
     await saveProject({ workspace: 1, name: 'Pier', key: 'PIER' });
@@ -611,9 +624,18 @@ describe('AC-069: agents complete tasks where the owner allows it', () => {
     const asked = await owner.task('HARB', 'Question');
     const question = { claim_id: await claimed(asked), question: 'Which?' };
     expect(code(await claude.use('ask_owner', question))).toBe('ok');
-    for (const task of [ready, backlog, active, review, cancelled, completed, asked]) {
+    // An open question is refused before the category is looked at.
+    for (const [task, refusal] of [
+      [ready, 'invalid_input'],
+      [backlog, 'invalid_input'],
+      [active, 'invalid_input'],
+      [review, 'invalid_input'],
+      [cancelled, 'invalid_input'],
+      [completed, 'invalid_input'],
+      [asked, 'not_allowed'],
+    ] as const) {
       const before = await read(`/api/tasks/${task}`);
-      expect(await complete(task), task).toBe('not_allowed');
+      expect(await complete(task), task).toBe(refusal);
       expect(await read(`/api/tasks/${task}`)).toEqual(before);
     }
   });

@@ -323,14 +323,44 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.json({ ...rules.getHome(), login, github: github.problem, backup: backup.state }),
   );
 
-  app.get('/api/projects', (c) => c.json(rules.listProjects()));
+  app.get('/api/projects', (c) => c.json(rules.projects.list()));
   app.post('/api/projects', async (c) => {
-    const { name, key } = await readBody(c, webInputs.project);
-    rules.createProject(name, key);
-    ok('create_project', key);
-    return c.json({ key }, 201);
+    const input = await readBody(c, webInputs.project);
+    rules.projects.create(input, { kind: 'owner' });
+    ok('create_project', input.key);
+    return c.json({ key: input.key }, 201);
   });
   app.get('/api/projects/:key', (c) => c.json(rules.getProject(c.req.param('key'))));
+  app.patch('/api/projects/:key', async (c) => {
+    const key = c.req.param('key');
+    rules.projects.edit(key, await readBody(c, webInputs.projectEdit));
+    ok('update_project', key);
+    return c.json({});
+  });
+  app.delete('/api/projects/:key', (c) => {
+    const key = c.req.param('key');
+    const isGone = rules.projects.remove(key);
+    ok('delete_project', key);
+    return gone(c, isGone);
+  });
+  app.post('/api/workspaces', async (c) => {
+    const { name } = await readBody(c, webInputs.workspace);
+    const workspace = rules.projects.createWorkspace(name);
+    ok('create_workspace', String(workspace));
+    return c.json({ workspace }, 201);
+  });
+  app.patch('/api/workspaces/:number', async (c) => {
+    const number = pathNumber(c);
+    rules.projects.editWorkspace(number, await readBody(c, webInputs.workspaceEdit));
+    ok('update_workspace', String(number));
+    return c.json({});
+  });
+  app.delete('/api/workspaces/:number', (c) => {
+    const number = pathNumber(c);
+    const isGone = rules.projects.removeWorkspace(number);
+    ok('delete_workspace', String(number));
+    return gone(c, isGone);
+  });
 
   app.post('/api/tasks', async (c) => {
     const input = await readBody(c, webInputs.task);
