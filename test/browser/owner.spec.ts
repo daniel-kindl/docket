@@ -1,0 +1,330 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Page } from '@playwright/test';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+
+interface Fixtures {
+  docket: Docket;
+  owner: Owner;
+}
+
+const test = base.extend<Fixtures>({
+  // Each warning, error and exception in the browser fails the test.
+  page: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => {
+      const expected = message.text().startsWith('Failed to load resource');
+      if (['warning', 'error'].includes(message.type()) && !expected) {
+        problems.push(message.text());
+      }
+    });
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start();
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    await use(await docket.login());
+  },
+});
+
+async function login(page: Page, docket: Docket): Promise<void> {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+}
+
+/** Brings one task to Done through MCP. */
+async function handOver(
+  docket: Docket,
+  owner: Owner,
+  title: string,
+  text: { description?: string; summary?: string; check?: string } = {},
+): Promise<string> {
+  const id = await owner.task('HARB', title, text.description ?? '');
+  const keys = (await owner.get('/api/keys')).json() as { keys: unknown[] };
+  const suffix = keys.keys.length === 0 ? '' : ` ${keys.keys.length}`;
+  const worker = await Agent.connect(docket, (await owner.key(`Claude${suffix}`)).key);
+  const reviewer = await Agent.connect(docket, (await owner.key(`Codex${suffix}`)).key);
+  const { claim_id: claim } = (await worker.use('next_task')).data;
+  await worker.use('submit_for_review', { claim_id: claim, revision: 'r1' });
+  await reviewer.use('record_review', {
+    task: id,
+    submission: 1,
+    reviewer: 'A reviewer',
+    outcome: 'request_changes',
+    findings: ['Use the local time'],
+  });
+  await worker.use('submit_for_review', { claim_id: claim, revision: 'r2' });
+  await reviewer.use('record_review', {
+    task: id,
+    submission: 2,
+    reviewer: 'A reviewer',
+    outcome: 'approve',
+  });
+  const done = await worker.use('finish_task', {
+    claim_id: claim,
+    summary: text.summary ?? 'The map shows the tides.',
+    how_to_check: text.check ?? 'Open the map.',
+    ui_change: false,
+  });
+  expect(done.ok).toBe(true);
+  return id;
+}
+
+test('UC-1: the owner writes a task, an agent does it, and the owner completes it', async ({
+  page,
+  docket,
+}) => {
+  await login(page, docket);
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Keys' }).click();
+  await page.getByLabel('Name').fill('Claude');
+  await page.getByRole('button', { name: 'Create key' }).click();
+  const key = await page.getByLabel('New key').inputValue();
+  expect(key).toMatch(/^dkt_/);
+  await page.reload();
+  await expect(page.getByText('Claude')).toBeVisible();
+  await expect(page.getByLabel('New key')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill('Harbor');
+  await page.getByLabel('Key').fill('HARB');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByLabel('Title').fill('Show tide times');
+  await page.getByLabel('Description').fill('For the selected harbor');
+  await page.getByRole('button', { name: 'Create task' }).click();
+  await expect(page.getByRole('link', { name: /HARB-1.*Show tide times/ })).toContainText('Ready');
+
+  const agent = await Agent.connect(docket, key);
+  const next = await agent.use('next_task');
+  expect(next.data.task?.description).toBe('For the selected harbor');
+  const claim = next.data.claim_id;
+  await agent.use('submit_for_review', { claim_id: claim, revision: 'abc1234' });
+  await agent.use('record_review', {
+    task: 'HARB-1',
+    submission: 1,
+    reviewer: 'Second pair of eyes',
+    outcome: 'approve',
+  });
+  await agent.use('finish_task', {
+    claim_id: claim,
+    summary: 'The map shows the next tides.',
+    how_to_check: 'Open the map and select a harbor.',
+    ui_change: false,
+  });
+
+  await page.getByRole('link', { name: /Waiting for you/ }).click();
+  await page.reload();
+  const task = page.getByRole('region', { name: 'HARB-1' });
+  await expect(task.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  await expect(task).toContainText('The map shows the next tides.');
+  await expect(task).toContainText('Open the map and select a harbor.');
+  await expect(task).toContainText('Second pair of eyes');
+  await expect(task).toContainText('Approved');
+  await task.getByRole('button', { name: 'Complete' }).click();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+
+  await docket.restart();
+  await page.goto(`${docket.origin}/tasks/HARB-1`);
+  await expect(page.getByRole('listitem', { name: 'Completed' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+});
+
+test('the queue is oldest first, and an agent at work is shown', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  const first = await handOver(docket, owner, 'The older one');
+  docket.advance(60);
+  const second = await handOver(docket, owner, 'The newer one');
+  await owner.task('HARB', 'In progress');
+  const agent = await Agent.connect(docket, (await owner.key('Antigravity')).key);
+  await agent.use('next_task');
+  docket.advance(42);
+
+  await login(page, docket);
+  const queue = page.getByRole('list', { name: 'Done' }).getByRole('listitem');
+  await expect(queue).toHaveCount(2);
+  await expect(queue.nth(0)).toContainText(first);
+  await expect(queue.nth(0)).toContainText('1 h 42 min');
+  await expect(queue.nth(1)).toContainText(second);
+  const working = page.getByRole('list', { name: 'Working now' });
+  await expect(working).toContainText('In progress');
+  await expect(working.getByRole('img', { name: 'Agent Antigravity' })).toBeVisible();
+});
+
+test('AC-067 in part: owner, agent and Docket differ without color', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  const id = await handOver(docket, owner, 'Who did it');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const activity = page.getByRole('list', { name: 'Activity' });
+  await expect(activity).toContainText('Use the local time');
+  const shape = async (name: string): Promise<{ round: boolean; text: string }> => {
+    const icon = activity.getByRole('img', { name }).first();
+    await expect(icon).toBeVisible();
+    return icon.evaluate((node) => ({
+      round: getComputedStyle(node).borderRadius === '50%',
+      text: node.textContent,
+    }));
+  };
+  expect(await shape('You')).toMatchObject({ round: true });
+  expect(await shape('Agent Claude')).toEqual({ round: false, text: 'CL' });
+  expect(await shape('Docket')).toEqual({ round: false, text: '' });
+  await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
+    'Claude #1',
+  );
+});
+
+test('AC-057 in part: text of an agent runs no script and loads nothing from elsewhere', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const outside: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith(docket.origin)) {
+      outside.push(request.url());
+    }
+  });
+  const attack = [
+    '<script>window.hit = 1</script>',
+    '<img src="https://evil.example/a.png" onerror="window.hit = 1">',
+    '![picture](https://evil.example/b.png)',
+    '[click](javascript:window.hit=1)',
+    '<a href="javascript:window.hit=1">raw</a>',
+  ].join('\n\n');
+  await owner.project('Harbor', 'HARB');
+  const id = await handOver(docket, owner, '<img src=x onerror="window.hit = 1">', {
+    description: attack,
+    summary: attack,
+    check: attack,
+  });
+  await login(page, docket);
+  await expect(page.getByRole('region', { name: id })).toContainText('<img src=x');
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('link', { name: 'picture' }).first()).toHaveAttribute(
+    'href',
+    'https://evil.example/b.png',
+  );
+  expect(await page.locator('a[href^="javascript:"]').count()).toBe(0);
+  expect(await page.evaluate(() => 'hit' in window)).toBe(false);
+  expect(outside).toEqual([]);
+});
+
+test('a wrong password and a lost session are clear', async ({ page, docket }) => {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill('wrong password');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('alert')).toContainText('wrong');
+  await login(page, docket);
+  await page.context().clearCookies();
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByLabel('Password')).toBeVisible();
+});
+
+test('without a password, the login names the command', async ({ page }) => {
+  const docket = await Docket.start({ password: false });
+  try {
+    await page.goto(docket.origin);
+    await expect(page.getByText('set-password')).toBeVisible();
+  } finally {
+    await docket.stop();
+  }
+});
+
+test('the owner releases a task of an agent, and renames and revokes a key', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  const { key } = await owner.key('Claude');
+  const agent = await Agent.connect(docket, key);
+  await agent.use('create_tasks', { tasks: [{ project: 'HARB', title: 'An idea' }] });
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/HARB-1`);
+  await page.getByRole('button', { name: 'Move to Ready' }).click();
+  await expect(page.getByRole('listitem', { name: 'Ready' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+
+  await page.goto(`${docket.origin}/keys`);
+  await page.getByRole('button', { name: 'Rename Claude' }).click();
+  await page.getByLabel('New name').fill('Claude desktop');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Revoke Claude desktop' }).click();
+  await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByRole('row', { name: /Claude desktop/ })).toContainText('Revoked');
+  await page.goto(`${docket.origin}/tasks/HARB-1`);
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Claude desktop');
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`AC-044 in part: accessible at ${width} px in ${scheme}`, async ({
+      page,
+      docket,
+      owner,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 800 });
+      await owner.project('Harbor', 'HARB');
+      const id = await handOver(docket, owner, 'A task with a title that is quite long to read');
+      const check = async (path: string): Promise<void> => {
+        await page.goto(docket.origin + path);
+        await expect(page.getByRole('heading').first()).toBeVisible();
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(violations.map((v) => `${path} ${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+        const sideways = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        );
+        expect(sideways, path).toBe(false);
+      };
+      await check('/login');
+      await login(page, docket);
+      for (const path of ['/', '/projects', '/projects/HARB', `/tasks/${id}`, '/keys']) {
+        await check(path);
+      }
+    });
+  }
+}
+
+test('the owner completes a task on a phone with the keyboard only', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await owner.project('Harbor', 'HARB');
+  const id = await handOver(docket, owner, 'On the phone');
+  await login(page, docket);
+  await page.getByRole('list', { name: 'Done' }).getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
+  await complete.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+});
