@@ -228,11 +228,35 @@ function hasOwnEntry({ to, by }: Move): boolean {
   );
 }
 
-function questionEntries(question: StoredQuestion): Entry[] {
+/** The change of the category that came with another entry, such as a submission. */
+function changeWith(
+  entry: { by: Actor; at: string },
+  to: Category,
+  moves: Move[],
+): FieldChange | undefined {
+  const index = moves.findIndex(
+    (move) =>
+      move.to === to &&
+      move.at === entry.at &&
+      move.by.claim === entry.by.claim &&
+      move.submission === null &&
+      hasOwnEntry(move),
+  );
+  const move = moves[index];
+  return move === undefined ? undefined : moveChange(move, moves[index - 1]);
+}
+
+function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
   const { by, at, text, options, ended_at, answer, notification } = question;
   // The question itself is gone from the page when it has an end.
   const result = notification === 'failed' ? '. The notification failed' : '';
-  const asked = { by, at, text: `Asked you${result}`, details: [text, ...options] };
+  const asked = {
+    by,
+    at,
+    text: `Asked you${result}`,
+    details: [text, ...options],
+    change: changeWith(question, 'ready', moves),
+  };
   return ended_at === null
     ? [asked]
     : [
@@ -261,7 +285,13 @@ export function toActivity(history: History): Activity[] {
       last: move.to === 'completed' || move.to === 'cancelled',
     }));
   const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
-    { by, at, text: `Submission ${number}`, details: note === '' ? [revision] : [revision, note] },
+    {
+      by,
+      at,
+      text: `Submission ${number}`,
+      details: note === '' ? [revision] : [revision, note],
+      change: changeWith({ by, at }, 'review', moves),
+    },
     ...reviews
       .filter((review) => review.submission === number)
       .flatMap((review) => reviewEntries(review, moves)),
@@ -272,11 +302,18 @@ export function toActivity(history: History): Activity[] {
       at,
       text: kind === 'release' ? 'Gave the task back' : 'Progress',
       details: [text],
+      change: kind === 'release' ? changeWith({ by, at }, 'ready', moves) : undefined,
     })),
   );
   work.push(
-    ...handovers.map(({ by, at }) => ({ by, at, text: 'Handed the task over', details: [] })),
-    ...questions.flatMap(questionEntries),
+    ...handovers.map(({ by, at }) => ({
+      by,
+      at,
+      text: 'Handed the task over',
+      details: [],
+      change: changeWith({ by, at }, 'done', moves),
+    })),
+    ...questions.flatMap((question) => questionEntries(question, moves)),
     ...changes.map(({ by, at, ...change }) => ({
       by,
       at,

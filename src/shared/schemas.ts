@@ -47,7 +47,9 @@ const FINDINGS_SPACE = 4_100;
 const label = name(40).refine((value) => !value.includes(','), 'must not contain a comma');
 const webAddress = z
   .url({ protocol: /^https?$/, error: 'must be an address that begins with http:// or https://' })
-  .max(2_000);
+  .max(2_000)
+  // The history separates the name and the address with a space.
+  .refine((value) => !/\s/u.test(value), 'must not contain a space');
 const link = z.strictObject({
   url: webAddress,
   label: z

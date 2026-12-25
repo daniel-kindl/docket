@@ -76,7 +76,7 @@ function checklistText(items: ChecklistItem[]): string {
 }
 
 export function uniqueLinks(links: TaskLink[]): TaskLink[] {
-  return [...new Map(links.map((link) => [linksText([link]), link])).values()];
+  return [...new Map(links.map((link) => [JSON.stringify([link.url, link.label]), link])).values()];
 }
 
 export function linksText(links: TaskLink[]): string {
