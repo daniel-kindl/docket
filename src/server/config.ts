@@ -11,6 +11,8 @@ export interface Config {
   port: number;
   /** The addresses under which Docket answers, by their Host value. */
   origins: Map<string, URL>;
+  /** Without it, each visitor of the pages is the owner. */
+  login: boolean;
   /** Where messages to the owner go, and the origin of their links. Without it, there are none. */
   ntfy: { address: URL; origin: URL } | undefined;
   /** Where Docket reads pull requests. The token file is read later, for each query. */
@@ -33,6 +35,14 @@ function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
     throw new Error('DOCKET_BACKUP must be a folder outside of DOCKET_DATA.');
   }
   return { folder, time };
+}
+
+function readLogin(env: NodeJS.ProcessEnv): boolean {
+  const text = env['DOCKET_LOGIN'] ?? 'on';
+  if (text !== 'on' && text !== 'off') {
+    throw new Error(`DOCKET_LOGIN must be on or off, not "${text}".`);
+  }
+  return text === 'on';
 }
 
 function readDays(env: NodeJS.ProcessEnv): Days {
@@ -117,6 +127,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     host,
     port,
     origins,
+    login: readLogin(env),
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
     days: readDays(env),

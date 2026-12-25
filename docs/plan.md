@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.9, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.10, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -10,7 +10,7 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 71 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
+All 72 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |
@@ -21,7 +21,7 @@ All 71 criteria of SPEC.md section 5. A slice adds the tests for its own part of
 | 7 | AC-023, AC-026, AC-028, AC-029, AC-030 |
 | 8 | AC-022, AC-031, AC-032, AC-033 |
 | 9 | AC-014, AC-060, AC-061 |
-| 10 | AC-003, AC-020, AC-040, AC-041, AC-069, AC-070 |
+| 10 | AC-003, AC-020, AC-040, AC-041, AC-069, AC-070, AC-072 |
 | 11 | AC-035 |
 | 12 | AC-001, AC-004, AC-011, AC-036 |
 | 13 | AC-047, AC-051, AC-068 |
@@ -118,7 +118,7 @@ Depends on 7. The time of agents, the owner's timer, totals, and `report_time`.
 Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work` with the build checks of AC-065 and AC-066, which each later skill extends, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
 
 ### 10. The owner arranges workspaces, projects and their own statuses
-Depends on 9. Agents can do the same. Archive and restore, `list_projects`, `save_project`, `save_workspace`, `save_status`, the setting that lets agents complete tasks of a project, and the quick form for a task on each page.
+Depends on 9. Agents can do the same. Archive and restore, `list_projects`, `save_project`, `save_workspace`, `save_status`, the setting that lets agents complete tasks of a project, and the quick form for a task on each page. The setting that turns the login off (AC-072) came first, in its own pull request.
 
 ### 11. The owner moves work on a board, on the desktop and on the phone
 Depends on 10. The board of one project and of all projects, dragging, and the ways without dragging.

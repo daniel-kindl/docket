@@ -40,6 +40,7 @@ const HEADERS = {
 export interface Parts {
   version: string;
   origins: Map<string, URL>;
+  login: boolean;
   access: Access;
   rules: Rules;
   files: ImageFiles;
@@ -83,7 +84,7 @@ function pathNumber(c: Context): number {
 const IMAGES_PATH = /^\/api\/tasks\/[^/]+\/images$/;
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, files, github, backup, live, log, ui, origins } = parts;
+  const { access, rules, files, github, backup, live, log, ui, origins, login } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok', item });
@@ -246,11 +247,16 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor: 'unknown', action: 'change', result: 'wrong_origin' });
       return refuse(c, 403, 'wrong_origin', 'This request came from another site.');
     }
+    // Without the login, each other request is from the owner (SPEC.md, R-072).
+    if (!login && c.req.header('authorization') !== undefined) {
+      log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
+      return refuse(c, 401, 'unauthorized', 'A key works for MCP only.');
+    }
     await next();
     return undefined;
   });
 
-  app.get('/login', (c) => c.html(ui.page));
+  app.get('/login', (c) => (login ? c.html(ui.page) : c.redirect('/')));
   app.get('/api/login', (c) => c.json({ password_set: access.hasPassword() }));
   app.post('/api/login', async (c) => {
     const { password } = await readBody(c, webInputs.login);
@@ -278,7 +284,7 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.use(async (c, next) => {
     const origin = c.get('origin');
     const token = getCookie(c, cookieName(origin));
-    if (token === undefined || !access.useSession(token, origin.origin)) {
+    if (login && (token === undefined || !access.useSession(token, origin.origin))) {
       if (!c.req.path.startsWith('/api/')) {
         return c.redirect('/login');
       }
@@ -304,14 +310,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { origin } = c.get('origin');
     const token = getCookie(c, cookieName(c.get('origin'))) ?? '';
     return c.body(
-      live.open(() => access.hasSession(token, origin)),
+      live.open(() => !login || access.hasSession(token, origin)),
       200,
       { 'content-type': 'text/event-stream' },
     );
   });
 
   app.get('/api/home', (c) =>
-    c.json({ ...rules.getHome(), github: github.problem, backup: backup.state }),
+    c.json({ ...rules.getHome(), login, github: github.problem, backup: backup.state }),
   );
 
   app.get('/api/projects', (c) => c.json({ projects: rules.listProjects() }));

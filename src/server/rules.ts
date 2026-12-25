@@ -1008,7 +1008,7 @@ export class Rules {
       }));
   }
 
-  getHome(): Omit<Home, 'github' | 'backup'> {
+  getHome(): Omit<Home, 'login' | 'github' | 'backup'> {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db

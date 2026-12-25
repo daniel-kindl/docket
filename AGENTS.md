@@ -12,7 +12,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - **The UI is only a renderer.** Each feature works through the API without the UI. The server decides everything that a page shows: ages, steps, activity, counts and the actions that are allowed now. The UI draws the answer, formats dates and durations, and sends inputs as they are.
 - **So test without the browser.** Prove behavior in `test/acceptance` over HTTP and MCP. Use `test/browser` only for what needs a browser: rendering, keyboard, accessibility and hostile text.
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
-- An agent has a key and uses MCP. The owner has a session and uses the web API. Neither works in the place of the other. Agents and the owner move tasks to Ready. Only the owner completes them.
+- An agent has a key and uses MCP. The owner has a session and uses the web API. With `DOCKET_LOGIN=off`, the owner needs no session. Neither works in the place of the other. Agents and the owner move tasks to Ready. Only the owner completes them.
 - The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name, the ntfy address or the GitHub token.
 - **One version.** `package.json`, `compose.yaml` and each skill have the same one. The check fails when they do not. Only the owner pushes the tag `v<version>`, which publishes the image.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.
