@@ -202,7 +202,7 @@ describe('the flow of a task', () => {
     expect((await finish(claim)).data.error.code).toBe('not_ready_to_finish');
   });
 
-  it('a UI change needs an image, which this version cannot store yet', async () => {
+  it('a UI change needs an image', async () => {
     const { id, claim, submission } = await toReview('A UI change');
     await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' });
     const result = await claude.use('finish_task', {

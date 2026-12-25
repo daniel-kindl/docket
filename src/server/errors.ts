@@ -13,6 +13,8 @@ export type ErrorCode =
   | 'submission_outdated'
   | 'not_ready_to_finish'
   | 'request_id_reused'
+  | 'too_large'
+  | 'wrong_type'
   | 'conflict';
 
 /** A refused request. `next` is the next useful action for the caller. */

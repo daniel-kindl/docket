@@ -3,8 +3,10 @@ import type {
   Activity,
   Actor,
   Category,
+  Comment,
   FieldChange,
   Handover,
+  Image,
   Note,
   Notification,
   OwnerAction,
@@ -61,6 +63,14 @@ export interface History {
   handovers: Pick<Handover, 'by' | 'at'>[];
   questions: StoredQuestion[];
   changes: StoredChange[];
+  comments: Pick<Comment, 'by' | 'at'>[];
+  images: Pick<Image, 'by' | 'at'>[];
+  deletions: { kind: 'comment' | 'image'; by: Actor; at: string }[];
+}
+
+/** An agent may change these, but it needs a reason to open them again (SPEC.md, R-064). */
+export function isFinished(category: Category): boolean {
+  return category === 'done' || category === 'completed' || category === 'cancelled';
 }
 
 export function categoryName(category: Category): string {
@@ -166,11 +176,11 @@ function moveText(move: Move, previous: Move | undefined): string {
   if (move.to === 'cancelled') {
     return 'Cancelled the task';
   }
-  if (previous.to === 'cancelled') {
-    return 'Reopened the task';
-  }
-  if (previous.to === 'done') {
+  if (previous.to === 'done' && move.by.kind === 'owner') {
     return 'Sent the task back';
+  }
+  if (isFinished(previous.to)) {
+    return 'Reopened the task';
   }
   return move.to === 'active' && move.by.kind === 'agent'
     ? 'Started the work'
@@ -287,6 +297,8 @@ function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
 /** The newest entry first. */
 export function toActivity(history: History): Activity[] {
   const { moves, notes, submissions, reviews, handovers, questions, changes } = history;
+  const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
+    entries.map(({ by, at }) => ({ by, at, text, details: [] }));
   const own = moves
     .map((move, index) => ({ move, previous: moves[index - 1] }))
     .filter(({ move, previous }) => previous?.to === move.to || !hasOwnEntry(move))
@@ -298,6 +310,10 @@ export function toActivity(history: History): Activity[] {
       change: moveChange(move, previous),
       last: move.to === 'completed' || move.to === 'cancelled',
     }));
+  const added = [
+    ...plain('Added an image', history.images),
+    ...plain('Commented', history.comments),
+  ];
   const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
     {
       by,
@@ -335,10 +351,14 @@ export function toActivity(history: History): Activity[] {
       details: [],
       change,
     })),
+    ...history.deletions.flatMap((deletion) =>
+      plain(`Deleted ${deletion.kind === 'comment' ? 'a comment' : 'an image'}`, [deletion]),
+    ),
   );
   // The sort is stable. This order decides between entries of the same millisecond.
   const entries: Entry[] = [
     ...own.filter((entry) => !entry.last),
+    ...added,
     ...work,
     ...own.filter((entry) => entry.last),
   ];

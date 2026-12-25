@@ -203,9 +203,11 @@ describe('AC-070 in part: agents decide what is Ready', () => {
     expect(await both()).toEqual(refused);
     await approve(codex, id);
     await finish(claude, claim);
-    expect(await both()).toEqual(refused);
+    // R-064: a reason reopens a finished task.
+    const withoutReason = ['invalid_input', 'not_allowed'];
+    expect(await both()).toEqual(withoutReason);
     await owner.post(`/api/tasks/${id}/complete`);
-    expect(await both()).toEqual(refused);
+    expect(await both()).toEqual(withoutReason);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({ category: 'completed' });
 
     const ready = await owner.task('HARB', 'Is Ready');

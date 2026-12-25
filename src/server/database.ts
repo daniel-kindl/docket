@@ -250,6 +250,57 @@ const MIGRATIONS = [
     at TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  -- The number of a comment or an image is never used again.
+  CREATE TABLE comments (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    text TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX comments_by_task ON comments (task, number);
+
+  -- The bytes are in the folder of the files, under this number.
+  CREATE TABLE images (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    preview INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX images_by_task ON images (task, number);
+
+  -- One-time addresses (SPEC.md, R-058): for the upload of a new image or the download of one.
+  CREATE TABLE addresses (
+    token_hash TEXT PRIMARY KEY,
+    key INTEGER NOT NULL REFERENCES keys (number),
+    task TEXT NOT NULL REFERENCES tasks (id),
+    image INTEGER REFERENCES images (number),
+    name TEXT,
+    size INTEGER,
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+
+  -- The task that lost a comment or an image. A deleted task has none.
+  ALTER TABLE deletions ADD COLUMN task TEXT REFERENCES tasks (id);
+
+  -- The last change of the task before the hand-over. It gives the order when the times do not.
+  ALTER TABLE handovers ADD COLUMN last_change INTEGER NOT NULL DEFAULT 0;
+  UPDATE handovers SET last_change = coalesce(
+    (SELECT max(row) FROM changes
+     WHERE changes.task = handovers.task AND changes.at <= handovers.at), 0);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

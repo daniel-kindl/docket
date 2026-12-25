@@ -9,6 +9,8 @@ import { createClock } from './clock.ts';
 import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
 import { readUi } from './files.ts';
+import { ImageFiles } from './images.ts';
+
 import { Live } from './live.ts';
 import { createLog } from './log.ts';
 import { Notifier } from './notifier.ts';
@@ -66,14 +68,18 @@ function startServer(): void {
   const live = new Live();
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
+  const files = new ImageFiles(config.files);
+  const rules = new Rules(db, now, files, () => {
+    notifier.wake();
+    live.changed();
+  });
+  files.clean(rules.listImageNumbers());
   const app = createWeb({
     version: readVersion(),
     origins: config.origins,
     access: new Access(db, now),
-    rules: new Rules(db, now, () => {
-      notifier.wake();
-      live.changed();
-    }),
+    rules,
+    files,
     live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui')),

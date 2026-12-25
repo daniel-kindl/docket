@@ -266,12 +266,12 @@ describe('update_task', () => {
     expect(await read(`/api/tasks/${id}`)).toMatchObject({ stale: true });
   });
 
-  it('is not possible for an agent in a finished task yet', async () => {
+  it('R-064: is possible for an agent in a finished task', async () => {
     const id = await owner.task('HARB', 'A task');
     await owner.post(`/api/tasks/${id}/complete`);
     const change = { task: id, changes: { priority: 'low' } };
-    expect(code(await claude.use('update_task', change))).toBe('not_allowed');
-    expect((await edit(id, { priority: 'low' })).status).toBe(200);
+    expect(code(await claude.use('update_task', change))).toBe('ok');
+    expect((await edit(id, { priority: 'high' })).status).toBe(200);
   });
 });
 
