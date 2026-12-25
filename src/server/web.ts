@@ -247,6 +247,11 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor: 'unknown', action: 'change', result: 'wrong_origin' });
       return refuse(c, 403, 'wrong_origin', 'This request came from another site.');
     }
+    // Without the login, each other request is from the owner (SPEC.md, R-072).
+    if (!login && c.req.header('authorization') !== undefined) {
+      log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
+      return refuse(c, 401, 'unauthorized', 'A key works for MCP only.');
+    }
     await next();
     return undefined;
   });
@@ -276,23 +281,15 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
 
-  /** Without the login, each request is from the owner, except one with the key of an agent. */
-  const isOwner = (c: Context<Env>): boolean => {
-    if (!login) {
-      return c.req.header('authorization') === undefined;
-    }
+  app.use(async (c, next) => {
     const origin = c.get('origin');
     const token = getCookie(c, cookieName(origin));
-    return token !== undefined && access.useSession(token, origin.origin);
-  };
-
-  app.use(async (c, next) => {
-    if (!isOwner(c)) {
-      if (login && !c.req.path.startsWith('/api/')) {
+    if (login && (token === undefined || !access.useSession(token, origin.origin))) {
+      if (!c.req.path.startsWith('/api/')) {
         return c.redirect('/login');
       }
       log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
-      return refuse(c, 401, 'unauthorized', login ? 'Log in first.' : 'A key works for MCP only.');
+      return refuse(c, 401, 'unauthorized', 'Log in first.');
     }
     c.set('actor', 'owner');
     await next();
