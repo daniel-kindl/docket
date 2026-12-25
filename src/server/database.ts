@@ -236,6 +236,11 @@ const MIGRATIONS = [
     SELECT min(number) FROM submissions
     WHERE submissions.task = moves.task AND submissions.claim = moves.claim
       AND submissions.at = moves.at
+      -- A review that moved the task back was about an earlier submission.
+      AND submissions.number > coalesce((
+        SELECT max(earlier.submission) FROM moves AS earlier
+        WHERE earlier.task = moves.task AND earlier.row < moves.row AND earlier.category <> 'review'
+      ), 0)
   ) WHERE category = 'review';
   CREATE TABLE deletions (
     row INTEGER PRIMARY KEY AUTOINCREMENT,
