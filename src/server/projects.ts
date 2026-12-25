@@ -104,9 +104,7 @@ export interface WorkspaceEdit {
 
 /** What an agent sees of the workspaces and the projects. */
 export interface Structure {
-  workspaces: { workspace: number; name: string; archived: boolean }[];
-  /** Apart from the workspaces. */
-  workspace_creators: { workspace: number; created_by: Actor }[];
+  workspaces: { workspace: number; name: string; archived: boolean; created_by: Actor }[];
   statuses: ListedStatus[];
   projects: {
     key: string;
@@ -262,17 +260,15 @@ export class Projects {
          ORDER BY label COLLATE NOCASE, label`,
       )
       .all();
-    const workspaces = this.listWorkspaces().filter((workspace) => isAsked(workspace.number));
     return {
-      workspaces: workspaces.map(({ number: workspace, name, archived }) => ({
-        workspace,
-        name,
-        archived: archived === 1,
-      })),
-      workspace_creators: workspaces.map(({ number: workspace, ...creator }) => ({
-        workspace,
-        created_by: toActor(creator),
-      })),
+      workspaces: this.listWorkspaces()
+        .filter((workspace) => isAsked(workspace.number))
+        .map(({ number: workspace, name, archived, ...creator }) => ({
+          workspace,
+          name,
+          archived: archived === 1,
+          created_by: toActor(creator),
+        })),
       statuses: projects.flatMap(({ key }) => this.statuses.list(key)),
       projects: projects.map((project) => ({
         key: project.key,

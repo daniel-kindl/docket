@@ -48,7 +48,7 @@ import { Refusal } from './errors.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
-import { DEFAULT_STATUS } from './statuses.ts';
+import { defaultStatus } from './statuses.ts';
 import type { TimeLog } from './time.ts';
 import {
   categoryName,
@@ -408,7 +408,7 @@ export class Rules {
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
                 actor, key, checklist, last_item, labels, links, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${DEFAULT_STATUS})`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')})`,
           )
           .run(
             id,
@@ -1065,10 +1065,8 @@ export class Rules {
     this.time.recordActivity(id, at, to);
     this.db
       .prepare(
-        `UPDATE tasks SET category = ?, since = ?, returned = 0, status = (
-           SELECT number FROM statuses WHERE project = tasks.project AND category = ?
-           ORDER BY position, number LIMIT 1)
-         WHERE id = ?`,
+        `UPDATE tasks SET category = ?, since = ?, returned = 0,
+           status = ${defaultStatus('tasks.project')} WHERE id = ?`,
       )
       .run(to, at, to, id);
     this.time.recordWaiting(id, at);

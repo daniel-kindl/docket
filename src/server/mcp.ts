@@ -364,8 +364,7 @@ function listProjects(
   { workspace, cursor }: ToolInput<'list_projects'>,
   rules: Rules,
 ): Record<string, unknown> {
-  const { workspaces, workspace_creators, projects, statuses, labels } =
-    rules.projects.describe(workspace);
+  const { workspaces, projects, statuses, labels } = rules.projects.describe(workspace);
   // A project can use more labels than one answer has space for.
   const groups = labels.flatMap(({ project, labels: all }) =>
     Array.from({ length: Math.ceil(all.length / LABEL_GROUP) }, (_, index) => ({
@@ -377,7 +376,6 @@ function listProjects(
     values.map((value) => ({ part, isList: true, value, ...(long === undefined ? {} : { long }) }));
   const all = [
     ...of('workspaces', workspaces),
-    ...of('workspace_creators', workspace_creators),
     ...of('projects', projects, 'description'),
     ...of('statuses', statuses),
     ...of('labels', groups),
@@ -395,7 +393,6 @@ function listProjects(
   );
   const answer = {
     workspaces: [],
-    workspace_creators: [],
     projects: [],
     statuses: [],
     labels: [],

@@ -13,9 +13,10 @@ import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { categoryName, toActor } from './view.ts';
 
-/** The default status of a category, which each move to it uses. Takes the project and it. */
-export const DEFAULT_STATUS = `(
-  SELECT number FROM statuses WHERE project = ? AND category = ? ORDER BY position, number LIMIT 1)`;
+/** The default status of a category, which each move to it uses. Takes the category. */
+export const defaultStatus = (project: string): string => `(
+  SELECT number FROM statuses WHERE project = ${project} AND category = ?
+  ORDER BY position, number LIMIT 1)`;
 
 const CATEGORY_ORDER = `CASE category ${CATEGORIES.map((category, place) => `WHEN '${category}' THEN ${place}`).join(' ')} END`;
 
