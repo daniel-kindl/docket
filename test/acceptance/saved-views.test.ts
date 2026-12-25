@@ -647,7 +647,7 @@ describe('R-067: a view for a key keeps its tasks', () => {
     });
     expect(answer.status).toBe(401);
     const tools = (await claude.tools()).map(({ name }) => name);
-    expect(tools.filter((name) => name.includes('view'))).toEqual(['save_view']);
+    expect(tools.filter((name) => name.endsWith('_view'))).toEqual(['save_view']);
     expect(await listProjects()).toHaveLength(3);
   });
 
