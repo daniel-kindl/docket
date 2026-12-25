@@ -1,0 +1,44 @@
+import type { Actor, Category } from '../shared/schemas.ts';
+
+const TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function formatTime(at: string): string {
+  return TIME.format(new Date(at));
+}
+
+export function formatMinutes(minutes: number): string {
+  const units: [number, string][] = [
+    [Math.floor(minutes / 1440), 'd'],
+    [Math.floor(minutes / 60) % 24, 'h'],
+    [minutes % 60, 'min'],
+  ];
+  const first = units.findIndex(([count]) => count > 0);
+  return first === -1
+    ? '0 min'
+    : units
+        .slice(first, first + 2)
+        .filter(([count]) => count > 0)
+        .map(([count, unit]) => `${count} ${unit}`)
+        .join(' ');
+}
+
+export const CATEGORY_NAMES: Record<Category, string> = {
+  backlog: 'Backlog',
+  ready: 'Ready',
+  active: 'Active',
+  review: 'Review',
+  done: 'Done',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+export function actorName(actor: Actor): string {
+  switch (actor.kind) {
+    case 'owner':
+      return 'You';
+    case 'system':
+      return 'Docket';
+    case 'agent':
+      return actor.name ?? '';
+  }
+}

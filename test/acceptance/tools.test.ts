@@ -1,0 +1,84 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Agent, Docket, type Owner } from '../support/docket.ts';
+
+let docket: Docket;
+let owner: Owner;
+let agent: Agent;
+let id: string;
+
+beforeAll(async () => {
+  docket = await Docket.start();
+  owner = await docket.login();
+  agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await owner.project('Harbor', 'HARB');
+  id = await owner.task('HARB', 'A task');
+});
+
+afterAll(async () => {
+  await docket.stop();
+});
+
+const valid: Record<string, Record<string, unknown>> = {
+  next_task: {},
+  get_task: { task: 'HARB-1' },
+  create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }] },
+  submit_for_review: { claim_id: 'c', revision: 'r', note: 'n' },
+  record_review: { task: 'HARB-1', submission: 1, reviewer: 'r', outcome: 'approve', findings: [] },
+  finish_task: { claim_id: 'c', summary: 's', how_to_check: 'h', ui_change: false },
+};
+const required: Record<string, string[]> = {
+  next_task: [],
+  get_task: ['task'],
+  create_tasks: ['tasks'],
+  submit_for_review: ['claim_id', 'revision'],
+  record_review: ['task', 'submission', 'reviewer', 'outcome'],
+  finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
+};
+
+describe('AC-009 in part: the tools of this version', () => {
+  it('lists exactly these tools', async () => {
+    const tools = await agent.tools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(valid).sort());
+    for (const tool of tools) {
+      expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+      const schema = tool.inputSchema as { required?: string[]; properties?: object };
+      expect([...(schema.required ?? [])].sort()).toEqual([...(required[tool.name] ?? [])].sort());
+      expect(Object.keys(schema.properties ?? {}).sort()).toEqual(
+        Object.keys(valid[tool.name] ?? {}).sort(),
+      );
+    }
+  });
+
+  it.each(Object.keys(valid))('%s names an unknown, a missing and a wrong field', async (name) => {
+    const input = valid[name] ?? {};
+    const unknown = await agent.use(name, { ...input, surprise: 1 });
+    expect(unknown.data.error).toMatchObject({ code: 'invalid_input' });
+    expect(unknown.data.error.message).toContain('surprise');
+    for (const field of required[name] ?? []) {
+      const missing = Object.fromEntries(Object.entries(input).filter(([key]) => key !== field));
+      const absent = await agent.use(name, missing);
+      expect(absent.data.error).toMatchObject({ code: 'invalid_input' });
+      expect(absent.data.error.message).toContain(field);
+      const wrong = await agent.use(name, { ...input, [field]: { not: 'this' } });
+      expect(wrong.data.error).toMatchObject({ code: 'invalid_input' });
+      expect(wrong.data.error.message).toContain(field);
+    }
+    const task = (await owner.get(`/api/tasks/${id}`)).json();
+    expect(task).toMatchObject({ category: 'ready' });
+  });
+
+  it('gives a code, a message and a next step with each error', async () => {
+    const error = (await agent.use('get_task', { task: 'HARB-999' })).data.error;
+    expect(error.code).toBe('not_found');
+    expect(error.message).toContain('HARB-999');
+    expect(error.next).toMatch(/\w/);
+  });
+
+  it('explains the flow in the server instructions', () => {
+    for (const word of ['next_task', 'submit_for_review', 'record_review', 'finish_task']) {
+      expect(agent.instructions).toContain(word);
+    }
+    expect(agent.instructions).toMatch(/another agent/i);
+    expect(agent.instructions).toMatch(/merge/i);
+  });
+});

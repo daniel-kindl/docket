@@ -1,0 +1,322 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type Answer,
+  Agent,
+  Docket,
+  Owner,
+  PASSWORD,
+  SECURE_ORIGIN,
+  setCookie,
+} from '../support/docket.ts';
+
+let docket: Docket;
+let owner: Owner;
+
+beforeAll(async () => {
+  docket = await Docket.start();
+  owner = await docket.login();
+});
+
+afterAll(async () => {
+  await docket.stop();
+});
+
+const ping = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+const mcp = (headers: Record<string, string>): Promise<Answer> =>
+  docket.call('/mcp', {
+    method: 'POST',
+    body: ping,
+    headers: { accept: 'application/json, text/event-stream', ...headers },
+  });
+
+describe('AC-053: keys', () => {
+  it('refuses no key, a wrong key and a revoked key, and takes a new key at once', async () => {
+    expect((await mcp({})).status).toBe(401);
+    expect((await mcp({ authorization: 'Bearer dkt_wrong' })).status).toBe(401);
+    const { number, key } = await owner.key('Short lived');
+    expect((await mcp({ authorization: `Bearer ${key}` })).status).toBe(200);
+    expect((await owner.post(`/api/keys/${number}/revoke`)).status).toBe(200);
+    expect((await mcp({ authorization: `Bearer ${key}` })).status).toBe(401);
+  });
+
+  it('shows a key once and never stores its text', async () => {
+    const { key } = await owner.key('Shown once');
+    const list = await owner.get('/api/keys');
+    expect(list.text).toContain('Shown once');
+    expect(list.text).not.toContain(key);
+    expect(docket.storedBytes()).not.toContain(key);
+    expect(docket.log).not.toContain(key);
+  });
+
+  it('keeps names unique, also after a revoke and in another case', async () => {
+    const first = await owner.key('Unique');
+    const other = await owner.key('Other');
+    expect((await owner.post('/api/keys', { name: 'Unique' })).status).toBe(409);
+    await owner.post(`/api/keys/${first.number}/revoke`);
+    expect((await owner.post('/api/keys', { name: 'unique' })).status).toBe(409);
+    const rename = (name: string): Promise<Answer> =>
+      owner.send('PATCH', `/api/keys/${other.number}`, { name });
+    expect((await rename('Unique')).status).toBe(409);
+    expect((await rename('Renamed')).status).toBe(200);
+    expect((await owner.get('/api/keys')).text).toContain('Renamed');
+  });
+});
+
+describe('AC-056: addresses, origins and cookies', () => {
+  it('answers only under its own addresses', async () => {
+    for (const path of ['/', '/api/login', '/mcp']) {
+      expect((await docket.call(path, { host: 'evil.example' })).status).toBe(421);
+    }
+  });
+
+  it.each([
+    ['no origin', undefined],
+    ['null', 'null'],
+    ['another site', 'https://evil.example'],
+  ])('refuses a change with %s', async (_name, origin) => {
+    const answer = await docket.call('/api/projects', {
+      method: 'POST',
+      body: { name: 'Evil', key: 'EVIL' },
+      headers: { cookie: owner.cookie, ...(origin === undefined ? {} : { origin }) },
+    });
+    expect(answer.status).toBe(403);
+    expect((await owner.get('/api/projects')).text).not.toContain('EVIL');
+  });
+
+  it('refuses an MCP request with an origin, also with a valid key', async () => {
+    const { key } = await owner.key('With origin');
+    const headers = { authorization: `Bearer ${key}`, origin: docket.origin };
+    expect((await mcp(headers)).status).toBe(403);
+  });
+
+  it('gives each address its own session with the right cookie', async () => {
+    const plain = new Owner(docket, docket.origin);
+    const plainAnswer = await plain.post('/api/login', { password: PASSWORD });
+    const secure = new Owner(docket, SECURE_ORIGIN);
+    const secureAnswer = await secure.post('/api/login', { password: PASSWORD });
+    for (const answer of [plainAnswer, secureAnswer]) {
+      expect(answer.status).toBe(200);
+      expect(setCookie(answer)).toMatch(/; *HttpOnly/i);
+      expect(setCookie(answer)).toMatch(/; *SameSite=(Lax|Strict)/i);
+      expect(setCookie(answer)).not.toMatch(/; *Domain/i);
+    }
+    expect(setCookie(secureAnswer)).toMatch(/; *Secure/i);
+    expect(setCookie(plainAnswer)).not.toMatch(/; *Secure/i);
+
+    plain.takeCookie(plainAnswer);
+    secure.takeCookie(secureAnswer);
+    expect((await plain.get('/api/projects')).status).toBe(200);
+    expect((await secure.get('/api/projects')).status).toBe(200);
+    // The same token under the name that the other address uses.
+    const token = (cookie: string): string => cookie.slice(cookie.indexOf('=') + 1);
+    const name = (cookie: string): string => cookie.slice(0, cookie.indexOf('='));
+    const [plainCookie, secureCookie] = [plain.cookie, secure.cookie];
+    plain.cookie = `${name(plainCookie)}=${token(secureCookie)}`;
+    secure.cookie = `${name(secureCookie)}=${token(plainCookie)}`;
+    expect((await plain.get('/api/projects')).status).toBe(401);
+    expect((await secure.get('/api/projects')).status).toBe(401);
+  });
+});
+
+describe('AC-054 and AC-055 in part: the login', () => {
+  const routes: [string, string][] = [
+    ['GET', '/api/home'],
+    ['GET', '/api/projects'],
+    ['POST', '/api/projects'],
+    ['GET', '/api/projects/HARB'],
+    ['POST', '/api/tasks'],
+    ['GET', '/api/tasks/HARB-1'],
+    ['POST', '/api/tasks/HARB-1/complete'],
+    ['POST', '/api/tasks/HARB-1/release'],
+    ['GET', '/api/keys'],
+    ['POST', '/api/keys'],
+    ['PATCH', '/api/keys/1'],
+    ['POST', '/api/keys/1/revoke'],
+    ['GET', '/api/unknown'],
+  ];
+
+  it.each(routes)('%s %s needs a session, and a key is no session', async (method, path) => {
+    const { key } = await owner.key(`Key for ${method} ${path}`.slice(0, 40));
+    const call = { method, ...(method === 'GET' ? {} : { body: {} }) };
+    const origin = { origin: docket.origin };
+    expect((await docket.call(path, { ...call, headers: origin })).status).toBe(401);
+    const headers = { ...origin, authorization: `Bearer ${key}` };
+    expect((await docket.call(path, { ...call, headers })).status).toBe(401);
+  });
+
+  it('sends each page to the login without a session', async () => {
+    for (const path of ['/', '/projects/HARB', '/tasks/HARB-1', '/keys', '/unknown']) {
+      const answer = await docket.call(path);
+      expect(answer.status).toBe(302);
+      expect(answer.headers['location']).toBe('/login');
+    }
+    expect((await docket.call('/login')).status).toBe(200);
+  });
+
+  it('takes no session cookie on the MCP endpoint', async () => {
+    expect((await mcp({ cookie: owner.cookie })).status).toBe(401);
+  });
+
+  it('ends a session on logout', async () => {
+    const other = await docket.login();
+    expect((await other.post('/api/logout')).status).toBe(200);
+    expect((await other.get('/api/projects')).status).toBe(401);
+    expect((await owner.get('/api/projects')).status).toBe(200);
+  });
+});
+
+describe('AC-054 in part: limits that need their own server', () => {
+  let own: Docket;
+  beforeEach(async () => {
+    own = await Docket.start();
+    return async () => {
+      await own.stop();
+    };
+  });
+  const attempt = async (password: string): Promise<number> =>
+    (await new Owner(own, own.origin).post('/api/login', { password })).status;
+
+  it('refuses more tries for 15 minutes after 5 wrong passwords, also after a restart', async () => {
+    for (let count = 0; count < 5; count++) {
+      expect(await attempt('wrong')).toBe(401);
+    }
+    expect(await attempt(PASSWORD)).toBe(429);
+    await own.restart();
+    own.advance(14);
+    expect(await attempt(PASSWORD)).toBe(429);
+    own.advance(2);
+    expect(await attempt(PASSWORD)).toBe(200);
+  });
+
+  it('counts parallel tries', async () => {
+    const all = await Promise.all(Array.from({ length: 12 }, () => attempt('wrong')));
+    expect(all.filter((status) => status === 401)).toHaveLength(5);
+    expect(all.filter((status) => status === 429)).toHaveLength(7);
+  });
+
+  it('does not count tries that are older than 15 minutes', async () => {
+    for (let count = 0; count < 4; count++) {
+      expect(await attempt('wrong')).toBe(401);
+    }
+    own.advance(16);
+    expect(await attempt('wrong')).toBe(401);
+    expect(await attempt(PASSWORD)).toBe(200);
+  });
+
+  it('ends a session after 30 days without use, but not before', async () => {
+    const session = await own.login();
+    const day = 24 * 60;
+    own.advance(29 * day);
+    expect((await session.get('/api/projects')).status).toBe(200);
+    own.advance(29 * day);
+    expect((await session.get('/api/projects')).status).toBe(200);
+    own.advance(30 * day + 1);
+    expect((await session.get('/api/projects')).status).toBe(401);
+  });
+
+  it('ends all sessions when the password changes, and stores no password', async () => {
+    const session = await own.login();
+    expect(own.command(['set-password'], 'another long password\n').status).toBe(0);
+    expect((await session.get('/api/projects')).status).toBe(401);
+    expect(await attempt(PASSWORD)).toBe(401);
+    expect(await attempt('another long password')).toBe(200);
+    expect(own.storedBytes()).not.toContain('another long password');
+    expect(own.storedBytes()).not.toContain(PASSWORD);
+    expect(own.log).not.toContain('another long password');
+  });
+});
+
+describe('start and log', () => {
+  it('says how to set a password when there is none', async () => {
+    const fresh = await Docket.start({ password: false });
+    try {
+      expect((await fresh.call('/api/login')).json()).toEqual({ password_set: false });
+      const answer = await new Owner(fresh, fresh.origin).post('/api/login', { password: '' });
+      expect(answer.status).toBe(401);
+    } finally {
+      await fresh.stop();
+    }
+  });
+
+  it('refuses a short password', async () => {
+    const result = docket.command(['set-password'], 'short\n');
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/12/);
+    expect((await owner.get('/api/projects')).status).toBe(200);
+  });
+
+  it('C-005: does not start with a movable clock in production', async () => {
+    const env = { NODE_ENV: 'production' };
+    await expect(Docket.start({ password: false, env })).rejects.toThrow(/DOCKET_TEST_CLOCK/);
+  });
+
+  it('AC-068 in part: logs who did what, without any text of a task', async () => {
+    const { number, key } = await owner.key('Logged');
+    const agent = await Agent.connect(docket, key);
+    await owner.project('Log', 'LOG');
+    const id = await owner.task('LOG', 'marker-title', 'marker-description');
+    const next = await agent.use('next_task');
+    await agent.use('finish_task', {
+      claim_id: next.data.claim_id,
+      summary: 'marker-summary',
+      how_to_check: 'x',
+      ui_change: false,
+    });
+    await mcp({ authorization: 'Bearer dkt_nobody' });
+
+    const entries = docket.log
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(entries).toContainEqual(
+      expect.objectContaining({ actor: 'owner', action: 'create_task', id, result: 'ok' }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        actor: 'agent',
+        key: number,
+        name: 'Logged',
+        claim: 1,
+        action: 'next_task',
+        id,
+        result: 'ok',
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        actor: 'agent',
+        key: number,
+        action: 'finish_task',
+        id,
+        result: 'not_ready_to_finish',
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({ actor: 'unknown', result: 'unauthorized' }),
+    );
+    expect(docket.log).not.toMatch(/marker-/);
+  });
+
+  it('AC-068 in part: does not log a refused login as the owner', async () => {
+    const own = await Docket.start();
+    try {
+      const visitor = new Owner(own, own.origin);
+      expect((await visitor.post('/api/login', {})).status).toBe(400);
+      const large = await visitor.post('/api/login', { password: 'x'.repeat(5 * 1024 * 1024) });
+      expect(large.status).toBe(413);
+      // The log comes through a pipe, so it can arrive after the answer.
+      await expect.poll(() => own.log).toContain('too_large');
+      const entries = own.log
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(entries).toMatchObject([
+        { actor: 'system', action: 'start' },
+        { actor: 'unknown', result: 'invalid_input' },
+        { actor: 'unknown', result: 'too_large' },
+      ]);
+    } finally {
+      await own.stop();
+    }
+  });
+});
