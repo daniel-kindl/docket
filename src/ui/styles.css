@@ -167,6 +167,8 @@ nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
+  overflow: auto;
   padding: 12px 8px;
   border-right: 1px solid var(--line);
 }
@@ -178,8 +180,11 @@ nav {
 }
 
 nav > a,
-nav > button {
+nav > button,
+.boards > a,
+.menu > a {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -194,11 +199,15 @@ nav > button {
 }
 
 nav > a:hover,
-nav > button:hover {
+nav > button:hover,
+.boards > a:hover,
+.menu > a:hover {
   background: var(--hover);
 }
 
-nav > a[aria-current] {
+nav > a[aria-current],
+.boards > a[aria-current],
+.menu > a[aria-current] {
   background: var(--selected);
   color: var(--ink);
   font-weight: 600;
@@ -210,6 +219,20 @@ nav > .add {
 
 nav > .logout {
   margin-top: auto;
+}
+
+.boards {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.group-name {
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 nav kbd {
@@ -1005,8 +1028,7 @@ th {
 
   nav > a,
   nav > button,
-  nav > .add,
-  nav > .logout {
+  nav > .add {
     grid-row: 2;
     margin: 0;
     padding: 4px;
@@ -1019,11 +1041,29 @@ th {
   /* A row of its own over all entries, so that it covers nothing. */
   nav > [role='status'] {
     grid-row: 1;
-    grid-column: 1 / span 5;
+    grid-column: 1 / span 4;
   }
 
-  nav:has(> .logout) > [role='status'] {
-    grid-column-end: span 6;
+  .menu {
+    display: grid;
+    gap: 4px;
+  }
+
+  .menu > a,
+  .menu .boards > a,
+  .menu > .button,
+  .menu > .logout {
+    min-height: 44px;
+  }
+
+  .menu > .logout {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
   }
 
   nav > [role='status'] a {
