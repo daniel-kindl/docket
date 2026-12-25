@@ -159,11 +159,15 @@ export class Backup {
       this.files.release();
     }
     await sync(folder);
-    this.last = now;
-    for (const name of await readdir(folder)) {
-      if (COPY.test(name) && name !== toName(now)) {
-        await rm(join(folder, name), { recursive: true });
+    try {
+      for (const name of await readdir(folder)) {
+        if (COPY.test(name) && name !== toName(now)) {
+          await rm(join(folder, name), { recursive: true });
+        }
       }
+    } finally {
+      // The new copy is good, also when an older one cannot go.
+      this.last = now;
     }
   }
 
