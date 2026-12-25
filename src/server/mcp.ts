@@ -430,7 +430,7 @@ function find(
   const end = start + fill(answer, rows, { entry: 0, inText: 0 }).entry;
   return {
     ...answer,
-    entries_left_out: ids.length - end,
+    entries_left_out: Math.max(0, ids.length - end),
     cursor: cursorOf({ entry: end, inText: 0 }, ids.length, state),
   };
 }

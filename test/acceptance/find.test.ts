@@ -695,6 +695,10 @@ describe('R-015: many results come in parts', () => {
     const again = await found(claude, { query: 'needle', limit: 2, cursor });
     expect(again.tasks.map((task) => task.id)).toEqual(['HARB-3']);
     expect(again.cursor).toBeNull();
+    // A changed place in a valid cursor is after the end.
+    const after = String(cursor).replace(/^\d+/, '900');
+    const beyond = await found(claude, { query: 'needle', limit: 2, cursor: after });
+    expect([beyond.tasks, beyond.entries_left_out, beyond.cursor]).toEqual([[], 0, null]);
     const refused = async (input: Record<string, unknown>): Promise<void> => {
       const [refusal, message] = error(await claude.use('find', input));
       expect(refusal).toBe('invalid_input');

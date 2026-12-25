@@ -1723,8 +1723,9 @@ export class Rules {
         .prepare<[number], string>('DELETE FROM comments WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
+      const task = this.recordDeletion('comment', number, id, at);
       this.scrubSearch();
-      return this.recordDeletion('comment', number, id, at);
+      return task;
     };
     const task = this.change(remove, () => {
       isGone = clearLog(this.db);
@@ -1740,8 +1741,9 @@ export class Rules {
         .prepare<[number], string>('DELETE FROM images WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
+      const task = this.recordDeletion('image', number, id, at);
       this.scrubSearch();
-      return this.recordDeletion('image', number, id, at);
+      return task;
     };
     const task = this.change(remove, () => {
       this.files.removeDeleted([number]);
