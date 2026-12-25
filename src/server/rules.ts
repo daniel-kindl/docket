@@ -1,11 +1,16 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
+  changesText,
   PRIORITIES,
   type Actor,
   type Cancellation,
   type Category,
+  type ChecklistItem,
+  type Deletion,
+  type FieldChange,
   type Handover,
   type Home,
+  type LinkedTask,
   type OwnerAction,
   type OwnerForm,
   type OwnerReply,
@@ -15,12 +20,16 @@ import {
   type Review,
   type Submission,
   type Task,
+  type TaskChanges,
+  type TaskLink,
   type TaskRow,
   type ToolInput,
+  type ToolName,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
 import type { Clock } from './clock.ts';
-import type { Db } from './database.ts';
+import { checklistText, editChecklist, findCycle, linksText, tickItems } from './content.ts';
+import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import {
   categoryName,
@@ -30,6 +39,7 @@ import {
   toActivity,
   toSteps,
   type Move,
+  type StoredChange,
   type StoredNote,
   type StoredQuestion,
 } from './view.ts';
@@ -60,6 +70,13 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   active_at: string | null;
   /** The number of the open question. */
   question: number | null;
+  version: number;
+  checklist: string;
+  last_item: number;
+  labels: string;
+  links: string;
+  /** Whether an unfinished task must be finished first. */
+  blocked: 0 | 1;
 };
 
 interface Claim {
@@ -68,10 +85,16 @@ interface Claim {
   category: Category;
 }
 
+/** The unfinished tasks that must be finished before the task of the outer query. */
+const OPEN_BLOCKERS = `
+  FROM blockers JOIN tasks AS blocking ON blocking.id = blockers.blocker
+  WHERE blockers.task = tasks.id AND blocking.category NOT IN ('completed', 'cancelled')`;
+
 const TASKS = `
   SELECT tasks.id, tasks.project, projects.name AS project_name, title, description, category,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
-    claims.number AS holder_claim, claims.active_at, questions.number AS question
+    claims.number AS holder_claim, claims.active_at, questions.number AS question,
+    version, checklist, last_item, labels, links, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
   FROM tasks
   JOIN projects ON projects.key = tasks.project
   LEFT JOIN keys AS creator ON creator.number = tasks.key
@@ -85,6 +108,10 @@ const WORK_ORDER = `CASE priority ${PRIORITIES.map((name, rank) => `WHEN '${name
 const STALE_AFTER = 2 * 60 * 60 * 1000;
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
+const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
+const DELETED_LIST = 20;
+/** The tasks of a longer cycle would not fit into an answer. */
+const CYCLE_LIST = 20;
 const CANCELLED_LIST = 7 * 24 * 60 * 60 * 1000;
 const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
 
@@ -122,6 +149,7 @@ function toRow(row: TaskColumns, now: string): TaskRow {
     created_by: toActor({ ...row, claim: null }),
     holder: row.holder === null ? null : agentActor(row.holder, row.holder_claim),
     needs_you: row.question !== null,
+    blocked: row.blocked === 1 && !['completed', 'cancelled'].includes(row.category),
     stale: isStale(row, now),
     since: row.since,
     minutes: minutesBetween(row.since, now),
@@ -164,8 +192,11 @@ export class Rules {
     private readonly onChange: () => void,
   ) {}
 
-  /** Runs a change completely or not at all. */
+  /** Runs a change completely or not at all. A change can be a part of another one. */
   private change<Result>(work: (at: string) => Result): Result {
+    if (this.db.inTransaction) {
+      return work(this.now().toISOString());
+    }
     const before = this.countChanges();
     const result = this.db.transaction(() => work(this.now().toISOString())).immediate();
     if (this.countChanges() !== before) {
@@ -176,6 +207,46 @@ export class Rules {
 
   private countChanges(): number | undefined {
     return this.db.prepare<[], number>('SELECT total_changes()').pluck().get();
+  }
+
+  /**
+   * Runs a call with a `request_id`. A repeated one returns the first result and does nothing.
+   * A refused call is not remembered (SPEC.md, R-016).
+   */
+  once(
+    { tool, requestId, input }: { tool: ToolName; requestId: string; input: string },
+    key: AgentKey,
+    work: () => object,
+  ): { result: object; isRepeated: boolean } {
+    return this.change((at) => {
+      this.db
+        .prepare('DELETE FROM requests WHERE at <= ?')
+        .run(new Date(Date.parse(at) - REPEAT_WITHIN).toISOString());
+      const id = [key.number, tool, hashSecret(requestId)];
+      const known = this.db
+        .prepare<unknown[], { input_hash: string; result: string }>(
+          'SELECT input_hash, result FROM requests WHERE key = ? AND tool = ? AND request_hash = ?',
+        )
+        .get(...id);
+      if (known === undefined) {
+        const result = work();
+        this.db
+          .prepare(
+            `INSERT INTO requests (key, tool, request_hash, input_hash, result, at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(...id, hashSecret(input), JSON.stringify(result), at);
+        return { result, isRepeated: false };
+      }
+      if (known.input_hash !== hashSecret(input)) {
+        throw new Refusal(
+          'request_id_reused',
+          'This request_id came with other input before.',
+          'Use a new request_id for a new call.',
+        );
+      }
+      return { result: JSON.parse(known.result) as object, isRepeated: true };
+    });
   }
 
   // Projects
@@ -211,7 +282,14 @@ export class Rules {
       .prepare<[string], TaskColumns>(`${TASKS} WHERE tasks.project = ? ORDER BY tasks.row DESC`)
       .all(key);
     const now = this.now().toISOString();
-    return { key, name, tasks: tasks.map((task) => toRow(task, now)) };
+    const deleted = this.db
+      .prepare<[string, number], Omit<Deletion, 'by'> & { actor: 'owner' }>(
+        `SELECT row AS number, kind, actor, at FROM deletions
+         WHERE project = ? ORDER BY row DESC LIMIT ?`,
+      )
+      .all(key, DELETED_LIST)
+      .map(({ actor, ...deletion }) => ({ ...deletion, by: { kind: actor } }));
+    return { key, name, tasks: tasks.map((task) => toRow(task, now)), deleted };
   }
 
   private findProject(key: string): { name: string } {
@@ -233,10 +311,13 @@ export class Rules {
   // Tasks
 
   /** A task of the owner may be started at once. A task of an agent waits in Backlog. */
-  createTasks(input: ToolInput<'create_tasks'>, doer: Doer): { id: string; category: Category }[] {
-    const category = doer.kind === 'owner' ? 'ready' : 'backlog';
-    return this.change((at) =>
-      input.tasks.map((task) => {
+  createTasks(
+    input: ToolInput<'create_tasks'>,
+    doer: Doer,
+  ): { id: string; ref?: string; category: Category }[] {
+    const category: Category = doer.kind === 'owner' ? 'ready' : 'backlog';
+    return this.change((at) => {
+      const created = input.tasks.map((task) => {
         this.findProject(task.project);
         const number = this.db
           .prepare<[string], number>(
@@ -245,12 +326,13 @@ export class Rules {
           .pluck()
           .get(task.project);
         const id = `${task.project}-${number ?? 0}`;
+        const checklist = editChecklist(id, { items: [], lastItem: 0 }, task.checklist ?? []);
         this.db
           .prepare(
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
-                actor, key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                actor, key, checklist, last_item, labels, links)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             id,
@@ -264,11 +346,274 @@ export class Rules {
             at,
             doer.kind,
             doer.kind === 'agent' ? doer.key.number : null,
+            JSON.stringify(checklist.items),
+            checklist.lastItem,
+            JSON.stringify(this.spellLabels(task.project, task.labels ?? [])),
+            JSON.stringify(task.links ?? []),
           );
         this.recordMove(id, category, doer, null, at);
-        return { id, category };
-      }),
-    );
+        return { id, ...(task.ref === undefined ? {} : { ref: task.ref }), category };
+      });
+      const refs = new Map(created.map(({ id, ref }) => [`ref:${ref ?? ''}`, id]));
+      const names = new Map(
+        created.flatMap(({ id, ref }) => (ref === undefined ? [] : [[id, `ref:${ref}`]])),
+      );
+      input.tasks.forEach(({ blocked_by }, index) => {
+        const blockers = (blocked_by ?? []).map((blocker) => refs.get(blocker) ?? blocker);
+        this.setBlockers(created[index]?.id ?? '', blockers, names);
+      });
+      return created;
+    });
+  }
+
+  /** A label has one spelling in a project: the first one. */
+  private spellLabels(project: string, labels: string[]): string[] {
+    const known = this.db
+      .prepare<[string, string], string>(
+        `SELECT value FROM tasks, json_each(tasks.labels)
+         WHERE project = ? AND lower(value) = lower(?) ORDER BY tasks.row LIMIT 1`,
+      )
+      .pluck();
+    const spelled = new Map<string, string>();
+    for (const label of labels) {
+      const name = label.toLowerCase();
+      spelled.set(name, spelled.get(name) ?? known.get(project, label) ?? label);
+    }
+    return [...spelled.values()];
+  }
+
+  private listBlockers(id: string): LinkedTask[] {
+    return this.db
+      .prepare<[string], LinkedTask>(
+        `SELECT id, title, category FROM blockers JOIN tasks ON id = blocker
+         WHERE task = ? ORDER BY tasks.row`,
+      )
+      .all(id);
+  }
+
+  /** Replaces the whole list. `names` has the names that the caller knows for new tasks. */
+  private setBlockers(id: string, blockers: string[], names = new Map<string, string>()): void {
+    this.db.prepare('DELETE FROM blockers WHERE task = ?').run(id);
+    for (const blocker of new Set(blockers)) {
+      this.findRow(blocker);
+      this.db.prepare('INSERT INTO blockers (task, blocker) VALUES (?, ?)').run(id, blocker);
+    }
+    const blockersOf = this.db
+      .prepare<[string], string>('SELECT blocker FROM blockers WHERE task = ?')
+      .pluck();
+    const cycle = findCycle(id, (task) => blockersOf.all(task));
+    if (cycle !== undefined) {
+      const path = cycle.map((task) => names.get(task) ?? task);
+      const left = path.length - CYCLE_LIST;
+      if (left > 0) {
+        path.splice(CYCLE_LIST / 2, left, `${left} more`);
+      }
+      throw new Refusal(
+        'cycle',
+        `These tasks would wait for each other: ${path.join(' waits for ')}.`,
+        'Remove one of these blockers.',
+        names.has(id) ? undefined : id,
+      );
+    }
+  }
+
+  private recordChange(
+    id: string,
+    change: FieldChange,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): void {
+    this.db
+      .prepare(
+        `INSERT INTO changes (task, field, old, new, actor, key, claim, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        change.field,
+        change.old,
+        change.new,
+        doer.kind,
+        doer.kind === 'agent' ? doer.key.number : null,
+        claim,
+        at,
+      );
+  }
+
+  /** The text needs the version that the caller read. The other fields do not. */
+  updateTask(
+    {
+      task: id,
+      changes,
+      version,
+      claim_id,
+    }: Pick<ToolInput<'update_task'>, 'task' | 'changes' | 'version' | 'claim_id'>,
+    doer: Doer,
+  ): { version: number; category: Category; claim: number | undefined } {
+    return this.change((at) => {
+      const row = this.findRow(id);
+      if (doer.kind === 'agent' && ['done', 'completed', 'cancelled'].includes(row.category)) {
+        throw new Refusal(
+          'not_allowed',
+          `${id} is in ${categoryName(row.category)}, so only the owner can change it.`,
+          'Call create_tasks for new work.',
+          id,
+        );
+      }
+      const claim =
+        claim_id === undefined || doer.kind !== 'agent'
+          ? undefined
+          : this.findClaimOf(id, claim_id, doer.key).number;
+      if (changesText(changes) && version !== row.version) {
+        throw new Refusal(
+          'version_conflict',
+          `${id} changed since you read it. It has version ${row.version} now.`,
+          'Add your change to the current text, and send it with the current version.',
+          id,
+          claim,
+          {
+            version: row.version,
+            title: row.title,
+            description: row.description,
+            checklist: JSON.parse(row.checklist) as ChecklistItem[],
+          },
+        );
+      }
+      const current = this.saveChanges(row, changes, doer, claim ?? null, at);
+      if (claim !== undefined) {
+        this.touch(id, at);
+      }
+      return { version: current, category: row.category, claim };
+    });
+  }
+
+  /** Saves the fields that are not the same as before, each with its history. */
+  private saveChanges(
+    row: TaskColumns,
+    changes: TaskChanges,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): number {
+    const { id } = row;
+    const save = (
+      field: Exclude<FieldChange['field'], 'category' | 'blocked_by'>,
+      value: string | null,
+      show: (stored: string) => string = (stored) => stored,
+    ): void => {
+      if (value === row[field]) {
+        return;
+      }
+      this.db.prepare(`UPDATE tasks SET ${field} = ? WHERE id = ?`).run(value, id);
+      if (field === 'title' || field === 'description' || field === 'checklist') {
+        this.db.prepare('UPDATE tasks SET version = ? WHERE id = ?').run(row.version + 1, id);
+      }
+      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
+      if (change.old !== change.new) {
+        this.recordChange(id, change, doer, claim, at);
+      }
+    };
+    const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
+    if (title !== undefined) {
+      save('title', title);
+    }
+    if (description !== undefined) {
+      save('description', description ?? '');
+    }
+    if (checklist !== undefined) {
+      const before = {
+        items: JSON.parse(row.checklist) as ChecklistItem[],
+        lastItem: row.last_item,
+      };
+      const { items, lastItem } = editChecklist(id, before, checklist ?? []);
+      save('checklist', JSON.stringify(items), (stored) =>
+        checklistText(JSON.parse(stored) as ChecklistItem[]),
+      );
+      this.db.prepare('UPDATE tasks SET last_item = ? WHERE id = ?').run(lastItem, id);
+    }
+    if (priority !== undefined) {
+      save('priority', priority ?? 'normal');
+    }
+    if (due !== undefined) {
+      save('due', due);
+    }
+    if (labels !== undefined) {
+      save('labels', JSON.stringify(this.spellLabels(row.project, labels ?? [])), (stored) =>
+        (JSON.parse(stored) as string[]).join(', '),
+      );
+    }
+    if (links !== undefined) {
+      save('links', JSON.stringify(links ?? []), (stored) =>
+        linksText(JSON.parse(stored) as TaskLink[]),
+      );
+    }
+    if (blocked_by !== undefined) {
+      const list = (): string =>
+        this.listBlockers(id)
+          .map((blocker) => blocker.id)
+          .join(', ');
+      const old = list();
+      this.setBlockers(id, blocked_by ?? []);
+      const change = { field: 'blocked_by' as const, old, new: list() };
+      if (change.old !== change.new) {
+        this.recordChange(id, change, doer, claim, at);
+      }
+    }
+    return this.findRow(id).version;
+  }
+
+  /** Leaves only the entry that the owner deleted a task (SPEC.md, R-006). */
+  deleteTask(id: string): void {
+    this.change((at) => {
+      const { project } = this.findRow(id);
+      const waiting = this.db
+        .prepare<[string], string>('SELECT task FROM blockers WHERE blocker = ?')
+        .pluck()
+        .all(id);
+      for (const task of waiting) {
+        const blocked_by = this.listBlockers(task).map((blocker) => blocker.id);
+        const others = blocked_by.filter((blocker) => blocker !== id);
+        this.saveChanges(this.findRow(task), { blocked_by: others }, { kind: 'owner' }, null, at);
+      }
+      for (const table of [
+        'blockers',
+        'changes',
+        'questions',
+        'notes',
+        'moves',
+        'handovers',
+        'reviews',
+        'submissions',
+        'claims',
+      ]) {
+        this.db.prepare(`DELETE FROM ${table} WHERE task = ?`).run(id);
+      }
+      this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      this.forgetRef(id);
+      this.db
+        .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
+        .run(project, at);
+    });
+    clearLog(this.db);
+  }
+
+  /** A remembered answer of `create_tasks` keeps the ID, but not the name that the agent gave. */
+  private forgetRef(id: string): void {
+    const remembered = this.db
+      .prepare<[string], { row: number; result: string }>(
+        `SELECT rowid AS row, result FROM requests WHERE tool = 'create_tasks' AND instr(result, ?) > 0`,
+      )
+      .all(`"${id}"`);
+    for (const { row, result } of remembered) {
+      const answer = JSON.parse(result) as { tasks: { id: string; ref?: string }[] };
+      const tasks = answer.tasks.map(({ ref, ...task }) =>
+        ref === undefined || task.id === id ? task : { ref, ...task },
+      );
+      this.db
+        .prepare('UPDATE requests SET result = ? WHERE rowid = ?')
+        .run(JSON.stringify({ ...answer, tasks }), row);
+    }
   }
 
   private findRow(id: string): TaskColumns {
@@ -356,11 +701,35 @@ export class Rules {
     const questions = this.listQuestions(id);
     const open = questions.find((question) => question.ended_at === null);
     const now = this.now().toISOString();
-    const history = { moves, notes, submissions, reviews, handovers, questions };
+    const changes = this.db
+      .prepare<[string], ActorColumns & Omit<StoredChange, 'by'>>(
+        `SELECT field, old, new, actor, claim, at, keys.name AS key_name
+         FROM changes LEFT JOIN keys ON keys.number = changes.key WHERE task = ? ORDER BY row`,
+      )
+      .all(id)
+      .map((change) => ({
+        field: change.field,
+        old: change.old,
+        new: change.new,
+        by: toActor(change),
+        at: change.at,
+      }));
+    const history = { moves, notes, submissions, reviews, handovers, questions, changes };
     return {
       ...toRow(row, now),
       project: { key: row.project, name: row.project_name },
+      version: row.version,
       description: row.description,
+      checklist: JSON.parse(row.checklist) as ChecklistItem[],
+      labels: JSON.parse(row.labels) as string[],
+      links: JSON.parse(row.links) as TaskLink[],
+      blocked_by: this.listBlockers(id),
+      blocks: this.db
+        .prepare<[string], LinkedTask>(
+          `SELECT id, title, category FROM blockers JOIN tasks ON id = task
+           WHERE blocker = ? ORDER BY tasks.row`,
+        )
+        .all(id),
       created_at: row.created_at,
       submissions,
       reviews,
@@ -631,15 +1000,8 @@ export class Rules {
           id,
         );
       }
-      const claim = input.claim_id === undefined ? undefined : this.findClaim(input.claim_id, key);
-      if (claim !== undefined && claim.task !== id) {
-        throw new Refusal(
-          'claim_ended',
-          `This claim_id belongs to ${claim.task}, not to ${id}.`,
-          'Call cancel_task without a claim_id, or with the one of this task.',
-          id,
-        );
-      }
+      const claim =
+        input.claim_id === undefined ? undefined : this.findClaimOf(id, input.claim_id, key);
       if (claim === undefined && holder !== null) {
         const stale = isStale(row, at);
         throw new Refusal(
@@ -665,7 +1027,7 @@ export class Rules {
         .prepare<[], string>(
           `SELECT id FROM tasks WHERE category = 'ready' AND NOT EXISTS (
              SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL
-           ) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
+           ) AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS}) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
         )
         .pluck()
         .get();
@@ -706,6 +1068,17 @@ export class Rules {
           'not_startable',
           `${id} waits for an answer of the owner, so nobody can start it.`,
           'Call next_task for another task.',
+          id,
+        );
+      }
+      if (category === 'ready' && row.blocked === 1) {
+        const open = this.listBlockers(id)
+          .filter((blocker) => !['completed', 'cancelled'].includes(blocker.category))
+          .map((blocker) => blocker.id);
+        throw new Refusal(
+          'not_startable',
+          `${id} waits for ${open.join(', ')}, so nobody can start it.`,
+          'Call next_task for another task, or start_task for one that it waits for.',
           id,
         );
       }
@@ -772,14 +1145,19 @@ export class Rules {
       .run(claim.task, kind, text, key.number, claim.number, at);
   }
 
-  logProgress(input: ToolInput<'log_progress'>, key: AgentKey): Claim {
+  logProgress(input: ToolInput<'log_progress'>, key: AgentKey): Claim & { version: number } {
     return this.change((at) => {
       const claim = this.findClaim(input.claim_id, key);
       if (input.note !== undefined) {
         this.addNote(claim, 'progress', input.note, key, at);
       }
+      const row = this.findRow(claim.task);
+      const items = JSON.parse(row.checklist) as ChecklistItem[];
+      const checklist = tickItems(claim.task, items, input.tick ?? []);
+      const doer: Doer = { kind: 'agent', key };
+      const version = this.saveChanges(row, { checklist }, doer, claim.number, at);
       this.touch(claim.task, at);
-      return claim;
+      return { ...claim, version };
     });
   }
 
@@ -840,6 +1218,20 @@ export class Rules {
         'Stop the work on this task. Call next_task for a new one.',
         claim.task,
         claim.number,
+      );
+    }
+    return claim;
+  }
+
+  /** A `claim_id` that comes with a task must be the claim of this task (SPEC.md, R-020). */
+  private findClaimOf(id: string, claimId: string, key: AgentKey): Claim {
+    const claim = this.findClaim(claimId, key);
+    if (claim.task !== id) {
+      throw new Refusal(
+        'claim_ended',
+        `This claim_id belongs to ${claim.task}, not to ${id}.`,
+        'Send no claim_id, or the one of this task.',
+        id,
       );
     }
     return claim;
@@ -945,6 +1337,12 @@ export class Rules {
       let next = 'Attach an image of the change first. This version of Docket cannot store one.';
       if (input.ui_change) {
         missing.push('a UI change needs an image');
+      }
+      const checklist = JSON.parse(this.findRow(claim.task).checklist) as ChecklistItem[];
+      const open = checklist.filter((item) => !item.done).map((item) => item.id);
+      if (open.length > 0) {
+        missing.unshift(`the checklist has open items: ${open.join(', ')}`);
+        next = 'Do the open items, and tick them with log_progress.';
       }
       if (claim.category !== 'review' || last === undefined) {
         missing.unshift('the work is not submitted for review');

@@ -1,15 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { Link } from 'wouter';
-import type { Activity, Step } from '../../shared/schemas.ts';
-import { queries } from '../api.ts';
-import { CATEGORY_NAMES, formatMinutes } from '../format.ts';
+import { Link, useLocation } from 'wouter';
+import type {
+  Activity,
+  Category,
+  FieldChange,
+  LinkedTask,
+  Priority,
+  Step,
+  Task,
+  TaskLink,
+} from '../../shared/schemas.ts';
+import { ApiError, queries } from '../api.ts';
+import { Checklist, EditTask } from '../edit.tsx';
+import { CATEGORY_NAMES, formatDay, formatMinutes, PRIORITY_NAMES } from '../format.ts';
 import {
   ActorLabel,
   Ask,
+  DialogButton,
   Markdown,
+  OutsideLink,
   Pending,
   Proof,
+  SendForm,
   TaskActions,
   TaskMarks,
   Time,
@@ -36,10 +49,46 @@ function Steps({ steps }: { steps: Step[] }): JSX.Element {
   );
 }
 
+function shortValue(field: FieldChange['field'], value: string): string {
+  if (value === '') {
+    return 'None';
+  }
+  if (field === 'category') {
+    return CATEGORY_NAMES[value as Category];
+  }
+  if (field === 'priority') {
+    return PRIORITY_NAMES[value as Priority];
+  }
+  return field === 'due' ? formatDay(value) : value;
+}
+
+/** Both values of a field. The long texts open with a click. */
+function Change({ change }: { change: FieldChange }): JSX.Element {
+  const { field } = change;
+  if (!['title', 'description', 'checklist', 'links'].includes(field)) {
+    return (
+      <div className="muted">
+        {shortValue(field, change.old)} → {shortValue(field, change.new)}
+      </div>
+    );
+  }
+  return (
+    <details>
+      <summary>Show the change</summary>
+      <dl className="values">
+        <dt>Before</dt>
+        <dd>{change.old === '' ? 'None' : change.old}</dd>
+        <dt>After</dt>
+        <dd>{change.new === '' ? 'None' : change.new}</dd>
+      </dl>
+    </details>
+  );
+}
+
 function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
   return (
     <ul className="activity" aria-label="Activity">
-      {entries.map(({ number, by, at, text, details }) => (
+      {entries.map(({ number, by, at, text, details, change }) => (
         <li key={number}>
           <span className="entry">
             <ActorLabel actor={by} />
@@ -48,6 +97,7 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
             </span>
           </span>
           <div>{text}</div>
+          {change !== null && <Change change={change} />}
           {details.length > 0 && <div className="detail muted">{details.join('\n')}</div>}
         </li>
       ))}
@@ -55,9 +105,65 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
   );
 }
 
+function LinkedTasks({ title, tasks }: { title: string; tasks: LinkedTask[] }): JSX.Element | null {
+  return tasks.length === 0 ? null : (
+    <section>
+      <h2>{title}</h2>
+      <ul className="links">
+        {tasks.map((task) => (
+          <li key={task.id}>
+            <Link href={`/tasks/${task.id}`}>
+              {task.id} {task.title}
+            </Link>{' '}
+            <span className="muted">{CATEGORY_NAMES[task.category]}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Links({ links }: { links: TaskLink[] }): JSX.Element {
+  const unique = new Map(links.map((link) => [`${link.url} ${link.label}`, link]));
+  return (
+    <section>
+      <h2>Links</h2>
+      <ul className="links">
+        {[...unique].map(([key, { url, label }]) => (
+          <li key={key}>
+            <OutsideLink href={url}>{label === '' ? url : label}</OutsideLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function DeleteTask({ task }: { task: Task }): JSX.Element {
+  const [, navigate] = useLocation();
+  return (
+    <DialogButton label="Delete" title={`Delete ${task.id}: ${task.title}`}>
+      {(close) => (
+        <SendForm
+          method="DELETE"
+          path={`/api/tasks/${task.id}`}
+          label="Delete task"
+          tone="danger"
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={() => {
+            navigate(`/projects/${task.project.key}`);
+          }}
+        />
+      )}
+    </DialogButton>
+  );
+}
+
 export function TaskPage({ id }: { id: string }): JSX.Element {
   const { data: task, error } = useQuery(queries.task(id));
-  if (task === undefined) {
+  // A task that was deleted a moment ago is still in the memory of the page.
+  if (task === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;
   }
   return (
@@ -68,6 +174,8 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
         <span className="muted">{task.id}</span>
         <span className="space" />
         <TaskActions task={task} />
+        <EditTask task={task} />
+        <DeleteTask task={task} />
       </header>
       <Steps steps={task.steps} />
       <div className="columns">
@@ -75,6 +183,13 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
           <div>
             <h1 className="title">{task.title}</h1>
             <TaskMarks task={task} />
+            {task.labels.length > 0 && (
+              <ul className="labels" aria-label="Labels">
+                {task.labels.map((label) => (
+                  <li key={label}>{label}</li>
+                ))}
+              </ul>
+            )}
           </div>
           {task.question !== null && (
             <section className="stack" aria-label="Question">
@@ -94,6 +209,10 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
               <Markdown text={task.description} />
             </section>
           )}
+          {task.checklist.length > 0 && <Checklist task={task} />}
+          <LinkedTasks title="Blocked by" tasks={task.blocked_by} />
+          <LinkedTasks title="Blocks" tasks={task.blocks} />
+          {task.links.length > 0 && <Links links={task.links} />}
           <span className="fact muted">
             Created by <ActorLabel actor={task.created_by} /> <Time at={task.created_at} />
           </span>

@@ -42,11 +42,12 @@ Then ask: "Take the next task from Docket and finish it."
 | ------------------- | -------------------------------------------------------------------------------- |
 | `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age |
 | `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours      |
-| `log_progress`      | Saves a note for the next agent and keeps the claim                              |
+| `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim       |
 | `release_task`      | Gives a task back with a note                                                    |
 | `move_task`         | Moves a task from Backlog to Ready or back                                       |
-| `get_task`          | Reads a task with its last submission and review                                 |
-| `create_tasks`      | Adds tasks to Backlog, where they wait                                           |
+| `get_task`          | Reads a task with its last submission and review, and the rest of a long answer  |
+| `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other   |
+| `update_task`       | Changes the text, checklist, priority, due date, labels, links or blockers       |
 | `submit_for_review` | Hands in an exact revision                                                       |
 | `record_review`     | Saves the review by another agent                                                |
 | `finish_task`       | Hands the approved work over to you                                              |

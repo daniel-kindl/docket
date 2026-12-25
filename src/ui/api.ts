@@ -1,12 +1,14 @@
 // The only connection to the server. The UI draws the answers and has no rules of its own.
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/react-query';
 import { navigate } from 'wouter/use-browser-location';
-import type { Home, Key, Project, ProjectPage, Task } from '../shared/schemas.ts';
+import type { CurrentText, Home, Key, Project, ProjectPage, Task } from '../shared/schemas.ts';
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** What the task has now, when an edit was refused because of it. */
+    readonly current?: CurrentText,
   ) {
     super(message);
   }
@@ -23,8 +25,14 @@ export async function send(method: string, path: string, body?: unknown): Promis
   });
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const { error } = (answer ?? {}) as { error?: { message: string } };
-    throw new ApiError(response.status, error?.message ?? 'Docket does not answer.');
+    const { error } = (answer ?? {}) as {
+      error?: { message: string; current?: CurrentText };
+    };
+    throw new ApiError(
+      response.status,
+      error?.message ?? 'Docket does not answer.',
+      error?.current,
+    );
   }
   return answer;
 }

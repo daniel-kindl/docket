@@ -48,7 +48,7 @@ export function Time({ at }: { at: string }): JSX.Element {
 
 // Text of the owner or an agent. It never runs a script and never loads anything.
 
-function OutsideLink({
+export function OutsideLink({
   href,
   children,
 }: {
@@ -119,6 +119,61 @@ export function Field({
   );
 }
 
+export function PriorityOptions(): JSX.Element {
+  return (
+    <>
+      {Object.entries(PRIORITY_NAMES).map(([priority, label]) => (
+        <option key={priority} value={priority}>
+          {label}
+        </option>
+      ))}
+    </>
+  );
+}
+
+/** What went wrong, and the buttons of a form. */
+export function FormEnd({
+  label,
+  error,
+  isPending,
+  onCancel,
+  cancelLabel = 'Cancel',
+  tone = 'main',
+  children,
+}: {
+  label: string;
+  error: Error | null;
+  isPending: boolean;
+  onCancel?: (() => void) | undefined;
+  cancelLabel?: string | undefined;
+  tone?: 'main' | 'danger' | 'turn' | undefined;
+  /** More about the error. */
+  children?: ReactNode;
+}): JSX.Element {
+  return (
+    <>
+      {error !== null && (
+        <>
+          <p className="danger" role="alert">
+            {error.message}
+          </p>
+          {children}
+        </>
+      )}
+      <div className="buttons">
+        <button type="submit" className={`button ${tone}`} disabled={isPending}>
+          {label}
+        </button>
+        {onCancel !== undefined && (
+          <button type="button" className="button" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** Sends the fields as they are. The server checks them and says what is wrong. */
 export function SendForm({
   method = 'POST',
@@ -126,11 +181,11 @@ export function SendForm({
   label,
   onDone,
   onCancel,
-  cancelLabel = 'Cancel',
-  tone = 'main',
+  cancelLabel,
+  tone,
   children,
 }: {
-  method?: 'POST' | 'PATCH';
+  method?: 'POST' | 'PATCH' | 'DELETE';
   path: string;
   label: string;
   onDone?: (answer: unknown) => void;
@@ -156,21 +211,14 @@ export function SendForm({
       }}
     >
       {children}
-      {error !== null && (
-        <p className="danger" role="alert">
-          {error.message}
-        </p>
-      )}
-      <div className="buttons">
-        <button type="submit" className={`button ${tone}`} disabled={isPending}>
-          {label}
-        </button>
-        {onCancel !== undefined && (
-          <button type="button" className="button" onClick={onCancel}>
-            {cancelLabel}
-          </button>
-        )}
-      </div>
+      <FormEnd
+        label={label}
+        error={error}
+        isPending={isPending}
+        onCancel={onCancel}
+        cancelLabel={cancelLabel}
+        tone={tone}
+      />
     </form>
   );
 }
@@ -235,17 +283,18 @@ export function DialogButton({
 
 /** What is special about a task. A normal task has none of these. */
 export function TaskMarks({
-  task: { priority, due, stale, needs_you },
+  task: { priority, due, stale, blocked, needs_you },
 }: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'stale' | 'needs_you'>;
+  task: Pick<TaskRow, 'priority' | 'due' | 'stale' | 'blocked' | 'needs_you'>;
 }): JSX.Element | null {
-  if (priority === 'normal' && due === null && !stale && !needs_you) {
+  if (priority === 'normal' && due === null && !stale && !blocked && !needs_you) {
     return null;
   }
   return (
     <span className="marks muted">
       {needs_you && <span className="attention">Needs you</span>}
       {stale && <span className="danger">Stale</span>}
+      {blocked && <span className="strong">Blocked</span>}
       {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
       {due !== null && <span>Due {formatDay(due)}</span>}
     </span>

@@ -192,7 +192,60 @@ const MIGRATIONS = [
     FROM old_handovers;
   DROP TABLE old_handovers;
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+  -- Lists as JSON. The ID of a checklist item is never used again.
+  ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN last_item INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN links TEXT NOT NULL DEFAULT '[]';
+
+  CREATE TABLE blockers (
+    task TEXT NOT NULL REFERENCES tasks (id),
+    blocker TEXT NOT NULL REFERENCES tasks (id),
+    PRIMARY KEY (task, blocker)
+  ) STRICT;
+  CREATE INDEX blockers_by_blocker ON blockers (blocker);
+
+  -- The history of the fields. The moves have the history of the category.
+  CREATE TABLE changes (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    field TEXT NOT NULL,
+    old TEXT NOT NULL,
+    new TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX changes_by_task ON changes (task, row);
+
+  -- The results of calls with a request_id (SPEC.md, R-016). They contain no text of a task.
+  CREATE TABLE requests (
+    key INTEGER NOT NULL REFERENCES keys (number),
+    tool TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    result TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (key, tool, request_hash)
+  ) STRICT;
+
+  CREATE TABLE deletions (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    project TEXT NOT NULL REFERENCES projects (key),
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
+
+/** The write-ahead log keeps earlier text until it is empty. */
+export function clearLog(db: Db): void {
+  db.pragma('wal_checkpoint(TRUNCATE)');
+}
 
 export function openDatabase(path: string): Db {
   const db = new Database(path);
@@ -200,16 +253,26 @@ export function openDatabase(path: string): Db {
   // A confirmed change must survive a crash of the machine (SPEC.md, R-060).
   db.pragma('synchronous = FULL');
   db.pragma('foreign_keys = ON');
+  // Overwrites what is deleted (SPEC.md, R-006).
+  db.pragma('secure_delete = ON');
   db.pragma('busy_timeout = 5000');
-  db.transaction(() => {
-    const version = db.pragma('user_version', { simple: true }) as number;
-    if (version > MIGRATIONS.length) {
-      throw new Error('The database is from a newer version of Docket.');
-    }
-    for (const migration of MIGRATIONS.slice(version)) {
-      db.exec(migration);
-    }
-    db.pragma(`user_version = ${MIGRATIONS.length}`);
-  }).immediate();
+  const isUpdated = db
+    .transaction(() => {
+      const version = db.pragma('user_version', { simple: true }) as number;
+      if (version > MIGRATIONS.length) {
+        throw new Error('The database is from a newer version of Docket.');
+      }
+      for (const migration of MIGRATIONS.slice(version)) {
+        db.exec(migration);
+      }
+      db.pragma(`user_version = ${MIGRATIONS.length}`);
+      return version < MIGRATIONS.length;
+    })
+    .immediate();
+  if (isUpdated) {
+    // Removes what an earlier version deleted without overwriting it.
+    db.exec('VACUUM');
+  }
+  clearLog(db);
   return db;
 }

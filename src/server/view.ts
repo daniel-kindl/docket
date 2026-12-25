@@ -3,6 +3,7 @@ import type {
   Activity,
   Actor,
   Category,
+  FieldChange,
   Handover,
   Note,
   Notification,
@@ -42,6 +43,11 @@ export interface StoredQuestion {
   notification: Notification;
 }
 
+export interface StoredChange extends FieldChange {
+  by: Actor;
+  at: string;
+}
+
 export interface StoredNote extends Note {
   kind: 'progress' | 'release';
 }
@@ -54,6 +60,7 @@ export interface History {
   reviews: Review[];
   handovers: Pick<Handover, 'by' | 'at'>[];
   questions: StoredQuestion[];
+  changes: StoredChange[];
 }
 
 export function categoryName(category: Category): string {
@@ -170,7 +177,26 @@ function moveText(move: Move, previous: Move | undefined): string {
     : `Moved to ${categoryName(move.to)}`;
 }
 
-type Entry = Omit<Activity, 'number'>;
+/** Only a change has both values. */
+type Entry = Omit<Activity, 'number' | 'change'> & { change?: FieldChange | undefined };
+
+const CHANGED: Record<FieldChange['field'], string> = {
+  category: 'Moved the task',
+  title: 'Changed the title',
+  description: 'Changed the description',
+  checklist: 'Changed the checklist',
+  priority: 'Changed the priority',
+  labels: 'Changed the labels',
+  due: 'Changed the due date',
+  blocked_by: 'Changed the blockers',
+  links: 'Changed the links',
+};
+
+function moveChange(move: Move, previous: Move | undefined): FieldChange | undefined {
+  return previous === undefined || previous.to === move.to
+    ? undefined
+    : { field: 'category', old: previous.to, new: move.to };
+}
 
 function reviewEntries(review: Review, moves: Move[]): Entry[] {
   const { by, at, reviewer, findings } = review;
@@ -180,7 +206,15 @@ function reviewEntries(review: Review, moves: Move[]): Entry[] {
     { by, at, text: `${verdict} as ${reviewer}`, details: findings },
     ...(result === undefined
       ? []
-      : [{ by: result.by, at, text: `Moved to ${categoryName(result.to)}`, details: [] }]),
+      : [
+          {
+            by: result.by,
+            at,
+            text: `Moved to ${categoryName(result.to)}`,
+            details: [],
+            change: { field: 'category' as const, old: 'review', new: result.to },
+          },
+        ]),
   ];
 }
 
@@ -214,7 +248,7 @@ function questionEntries(question: StoredQuestion): Entry[] {
 
 /** The newest entry first. */
 export function toActivity(history: History): Activity[] {
-  const { moves, notes, submissions, reviews, handovers, questions } = history;
+  const { moves, notes, submissions, reviews, handovers, questions, changes } = history;
   const own = moves
     .map((move, index) => ({ move, previous: moves[index - 1] }))
     .filter(({ move, previous }) => previous?.to === move.to || !hasOwnEntry(move))
@@ -223,6 +257,7 @@ export function toActivity(history: History): Activity[] {
       at: move.at,
       text: moveText(move, previous),
       details: move.note === '' ? [] : [move.note],
+      change: moveChange(move, previous),
       last: move.to === 'completed' || move.to === 'cancelled',
     }));
   const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
@@ -242,15 +277,29 @@ export function toActivity(history: History): Activity[] {
   work.push(
     ...handovers.map(({ by, at }) => ({ by, at, text: 'Handed the task over', details: [] })),
     ...questions.flatMap(questionEntries),
+    ...changes.map(({ by, at, ...change }) => ({
+      by,
+      at,
+      text: CHANGED[change.field],
+      details: [],
+      change,
+    })),
   );
   // The sort is stable. This order decides between entries of the same millisecond.
   const entries: Entry[] = [
     ...own.filter((entry) => !entry.last),
     ...work,
     ...own.filter((entry) => entry.last),
-  ].map(({ by, at, text, details }) => ({ by, at, text, details }));
+  ];
   return entries
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .map((entry, index) => ({ number: index + 1, ...entry }))
+    .map(({ by, at, text, details, change }, index) => ({
+      number: index + 1,
+      by,
+      at,
+      text,
+      details,
+      change: change ?? null,
+    }))
     .reverse();
 }

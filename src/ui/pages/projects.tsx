@@ -1,9 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'wouter';
+import type { Deletion } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
-import { CATEGORY_NAMES, PRIORITY_NAMES } from '../format.ts';
-import { ActorIcon, DialogButton, Field, Pending, SendForm, TaskMarks } from '../parts.tsx';
+import { CATEGORY_NAMES } from '../format.ts';
+import {
+  ActorIcon,
+  ActorLabel,
+  DialogButton,
+  Field,
+  Pending,
+  PriorityOptions,
+  SendForm,
+  TaskMarks,
+  Time,
+} from '../parts.tsx';
+
+const DELETED_NAMES: Record<Deletion['kind'], string> = { task: 'Task' };
 
 export function ProjectsPage(): JSX.Element {
   const { data, error } = useQuery(queries.projects);
@@ -73,11 +86,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
               <div className="pair">
                 <Field label="Priority" name="priority">
                   <select name="priority" defaultValue="normal">
-                    {Object.entries(PRIORITY_NAMES).map(([priority, label]) => (
-                      <option key={priority} value={priority}>
-                        {label}
-                      </option>
-                    ))}
+                    <PriorityOptions />
                   </select>
                 </Field>
                 <Field label="Due date" name="due" type="date" required={false} />
@@ -102,6 +111,22 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
             </li>
           ))}
         </ul>
+      )}
+      {data.deleted.length > 0 && (
+        <section>
+          <h2 className="group">Deleted</h2>
+          <ul className="rows" aria-label="Deleted">
+            {data.deleted.map(({ number, kind, by, at }) => (
+              <li key={number} className="row">
+                <span className="wide">{DELETED_NAMES[kind]}</span>
+                <ActorLabel actor={by} />
+                <span className="muted">
+                  <Time at={at} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

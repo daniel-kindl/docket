@@ -43,37 +43,171 @@ const reply = limited(line(1_200), 1_200);
 // Ten findings of 400 characters, with the quotes and commas around them.
 const FINDINGS_SPACE = 4_100;
 
+const label = name(40);
+const webAddress = z
+  .url({ protocol: /^https?$/, error: 'must be an address that begins with http:// or https://' })
+  .max(2_000);
+const link = z.strictObject({
+  url: webAddress,
+  label: z
+    .string()
+    .trim()
+    .max(100)
+    .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value), 'must be one line of plain text')
+    .default(''),
+});
+const newItem = z.strictObject({ text: name(300), done: z.boolean().optional() });
+const editedItem = newItem.extend({
+  id: z.int().positive().optional().describe('Of an item that the task has. Without it, a new one'),
+});
+// A refused edit returns the title, the description and the checklist in one answer.
+const CHECKLIST_SPACE = 5_000;
+const fitting = <Item extends typeof newItem>(item: Item): z.ZodArray<Item> =>
+  z
+    .array(item)
+    .max(50)
+    .refine(
+      (items) => items.reduce((sum, { text }) => sum + space(text), 0) <= CHECKLIST_SPACE,
+      `must have at most ${CHECKLIST_SPACE} characters together`,
+    );
+const labels = z.array(label).max(20);
+const links = z.array(link).max(20);
+const BLOCKERS = 50;
+
 const newTask = z.strictObject({
   project: projectKey,
   title: name(200),
   description: limited(text(10_000), 10_000).optional().describe('Markdown'),
+  checklist: fitting(newItem).optional().describe('What must be true before the task is done'),
   priority: z.enum(PRIORITIES).optional().describe('Default: normal'),
+  labels: labels.optional(),
   due: dueDate.optional(),
+  blocked_by: z.array(taskId).max(BLOCKERS).optional(),
+  links: links.optional(),
 });
+
+const REF = /^[a-z0-9-]{1,40}$/;
+const linkedTask = newTask.extend({
+  ref: z
+    .string()
+    .regex(REF, 'ref must have 1 to 40 lower-case letters, digits and hyphens')
+    .optional()
+    .describe('A name for this call only, so that other tasks can name this one'),
+  blocked_by: z
+    .array(
+      z.union([taskId, z.templateLiteral(['ref:', z.string().regex(REF)])], {
+        error: 'must be a task ID or ref:<name>',
+      }),
+    )
+    .max(BLOCKERS)
+    .optional()
+    .describe('Tasks that must be finished first: IDs, or ref:<name> for a task of this call'),
+});
+
+const newTasks = z
+  .array(linkedTask)
+  .min(1)
+  .max(50)
+  .superRefine((tasks, context) => {
+    const refs = tasks.flatMap(({ ref }) => (ref === undefined ? [] : [ref]));
+    tasks.forEach(({ ref, blocked_by }, index) => {
+      if (ref !== undefined && refs.indexOf(ref) !== refs.lastIndexOf(ref)) {
+        const message = `"${ref}" is used twice`;
+        context.addIssue({ code: 'custom', path: [index, 'ref'], message });
+      }
+      for (const blocker of blocked_by ?? []) {
+        if (blocker.startsWith('ref:') && !refs.includes(blocker.slice(4))) {
+          const message = `no task of this call has the ref "${blocker.slice(4)}"`;
+          context.addIssue({ code: 'custom', path: [index, 'blocked_by'], message });
+        }
+      }
+    });
+  });
+
+// A field that is absent stays as it is, and null clears it.
+const changes = z.strictObject({
+  title: name(200).optional(),
+  description: limited(text(10_000), 10_000).nullable().optional().describe('Markdown'),
+  checklist: fitting(editedItem)
+    .nullable()
+    .optional()
+    .describe('The whole list. An item keeps its tick with its id and the same text'),
+  priority: z.enum(PRIORITIES).nullable().optional(),
+  labels: labels.nullable().optional().describe('The whole list'),
+  due: dueDate.nullable().optional(),
+  blocked_by: z.array(taskId).max(BLOCKERS).nullable().optional().describe('The whole list of IDs'),
+  links: links.nullable().optional().describe('The whole list'),
+});
+export type TaskChanges = z.output<typeof changes>;
+
+const version = z.int().positive();
+const hasChange = (edit: { changes: object }): boolean =>
+  Object.values(edit.changes).some((value) => value !== undefined);
+const NO_CHANGE = { path: ['changes'], error: 'must name at least one field' };
+/** The text that two people can edit at the same time (SPEC.md, R-017). */
+export function changesText({ title, description, checklist }: TaskChanges): boolean {
+  return title !== undefined || description !== undefined || checklist !== undefined;
+}
+const hasVersion = (edit: { changes: TaskChanges; version?: number | undefined }): boolean =>
+  edit.version !== undefined || !changesText(edit.changes);
+const NO_VERSION = {
+  path: ['version'],
+  error: 'is required for a new title, description or checklist',
+};
+
+const requestId = z
+  .string()
+  .min(1)
+  .max(100)
+  .optional()
+  .describe('Any text. A repeated call with the same one within 24 hours changes nothing');
 
 export const toolInputs = {
   next_task: z.strictObject({}),
-  get_task: z.strictObject({ task: taskId }),
-  create_tasks: z.strictObject({ tasks: z.array(newTask).min(1).max(50) }),
+  get_task: z.strictObject({
+    task: taskId,
+    cursor: z.string().min(1).max(100).optional().describe('From a long answer, to read the rest'),
+  }),
+  create_tasks: z.strictObject({ tasks: newTasks, request_id: requestId }),
+  update_task: z
+    .strictObject({
+      task: taskId,
+      changes,
+      version: version
+        .optional()
+        .describe('The version that you read. Required for title, description and checklist'),
+      claim_id: claimId.optional().describe('When you hold the claim of this task'),
+      request_id: requestId,
+    })
+    .refine(hasChange, NO_CHANGE)
+    .refine(hasVersion, NO_VERSION),
   start_task: z.strictObject({
     task: taskId,
     take_over: z.boolean().optional().describe('True to take a task from a stale claim'),
   }),
-  move_task: z.strictObject({ task: taskId, to: z.enum(['backlog', 'ready']) }),
+  move_task: z.strictObject({
+    task: taskId,
+    to: z.enum(['backlog', 'ready']),
+    request_id: requestId,
+  }),
   log_progress: z.strictObject({
     claim_id: claimId,
     note: note
       .optional()
       .describe('What the next agent must know. Without it, the claim stays yours'),
+    tick: z.array(z.int().positive()).max(50).optional().describe('IDs of done checklist items'),
+    request_id: requestId,
   }),
   release_task: z.strictObject({
     claim_id: claimId,
     note: note.describe('Why you stop, and what the next agent must know'),
+    request_id: requestId,
   }),
   submit_for_review: z.strictObject({
     claim_id: claimId,
     revision: name(200).describe('Exactly what to review, such as a full commit hash'),
     note: limited(text(1_000), 1_000).optional().describe('What the reviewer must know'),
+    request_id: requestId,
   }),
   record_review: z
     .strictObject({
@@ -91,6 +225,7 @@ export const toolInputs = {
         .describe(
           'Required with request_changes. One problem in each entry, 4000 characters together',
         ),
+      request_id: requestId,
     })
     .refine((review) => review.outcome === 'approve' || (review.findings ?? []).length > 0, {
       path: ['findings'],
@@ -101,22 +236,34 @@ export const toolInputs = {
     summary: line(4_000).describe('Markdown. What changed, for the owner'),
     how_to_check: line(4_000).describe('Markdown. The steps with which the owner can check it'),
     ui_change: z.boolean().describe('True when the work changes what a person sees'),
+    request_id: requestId,
   }),
   ask_owner: z.strictObject({
     claim_id: claimId,
     question: limited(line(800), 800).describe('One question, clear without your conversation'),
     options: z.array(name(100)).max(5).optional().describe('Up to 5 suggested answers'),
+    request_id: requestId,
   }),
   cancel_task: z.strictObject({
     task: taskId,
     reason: reason.describe('Why nobody should do this task'),
     claim_id: claimId.optional().describe('Required when you hold the claim of this task'),
+    request_id: requestId,
   }),
 };
 export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
 
 const keyName = z.strictObject({ name: name(40) });
+/** A text field of a form holds a list with commas. */
+const splitList = (value: unknown): unknown =>
+  typeof value === 'string'
+    ? value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '')
+    : value;
+
 export const webInputs = {
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({ name: name(100), key: projectKey }),
@@ -124,6 +271,17 @@ export const webInputs = {
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
   }),
+  edit: z
+    .strictObject({
+      version: version.optional(),
+      changes: changes.extend({
+        due: z.preprocess((due) => (due === '' ? null : due), changes.shape.due),
+        labels: z.preprocess(splitList, changes.shape.labels),
+        blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
+      }),
+    })
+    .refine(hasChange, NO_CHANGE)
+    .refine(hasVersion, NO_VERSION),
   answer: z.strictObject({ question: z.coerce.number().int().positive(), text: reply }),
   sendBack: z.strictObject({ comment: reply }),
   cancel: z.strictObject({
@@ -152,6 +310,8 @@ export interface TaskRow {
   holder: Actor | null;
   /** A question waits for an answer of the owner. */
   needs_you: boolean;
+  /** An unfinished task must be finished first. */
+  blocked: boolean;
   /** The claim had no activity for two hours, so another agent may take it over. */
   stale: boolean;
   /** When the task came into its category. */
@@ -236,6 +396,22 @@ export interface Step {
   minutes: number | null;
 }
 
+/** One field with its values as text. An empty text means that there was none. */
+export interface FieldChange {
+  field:
+    | 'category'
+    | 'title'
+    | 'description'
+    | 'checklist'
+    | 'priority'
+    | 'labels'
+    | 'due'
+    | 'blocked_by'
+    | 'links';
+  old: string;
+  new: string;
+}
+
 export interface Activity {
   /** Its place in the activity of the task, from 1. */
   number: number;
@@ -243,11 +419,38 @@ export interface Activity {
   at: string;
   text: string;
   details: string[];
+  change: FieldChange | null;
 }
+
+export interface ChecklistItem {
+  id: number;
+  text: string;
+  done: boolean;
+}
+
+/** What a refused edit answers, so that nobody has to read the task again (SPEC.md, R-017). */
+export interface CurrentText {
+  version: number;
+  title: string;
+  description: string;
+  checklist: ChecklistItem[];
+}
+
+export type TaskLink = z.output<typeof link>;
+
+/** Another task that this one waits for, or that waits for this one. */
+export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category'>;
 
 export interface Task extends TaskRow {
   project: { key: string; name: string };
+  /** Grows with each change of the title, the description or the checklist. */
+  version: number;
   description: string;
+  checklist: ChecklistItem[];
+  labels: string[];
+  links: TaskLink[];
+  blocked_by: LinkedTask[];
+  blocks: LinkedTask[];
   created_at: string;
   submissions: Submission[];
   reviews: Review[];
@@ -285,10 +488,20 @@ export interface Project {
   open_tasks: number;
 }
 
+/** All that stays of a thing that the owner deleted. */
+export interface Deletion {
+  number: number;
+  kind: 'task';
+  by: Actor;
+  at: string;
+}
+
 export interface ProjectPage {
   key: string;
   name: string;
   tasks: TaskRow[];
+  /** The newest first. */
+  deleted: Deletion[];
 }
 
 export interface Key {
