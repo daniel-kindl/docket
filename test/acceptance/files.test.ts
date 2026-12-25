@@ -1,6 +1,8 @@
 // Slice 6: images on a task, with one-time addresses for agents.
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
 import { interlaced, picture, pictureOf, sizeOf, turned } from '../support/pictures.ts';
@@ -421,11 +423,12 @@ it('R-060 in part: a start removes the files that a crash left behind', async ()
   const bytes = await picture(300, 200);
   const file = await upload(bytes);
   const before = files();
-  for (const name of ['new-1', '99', '99.webp']) {
+  for (const name of [`new-${randomUUID()}`, '99', '99.webp', 'new-backup.png', 'notes.txt']) {
     writeFileSync(join(docket.folder, 'data', 'files', name), 'left');
   }
   await docket.restart();
-  expect(files()).toEqual(before);
+  // Docket leaves alone what it did not write.
+  expect(files().sort()).toEqual([...before, 'new-backup.png', 'notes.txt'].sort());
   expect((await owner.bytes(`/api/files/${file}`)).bytes.equals(bytes)).toBe(true);
 });
 
@@ -466,4 +469,32 @@ it('leaves nothing under a number that the next image gets', async () => {
   expect(file).toBe(1);
   expect((await codex.use('get_file', { file })).pictures).toEqual([]);
   expect((await owner.get(`/api/files/${file}/preview`)).status).toBe(404);
+});
+
+it.each(['png', 'gif', 'jpeg', 'webp'] as const)(
+  'AC-058 in part: refuses a small %s without its end',
+  async (format) => {
+    const bytes = await picture(40, 40, format);
+    const part = bytes.subarray(0, bytes.length - (format === 'png' ? 12 : 1));
+    const answer = await docket.bytes('PUT', await prepare(bytes.length), part);
+    expect(answer.status).toBe(415);
+    expect(files()).toEqual([]);
+  },
+);
+
+it('keeps the files of a stored image when what follows fails', async () => {
+  const bytes = await picture(300, 200);
+  const address = await prepare(bytes.length);
+  // After each change, Docket looks for questions to send. This makes only that step fail.
+  const db = new Database(join(docket.folder, 'data', 'docket.db'));
+  const rename = (from: string, to: string): void => {
+    db.exec(`ALTER TABLE questions RENAME COLUMN ${from} TO ${to}`);
+  };
+  rename('notification', 'hidden');
+  expect((await docket.bytes('PUT', address, bytes)).status).toBe(500);
+  rename('hidden', 'notification');
+  db.close();
+  expect(await read()).toMatchObject({ images: [{ file: 1, preview: true }] });
+  expect((await owner.bytes('/api/files/1')).bytes.equals(bytes)).toBe(true);
+  expect((await owner.bytes('/api/files/1/preview')).status).toBe(200);
 });

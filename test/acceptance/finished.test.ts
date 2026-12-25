@@ -128,6 +128,27 @@ describe('a reopening', () => {
     expect(await read('/api/home')).toMatchObject({ reopened: [] });
   });
 
+  it('and a cancellation are in lists with the oldest first', async () => {
+    const [first, second] = [await finished('done'), await finished('done')];
+    const [third, fourth] = [await owner.task('HARB', '3'), await owner.task('HARB', '4')];
+    for (const id of [second, first]) {
+      docket.advance(1);
+      await codex.use('move_task', { task: id, to: 'ready', reason: 'R' });
+    }
+    for (const id of [fourth, third]) {
+      docket.advance(1);
+      await codex.use('cancel_task', { task: id, reason: 'R' });
+    }
+    // A later move that reopens nothing does not change the order.
+    docket.advance(1);
+    await codex.use('move_task', { task: second, to: 'backlog' });
+    await codex.use('move_task', { task: second, to: 'ready' });
+    expect(await read('/api/home')).toMatchObject({
+      reopened: [{ id: second }, { id: first }],
+      cancelled: [{ id: fourth }, { id: third }],
+    });
+  });
+
   it('keeps the reason of a move from Backlog in the history too', async () => {
     const created = await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T' }] });
     const { id } = created.data.tasks[0];

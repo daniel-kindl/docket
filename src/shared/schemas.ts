@@ -549,9 +549,9 @@ export interface Home {
   /** The oldest first. */
   done: Task[];
   working: TaskRow[];
-  /** What agents cancelled in the last seven days, the newest first. */
+  /** What agents cancelled in the last seven days, the oldest first. */
   cancelled: Task[];
-  /** What agents reopened in the last seven days, the newest first. */
+  /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
 }
 

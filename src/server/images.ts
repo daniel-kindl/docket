@@ -22,7 +22,7 @@ import { Refusal } from './errors.ts';
 import { isComplete, readFormat } from './formats.ts';
 
 /** The names that this module gives. Other files in the folder are not from Docket. */
-const OWN_NAME = /^(?:new-.+|\d+(?:\.webp)?)$/;
+const OWN_NAME = /^(?:new-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[1-9]\d*(?:\.webp)?)$/;
 const PREVIEW_SIDE = 1_568;
 const PREVIEW_PIXELS = 50_000_000;
 /**
@@ -144,11 +144,11 @@ export class ImageFiles {
       const isSmall =
         width * height <= PREVIEW_PIXELS && (!facts.isProgressive || bytes <= INTERLACED_BYTES);
 
-      const preview = isSmall ? await this.drawPreview(path) : undefined;
-      // The preview decodes the whole image. Without one, at least its structure must be whole.
-      if (preview === undefined && !isComplete(await readFile(path), format)) {
+      // The decoder forgives a missing end, and an image without a preview is never decoded.
+      if (!isComplete(await readFile(path), format)) {
         throw wrongType();
       }
+      const preview = isSmall ? await this.drawPreview(path) : undefined;
 
       return { type: `image/${format}`, width, height, preview };
     } catch {

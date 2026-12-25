@@ -906,12 +906,13 @@ export class Rules {
     const reopened = this.db
       .prepare<[string], string>(
         `SELECT task FROM moves WHERE category = 'ready' AND actor = 'agent' AND at > ?
-         GROUP BY task ORDER BY max(row) DESC`,
+                  GROUP BY task ORDER BY max(row)`,
       )
       .pluck()
       .all(recent)
       .map((id) => this.getTask(id))
-      .filter(({ reopening }) => reopening !== null && reopening.at > recent);
+      .filter(({ reopening }) => reopening !== null && reopening.at > recent)
+      .sort((a, b) => Date.parse(a.reopening?.at ?? '') - Date.parse(b.reopening?.at ?? ''));
     const tasks = (belongs: (row: TaskColumns) => boolean): Task[] =>
       all.filter(belongs).map((row) => this.getTask(row.id));
     const questions = tasks((row) => row.question !== null);
@@ -923,9 +924,9 @@ export class Rules {
       working: all
         .filter((row) => row.category === 'active' || row.category === 'review')
         .map((row) => toRow(row, now.toISOString())),
-      cancelled: tasks((row) => row.category === 'cancelled')
-        .filter((task) => task.cancellation?.by.kind === 'agent')
-        .reverse(),
+      cancelled: tasks((row) => row.category === 'cancelled').filter(
+        (task) => task.cancellation?.by.kind === 'agent',
+      ),
       reopened,
     };
   }
@@ -1552,8 +1553,9 @@ export class Rules {
     try {
       return this.change(store);
     } catch (error) {
-      // The next image gets this number, so nothing may stay under it.
-      if (number !== undefined) {
+      // The next image gets this number, so nothing may stay under it. An error after the change is
+      // stored, such as in `onChange`, does not take the image back.
+      if (number !== undefined && !this.listImageNumbers().includes(number)) {
         this.files.remove([number]);
       }
       throw error;
