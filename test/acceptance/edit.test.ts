@@ -41,6 +41,16 @@ async function checklist(id: string): Promise<Item[]> {
 }
 
 describe('update_task', () => {
+  it('refuses a label with a comma, because the form of the owner separates labels with it', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const labels = ['red, blue'];
+    const refused = await claude.use('update_task', { task: id, changes: { labels } });
+    expect(code(refused)).toBe('invalid_input');
+    expect(refused.data.error.message).toContain('comma');
+    const tasks = [{ project: 'HARB', title: 'T', labels }];
+    expect(code(await claude.use('create_tasks', { tasks }))).toBe('invalid_input');
+  });
+
   it('sets, keeps and clears fields', async () => {
     const id = await owner.task('HARB', 'Old', 'Old text', { priority: 'high', due: '2027-01-31' });
     const updated = await claude.use('update_task', {
@@ -338,6 +348,19 @@ describe('AC-015 in part: a long answer', () => {
     expect(await read(`/api/tasks/${task}`)).toMatchObject({ activity });
   });
 
+  it('refuses a cursor after an edit that changed only the description', async () => {
+    const id = await owner.task('HARB', 'Long', 'x'.repeat(9_000));
+    const items = Array.from({ length: 16 }, () => ({ text: 'y'.repeat(300) }));
+    const links = Array.from({ length: 10 }, () => ({
+      url: `https://example.com/${'z'.repeat(900)}`,
+    }));
+    await edit(id, { checklist: items, links }, 1);
+    const { cursor } = (await codex.use('get_task', { task: id })).data;
+    expect(cursor).toEqual(expect.any(String));
+    await edit(id, { description: 'Other' }, 2);
+    expect(code(await codex.use('get_task', { task: id, cursor }))).toBe('invalid_input');
+  });
+
   it('refuses a cursor of an earlier state and a wrong one', async () => {
     const id = await owner.task('HARB', 'A task');
     const { claim_id: claim } = (await claude.use('next_task')).data;
@@ -430,6 +453,19 @@ describe('AC-006 in part: the deletion of a task', () => {
       { id: 'HARB-2', category: 'backlog' },
     ]);
   });
+
+  it('is confirmed only when no other program keeps the old text', async () => {
+    const marker = 'zzmarkerzz';
+    const id = await owner.task('HARB', marker);
+    const release = docket.holdDatabase();
+    const answer = await owner.send('DELETE', `/api/tasks/${id}`);
+    expect(answer.status).toBe(409);
+    expect(answer.text).toContain('another program');
+    expect((await owner.get(`/api/tasks/${id}`)).status).toBe(404);
+    expect(docket.storedBytes()).toContain(marker);
+    release();
+    await expect.poll(() => docket.storedBytes(), { timeout: 5_000 }).not.toContain(marker);
+  }, 20_000);
 
   it('answers a late edit without the old text', async () => {
     const id = await owner.task('HARB', 'Gone', 'Secret text');

@@ -145,6 +145,24 @@ test('a refused edit takes over what the owner did not change', async ({
   });
 });
 
+test('an item that both sides rewrote is open again', async ({ page, docket, owner, agent }) => {
+  const id = await owner.task('HARB', 'A task');
+  const start = { checklist: [{ text: 'Old', done: true }] };
+  await owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes: start });
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Item 1', { exact: true }).fill('Mine');
+  const changes = { checklist: [{ id: 1, text: 'Theirs' }] };
+  await agent.use('update_task', { task: id, version: 2, changes });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('changed');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const { data } = await agent.use('get_task', { task: id });
+  expect(data.checklist).toMatchObject([{ text: 'Mine', done: false }]);
+});
+
 test('a page shows that another one deleted the task', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Wrong one');
   await openTask(page, docket, id);

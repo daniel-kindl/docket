@@ -210,6 +210,14 @@ export class Docket {
     return owner;
   }
 
+  /** Reads the database like another program, until the returned function is called. */
+  holdDatabase(): () => void {
+    const db = new Database(join(this.folder, 'data', 'docket.db'));
+    db.exec('BEGIN; SELECT count(*) FROM tasks');
+    db.prepare('SELECT count(*) FROM tasks').get();
+    return () => db.close();
+  }
+
   /** All bytes of the data folder, to look for text that must not be there. */
   storedBytes(): string {
     const data = join(this.folder, 'data');
