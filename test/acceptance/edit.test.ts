@@ -107,6 +107,20 @@ describe('update_task', () => {
     });
   });
 
+  it('accepts each stored label again', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const add = async (labels: string[]): Promise<string> =>
+      code(await claude.use('update_task', { task: id, changes: { labels } }));
+    // The last letter has two characters in the stored form, and one before.
+    expect(await add([`${'\u0915'.repeat(39)}\u0958`])).toBe('invalid_input');
+    expect(await add([`${'\u0915'.repeat(38)}\u0958`])).toBe('ok');
+    // The last letter has one character in the stored form, and two before.
+    expect(await add([`${'c'.repeat(39)}c\u030c`])).toBe('ok');
+    const { labels } = (await claude.use('get_task', { task: id })).data;
+    expect(labels).toEqual([`${'c'.repeat(39)}\u010d`]);
+    expect(await add([...labels, 'more'])).toBe('ok');
+  });
+
   it('refuses an address with a space, and keeps links with another name apart', async () => {
     const id = await owner.task('HARB', 'A task');
     const url = 'https://example.com/b';
