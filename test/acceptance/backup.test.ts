@@ -1,7 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { picture } from '../support/pictures.ts';
+import { pictureOf } from '../support/pictures.ts';
 
 interface Backup {
   /** The time of the last good copy. */
@@ -86,10 +86,11 @@ it('AC-061: makes a missed copy at the next start, and no other one', async () =
 
 it('AC-061: makes a copy in the night in which its time does not exist', async () => {
   const docket = await open({ DOCKET_BACKUP_TIME: '02:30' });
-  const owner = await docket.login();
-  await copyAt(owner, FIRST);
+  await copyAt(await docket.login(), FIRST);
   // Saturday, 27 March 2027, 12:00 UTC. In the next night, 02:00 to 03:00 is missing.
   docket.advance((Date.parse('2027-03-27T12:00:00Z') - Date.parse(FIRST)) / 60_000);
+  const owner = await docket.login();
+
   await copyAt(owner, '2027-03-27T12:00:00.000Z');
   docket.advance(13 * 60 + 29);
   await new Promise((resolve) => setTimeout(resolve, 2_500));
@@ -108,31 +109,32 @@ it(
     await owner.project('Harbor', 'HARB');
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     const id = await owner.task('HARB', 'Show tide times', 'With a picture');
-    const bytes = await picture(1_500, 1_500, 'webp');
+    const bytes = await pictureOf(1_000_000);
     const upload = async (name: string): Promise<number> =>
       ((await owner.upload(id, name, bytes)).json() as { file: number }).file;
     const early: number[] = [];
     for (let index = 0; index < 30; index++) {
-      early.push(await upload(`early-${index}.webp`));
+      early.push(await upload(`early-${index}.png`));
     }
     const before = (await owner.get(`/api/tasks/${id}`)).json() as { activity: unknown[] };
 
-    // Writes and deletions go on while the copy is made.
+    // Writes and deletions go on until the copy is complete.
     let isOver = false;
     const write = async (): Promise<void> => {
       for (let index = 0; !isOver; index++) {
         await agent.use('create_tasks', { tasks: [{ project: 'HARB', title: `Busy ${index}` }] });
-        await upload(`busy-${index}.webp`);
       }
     };
-    const remove = async (): Promise<void> => {
-      for (const file of early.slice(5)) {
-        if (!isOver) {
-          await owner.send('DELETE', `/api/files/${file}`);
-        }
+    const replace = async (files: number[]): Promise<void> => {
+      for (let index = 0; !isOver; index++) {
+        files.push(await upload(`busy-${index}.png`));
+        await owner.send('DELETE', `/api/files/${files.shift() ?? 0}`);
       }
     };
-    const writing = Promise.all([write(), remove()]);
+    const writing = Promise.all([
+      write(),
+      ...[5, 10, 15, 20, 25].map(async (from) => replace(early.slice(from, from + 5))),
+    ]);
     docket.advance(17 * 60);
     await copyAt(owner, '2027-01-05T02:00:00.000Z');
     isOver = true;
@@ -216,7 +218,9 @@ it('removes only its own old copies, and what a crash left', async () => {
   writeFileSync(join(folder, 'docket-notes.txt'), 'Mine');
   await docket.crash();
   // A copy that did not get its last name is not complete.
-  const half = mkdtempSync(join(folder, 'new-'));
+  const half = join(folder, `docket-unfinished-${randomUUID()}`);
+  mkdirSync(half);
+
   writeFileSync(join(half, 'docket.db'), 'half');
   await docket.resume();
   docket.advance(17 * 60);
