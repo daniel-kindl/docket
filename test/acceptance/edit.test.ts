@@ -41,6 +41,28 @@ async function checklist(id: string): Promise<Item[]> {
 }
 
 describe('update_task', () => {
+  it('changes nothing when the same checklist comes again without IDs', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const changes = { checklist: [{ text: 'Read' }] };
+    await claude.use('update_task', { task: id, version: 1, changes });
+    const again = await claude.use('update_task', { task: id, version: 2, changes });
+    expect(again.data).toMatchObject({ version: 2 });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      version: 2,
+      checklist: [{ id: 1, text: 'Read', done: false }],
+      activity: [{ change: { field: 'checklist' } }, {}],
+    });
+  });
+
+  it('keeps one spelling of a label with any letters', async () => {
+    const labels = [['\u010cas'], ['\u010das', 'C\u030cAS'], ['c\u030cas']];
+    const tasks = labels.map((names) => ({ project: 'HARB', title: 'T', labels: names }));
+    await claude.use('create_tasks', { tasks });
+    for (const id of ['HARB-1', 'HARB-2', 'HARB-3']) {
+      expect(await read(`/api/tasks/${id}`)).toMatchObject({ labels: ['\u010cas'] });
+    }
+  });
+
   it('refuses a label with a comma, because the form of the owner separates labels with it', async () => {
     const id = await owner.task('HARB', 'A task');
     const labels = ['red, blue'];
@@ -462,6 +484,7 @@ describe('AC-006 in part: the deletion of a task', () => {
     expect(answer.status).toBe(409);
     expect(answer.text).toContain('another program');
     expect((await owner.get(`/api/tasks/${id}`)).status).toBe(404);
+    expect(docket.log).toMatch(/"action":"delete_task","id":"HARB-1","result":"ok"/);
     expect(docket.storedBytes()).toContain(marker);
     release();
     await expect.poll(() => docket.storedBytes(), { timeout: 5_000 }).not.toContain(marker);
