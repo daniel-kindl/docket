@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link } from 'wouter';
 import type {
   Activity,
   Category,
@@ -13,7 +13,7 @@ import type {
   Task,
   TaskLink,
 } from '../../shared/schemas.ts';
-import { ApiError, queries, sendFile } from '../api.ts';
+import { ApiError, leave, queries, sendFile } from '../api.ts';
 import { Checklist, EditTask } from '../edit.tsx';
 import { CATEGORY_NAMES, formatDay, formatMinutes, PRIORITY_NAMES } from '../format.ts';
 import {
@@ -287,7 +287,6 @@ function MoveTask({ task }: { task: Task }): JSX.Element | null {
 }
 
 function DeleteTask({ task }: { task: Task }): JSX.Element {
-  const [, navigate] = useLocation();
   return (
     <DialogButton label="Delete" title={`Delete ${task.id}: ${task.title}`}>
       {(close) => (
@@ -299,7 +298,7 @@ function DeleteTask({ task }: { task: Task }): JSX.Element {
           cancelLabel="Back"
           onCancel={close}
           onDone={() => {
-            navigate(`/projects/${task.project.key}`);
+            leave(`/tasks/${task.id}`, `/projects/${task.project.key}`);
           }}
         />
       )}

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { BackupState, Task, TaskRow } from '../../shared/schemas.ts';
-import { queries } from '../api.ts';
+import { leave, queries } from '../api.ts';
 import { formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import {
   ActorIcon,
@@ -91,7 +91,6 @@ function Working({ tasks }: { tasks: TaskRow[] }): JSX.Element {
 }
 
 function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
-  const [, navigate] = useLocation();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // On the phone, the list is gone now, and the focus must not stay on it.
@@ -129,7 +128,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
             task={task}
             question={task.question}
             onDone={() => {
-              navigate('/');
+              leave(`/waiting/${task.id}`, '/');
             }}
           />
         )}
@@ -147,7 +146,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
         <TaskActions
           task={task}
           onDone={() => {
-            navigate('/');
+            leave(`/waiting/${task.id}`, '/');
           }}
         />
         <Link href={`/tasks/${task.id}`} className="button">
