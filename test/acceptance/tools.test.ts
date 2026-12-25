@@ -19,7 +19,8 @@ afterAll(async () => {
 });
 
 const valid: Record<string, Record<string, unknown>> = {
-  next_task: {},
+  next_task: { project: 'HARB', label: 'l' },
+  find: { query: 'q', filter: {}, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
   start_task: { task: 'HARB-1', take_over: true },
@@ -85,6 +86,7 @@ const valid: Record<string, Record<string, unknown>> = {
 };
 const required: Record<string, string[]> = {
   next_task: [],
+  find: [],
   get_task: ['task'],
   create_tasks: ['tasks'],
   start_task: ['task'],

@@ -1,16 +1,32 @@
 // The product contains the production build of React, which reports no mistakes. This test
 // runs the pages with the development build, where React warns, for example about equal keys.
-import { readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { Agent, Docket, PASSWORD } from '../support/docket.ts';
 
-const ASSETS = join(import.meta.dirname, '../../dist/ui-dev/assets');
+const UI = join(import.meta.dirname, '../../dist/ui-dev');
+/** The names that the page of the development build loads at the start. */
+const START = [...readFileSync(join(UI, 'index.html'), 'utf8').matchAll(/\/assets\/[^"]+/g)].map(
+  ([path]) => path,
+);
 
 test('React has no warning on any page', async ({ page }) => {
-  const script = readdirSync(ASSETS).find((name) => name.endsWith('.js')) ?? '';
-  await page.route('**/assets/*.js', async (route) => {
-    await route.fulfill({ path: join(ASSETS, script) });
+  // Each page of the server loads the start of the development build, which loads its own parts.
+  await page.route('**/*', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().resourceType() === 'document') {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/\/assets\/[^"]+\.(?:js|css)/g, (path) => {
+        const kind = path.slice(path.lastIndexOf('.'));
+        return START.find((name) => name.endsWith(kind)) ?? path;
+      });
+      await route.fulfill({ response, body });
+    } else if (pathname.startsWith('/assets/')) {
+      await route.fulfill({ path: join(UI, pathname) });
+    } else {
+      await route.fallback();
+    }
   });
   const messages: string[] = [];
   page.on('pageerror', (error) => messages.push(error.message));
@@ -52,7 +68,13 @@ test('React has no warning on any page', async ({ page }) => {
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('region', { name: 'HARB-1' })).toBeVisible();
-    for (const path of ['/projects', '/projects/HARB', '/tasks/HARB-1', '/keys']) {
+    for (const path of [
+      '/projects',
+      '/projects/HARB',
+      '/tasks/HARB-1',
+      '/keys',
+      '/search?q=same',
+    ]) {
       await page.goto(docket.origin + path);
       await expect(page.getByRole('heading').first()).toBeVisible();
       for (const name of ['New project', 'New task', 'Rename Claude']) {
