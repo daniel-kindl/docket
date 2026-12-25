@@ -29,7 +29,7 @@ import {
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
 import type { Clock } from './clock.ts';
 import {
-  checklistText,
+  checklistChange,
   editChecklist,
   findCycle,
   linksText,
@@ -509,7 +509,7 @@ export class Rules {
     const save = (
       field: Exclude<FieldChange['field'], 'category' | 'blocked_by'>,
       value: string | null,
-      show: (stored: string) => string = (stored) => stored,
+      show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
     ): void => {
       if (value === row[field]) {
         return;
@@ -518,7 +518,7 @@ export class Rules {
       if (field === 'title' || field === 'description' || field === 'checklist') {
         this.db.prepare('UPDATE tasks SET version = ? WHERE id = ?').run(row.version + 1, id);
       }
-      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
+      const change = { field, ...show(row[field] ?? '', value ?? '') };
       this.recordChange(id, change, doer, claim, at);
     };
     const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
@@ -534,8 +534,8 @@ export class Rules {
         lastItem: row.last_item,
       };
       const { items, lastItem } = editChecklist(id, before, checklist ?? []);
-      save('checklist', JSON.stringify(items), (stored) =>
-        checklistText(JSON.parse(stored) as ChecklistItem[]),
+      save('checklist', JSON.stringify(items), (old, now) =>
+        checklistChange(JSON.parse(old) as ChecklistItem[], JSON.parse(now) as ChecklistItem[]),
       );
       this.db.prepare('UPDATE tasks SET last_item = ? WHERE id = ?').run(lastItem, id);
     }
@@ -546,14 +546,16 @@ export class Rules {
       save('due', due);
     }
     if (labels !== undefined) {
-      save('labels', JSON.stringify(this.spellLabels(row.project, labels ?? [])), (stored) =>
-        (JSON.parse(stored) as string[]).join(', '),
-      );
+      save('labels', JSON.stringify(this.spellLabels(row.project, labels ?? [])), (old, now) => ({
+        old: (JSON.parse(old) as string[]).join(', '),
+        new: (JSON.parse(now) as string[]).join(', '),
+      }));
     }
     if (links !== undefined) {
-      save('links', JSON.stringify(uniqueLinks(links ?? [])), (stored) =>
-        linksText(JSON.parse(stored) as TaskLink[]),
-      );
+      save('links', JSON.stringify(uniqueLinks(links ?? [])), (old, now) => ({
+        old: linksText(JSON.parse(old) as TaskLink[]),
+        new: linksText(JSON.parse(now) as TaskLink[]),
+      }));
     }
     if (blocked_by !== undefined) {
       const list = (): string =>
