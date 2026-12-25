@@ -12,6 +12,7 @@ interface Fields {
   due: string;
   labels: string;
   blocked_by: string;
+  pull_requests: string;
 }
 
 interface ItemRow {
@@ -35,6 +36,10 @@ function toFields(task: Task): Fields {
     due: task.due ?? '',
     labels: task.labels.join(', '),
     blocked_by: task.blocked_by.map(({ id }) => id).join(', '),
+    pull_requests: task.pull_requests
+      .filter(({ linked }) => linked)
+      .map(({ url }) => url)
+      .join(', '),
   };
 }
 
@@ -312,6 +317,12 @@ function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Eleme
         required={false}
         placeholder={`${task.project.key}-1, ${task.project.key}-2`}
         {...field('blocked_by')}
+      />
+      <Field
+        label="Pull requests"
+        required={false}
+        placeholder="https://github.com/owner/repository/pull/12"
+        {...field('pull_requests')}
       />
       <RowList
         title="Links"

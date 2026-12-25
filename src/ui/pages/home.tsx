@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Task, TaskRow } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
-import { CATEGORY_NAMES, formatMinutes } from '../format.ts';
+import { CATEGORY_NAMES, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import {
   ActorIcon,
   Ask,
@@ -11,6 +11,7 @@ import {
   Markdown,
   Pending,
   Proof,
+  PullRequests,
   Reason,
   TaskActions,
   TextChange,
@@ -125,6 +126,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
             }}
           />
         )}
+        <PullRequests pulls={task.pull_requests} />
         <Images images={task.images} />
 
         {task.description !== '' && (
@@ -152,6 +154,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
   const [shown, setShown] = useState<string>();
+  const problem = data?.github ?? null;
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
   const found = [...waiting, ...(data?.cancelled ?? []), ...(data?.reopened ?? [])].find(
     (task) => task.id === opened,
@@ -166,6 +169,15 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
       <title>Waiting for you · Docket</title>
       <header className="top">
         <h1>Waiting for you</h1>
+        {problem !== null && (
+          <span
+            role="status"
+            aria-label="GitHub"
+            className={problem === 'missing' ? 'muted' : 'danger'}
+          >
+            {GITHUB_PROBLEMS[problem]}
+          </span>
+        )}
       </header>
       {data === undefined ? (
         <Pending error={error} />

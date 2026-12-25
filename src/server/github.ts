@@ -17,14 +17,17 @@ const MINUTE = 60_000;
 const LONGEST_PAUSE = 60 * MINUTE;
 
 /** What GitHub says about a pull request. */
-export interface PullRead {
+interface PullRead {
   title: string;
   state: PullState;
   head: string;
   checks: PullChecks;
 }
 
-/** Answers by address in small letters. Docket cannot read a pull request that has none. */
+/**
+ * Answers by address in small letters. `undefined`: GitHub does not show the pull request to
+ * Docket. An address without an entry was not read.
+ */
 export interface Reads {
   /** Grows with each start of a read, so that a late answer does not replace a newer one. */
   order: number;
@@ -158,7 +161,8 @@ export class GitHub {
         start += BATCH;
       } while (start < addresses.length);
       this.setProblem(null);
-      return { reads, isComplete: true };
+      const isComplete = addresses.every((address) => reads.pulls.has(address.toLowerCase()));
+      return { reads, isComplete };
     } catch (error) {
       if (!(error instanceof Failure)) {
         throw error;
@@ -210,11 +214,11 @@ export class GitHub {
           return;
         }
         const pull = repositoryAnswer.safeParse(data[`p${index}`]);
-        // Without its checks, a pull request must not look like one that has none.
-        if (problems.length > 0 || !pull.success) {
-          throw new Failure('unreachable');
+        // Without its checks, a pull request must not look like one that has none. The others are
+        // not concerned.
+        if (problems.length === 0 && pull.success) {
+          reads.pulls.set(address.toLowerCase(), toRead(pull.data.pullRequest));
         }
-        reads.pulls.set(address.toLowerCase(), toRead(pull.data.pullRequest));
       });
     } catch (error) {
       if (error instanceof Failure && error.pause > 0) {
