@@ -1,0 +1,156 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
+
+let docket: Docket;
+let owner: Owner;
+let claude: Agent;
+let problems: string[];
+
+test.beforeEach(async ({ page }) => {
+  problems = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    const expected = message.text().startsWith('Failed to load resource');
+    if (['warning', 'error'].includes(message.type()) && !expected) {
+      problems.push(message.text());
+    }
+  });
+  docket = await Docket.start();
+  owner = await docket.login();
+  claude = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await owner.project('Harbor', 'HARB');
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+});
+
+test.afterEach(async () => {
+  await docket.stop();
+  expect(problems).toEqual([]);
+});
+
+const section = (page: Page): Locator => page.getByRole('region', { name: 'Statuses' });
+const review = (page: Page): Locator =>
+  section(page).getByRole('list', { name: 'Review' }).getByRole('listitem');
+
+async function addPlaytest(): Promise<void> {
+  const added = await claude.use('save_status', {
+    project: 'HARB',
+    category: 'review',
+    name: 'Playtest',
+  });
+  expect(added.ok).toBe(true);
+}
+
+test('AC-003: the owner arranges the statuses, and changes one of a task', async ({ page }) => {
+  const id = await owner.task('HARB', 'Show tide times');
+  const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+  await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await expect(section(page).getByRole('list')).toHaveCount(7);
+  await expect(review(page)).toContainText('Docket');
+  await expect(section(page).getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+
+  await section(page).getByRole('button', { name: 'New status' }).focus();
+  await page.keyboard.press('Enter');
+  const add = page.getByRole('dialog', { name: 'New status' });
+  await add.getByLabel('Category').selectOption({ label: 'Review' });
+  await add.getByLabel('Name').fill('Play');
+  await page.keyboard.press('Enter');
+  await expect(review(page)).toHaveCount(2);
+  await expect(review(page).nth(1)).toContainText('Play');
+  await expect(review(page).nth(1)).toContainText('You');
+
+  await section(page).getByRole('button', { name: 'Edit status Play' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit status Play' });
+  await edit.getByLabel('Name').fill('Playtest');
+  await edit.getByLabel('Place').fill('1');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(review(page).first()).toContainText('Playtest');
+
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  const change = page.getByRole('dialog', { name: `Status of ${id}` });
+  await expect(change.getByLabel('Status')).toHaveValue(/\d+/);
+  await change.getByLabel('Status').selectOption({ label: 'Playtest' });
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const steps = page.getByRole('list', { name: 'Steps' });
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Playtest');
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the status');
+
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const row = page.getByRole('link', { name: /Show tide times/ });
+  await expect(row).toContainText('Playtest');
+  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove status Playtest' });
+  await expect(remove.getByLabel('Move tasks to')).toBeVisible();
+  await remove.getByLabel('Move tasks to').selectOption({ label: 'Review' });
+  await remove.getByRole('button', { name: 'Remove status' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(review(page)).toHaveCount(1);
+  await expect(row).toContainText('Review');
+
+  // With one status, there is nothing to choose.
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Status', exact: true })).toHaveCount(0);
+});
+
+test('AC-003: a status without a task needs no target', async ({ page }) => {
+  await addPlaytest();
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove status Playtest' });
+  await expect(remove.getByLabel('Move tasks to')).toHaveCount(0);
+  await remove.getByRole('button', { name: 'Back' }).click();
+  await expect(review(page)).toHaveCount(2);
+  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
+  await remove.getByRole('button', { name: 'Remove status' }).click();
+  await expect(review(page)).toHaveCount(1);
+});
+
+test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ page }) => {
+  const long = 'A status with a rather long name';
+  await claude.use('save_status', { project: 'HARB', category: 'ready', name: long });
+  await claude.use('save_status', { project: 'HARB', category: 'ready', name: 'x'.repeat(50) });
+  const id = await owner.task('HARB', 'Show tide times');
+  await page.setViewportSize({ width: 360, height: 740 });
+  const fits = async (name: string): Promise<void> => {
+    const overflow = await page.evaluate(() =>
+      [...document.querySelectorAll('html, main')].map(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    );
+    expect(overflow, name).toEqual([0, 0]);
+    expect((await new AxeBuilder({ page }).analyze()).violations, name).toEqual([]);
+  };
+  const open = async (name: string): Promise<void> => {
+    const button = page.getByRole('button', { name, exact: true });
+    expect((await button.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await fits(name);
+    for (const control of await dialog.locator('button, input, select').all()) {
+      expect((await control.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${docket.origin}/projects/HARB`);
+    await expect(section(page)).toContainText(long);
+    await fits('project');
+    for (const name of ['New status', `Edit status ${long}`, `Remove status ${long}`]) {
+      await open(name);
+    }
+    await page.goto(`${docket.origin}/tasks/${id}`);
+    await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+    await fits('task');
+    await open('Status');
+  }
+});
