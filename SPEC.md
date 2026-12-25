@@ -3,12 +3,12 @@
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
 - Specification version: 0.8
-- Status: DRAFT
+- Status: APPROVED
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-25
-- Approval reference: none for 0.8. Version 0.7 was approved by Daniel Kindl on 2026-12-25, commit `eabafd1`
-- Independent review: none yet
-- Approved snapshot: none for 0.8
+- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`
+- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`
+- Approved snapshot: commit `1248535`
 - Supersedes: version 0.7
 - Revision reason: agents get more control (D-022)
 
@@ -361,4 +361,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | 0.5 | REVIEWED | Claude Opus 5.6, 2026-12-25 | Findings of the fourth review: relations of archived items and of finished tasks | commit `277206d` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | none |
 | 0.6 | DRAFT | Claude Opus 5.6, 2026-12-25 | The owner and agents are told apart: D-021, R-067, R-068, C-008 | commit `a4dd35e` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES | none |
 | 0.7 | APPROVED | Claude Opus 5.6, 2026-12-25 | Findings of the review of 0.6: key numbers, claim numbers, log after a deletion | commit `72aaa81` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | Daniel Kindl, 2026-12-25, commit `eabafd1` |
-| 0.8 | DRAFT | Claude Opus 5.6, 2026-12-25 | Agents get more control, at the owner's request: D-022, R-069 to R-071, C-011. Changed: R-022, R-023, R-028, D-006, D-007, D-012, D-014, A-007, A-008, A-014, A-017, A-018, Tables 1 to 3, R-001, R-003, R-012, R-034, R-040, R-045, R-048, R-050, R-058, R-064, R-067, C-009, C-010 | commit `72780dd` | Codex (GPT-6.3 Astra), 2026-12-25, REQUEST CHANGES; second review of `b9be4b5`, REQUEST CHANGES; findings fixed in the next commits | none |
+| 0.8 | APPROVED | Claude Opus 5.6, 2026-12-25 | Agents get more control, at the owner's request: D-022, R-069 to R-071, C-011. Changed: R-022, R-023, R-028, D-006, D-007, D-012, D-014, A-007, A-008, A-014, A-017, A-018, Tables 1 to 3, R-001, R-003, R-012, R-034, R-040, R-045, R-048, R-050, R-058, R-064, R-067, C-009, C-010 | commit `1248535` | Codex (GPT-6.3 Astra), 2026-12-25, three rounds, SPEC.md without an open finding at `a8fe9f7` | Daniel Kindl, 2026-12-25, commit `1248535` |
