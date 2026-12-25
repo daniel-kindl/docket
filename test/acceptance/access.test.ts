@@ -83,6 +83,13 @@ describe('AC-056: addresses, origins and cookies', () => {
     expect((await owner.get('/api/projects')).text).not.toContain('EVIL');
   });
 
+  it('isolates its windows on HTTPS only, because a browser reports an error on plain HTTP', async () => {
+    const name = 'cross-origin-opener-policy';
+    const secure = await docket.call('/login', { host: new URL(SECURE_ORIGIN).host });
+    expect(secure.headers[name]).toBe('same-origin');
+    expect((await docket.call('/login')).headers[name]).toBeUndefined();
+  });
+
   it('refuses an MCP request with an origin, also with a valid key', async () => {
     const { key } = await owner.key('With origin');
     const headers = { authorization: `Bearer ${key}`, origin: docket.origin };

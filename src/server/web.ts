@@ -31,7 +31,6 @@ const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415 | 503>> = {
 const HEADERS = {
   'content-security-policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-  'cross-origin-opener-policy': 'same-origin',
   'cross-origin-resource-policy': 'same-origin',
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
@@ -129,6 +128,10 @@ export function createWeb(parts: Parts): Hono<Env> {
       return refuse(c, 421, 'wrong_host', 'Docket does not answer under this address.');
     }
     c.set('origin', origin);
+    // On plain HTTP, a browser ignores it and reports an error on each page.
+    if (origin.protocol === 'https:') {
+      c.header('cross-origin-opener-policy', 'same-origin');
+    }
     await next();
     return undefined;
   });

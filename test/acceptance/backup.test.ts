@@ -42,8 +42,8 @@ async function status(owner: Owner): Promise<Backup | null> {
   return ((await owner.get('/api/home')).json() as { backup: Backup | null }).backup;
 }
 
-async function copyAt(owner: Owner, at: string): Promise<void> {
-  await expect.poll(async () => status(owner), { timeout: 10_000 }).toEqual({ at, failed: false });
+async function copyAt(owner: Owner, at: string, timeout = 10_000): Promise<void> {
+  await expect.poll(async () => status(owner), { timeout }).toEqual({ at, failed: false });
 }
 
 function onlyCopy(): string {
@@ -101,7 +101,7 @@ it('AC-061: makes a copy in the night in which its time does not exist', async (
 
 it(
   'AC-061: a copy made during writes restores to a working Docket',
-  { timeout: 60_000 },
+  { timeout: 120_000 },
   async () => {
     const docket = await open();
     const owner = await docket.login();
@@ -136,7 +136,8 @@ it(
       ...[5, 10, 15, 20, 25].map(async (from) => replace(early.slice(from, from + 5))),
     ]);
     docket.advance(17 * 60);
-    await copyAt(owner, '2027-01-05T02:00:00.000Z');
+    // On the hard disk of a home server, this takes 20 seconds.
+    await copyAt(owner, '2027-01-05T02:00:00.000Z', 60_000);
     isOver = true;
     await writing;
     // What was deleted during the copy is gone from the data folder after it.
