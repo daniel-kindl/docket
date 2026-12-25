@@ -20,6 +20,10 @@ import '../board.css';
 
 const FOLDING: Category[] = ['backlog', 'completed', 'cancelled'];
 const STORAGE = 'docket.unfolded';
+/** A card that is held this near to the side of the board scrolls it, in pixels. */
+const EDGE = 40;
+/** In pixels for each second. */
+const SCROLL_SPEED = 450;
 
 /** The browser remembers which columns the owner unfolded. */
 function readUnfolded(): string[] {
@@ -71,6 +75,43 @@ function CategoryIcon({ category }: { category: Category }): JSX.Element {
     <svg className={`category ${category}`} viewBox="0 0 16 16" aria-hidden="true">
       {ICONS[category]}
     </svg>
+  );
+}
+
+/** Scrolls the board while a card is held at its side. For a mouse, the browser does this. */
+function followEdge(board: HTMLElement): () => void {
+  let x: number | undefined;
+  let frame = 0;
+  let last = 0;
+  const step = (time: number): void => {
+    const { left, right } = board.getBoundingClientRect();
+    // A page that was not drawn for a while must not jump.
+    const distance = (SCROLL_SPEED * Math.min(time - last, 50)) / 1_000;
+    last = time;
+    if (x !== undefined && x > right - EDGE) {
+      board.scrollLeft += distance;
+    } else if (x !== undefined && x < left + EDGE) {
+      board.scrollLeft -= distance;
+    }
+    frame = requestAnimationFrame(step);
+  };
+  const stop = (): void => {
+    cancelAnimationFrame(frame);
+    x = undefined;
+  };
+  return combine(
+    monitorForElements({
+      onDragStart: () => {
+        if (window.matchMedia('(pointer: coarse)').matches) {
+          frame = requestAnimationFrame(step);
+        }
+      },
+      onDrag: ({ location }) => {
+        x = location.current.input.clientX;
+      },
+      onDrop: stop,
+    }),
+    stop,
   );
 }
 
@@ -326,7 +367,7 @@ function MoveDialog({
             </button>
           ))}
           <button type="button" className="button" onClick={close}>
-            Cancel
+            Back
           </button>
         </div>
       ) : (
@@ -385,6 +426,12 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   }
   const data = held ?? query.data;
   const board = data === undefined ? undefined : place(data, shown);
+
+  const isLoaded = data !== undefined;
+  useEffect(() => {
+    const element = rootRef.current;
+    return element === null || !isLoaded ? undefined : followEdge(element);
+  }, [isLoaded]);
 
   // The focus goes where the card went, or to the button that unfolds its column.
   useEffect(() => {

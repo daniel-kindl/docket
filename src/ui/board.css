@@ -229,3 +229,11 @@
     min-height: 44px;
   }
 }
+
+/* Android opens its menu for a link that is held, and then there is no drag. The card opens the
+   task on a tap. */
+@media (pointer: coarse) {
+  .card-title {
+    pointer-events: none;
+  }
+}
