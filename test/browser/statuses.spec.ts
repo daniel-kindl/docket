@@ -35,6 +35,11 @@ const section = (page: Page): Locator => page.getByRole('region', { name: 'Statu
 const review = (page: Page): Locator =>
   section(page).getByRole('list', { name: 'Review' }).getByRole('listitem');
 
+/** Opens the statuses, which a project page shows on request. */
+async function show(page: Page): Promise<void> {
+  await section(page).locator('summary').click();
+}
+
 async function addPlaytest(): Promise<void> {
   const added = await claude.use('save_status', {
     project: 'HARB',
@@ -49,6 +54,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
   await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
   await page.goto(`${docket.origin}/projects/HARB`);
+  await show(page);
   await expect(section(page).getByRole('list')).toHaveCount(7);
   await expect(review(page)).toContainText('Docket');
   await expect(section(page).getByRole('button', { name: /^Remove/ })).toHaveCount(0);
@@ -82,6 +88,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the status');
 
   await page.goto(`${docket.origin}/projects/HARB`);
+  await show(page);
   const row = page.getByRole('link', { name: /Show tide times/ });
   await expect(row).toContainText('Playtest');
   await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
@@ -102,6 +109,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
 test('AC-003: a status without a task needs no target', async ({ page }) => {
   await addPlaytest();
   await page.goto(`${docket.origin}/projects/HARB`);
+  await show(page);
   await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
   const remove = page.getByRole('dialog', { name: 'Remove status Playtest' });
   await expect(remove.getByLabel('Move tasks to')).toHaveCount(0);
@@ -143,6 +151,7 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto(`${docket.origin}/projects/HARB`);
+    await show(page);
     await expect(section(page)).toContainText(long);
     await fits('project');
     for (const name of ['New status', `Edit status ${long}`, `Remove status ${long}`]) {
