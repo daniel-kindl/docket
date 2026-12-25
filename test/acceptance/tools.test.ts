@@ -23,7 +23,7 @@ const valid: Record<string, Record<string, unknown>> = {
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
   start_task: { task: 'HARB-1', take_over: true },
-  move_task: { task: 'HARB-1', to: 'backlog', request_id: 'q' },
+  move_task: { task: 'HARB-1', to: 'backlog', reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
   release_task: { claim_id: 'c', note: 'n', request_id: 'q' },
   submit_for_review: { claim_id: 'c', revision: 'r', note: 'n', request_id: 'q' },
@@ -44,6 +44,9 @@ const valid: Record<string, Record<string, unknown>> = {
   },
   ask_owner: { claim_id: 'c', question: 'q', options: ['o'], request_id: 'q' },
   cancel_task: { task: 'HARB-1', reason: 'r', claim_id: 'c', request_id: 'q' },
+  comment: { task: 'HARB-1', text: 't', claim_id: 'c', request_id: 'q' },
+  prepare_upload: { task: 'HARB-1', name: 'a.png', size: 1, claim_id: 'c' },
+  get_file: { file: 1 },
   update_task: {
     task: 'HARB-1',
     changes: { priority: 'low' },
@@ -65,6 +68,9 @@ const required: Record<string, string[]> = {
   finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
   ask_owner: ['claim_id', 'question'],
   cancel_task: ['task', 'reason'],
+  comment: ['task', 'text'],
+  prepare_upload: ['task', 'name', 'size'],
+  get_file: ['file'],
   update_task: ['task', 'changes'],
 };
 
@@ -118,6 +124,9 @@ describe('AC-009 in part: the tools of this version', () => {
       expect(agent.instructions).toContain(word);
     }
     for (const word of ['update_task', 'checklist', 'blocked_by', 'cursor', 'request_id']) {
+      expect(agent.instructions).toContain(word);
+    }
+    for (const word of ['comment', 'prepare_upload', 'get_file', 'untrusted', 'reopening']) {
       expect(agent.instructions).toContain(word);
     }
     for (const word of ['ask_owner', 'cancel_task', 'owner_reply', 'Three']) {

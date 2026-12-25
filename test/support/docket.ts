@@ -238,6 +238,47 @@ export class Docket {
     });
   }
 
+  /** Sends bytes to an address that an agent got, or reads them, without a cookie or a key. */
+  async bytes(
+    method: string,
+    address: string,
+    body?: Buffer,
+    headers: Record<string, string> = {},
+  ): Promise<Answer & { bytes: Buffer }> {
+    const { host, pathname, search } = new URL(address);
+    return new Promise((resolve, reject) => {
+      const outgoing = request(
+        {
+          host: '127.0.0.1',
+          port: this.port,
+          path: pathname + search,
+          method,
+          headers: {
+            host,
+            ...(body === undefined ? {} : { 'content-length': body.length }),
+            ...headers,
+          },
+        },
+        (incoming) => {
+          const chunks: Buffer[] = [];
+          incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+          incoming.on('end', () => {
+            const bytes = Buffer.concat(chunks);
+            resolve({
+              status: incoming.statusCode ?? 0,
+              headers: incoming.headers,
+              text: bytes.toString('utf8'),
+              json: () => JSON.parse(bytes.toString('utf8')) as unknown,
+              bytes,
+            });
+          });
+        },
+      );
+      outgoing.on('error', reject);
+      outgoing.end(body);
+    });
+  }
+
   /** Logs in on one of the two addresses and returns a caller with the session. */
   async login(origin = this.origin): Promise<Owner> {
     const owner = new Owner(this, origin);
@@ -328,6 +369,19 @@ export class Owner {
     });
   }
 
+  /** Sends a file like the page of a task. */
+  async upload(task: string, name: string, body: Buffer): Promise<Answer> {
+    const path = `/api/tasks/${task}/images?name=${encodeURIComponent(name)}`;
+    return this.docket.bytes('POST', `${this.origin}${path}`, body, {
+      ...this.headers,
+      origin: this.origin,
+    });
+  }
+
+  async bytes(path: string): Promise<Answer & { bytes: Buffer }> {
+    return this.docket.bytes('GET', `${this.origin}${path}`, undefined, this.headers);
+  }
+
   async post(path: string, body: unknown = {}): Promise<Answer> {
     return this.send('POST', path, body);
   }
@@ -393,6 +447,18 @@ export interface Item {
   done: boolean;
 }
 
+interface ImageData {
+  file: number;
+  type: string;
+  size: number;
+  width: number;
+  height: number;
+  preview: boolean;
+  by: { kind: string; name?: string; claim?: number };
+  at: string;
+  untrusted: { name: string };
+}
+
 interface NoteData {
   by: { kind: string; name?: string; claim?: number };
   at: string;
@@ -414,6 +480,16 @@ interface ToolData {
   cursor: string | null;
   submission: number;
   review: unknown;
+  /** The newest first. A long text comes in parts, which start at `from`. */
+  comments: (NoteData & { number: number; from?: number })[];
+  comments_left_out: number;
+  images: ImageData[];
+  /** The last reopening by an agent. */
+  reopening: unknown;
+  comment: number;
+  file: number;
+  /** The one-time address of a file. */
+  address: string;
   /** The newest first. */
   notes: NoteData[];
   notes_left_out: number;
@@ -432,6 +508,8 @@ interface ToolData {
 export interface ToolResult {
   ok: boolean;
   data: ToolData;
+  /** The images of the answer. */
+  pictures: { type: string; bytes: Buffer }[];
 }
 
 export class Agent {
@@ -457,10 +535,18 @@ export class Agent {
 
   async use(name: string, input: Record<string, unknown> = {}): Promise<ToolResult> {
     const result = await this.client.callTool({ name, arguments: input });
-    const content = result.content as { type: string; text: string }[];
+    const content = result.content as {
+      type: string;
+      text: string;
+      data: string;
+      mimeType: string;
+    }[];
     return {
       ok: result.isError !== true,
       data: JSON.parse(content[0]?.text ?? 'null') as ToolData,
+      pictures: content
+        .filter(({ type }) => type === 'image')
+        .map(({ data, mimeType }) => ({ type: mimeType, bytes: Buffer.from(data, 'base64') })),
     };
   }
 
