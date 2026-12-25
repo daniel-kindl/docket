@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import type { Actor, OwnerAction, Task, TaskRow } from '../shared/schemas.ts';
+import type { Actor, OwnerAction, OwnerForm, Question, Task, TaskRow } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { actorName, formatDay, formatTime, PRIORITY_NAMES } from './format.ts';
+import { actorName, formatDay, formatTime, NOTIFICATION_NAMES, PRIORITY_NAMES } from './format.ts';
 
 // Actors: round for the owner, square for an agent, a gear for Docket.
 
@@ -126,6 +126,7 @@ export function SendForm({
   label,
   onDone,
   onCancel,
+  cancelLabel = 'Cancel',
   tone = 'main',
   children,
 }: {
@@ -134,7 +135,8 @@ export function SendForm({
   label: string;
   onDone?: (answer: unknown) => void;
   onCancel?: () => void;
-  tone?: 'main' | 'danger';
+  cancelLabel?: string;
+  tone?: 'main' | 'danger' | 'turn';
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
@@ -165,7 +167,7 @@ export function SendForm({
         </button>
         {onCancel !== undefined && (
           <button type="button" className="button" onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </button>
         )}
       </div>
@@ -233,15 +235,16 @@ export function DialogButton({
 
 /** What is special about a task. A normal task has none of these. */
 export function TaskMarks({
-  task: { priority, due, stale },
+  task: { priority, due, stale, needs_you },
 }: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'stale'>;
+  task: Pick<TaskRow, 'priority' | 'due' | 'stale' | 'needs_you'>;
 }): JSX.Element | null {
-  if (priority === 'normal' && due === null && !stale) {
+  if (priority === 'normal' && due === null && !stale && !needs_you) {
     return null;
   }
   return (
     <span className="marks muted">
+      {needs_you && <span className="attention">Needs you</span>}
       {stale && <span className="danger">Stale</span>}
       {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
       {due !== null && <span>Due {formatDay(due)}</span>}
@@ -249,7 +252,64 @@ export function TaskMarks({
   );
 }
 
-const ACTIONS: Record<OwnerAction, string> = { release: 'Move to Ready', complete: 'Complete' };
+const ACTIONS: Record<OwnerAction, string> = {
+  release: 'Move to Ready',
+  complete: 'Complete',
+  reopen: 'Reopen',
+};
+
+const FORMS: Record<
+  OwnerForm,
+  { path: string; label: string; field: string; name: string; isRequired: boolean }
+> = {
+  send_back: {
+    path: 'send-back',
+    label: 'Send back',
+    field: 'Comment',
+    name: 'comment',
+    isRequired: true,
+  },
+  cancel: {
+    path: 'cancel',
+    label: 'Cancel task',
+    field: 'Reason',
+    name: 'reason',
+    isRequired: false,
+  },
+};
+
+function TextAction({
+  task,
+  form,
+  onDone,
+}: {
+  task: Task;
+  form: OwnerForm;
+  onDone?: (() => void) | undefined;
+}): JSX.Element {
+  const { path, label, field, name, isRequired } = FORMS[form];
+  return (
+    <DialogButton label={label} title={`${label}: ${task.id}`}>
+      {(close) => (
+        <SendForm
+          path={`/api/tasks/${task.id}/${path}`}
+          label={label}
+          tone={form === 'cancel' ? 'danger' : 'main'}
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={() => {
+            close();
+            onDone?.();
+          }}
+        >
+          <Field label={field} name={name}>
+            <textarea name={name} rows={4} required={isRequired} />
+          </Field>
+        </SendForm>
+      )}
+    </DialogButton>
+  );
+}
 
 export function TaskActions({ task, onDone }: { task: Task; onDone?: () => void }): JSX.Element {
   const { mutate, isPending, error } = useMutation({
@@ -271,11 +331,81 @@ export function TaskActions({ task, onDone }: { task: Task; onDone?: () => void 
           {ACTIONS[action]}
         </button>
       ))}
+      {task.forms.map((form) => (
+        <TextAction key={form} task={task} form={form} onDone={onDone} />
+      ))}
       {error !== null && (
         <span className="danger" role="alert">
           {error.message}
         </span>
       )}
+    </>
+  );
+}
+
+/** A question with its suggested answers. One of them fills the field, which the owner can edit. */
+export function Ask({
+  task,
+  question,
+  onDone,
+}: {
+  task: Task;
+  question: Question;
+  onDone?: () => void;
+}): JSX.Element {
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const { number, by, at, text, options, findings, notification } = question;
+  return (
+    <>
+      <div className="facts">
+        <ActorLabel actor={by} />
+        <span className="muted">
+          <Time at={at} />
+        </span>
+        {NOTIFICATION_NAMES[notification] !== '' && (
+          <span className={notification === 'failed' ? 'danger' : 'muted'}>
+            {NOTIFICATION_NAMES[notification]}
+          </span>
+        )}
+      </div>
+      <Markdown text={text} />
+      {findings.length > 0 && (
+        <ul className="findings" aria-label="Findings">
+          {[...new Set(findings)].map((finding) => (
+            <li key={finding}>{finding}</li>
+          ))}
+        </ul>
+      )}
+      <SendForm
+        path={`/api/tasks/${task.id}/answer`}
+        label="Answer"
+        tone="turn"
+        {...(onDone === undefined ? {} : { onDone })}
+      >
+        <input type="hidden" name="question" value={number} />
+        {options.length > 0 && (
+          <div className="buttons">
+            {[...new Set(options)].map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="button option"
+                onClick={() => {
+                  if (fieldRef.current !== null) {
+                    fieldRef.current.value = option;
+                    fieldRef.current.focus();
+                  }
+                }}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
+        <Field label="Answer" name="text">
+          <textarea ref={fieldRef} name="text" rows={3} required />
+        </Field>
+      </SendForm>
     </>
   );
 }

@@ -1,19 +1,39 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Task, TaskRow } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { CATEGORY_NAMES, formatMinutes } from '../format.ts';
-import { ActorIcon, Markdown, Pending, Proof, TaskActions } from '../parts.tsx';
+import {
+  ActorIcon,
+  ActorLabel,
+  Ask,
+  Markdown,
+  Pending,
+  Proof,
+  TaskActions,
+  Time,
+} from '../parts.tsx';
 
-function Queue({ tasks, selected }: { tasks: Task[]; selected: string }): JSX.Element {
+function Queue({
+  name,
+  tasks,
+  selected,
+}: {
+  name: string;
+  tasks: Task[];
+  selected: string | undefined;
+}): JSX.Element | null {
   const [, navigate] = useLocation();
+  if (tasks.length === 0) {
+    return null;
+  }
   return (
-    <>
-      <h2 className="group" id="done">
-        Done <span className="muted">{tasks.length}</span>
+    <div>
+      <h2 className="group">
+        {name} <span className="muted">{tasks.length}</span>
       </h2>
-      <ul aria-label="Done">
+      <ul aria-label={name}>
         {tasks.map((task) => (
           <li key={task.id}>
             <button
@@ -33,7 +53,7 @@ function Queue({ tasks, selected }: { tasks: Task[]; selected: string }): JSX.El
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }
 
@@ -89,7 +109,27 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
             {task.title}
           </h2>
         </div>
-        <Proof task={task} />
+        {task.question === null ? (
+          <Proof task={task} />
+        ) : (
+          <Ask
+            key={task.question.number}
+            task={task}
+            question={task.question}
+            onDone={() => {
+              navigate('/');
+            }}
+          />
+        )}
+        {task.cancellation !== null && (
+          <>
+            <span className="fact muted">
+              Cancelled by <ActorLabel actor={task.cancellation.by} />{' '}
+              <Time at={task.cancellation.at} />
+            </span>
+            <Markdown text={task.cancellation.reason} />
+          </>
+        )}
         {task.description !== '' && (
           <details>
             <summary>Description</summary>
@@ -114,8 +154,14 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
 
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
-  const found = data?.done.find((task) => task.id === opened);
-  const task = found ?? data?.done[0];
+  const [shown, setShown] = useState<string>();
+  const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
+  const found = [...waiting, ...(data?.cancelled ?? [])].find((task) => task.id === opened);
+  // A new question comes first, but it must not replace what the owner reads or writes.
+  const task = found ?? waiting.find((entry) => entry.id === shown) ?? waiting[0];
+  if (task !== undefined && task.id !== shown) {
+    setShown(task.id);
+  }
   return (
     <>
       <title>Waiting for you · Docket</title>
@@ -127,7 +173,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
       ) : (
         <div className={`split ${found === undefined ? '' : 'opened'}`}>
           <div className="queue">
-            {task === undefined ? (
+            {waiting.length === 0 ? (
               <div className="empty">
                 <h2>Nothing waits for you</h2>
                 <Link href="/projects" className="button">
@@ -135,8 +181,12 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
                 </Link>
               </div>
             ) : (
-              <Queue tasks={data.done} selected={task.id} />
+              <>
+                <Queue name="Questions" tasks={data.questions} selected={task?.id} />
+                <Queue name="Done" tasks={data.done} selected={task?.id} />
+              </>
             )}
+            <Queue name="Cancelled by agents" tasks={data.cancelled} selected={task?.id} />
             {data.working.length > 0 && <Working tasks={data.working} />}
           </div>
           {task !== undefined && (

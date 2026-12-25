@@ -4,7 +4,16 @@ import { Link } from 'wouter';
 import type { Activity, Step } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { CATEGORY_NAMES, formatMinutes } from '../format.ts';
-import { ActorLabel, Markdown, Pending, Proof, TaskActions, TaskMarks, Time } from '../parts.tsx';
+import {
+  ActorLabel,
+  Ask,
+  Markdown,
+  Pending,
+  Proof,
+  TaskActions,
+  TaskMarks,
+  Time,
+} from '../parts.tsx';
 
 function Steps({ steps }: { steps: Step[] }): JSX.Element {
   return (
@@ -67,6 +76,12 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
             <h1 className="title">{task.title}</h1>
             <TaskMarks task={task} />
           </div>
+          {task.question !== null && (
+            <section className="stack" aria-label="Question">
+              <h2>Question</h2>
+              <Ask key={task.question.number} task={task} question={task.question} />
+            </section>
+          )}
           {task.handover !== null && (
             <section className="stack">
               <h2>Hand-over</h2>

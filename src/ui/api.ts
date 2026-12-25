@@ -50,6 +50,35 @@ export const client: QueryClient = new QueryClient({
   },
 });
 
+/** The browser connects again after a lost connection, but not after a refused one. */
+const CONNECT_AGAIN = 2_000;
+
+/** Loads what the page shows again after each change on the server and each new connection. */
+export function followChanges(): () => void {
+  let source: EventSource;
+  let timer: number | undefined;
+  const refresh = (): void => {
+    void client.invalidateQueries();
+  };
+  const connect = (): void => {
+    source = new EventSource('/api/events');
+    source.onopen = refresh;
+    source.onmessage = refresh;
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) {
+        // Without a session, this leads to the login.
+        refresh();
+        timer = window.setTimeout(connect, CONNECT_AGAIN);
+      }
+    };
+  };
+  connect();
+  return () => {
+    window.clearTimeout(timer);
+    source.close();
+  };
+}
+
 export const queries = {
   login: queryOptions({
     queryKey: ['login'],

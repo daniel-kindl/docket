@@ -1,8 +1,8 @@
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
-import { StrictMode, type JSX, type ReactNode } from 'react';
+import { StrictMode, useEffect, type JSX, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Link, Route, Switch, useLocation } from 'wouter';
-import { client, queries, send } from './api.ts';
+import { client, followChanges, queries, send } from './api.ts';
 import { HomePage } from './pages/home.tsx';
 import { KeysPage } from './pages/keys.tsx';
 import { LoginPage } from './pages/login.tsx';
@@ -29,6 +29,7 @@ function NavLink({
 function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path, navigate] = useLocation();
   const { data } = useQuery(queries.home);
+  useEffect(followChanges, []);
   const logout = useMutation({
     mutationFn: async () => send('POST', '/api/logout'),
     onSuccess: () => {

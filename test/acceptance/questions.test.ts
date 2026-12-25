@@ -74,10 +74,10 @@ describe('AC-022 in part: a question to the owner', () => {
       working: [],
     });
     expect(await read('/api/projects/HARB')).toMatchObject({ tasks: [{ id, needs_you: true }] });
-    expect((await codex.use('get_task', { task: id })).data).toMatchObject({
-      open_question: { ...question, findings: undefined },
-      owner_reply: null,
-    });
+    const { findings: _, ...forAgents } = question;
+    const seen = (await codex.use('get_task', { task: id })).data;
+    expect(seen.open_question).toEqual(forAgents);
+    expect(seen.owner_reply).toBeNull();
 
     // Not startable, while an urgent task that is not returned would come first.
     expect((await codex.use('next_task')).data.task).toBeNull();
@@ -88,6 +88,7 @@ describe('AC-022 in part: a question to the owner', () => {
 
     expect((await answer(id, 1, 'Vector, but dark')).status).toBe(200);
     expect(await read('/api/home')).toMatchObject({ waiting: 0, questions: [] });
+    docket.advance(1);
     const next = await codex.use('next_task');
     expect(next.data).toMatchObject({
       task: { id, category: 'active' },

@@ -9,9 +9,13 @@ import { createClock } from './clock.ts';
 import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
 import { readUi } from './files.ts';
+import { Live } from './live.ts';
 import { createLog } from './log.ts';
+import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
 import { createWeb } from './web.ts';
+
+const STOP_AFTER = 1_000;
 
 const USAGE = `Usage:
   docket serve          Starts the server
@@ -21,6 +25,7 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
+  DOCKET_NTFY_FILE File with the ntfy address for questions to you. Without it, they send no message
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -58,11 +63,24 @@ function startServer(): void {
   const config = readConfig(process.env);
   const db = openDatabase(config.database);
   const log = createLog(now);
+  const live = new Live();
+  // A link in a message opens on the phone, which needs the HTTPS address.
+  const origins = [...config.origins.values()];
+  const link = origins.find((origin) => origin.protocol === 'https:') ?? origins[0];
+  if (link === undefined) {
+    throw new Error('DOCKET_ORIGINS must list an address.');
+  }
+  const notifier = new Notifier(db, config.ntfy, link, log, live.changed);
+  notifier.wake();
   const app = createWeb({
     version: readVersion(),
     origins: config.origins,
     access: new Access(db, now),
-    rules: new Rules(db, now),
+    rules: new Rules(db, now, () => {
+      notifier.wake();
+      live.changed();
+    }),
+    live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui')),
   });
@@ -70,11 +88,17 @@ function startServer(): void {
     log({ actor: 'system', action: 'start', result: 'ok' });
   });
   const stop = (): void => {
+    notifier.stop();
+    live.stop();
     server.close(() => {
       db.close();
     });
     if ('closeIdleConnections' in server) {
       server.closeIdleConnections();
+      // The connections of the open pages end now. One that does not must not hold the stop.
+      setTimeout(() => {
+        server.closeAllConnections();
+      }, STOP_AFTER).unref();
     }
   };
   process.once('SIGTERM', stop);

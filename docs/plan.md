@@ -54,7 +54,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Until Docket holds its own work, this file has the state. Slices 1 to 3 are done. [runs.md](runs.md) has the results of slice 3. After slice 9 the owner can move the later slices into Docket.
+- Until Docket holds its own work, this file has the state. Slices 1 to 4 are done. [runs.md](runs.md) has the results of slice 3. After slice 9 the owner can move the later slices into Docket.
 
 ## Slices
 

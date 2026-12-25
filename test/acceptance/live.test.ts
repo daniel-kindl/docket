@@ -37,7 +37,8 @@ describe('AC-042 in part: live updates', () => {
       await hears(live, async () => owner.task(`HARB${suffix}`, 'Marker'));
       const claim = { claim_id: '' };
       await hears(live, async () => {
-        claim.claim_id = (await agent?.use('next_task'))?.data.claim_id ?? '';
+        const started = await agent?.use('start_task', { task: `HARB${suffix}-1` });
+        claim.claim_id = started?.data.claim_id ?? '';
       });
       await hears(live, async () => agent?.use('log_progress', { ...claim, note: 'Marker' }));
       await hears(live, async () => agent?.use('ask_owner', { ...claim, question: 'Marker' }));

@@ -6,6 +6,7 @@ import type {
   Handover,
   Note,
   OwnerAction,
+  OwnerForm,
   Review,
   Step,
   Submission,
@@ -18,6 +19,21 @@ export interface Move {
   to: Category;
   by: Actor;
   at: string;
+  /** The comment of a send-back or the reason of a cancellation. */
+  note: string;
+  /** The submission whose review caused the move. */
+  submission: number | null;
+}
+
+/** A question with its end. Without an answer, a move by the owner closed it. */
+export interface StoredQuestion {
+  number: number;
+  by: Actor;
+  at: string;
+  text: string;
+  options: string[];
+  ended_at: string | null;
+  answer: string | null;
 }
 
 export interface StoredNote extends Note {
@@ -30,7 +46,8 @@ export interface History {
   notes: StoredNote[];
   submissions: Submission[];
   reviews: Review[];
-  handover: Handover | null;
+  handovers: Pick<Handover, 'by' | 'at'>[];
+  questions: StoredQuestion[];
 }
 
 export function categoryName(category: Category): string {
@@ -51,6 +68,22 @@ export function ownerActions(category: Category): OwnerAction[] {
     case 'review':
     case 'done':
       return ['complete'];
+    case 'completed':
+      return [];
+    case 'cancelled':
+      return ['reopen'];
+  }
+}
+
+export function ownerForms(category: Category): OwnerForm[] {
+  switch (category) {
+    case 'backlog':
+    case 'ready':
+    case 'active':
+    case 'review':
+      return ['cancel'];
+    case 'done':
+      return ['send_back', 'cancel'];
     case 'completed':
     case 'cancelled':
       return [];
@@ -83,6 +116,15 @@ function minutesIn(category: Category, moves: Move[], now: string): number {
 
 export function toSteps(history: History, category: Category, now: string): Step[] {
   const visited = new Set(history.moves.map((move) => move.to));
+  const minutes = (step: Category): number => minutesIn(step, history.moves, now);
+  if (category === 'cancelled') {
+    return [...FLOW.filter((step) => visited.has(step)), category].map((step) => ({
+      category: step,
+      state: step === category ? 'current' : 'passed',
+      by: stepActor(step, history),
+      minutes: minutes(step),
+    }));
+  }
   const current = FLOW.indexOf(category);
   return FLOW.filter((step) => step !== 'backlog' || visited.has(step)).map((step): Step => {
     const position = FLOW.indexOf(step);
@@ -93,7 +135,7 @@ export function toSteps(history: History, category: Category, now: string): Step
       category: step,
       state: position === current ? 'current' : 'passed',
       by: stepActor(step, history),
-      minutes: step === 'completed' ? null : minutesIn(step, history.moves, now),
+      minutes: step === 'completed' ? null : minutes(step),
     };
   });
 }
@@ -108,6 +150,15 @@ function moveText(move: Move, previous: Move | undefined): string {
   if (move.to === 'completed') {
     return 'Completed the task';
   }
+  if (move.to === 'cancelled') {
+    return 'Cancelled the task';
+  }
+  if (previous.to === 'cancelled') {
+    return 'Reopened the task';
+  }
+  if (previous.to === 'done') {
+    return 'Sent the task back';
+  }
   return move.to === 'active' && move.by.kind === 'agent'
     ? 'Started the work'
     : `Moved to ${categoryName(move.to)}`;
@@ -118,8 +169,7 @@ type Entry = Omit<Activity, 'number'>;
 function reviewEntries(review: Review, moves: Move[]): Entry[] {
   const { by, at, reviewer, findings } = review;
   const verdict = review.outcome === 'approve' ? 'Approved' : 'Requested changes';
-  // Docket moves the task in the same transaction, so the time is the same.
-  const result = moves.find((move) => move.by.kind === 'system' && move.at === at);
+  const result = moves.find((move) => move.submission === review.submission);
   return [
     { by, at, text: `${verdict} as ${reviewer}`, details: findings },
     ...(result === undefined
@@ -128,7 +178,7 @@ function reviewEntries(review: Review, moves: Move[]): Entry[] {
   ];
 }
 
-/** Another entry stands for this move: a submission, a review, a release or a hand-over. */
+/** Another entry stands for this move: a submission, a review, a release, a question or a hand-over. */
 function hasOwnEntry({ to, by }: Move): boolean {
   return (
     by.kind === 'system' ||
@@ -138,8 +188,24 @@ function hasOwnEntry({ to, by }: Move): boolean {
   );
 }
 
+function questionEntries({ by, at, text, options, ended_at, answer }: StoredQuestion): Entry[] {
+  const asked = { by, at, text: 'Asked you', details: [text, ...options] };
+  return ended_at === null
+    ? [asked]
+    : [
+        asked,
+        {
+          by: { kind: 'owner' },
+          at: ended_at,
+          text: answer === null ? 'Closed the question without an answer' : 'Answered',
+          details: answer === null ? [] : [answer],
+        },
+      ];
+}
+
 /** The newest entry first. */
-export function toActivity({ moves, notes, submissions, reviews, handover }: History): Activity[] {
+export function toActivity(history: History): Activity[] {
+  const { moves, notes, submissions, reviews, handovers, questions } = history;
   const own = moves
     .map((move, index) => ({ move, previous: moves[index - 1] }))
     .filter(({ move, previous }) => previous?.to === move.to || !hasOwnEntry(move))
@@ -147,8 +213,8 @@ export function toActivity({ moves, notes, submissions, reviews, handover }: His
       by: move.by,
       at: move.at,
       text: moveText(move, previous),
-      details: [],
-      last: move.to === 'completed',
+      details: move.note === '' ? [] : [move.note],
+      last: move.to === 'completed' || move.to === 'cancelled',
     }));
   const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
     { by, at, text: `Submission ${number}`, details: note === '' ? [revision] : [revision, note] },
@@ -164,9 +230,10 @@ export function toActivity({ moves, notes, submissions, reviews, handover }: His
       details: [text],
     })),
   );
-  if (handover !== null) {
-    work.push({ by: handover.by, at: handover.at, text: 'Handed the task over', details: [] });
-  }
+  work.push(
+    ...handovers.map(({ by, at }) => ({ by, at, text: 'Handed the task over', details: [] })),
+    ...questions.flatMap(questionEntries),
+  );
   // The sort is stable. This order decides between entries of the same millisecond.
   const entries: Entry[] = [
     ...own.filter((entry) => !entry.last),
