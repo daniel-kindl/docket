@@ -8,14 +8,8 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import {
-  toolInputs,
-  type Note,
-  type Question,
-  type Task,
-  type ToolName,
-} from '../shared/schemas.ts';
-import type { AgentKey } from './access.ts';
+import { toolInputs, type Question, type Task, type ToolName } from '../shared/schemas.ts';
+import { hashSecret, type AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
 import { readInput } from './input.ts';
 import type { Log } from './log.ts';
@@ -39,6 +33,12 @@ Some decisions belong to the owner, such as what they want, or a choice that the
 
 If nobody should do a task, because it is done already or makes no sense any more, call cancel_task with the reason. The owner sees it.
 
+A task can have a checklist. Tick what is done with log_progress and the IDs of the items. finish_task needs each item ticked. If the text of a task is wrong or not complete, correct it with update_task and the version that you read. On version_conflict, add your change to the current text. Do not write over the change of another.
+
+To plan a goal, create small tasks with create_tasks. Each one has a description that is clear without your conversation, and a checklist that says when it is done. Use blocked_by when a task must wait for another one. Nobody can start it before that one is finished.
+
+If the cursor of an answer is not null, call get_task with it to read the rest. After a lost answer, repeat a call safely with the same request_id, if you sent one.
+
 If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
 
 Each error has a code, a message and the next useful action.`;
@@ -56,7 +56,10 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     'Gives your task back to Ready, with a note for the next agent, and ends your claim. The next agent needs a new review.',
   get_task:
     'Returns a task with its last submission, the last review and the notes of its agents, the newest first. Use it as a reviewer, or to see the findings.',
-  create_tasks: 'Creates 1 to 50 tasks in Backlog, all or none. move_task makes them Ready.',
+  create_tasks:
+    'Creates 1 to 50 tasks in Backlog, all or none. A task can wait for others of the same call: name them with ref and blocked_by. move_task makes them Ready.',
+  update_task:
+    'Changes fields of a task. A field that is absent stays as it is, null clears it, and a list replaces the whole list. The title, the description and the checklist need the version that you read.',
   submit_for_review:
     'Hands in the exact revision for review and moves your task to Review. Call it again after each change.',
   record_review:
@@ -85,25 +88,83 @@ interface Outcome {
 
 // SPEC.md, R-015: an answer has at most 20,000 characters. The claim_id and the next step need
 // some of them.
-const ANSWER_LIMIT = 20_000 - 500;
-
-/** The newest notes that fit into this many characters. */
-function newestNotes(notes: Note[], limit: number): Note[] {
-  let length = 0;
-  const end = notes.findIndex((note) => (length += JSON.stringify(note).length + 1) > limit);
-  return end === -1 ? notes : notes.slice(0, end);
-}
+const ANSWER_LIMIT = 20_000 - 700;
 
 /** Without what only the pages of the owner show. The review has the findings. */
 function agentQuestion({ number, by, at, text, options }: Question): object {
   return { number, by, at, text, options };
 }
 
+/** What can be left out of the first answer, one entry after the other, the important first. */
+function entries(task: Task): { part: string; isList: boolean; value: unknown }[] {
+  const single = (part: string, value: unknown): ReturnType<typeof entries> =>
+    value === null ? [] : [{ part, isList: false, value }];
+  const list = (part: string, values: unknown[]): ReturnType<typeof entries> =>
+    values.map((value) => ({ part, isList: true, value }));
+  return [
+    ...single('open_question', task.question === null ? null : agentQuestion(task.question)),
+    ...single('cancellation', task.cancellation),
+    ...list('checklist', task.checklist),
+    ...list('blocked_by', task.blocked_by),
+    ...list('labels', task.labels),
+    ...list('links', task.links),
+    ...list('notes', task.notes),
+  ];
+}
+
+/** Adds the entries that fit to an answer, from this one on, and the cursor for the rest. */
+function fill(answer: Record<string, unknown>, task: Task, start = 0): Record<string, unknown> {
+  const all = entries(task);
+  let length = JSON.stringify(answer).length;
+  let end = start;
+  for (const { part, isList, value } of all.slice(start)) {
+    const names = answer[part] === undefined ? part.length + 6 : 0;
+    length += JSON.stringify(value).length + 1 + names;
+    if (length > ANSWER_LIMIT) {
+      break;
+    }
+    if (isList) {
+      answer[part] = [...((answer[part] ?? []) as unknown[]), value];
+    } else {
+      answer[part] = value;
+    }
+    end++;
+  }
+  const rest = all.slice(end);
+  return {
+    ...answer,
+    left_out: rest.filter((entry) => !entry.isList).map((entry) => entry.part),
+    notes_left_out: rest.filter((entry) => entry.part === 'notes').length,
+    entries_left_out: rest.length,
+    cursor: rest.length === 0 ? null : `${end}.${stateOf(task)}`,
+  };
+}
+
+/** A cursor is valid only for the text and the entries from which it was made. */
+function stateOf(task: Task): string {
+  return hashSecret(JSON.stringify([task.id, task.version, entries(task)])).slice(0, 16);
+}
+
+function readCursor(cursor: string, task: Task): Record<string, unknown> {
+  const match = /^(\d{1,6})\.([0-9a-f]{16})$/.exec(cursor);
+  if (match?.[2] !== stateOf(task)) {
+    throw new Refusal(
+      'invalid_input',
+      `cursor: ${task.id} changed, or this cursor is not from an answer about it.`,
+      'Call get_task without a cursor to read the task again.',
+      task.id,
+    );
+  }
+  return fill({ task: { id: task.id, version: task.version } }, task, Number(match[1]));
+}
+
 /** What an agent needs to work on a task or to review it. */
 function context(task: Task): Record<string, unknown> {
-  const context: Record<string, unknown> = {
+  // The input limits make these parts fit into one answer.
+  const answer = {
     task: {
       id: task.id,
+      version: task.version,
       title: task.title,
       description: task.description,
       category: task.category,
@@ -114,30 +175,20 @@ function context(task: Task): Record<string, unknown> {
       created_at: task.created_at,
       holder: task.holder,
       stale: task.stale,
+      blocked: task.blocked,
     },
     owner_reply: task.owner_reply,
-    open_question: null,
-    cancellation: null,
-    left_out: [],
     submission: task.submissions.at(-1) ?? null,
     review: task.reviews.at(-1) ?? null,
+    open_question: null,
+    cancellation: null,
+    checklist: [],
+    blocked_by: [],
+    labels: [],
+    links: [],
+    notes: [],
   };
-  const room = (): number => ANSWER_LIMIT - JSON.stringify(context).length;
-  // The input limits make the parts above fit. Each other one is there if it fits as well.
-  const leftOut: string[] = [];
-  for (const [name, part] of Object.entries({
-    open_question: task.question === null ? null : agentQuestion(task.question),
-    cancellation: task.cancellation,
-  })) {
-    if (part !== null && JSON.stringify(part).length > room()) {
-      leftOut.push(name);
-    } else {
-      context[name] = part;
-    }
-  }
-  context['left_out'] = leftOut;
-  const notes = newestNotes(task.notes, room());
-  return { ...context, notes, notes_left_out: task.notes.length - notes.length };
+  return fill(answer, task);
 }
 
 /** What a holder does next, also when it took the task over from another agent. */
@@ -205,6 +256,7 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
       return {
         data: {
           task: claim.task,
+          version: claim.version,
           category: claim.category,
           next: 'Continue. The task stays yours for two hours after your last call.',
         },
@@ -222,8 +274,24 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
         changed: { ids: [claim.task], claim: claim.number },
       };
     }
-    case 'get_task':
-      return { data: context(rules.getTask(readInput(toolInputs.get_task, input).task)) };
+    case 'get_task': {
+      const { task: id, cursor } = readInput(toolInputs.get_task, input);
+      const task = rules.getTask(id);
+      return { data: cursor === undefined ? context(task) : readCursor(cursor, task) };
+    }
+    case 'update_task': {
+      const update = readInput(toolInputs.update_task, input);
+      const { version, category, claim } = rules.updateTask(update, { kind: 'agent', key });
+      return {
+        data: {
+          task: update.task,
+          version,
+          category,
+          next: 'Saved. The next change of the title, the description or the checklist needs this version.',
+        },
+        changed: { ids: [update.task], ...(claim === undefined ? {} : { claim }) },
+      };
+    }
     case 'create_tasks': {
       const tasks = rules.createTasks(readInput(toolInputs.create_tasks, input), {
         kind: 'agent',
@@ -303,6 +371,25 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
   }
 }
 
+/** A call with a `request_id` runs once. Its repetition changes nothing, so nothing is logged. */
+function runTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): Outcome {
+  const { request_id: requestId, ...rest } = readInput<z.ZodType<{ request_id?: string }>>(
+    toolInputs[name] as z.ZodType<{ request_id?: string }>,
+    input,
+  );
+  if (requestId === undefined) {
+    return useTool(name, input, rules, key);
+  }
+  let changed: Outcome['changed'];
+  const call = { tool: name, requestId, input: JSON.stringify(rest) };
+  const { result } = rules.once(call, key, () => {
+    const outcome = useTool(name, input, rules, key);
+    ({ changed } = outcome);
+    return outcome.data;
+  });
+  return { data: result as Outcome['data'], ...(changed === undefined ? {} : { changed }) };
+}
+
 function isToolName(name: string): name is ToolName {
   return Object.hasOwn(toolInputs, name);
 }
@@ -323,7 +410,7 @@ function callTool(
     if (!isToolName(name)) {
       throw new Refusal('not_found', 'There is no such tool.', 'Call tools/list to see the tools.');
     }
-    const { data, changed } = useTool(name, input, rules, key);
+    const { data, changed } = runTool(name, input, rules, key);
     for (const id of changed?.ids ?? []) {
       log({ ...who, claim: changed?.claim, action: name, id, result: 'ok' });
     }
@@ -332,10 +419,10 @@ function callTool(
     if (!(error instanceof Refusal)) {
       throw error;
     }
-    const { code, message, next, task, claim } = error;
+    const { code, message, next, task, claim, current } = error;
     const action = isToolName(name) ? name : 'unknown_tool';
     log({ ...who, claim, action, id: task, result: code });
-    return answer({ error: { code, message, next } }, true);
+    return answer({ error: { code, message, next, current } }, true);
   }
 }
 

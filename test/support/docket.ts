@@ -1,9 +1,18 @@
 // Starts the built server as a separate process. The tests use only its public
 // boundaries: the command line, HTTP, MCP and a browser.
+import { randomInt } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { request } from 'node:http';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -15,16 +24,39 @@ export const SECURE_ORIGIN = 'https://docket.example';
 const MAIN = join(import.meta.dirname, '../../dist/server/main.js');
 const START = Date.parse('2027-01-04T09:00:00Z');
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const probe = createServer();
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => {
-        resolve(port);
+/** The folder shows the other test processes that a port is taken, also before its server runs. */
+function portFolder(port: number): string {
+  return join(tmpdir(), `docket-test-port-${port}`);
+}
+
+/** Below the ports that the system gives to outgoing connections. */
+async function takePort(): Promise<number> {
+  for (;;) {
+    const port = randomInt(20_000, 32_000);
+    try {
+      mkdirSync(portFolder(port));
+    } catch (error) {
+      if (existsSync(portFolder(port))) {
+        continue;
+      }
+      throw error;
+    }
+    const isFree = await new Promise<boolean>((resolve) => {
+      const probe = createServer();
+      probe.once('error', () => {
+        resolve(false);
+      });
+      probe.listen(port, '127.0.0.1', () => {
+        probe.close(() => {
+          resolve(true);
+        });
       });
     });
-  });
+    if (isFree) {
+      return port;
+    }
+    rmSync(portFolder(port), { recursive: true });
+  }
 }
 
 export interface Answer {
@@ -53,12 +85,17 @@ export class Docket {
   ) {}
 
   static async start(
-    options: { password?: boolean; env?: Record<string, string>; database?: string } = {},
+    options: {
+      password?: boolean;
+      env?: Record<string, string>;
+      database?: string;
+      statements?: string;
+    } = {},
   ): Promise<Docket> {
-    const docket = new Docket(await freePort(), options.env ?? {});
+    const docket = new Docket(await takePort(), options.env ?? {});
     docket.writeClock();
     if (options.database !== undefined) {
-      docket.loadDatabase(options.database);
+      docket.loadDatabase(options.database, options.statements);
     }
     if (options.password !== false) {
       const result = docket.command(['set-password'], `${PASSWORD}\n`);
@@ -90,12 +127,13 @@ export class Docket {
   }
 
   /** Puts a database of an earlier version into the data folder, before the first start. */
-  private loadDatabase(fixture: string): void {
+  private loadDatabase(fixture: string, statements = ''): void {
     const data = join(this.folder, 'data');
     mkdirSync(data);
     const db = new Database(join(data, 'docket.db'));
     db.pragma('foreign_keys = OFF');
     db.exec(readFileSync(join(import.meta.dirname, '../fixtures', fixture), 'utf8'));
+    db.exec(statements);
     db.close();
   }
 
@@ -159,6 +197,7 @@ export class Docket {
   async stop(): Promise<void> {
     await this.halt('SIGKILL');
     rmSync(this.folder, { recursive: true, force: true });
+    rmSync(portFolder(this.port), { recursive: true, force: true });
   }
 
   /** One raw HTTP request, so that a test controls each header. */
@@ -173,7 +212,10 @@ export class Docket {
           method: call.method ?? 'GET',
           headers: {
             host: call.host ?? `127.0.0.1:${this.port}`,
-            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            // Without its length, Node.js sends the body of a DELETE as a request of its own.
+            ...(body === undefined
+              ? {}
+              : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
             ...call.headers,
           },
         },
@@ -205,6 +247,14 @@ export class Docket {
     }
     owner.takeCookie(answer);
     return owner;
+  }
+
+  /** Reads the database like another program, until the returned function is called. */
+  holdDatabase(): () => void {
+    const db = new Database(join(this.folder, 'data', 'docket.db'));
+    db.exec('BEGIN; SELECT count(*) FROM tasks');
+    db.prepare('SELECT count(*) FROM tasks').get();
+    return () => db.close();
   }
 
   /** All bytes of the data folder, to look for text that must not be there. */
@@ -332,6 +382,15 @@ interface TaskData {
   description: string;
   priority: string;
   due: string | null;
+  version: number;
+  /** The name of a new task in its call. */
+  ref?: string;
+}
+
+export interface Item {
+  id: number;
+  text: string;
+  done: boolean;
 }
 
 interface NoteData {
@@ -346,6 +405,13 @@ interface ToolData {
   tasks: [TaskData, ...TaskData[]];
   claim_id: string;
   category: string;
+  version: number;
+  checklist: Item[];
+  labels: string[];
+  links: unknown[];
+  blocked_by: unknown[];
+  /** Reads the rest of a long answer. */
+  cursor: string | null;
   submission: number;
   review: unknown;
   /** The newest first. */
@@ -360,7 +426,7 @@ interface ToolData {
   stale: { id: string }[];
   stale_total: number;
   next: string;
-  error: { code: string; message: string; next: string };
+  error: { code: string; message: string; next: string; current?: unknown };
 }
 
 export interface ToolResult {

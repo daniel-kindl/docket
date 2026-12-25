@@ -22,6 +22,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | ----------------------------- | ------------------------------------------------------------------------------------------------ |
 | `src/server/main.ts`          | Commands `serve` and `set-password`                                                              |
 | `src/server/rules.ts`         | Each change of a task, in a transaction                                                          |
+| `src/server/content.ts`       | What an edit does to a checklist, values as text, cycles of blockers                             |
 | `src/server/view.ts`          | What a page shows about a task                                                                   |
 | `src/server/mcp.ts`, `web.ts` | The two interfaces. No rules for tasks                                                           |
 | `src/server/live.ts`          | Tells the open pages that something changed                                                      |
@@ -37,7 +38,7 @@ Node 24 or later. Run `npm ci` once, and `npx playwright install chromium` for t
 
 | Command                                       | What                                                                                                                                                                     |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check`                               | The full gate, as in CI. About 45 seconds                                                                                                                                |
+| `npm run check`                               | The full gate, as in CI. About a minute                                                                                                                                  |
 | `npm run build`                               | The server and the UI into `dist/`. The tests use this build, so build first. `dist/ui-dev` has the UI with the development build of React, for the test of its warnings |
 | `npx vitest run test/acceptance/flow.test.ts` | One acceptance file                                                                                                                                                      |
 | `npx playwright test -g "queue"`              | One browser test                                                                                                                                                         |

@@ -192,7 +192,97 @@ const MIGRATIONS = [
     FROM old_handovers;
   DROP TABLE old_handovers;
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+  -- Lists as JSON. The ID of a checklist item is never used again.
+  ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN last_item INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN links TEXT NOT NULL DEFAULT '[]';
+
+  CREATE TABLE blockers (
+    task TEXT NOT NULL REFERENCES tasks (id),
+    blocker TEXT NOT NULL REFERENCES tasks (id),
+    PRIMARY KEY (task, blocker)
+  ) STRICT;
+  CREATE INDEX blockers_by_blocker ON blockers (blocker);
+
+  -- The history of the fields. The moves have the history of the category.
+  CREATE TABLE changes (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    field TEXT NOT NULL,
+    old TEXT NOT NULL,
+    new TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX changes_by_task ON changes (task, row);
+
+  -- The results of calls with a request_id (SPEC.md, R-016). They contain no text of a task.
+  CREATE TABLE requests (
+    key INTEGER NOT NULL REFERENCES keys (number),
+    tool TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    result TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (key, tool, request_hash)
+  ) STRICT;
+
+  UPDATE moves SET submission = (
+    SELECT min(number) FROM submissions
+    WHERE submissions.task = moves.task AND submissions.claim = moves.claim
+      AND submissions.at = moves.at
+      -- A review that moved the task back was about an earlier submission.
+      AND submissions.number > coalesce((
+        SELECT max(earlier.submission) FROM moves AS earlier
+        WHERE earlier.task = moves.task AND earlier.row < moves.row AND earlier.category <> 'review'
+      ), 0)
+  ) WHERE category = 'review';
+  CREATE TABLE deletions (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    project TEXT NOT NULL REFERENCES projects (key),
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
+
+const BUSY_TIMEOUT = 5_000;
+const CLEAR_AGAIN = 1_000;
+
+function tryClearLog(db: Db): boolean {
+  const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
+  return result?.busy === 0;
+}
+
+/**
+ * The write-ahead log keeps earlier text until it is empty. Another program that reads the
+ * database prevents this. Then the answer is false, and Docket tries again until it works.
+ */
+export function clearLog(db: Db): boolean {
+  if (tryClearLog(db)) {
+    return true;
+  }
+  const timer = setInterval(() => {
+    if (!db.open) {
+      clearInterval(timer);
+      return;
+    }
+    // Nobody waits for this try, so it must not stop the server.
+    db.pragma('busy_timeout = 0');
+    if (tryClearLog(db)) {
+      clearInterval(timer);
+    }
+    db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  }, CLEAR_AGAIN);
+  timer.unref();
+  return false;
+}
 
 export function openDatabase(path: string): Db {
   const db = new Database(path);
@@ -200,7 +290,15 @@ export function openDatabase(path: string): Db {
   // A confirmed change must survive a crash of the machine (SPEC.md, R-060).
   db.pragma('synchronous = FULL');
   db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
+  // Overwrites what is deleted (SPEC.md, R-006).
+  db.pragma('secure_delete = ON');
+  db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  const old = db.pragma('user_version', { simple: true }) as number;
+  if (old > 0 && old < MIGRATIONS.length) {
+    // Removes what an earlier version deleted without overwriting it. If this fails, the database
+    // keeps its version, and the next start tries it again.
+    db.exec('VACUUM');
+  }
   db.transaction(() => {
     const version = db.pragma('user_version', { simple: true }) as number;
     if (version > MIGRATIONS.length) {
@@ -211,5 +309,6 @@ export function openDatabase(path: string): Db {
     }
     db.pragma(`user_version = ${MIGRATIONS.length}`);
   }).immediate();
+  clearLog(db);
   return db;
 }

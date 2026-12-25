@@ -107,10 +107,10 @@ export function createWeb(parts: Parts): Hono<Env> {
 
   app.onError((error, c) => {
     if (error instanceof Refusal) {
-      const { code, message, task } = error;
+      const { code, message, task, current } = error;
       const actor = c.get('actor') ?? 'unknown';
       log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
-      return refuse(c, STATUS[code] ?? 409, code, message);
+      return c.json({ error: { code, message, current } }, STATUS[code] ?? 409);
     }
     // The text of an unexpected error can contain data, so the log has its place only.
     const place = error.stack?.split('\n').find((line) => line.trimStart().startsWith('at '));
@@ -241,6 +241,26 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(task, 201);
   });
   app.get('/api/tasks/:id', (c) => c.json(rules.getTask(c.req.param('id'))));
+  app.patch('/api/tasks/:id', async (c) => {
+    const task = c.req.param('id');
+    const edit = await readBody(c, webInputs.edit);
+    const { version } = rules.updateTask({ task, ...edit }, { kind: 'owner' });
+    ok('update_task', task);
+    return c.json({ version });
+  });
+  app.delete('/api/tasks/:id', (c) => {
+    const task = c.req.param('id');
+    const isGone = rules.deleteTask(task);
+    ok('delete_task', task);
+    return isGone
+      ? c.json({})
+      : refuse(
+          c,
+          409,
+          'conflict',
+          `${task} is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.`,
+        );
+  });
   app.post('/api/tasks/:id/release', (c) => {
     rules.release(c.req.param('id'));
     ok('release_task', c.req.param('id'));

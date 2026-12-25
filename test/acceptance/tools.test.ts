@@ -20,17 +20,37 @@ afterAll(async () => {
 
 const valid: Record<string, Record<string, unknown>> = {
   next_task: {},
-  get_task: { task: 'HARB-1' },
-  create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }] },
+  get_task: { task: 'HARB-1', cursor: 'c' },
+  create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
   start_task: { task: 'HARB-1', take_over: true },
-  move_task: { task: 'HARB-1', to: 'backlog' },
-  log_progress: { claim_id: 'c', note: 'n' },
-  release_task: { claim_id: 'c', note: 'n' },
-  submit_for_review: { claim_id: 'c', revision: 'r', note: 'n' },
-  record_review: { task: 'HARB-1', submission: 1, reviewer: 'r', outcome: 'approve', findings: [] },
-  finish_task: { claim_id: 'c', summary: 's', how_to_check: 'h', ui_change: false },
-  ask_owner: { claim_id: 'c', question: 'q', options: ['o'] },
-  cancel_task: { task: 'HARB-1', reason: 'r', claim_id: 'c' },
+  move_task: { task: 'HARB-1', to: 'backlog', request_id: 'q' },
+  log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
+  release_task: { claim_id: 'c', note: 'n', request_id: 'q' },
+  submit_for_review: { claim_id: 'c', revision: 'r', note: 'n', request_id: 'q' },
+  record_review: {
+    task: 'HARB-1',
+    submission: 1,
+    reviewer: 'r',
+    outcome: 'approve',
+    findings: [],
+    request_id: 'q',
+  },
+  finish_task: {
+    claim_id: 'c',
+    summary: 's',
+    how_to_check: 'h',
+    ui_change: false,
+    request_id: 'q',
+  },
+  ask_owner: { claim_id: 'c', question: 'q', options: ['o'], request_id: 'q' },
+  cancel_task: { task: 'HARB-1', reason: 'r', claim_id: 'c', request_id: 'q' },
+  update_task: {
+    task: 'HARB-1',
+    changes: { priority: 'low' },
+    version: 1,
+    claim_id: 'c',
+    request_id: 'q',
+  },
 };
 const required: Record<string, string[]> = {
   next_task: [],
@@ -45,6 +65,7 @@ const required: Record<string, string[]> = {
   finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
   ask_owner: ['claim_id', 'question'],
   cancel_task: ['task', 'reason'],
+  update_task: ['task', 'changes'],
 };
 
 describe('AC-009 in part: the tools of this version', () => {
@@ -94,6 +115,9 @@ describe('AC-009 in part: the tools of this version', () => {
     expect(agent.instructions).toMatch(/merge/i);
     expect(agent.instructions).toContain('no access to Docket');
     for (const word of ['start_task', 'log_progress', 'release_task', 'move_task', 'two hours']) {
+      expect(agent.instructions).toContain(word);
+    }
+    for (const word of ['update_task', 'checklist', 'blocked_by', 'cursor', 'request_id']) {
       expect(agent.instructions).toContain(word);
     }
     for (const word of ['ask_owner', 'cancel_task', 'owner_reply', 'Three']) {
