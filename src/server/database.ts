@@ -140,6 +140,8 @@ const MIGRATIONS = [
     at TEXT NOT NULL,
     ended_at TEXT,
     answer TEXT,
+    -- The last move before the end. It gives the order when the times do not.
+    last_move INTEGER,
     notification TEXT NOT NULL DEFAULT 'waiting',
     attempts INTEGER NOT NULL DEFAULT 0,
     UNIQUE (task, number)

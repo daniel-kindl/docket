@@ -1,6 +1,7 @@
 // One ntfy message for each question to the owner (SPEC.md, R-052). The database holds the state,
 // so a restart continues where it stopped. The address is a secret: no error of a request is
 // logged, because its text can contain it.
+import type { Config } from './config.ts';
 import type { Db } from './database.ts';
 import type { Log } from './log.ts';
 
@@ -8,6 +9,8 @@ const ATTEMPTS = 3;
 /** The pauses after the first and the second attempt. */
 const PAUSES = [1_000, 4_000];
 const TIMEOUT = 5_000;
+
+type Ntfy = NonNullable<Config['ntfy']>;
 
 interface Waiting {
   row: number;
@@ -21,16 +24,14 @@ export class Notifier {
 
   constructor(
     private readonly db: Db,
-    private readonly address: URL | undefined,
-    /** The address of the UI that the message links to. */
-    private readonly origin: URL,
+    private readonly ntfy: Config['ntfy'],
     private readonly log: Log,
     private readonly onChange: () => void,
   ) {}
 
   /** Sends what waits, one message after the other. */
   wake(): void {
-    if (this.address === undefined) {
+    if (this.ntfy === undefined) {
       this.db
         .prepare(`UPDATE questions SET notification = 'off' WHERE notification = 'waiting'`)
         .run();
@@ -38,7 +39,7 @@ export class Notifier {
     }
     if (!this.isRunning) {
       this.isRunning = true;
-      void this.run(this.address);
+      void this.run(this.ntfy);
     }
   }
 
@@ -46,11 +47,11 @@ export class Notifier {
     this.stopped.abort();
   }
 
-  private async run(address: URL): Promise<void> {
+  private async run(ntfy: Ntfy): Promise<void> {
     try {
       let waiting = this.findWaiting();
       while (waiting !== undefined && !this.stopped.signal.aborted) {
-        await this.attempt(address, waiting);
+        await this.attempt(ntfy, waiting);
         waiting = this.findWaiting();
       }
     } catch {
@@ -67,19 +68,19 @@ export class Notifier {
       : this.db
           .prepare<[], Waiting>(
             `SELECT row, task, attempts FROM questions
-             WHERE notification = 'waiting' AND ended_at IS NULL ORDER BY row LIMIT 1`,
+             WHERE notification = 'waiting' ORDER BY row LIMIT 1`,
           )
           .get();
   }
 
-  private async attempt(address: URL, { row, task, attempts }: Waiting): Promise<void> {
+  private async attempt(ntfy: Ntfy, { row, task, attempts }: Waiting): Promise<void> {
     if (attempts >= ATTEMPTS) {
       this.finish(row, task, 'failed');
       return;
     }
     // This is stored first, so a crash cannot lead to a fourth attempt.
     this.db.prepare('UPDATE questions SET attempts = attempts + 1 WHERE row = ?').run(row);
-    const isSent = await this.post(address, task);
+    const isSent = await this.post(ntfy, task);
     if (this.stopped.signal.aborted) {
       return;
     }
@@ -92,12 +93,12 @@ export class Notifier {
     }
   }
 
-  private async post(address: URL, task: string): Promise<boolean> {
+  private async post({ address, origin }: Ntfy, task: string): Promise<boolean> {
     try {
       const response = await fetch(address, {
         method: 'POST',
         body: `${task} needs you`,
-        headers: { click: `${this.origin.origin}/tasks/${task}` },
+        headers: { click: `${origin.origin}/tasks/${task}` },
         redirect: 'manual',
         signal: AbortSignal.any([this.stopped.signal, AbortSignal.timeout(TIMEOUT)]),
       });

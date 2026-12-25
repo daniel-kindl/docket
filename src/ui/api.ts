@@ -36,11 +36,17 @@ function toLogin(error: Error): void {
   }
 }
 
+/** Without the cancellation, a page that loads for the first time keeps an answer from before. */
+async function refresh(): Promise<void> {
+  await client.cancelQueries();
+  await client.invalidateQueries();
+}
+
 export const client: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: toLogin }),
   mutationCache: new MutationCache({
     onError: toLogin,
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: async () => refresh(),
   }),
   defaultOptions: {
     // Only a server that does not answer is worth another try.
@@ -57,17 +63,17 @@ const CONNECT_AGAIN = 2_000;
 export function followChanges(): () => void {
   let source: EventSource;
   let timer: number | undefined;
-  const refresh = (): void => {
-    void client.invalidateQueries();
+  const follow = (): void => {
+    void refresh();
   };
   const connect = (): void => {
     source = new EventSource('/api/events');
-    source.onopen = refresh;
-    source.onmessage = refresh;
+    source.onopen = follow;
+    source.onmessage = follow;
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
         // Without a session, this leads to the login.
-        refresh();
+        follow();
         timer = window.setTimeout(connect, CONNECT_AGAIN);
       }
     };

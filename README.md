@@ -26,7 +26,7 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 | `DOCKET_ORIGINS`   | `http://localhost:8420` | Each address under which you open Docket, with commas between them. Docket refuses all others                                       |
 | `DOCKET_NTFY_FILE` | none                    | File with one [ntfy](https://ntfy.sh) address, such as `https://ntfy.sh/<topic>`. Docket then sends a message when a task needs you |
 
-A message has only the task ID and a link to the first HTTPS address of `DOCKET_ORIGINS`. Anyone who knows the topic can read it, so use a long random one. Docket reads the file when it starts.
+A message has only the task ID and a link to the first HTTPS address of `DOCKET_ORIGINS`, which must list one. Anyone who knows the topic can read it, so use a long random one. Docket reads the file when it starts.
 
 ## Connect an agent
 

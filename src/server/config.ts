@@ -7,8 +7,8 @@ export interface Config {
   port: number;
   /** The addresses under which Docket answers, by their Host value. */
   origins: Map<string, URL>;
-  /** Where messages to the owner go. Without it, there are none. */
-  ntfy: URL | undefined;
+  /** Where messages to the owner go, and the origin of their links. Without it, there are none. */
+  ntfy: { address: URL; origin: URL } | undefined;
 }
 
 /** The address is a secret, so it comes from a file, and no error repeats it. */
@@ -55,11 +55,17 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     }
     origins.set(url.host, url);
   }
+  const address = readNtfy(env['DOCKET_NTFY_FILE']);
+  const origin = [...origins.values()].find((url) => url.protocol === 'https:');
+  if (address !== undefined && origin === undefined) {
+    // The link opens on another device, such as a phone.
+    throw new Error('DOCKET_NTFY_FILE needs an HTTPS address in DOCKET_ORIGINS for the links.');
+  }
   return {
     database: join(data, 'docket.db'),
     host,
     port,
     origins,
-    ntfy: readNtfy(env['DOCKET_NTFY_FILE']),
+    ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
   };
 }

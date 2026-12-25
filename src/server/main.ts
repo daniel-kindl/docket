@@ -25,7 +25,7 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
-  DOCKET_NTFY_FILE File with the ntfy address for questions to you. Without it, they send no message
+  DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -64,13 +64,7 @@ function startServer(): void {
   const db = openDatabase(config.database);
   const log = createLog(now);
   const live = new Live();
-  // A link in a message opens on the phone, which needs the HTTPS address.
-  const origins = [...config.origins.values()];
-  const link = origins.find((origin) => origin.protocol === 'https:') ?? origins[0];
-  if (link === undefined) {
-    throw new Error('DOCKET_ORIGINS must list an address.');
-  }
-  const notifier = new Notifier(db, config.ntfy, link, log, live.changed);
+  const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
   const app = createWeb({
     version: readVersion(),

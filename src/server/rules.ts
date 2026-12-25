@@ -108,6 +108,11 @@ function isStale({ active_at }: TaskColumns, now: string): boolean {
   return active_at !== null && Date.parse(now) - Date.parse(active_at) >= STALE_AFTER;
 }
 
+function holderText({ id, holder }: TaskColumns, stale: boolean): string {
+  const silent = stale ? ', but was silent for two hours or more' : '';
+  return `${holder ?? 'An agent'} works on ${id}${silent}.`;
+}
+
 function toRow(row: TaskColumns, now: string): TaskRow {
   return {
     id: row.id,
@@ -132,7 +137,7 @@ function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | nul
   const sentBack = moves.findLast(
     (move, index) => move.to === 'ready' && moves[index - 1]?.to === 'done',
   );
-  if (sentBack !== undefined && (answered?.ended_at ?? '') <= sentBack.at) {
+  if (sentBack !== undefined && (answered?.last_move ?? 0) < sentBack.row) {
     return { kind: 'send_back', text: sentBack.note, at: sentBack.at };
   }
   return answered === undefined
@@ -323,17 +328,19 @@ export class Rules {
       .prepare<
         [string],
         ActorColumns & {
+          row: number;
           category: Category;
           at: string;
           note: string;
           submission: number | null;
         }
       >(
-        `SELECT category, actor, at, claim, note, submission, keys.name AS key_name
+        `SELECT row, category, actor, at, claim, note, submission, keys.name AS key_name
          FROM moves LEFT JOIN keys ON keys.number = moves.key WHERE task = ? ORDER BY row`,
       )
       .all(id)
       .map((move): Move => ({
+        row: move.row,
         to: move.category,
         by: toActor(move),
         at: move.at,
@@ -388,7 +395,8 @@ export class Rules {
         ActorColumns &
           Omit<StoredQuestion, 'by' | 'options'> & { options: string; notification: Notification }
       >(
-        `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, notification,
+        `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, last_move,
+           notification,
            keys.name AS key_name
          FROM questions LEFT JOIN keys ON keys.number = questions.key
          WHERE task = ? ORDER BY questions.number`,
@@ -402,6 +410,7 @@ export class Rules {
         options: JSON.parse(question.options) as string[],
         ended_at: question.ended_at,
         answer: question.answer,
+        last_move: question.last_move,
         notification: question.notification,
       }));
   }
@@ -525,7 +534,11 @@ export class Rules {
 
   private endQuestion(id: string, answer: string | null, at: string): void {
     this.db
-      .prepare('UPDATE questions SET ended_at = ?, answer = ? WHERE task = ? AND ended_at IS NULL')
+      .prepare(
+        `UPDATE questions SET ended_at = ?, answer = ?,
+           last_move = (SELECT max(row) FROM moves WHERE moves.task = questions.task)
+         WHERE task = ? AND ended_at IS NULL`,
+      )
       .run(at, answer, id);
   }
 
@@ -630,10 +643,11 @@ export class Rules {
         );
       }
       if (claim === undefined && holder !== null) {
+        const stale = isStale(row, at);
         throw new Refusal(
           'already_claimed',
-          `${holder} works on ${id}, so only the holder of the claim can cancel it.`,
-          'If you are the holder, send your claim_id. If not, leave the task alone.',
+          `${holderText(row, stale)} Only the holder of the claim can cancel it.`,
+          `If you are the holder, send your claim_id. If not, ${stale ? 'call start_task with take_over: true first' : 'leave the task alone'}.`,
           id,
         );
       }
@@ -702,7 +716,7 @@ export class Rules {
         if (!stale || input.take_over !== true) {
           throw new Refusal(
             'already_claimed',
-            `${holder} works on ${id}${stale ? ', but was silent for two hours or more' : ''}.`,
+            holderText(row, stale),
             stale
               ? 'Call start_task with take_over: true to continue this work.'
               : 'Call next_task for another task.',

@@ -16,6 +16,8 @@ const FLOW: Category[] = ['backlog', 'ready', 'active', 'review', 'done', 'compl
 
 /** One entry of the stored history. */
 export interface Move {
+  /** Its place in the history of all tasks. */
+  row: number;
   to: Category;
   by: Actor;
   at: string;
@@ -34,6 +36,8 @@ export interface StoredQuestion {
   options: string[];
   ended_at: string | null;
   answer: string | null;
+  /** The last move of the task before the end. */
+  last_move: number | null;
 }
 
 export interface StoredNote extends Note {
