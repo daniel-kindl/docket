@@ -43,7 +43,8 @@ const reply = limited(line(1_200), 1_200);
 // Ten findings of 400 characters, with the quotes and commas around them.
 const FINDINGS_SPACE = 4_100;
 
-const label = name(40);
+// The form of the owner and the history separate labels with a comma.
+const label = name(40).refine((value) => !value.includes(','), 'must not contain a comma');
 const webAddress = z
   .url({ protocol: /^https?$/, error: 'must be an address that begins with http:// or https://' })
   .max(2_000);

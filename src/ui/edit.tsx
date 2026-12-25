@@ -19,7 +19,6 @@ interface ItemRow {
   /** Of an item that the task has. */
   id?: number;
   text: string;
-  done: boolean;
 }
 
 interface LinkRow {
@@ -40,12 +39,12 @@ function toFields(task: Task): Fields {
 }
 
 function toItems(checklist: ChecklistItem[]): ItemRow[] {
-  return checklist.map((item) => ({ ...item, row: `item-${item.id}` }));
+  return checklist.map(({ id, text }) => ({ id, text, row: `item-${id}` }));
 }
 
-/** An item that the task has keeps its tick on the server. */
+/** An item that the task has keeps its tick on the server. A new one is open. */
 function toChecklist(items: ItemRow[]): object[] {
-  return items.map(({ id, text, done }) => (id === undefined ? { text, done } : { id, text }));
+  return items.map(({ id, text }) => (id === undefined ? { text } : { id, text }));
 }
 
 function isSame(one: unknown, other: unknown): boolean {
@@ -256,7 +255,7 @@ function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Eleme
         title="Checklist"
         add="Add item"
         onAdd={() => {
-          setItems([...items, { row: newRow(), text: '', done: false }]);
+          setItems([...items, { row: newRow(), text: '' }]);
         }}
       >
         {items.map((item, index) => (

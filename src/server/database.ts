@@ -242,9 +242,36 @@ const MIGRATIONS = [
   `,
 ];
 
-/** The write-ahead log keeps earlier text until it is empty. */
-export function clearLog(db: Db): void {
-  db.pragma('wal_checkpoint(TRUNCATE)');
+const BUSY_TIMEOUT = 5_000;
+const CLEAR_AGAIN = 1_000;
+
+function tryClearLog(db: Db): boolean {
+  const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
+  return result?.busy === 0;
+}
+
+/**
+ * The write-ahead log keeps earlier text until it is empty. Another program that reads the
+ * database prevents this. Then the answer is false, and Docket tries again until it works.
+ */
+export function clearLog(db: Db): boolean {
+  if (tryClearLog(db)) {
+    return true;
+  }
+  const timer = setInterval(() => {
+    if (!db.open) {
+      clearInterval(timer);
+      return;
+    }
+    // Nobody waits for this try, so it must not stop the server.
+    db.pragma('busy_timeout = 0');
+    if (tryClearLog(db)) {
+      clearInterval(timer);
+    }
+    db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  }, CLEAR_AGAIN);
+  timer.unref();
+  return false;
 }
 
 export function openDatabase(path: string): Db {
@@ -255,24 +282,23 @@ export function openDatabase(path: string): Db {
   db.pragma('foreign_keys = ON');
   // Overwrites what is deleted (SPEC.md, R-006).
   db.pragma('secure_delete = ON');
-  db.pragma('busy_timeout = 5000');
-  const isUpdated = db
-    .transaction(() => {
-      const version = db.pragma('user_version', { simple: true }) as number;
-      if (version > MIGRATIONS.length) {
-        throw new Error('The database is from a newer version of Docket.');
-      }
-      for (const migration of MIGRATIONS.slice(version)) {
-        db.exec(migration);
-      }
-      db.pragma(`user_version = ${MIGRATIONS.length}`);
-      return version < MIGRATIONS.length;
-    })
-    .immediate();
-  if (isUpdated) {
-    // Removes what an earlier version deleted without overwriting it.
+  db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  const old = db.pragma('user_version', { simple: true }) as number;
+  if (old > 0 && old < MIGRATIONS.length) {
+    // Removes what an earlier version deleted without overwriting it. If this fails, the database
+    // keeps its version, and the next start tries it again.
     db.exec('VACUUM');
   }
+  db.transaction(() => {
+    const version = db.pragma('user_version', { simple: true }) as number;
+    if (version > MIGRATIONS.length) {
+      throw new Error('The database is from a newer version of Docket.');
+    }
+    for (const migration of MIGRATIONS.slice(version)) {
+      db.exec(migration);
+    }
+    db.pragma(`user_version = ${MIGRATIONS.length}`);
+  }).immediate();
   clearLog(db);
   return db;
 }

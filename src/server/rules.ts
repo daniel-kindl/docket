@@ -595,7 +595,14 @@ export class Rules {
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
         .run(project, at);
     });
-    clearLog(this.db);
+    if (!clearLog(this.db)) {
+      throw new Refusal(
+        'conflict',
+        `${id} is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.`,
+        'Stop the other program.',
+        id,
+      );
+    }
   }
 
   /** A remembered answer of `create_tasks` keeps the ID, but not the name that the agent gave. */

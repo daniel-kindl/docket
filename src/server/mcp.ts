@@ -136,18 +136,18 @@ function fill(answer: Record<string, unknown>, task: Task, start = 0): Record<st
     left_out: rest.filter((entry) => !entry.isList).map((entry) => entry.part),
     notes_left_out: rest.filter((entry) => entry.part === 'notes').length,
     entries_left_out: rest.length,
-    cursor: rest.length === 0 ? null : `${end}.${stateOf(all)}`,
+    cursor: rest.length === 0 ? null : `${end}.${stateOf(task)}`,
   };
 }
 
-/** A cursor is valid only for the entries from which it was made. */
-function stateOf(all: ReturnType<typeof entries>): string {
-  return hashSecret(JSON.stringify(all)).slice(0, 16);
+/** A cursor is valid only for the text and the entries from which it was made. */
+function stateOf(task: Task): string {
+  return hashSecret(JSON.stringify([task.id, task.version, entries(task)])).slice(0, 16);
 }
 
 function readCursor(cursor: string, task: Task): Record<string, unknown> {
   const match = /^(\d{1,6})\.([0-9a-f]{16})$/.exec(cursor);
-  if (match?.[2] !== stateOf(entries(task))) {
+  if (match?.[2] !== stateOf(task)) {
     throw new Refusal(
       'invalid_input',
       `cursor: ${task.id} changed, or this cursor is not from an answer about it.`,
