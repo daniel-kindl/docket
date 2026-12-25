@@ -41,16 +41,35 @@ async function checklist(id: string): Promise<Item[]> {
 }
 
 describe('update_task', () => {
-  it('changes nothing when the same checklist comes again without IDs', async () => {
+  it('replaces the items when the same checklist comes again without IDs', async () => {
     const id = await owner.task('HARB', 'A task');
     const changes = { checklist: [{ text: 'Read' }] };
     await claude.use('update_task', { task: id, version: 1, changes });
-    const again = await claude.use('update_task', { task: id, version: 2, changes });
-    expect(again.data).toMatchObject({ version: 2 });
+    await edit(id, { checklist: [{ id: 1, text: 'Read', done: true }] }, 2);
+    const mixed = { checklist: [{ text: 'Read' }, { text: 'Verify' }] };
+    const again = await claude.use('update_task', { task: id, version: 3, changes: mixed });
+    expect(again.data).toMatchObject({ version: 4 });
+    expect(await checklist(id)).toEqual([
+      { id: 2, text: 'Read', done: false },
+      { id: 3, text: 'Verify', done: false },
+    ]);
+    await claude.use('update_task', { task: id, version: 4, changes: mixed });
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      version: 2,
-      checklist: [{ id: 1, text: 'Read', done: false }],
-      activity: [{ change: { field: 'checklist' } }, {}],
+      version: 5,
+      checklist: [{ id: 4 }, { id: 5 }],
+      activity: [
+        {
+          change: {
+            field: 'checklist',
+            old: '2. [ ] Read\n3. [ ] Verify',
+            new: '4. [ ] Read\n5. [ ] Verify',
+          },
+        },
+        { change: { old: '[x] Read', new: '[ ] Read\n[ ] Verify' } },
+        {},
+        {},
+        {},
+      ],
     });
   });
 
