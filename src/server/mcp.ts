@@ -8,36 +8,45 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { toolInputs, type Task, type ToolName } from '../shared/schemas.ts';
+import { toolInputs, type Note, type Task, type ToolName } from '../shared/schemas.ts';
 import type { AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
 import { readInput } from './input.ts';
 import type { Log } from './log.ts';
-import type { Rules } from './rules.ts';
+import type { NewClaim, Rules } from './rules.ts';
 
 const INSTRUCTIONS = `Docket holds the tasks of one owner. You take a task, do it, get it reviewed and hand it over. The owner then accepts it.
 
 The flow:
-1. next_task gives you a task and a secret claim_id. Keep the claim_id. The next steps need it.
-2. Do the work as the task and the rules of the project say.
+1. next_task gives you the most urgent task and a secret claim_id. Keep the claim_id. The next steps need it. start_task does the same for a task that you name.
+2. Do the work as the task and the rules of the project say. Read the notes of earlier agents first. Save what the next agent must know with log_progress.
 3. submit_for_review names the exact revision, such as a full commit hash.
 4. Let another agent review that revision, for example a subagent with a fresh context. Do not review your own work. The reviewer reads the task with get_task and saves the result with record_review.
 5. After a request for changes, fix the findings and go back to step 3. An approval counts only for the submission that was reviewed.
 6. finish_task hands the task over with a summary and the steps to check it.
 
-A task in Ready is the owner's OK to do that work. It is not an OK for what your own rules forbid, such as a merge, a release or a deployment. Leave these to the owner.
+Several agents can work at the same time, each on its own task. Your claim is stale after two hours without a call for this task. Another agent can then take the task over with start_task and take_over. During long work, call log_progress to keep it. If you must stop, call release_task and say why.
 
-If you find other work that is worth doing, save it with create_tasks. It waits in Backlog until the owner releases it. Do not start it yourself.
+A task in Ready is the OK to do that work, also when an agent moved it there. It is not an OK for what your own rules forbid, such as a merge, a release or a deployment. Leave these to the owner.
+
+If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
 
 Each error has a code, a message and the next useful action.`;
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
-    'Claims the oldest Ready task for you and returns it with a secret claim_id. Returns task: null when there is no work.',
+    'Claims the first Ready task for you and returns it with a secret claim_id. The order is priority, due date, age. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+  start_task:
+    'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
+  move_task:
+    'Moves a task from Backlog to Ready, so that an agent can take it, or from Ready back to Backlog.',
+  log_progress:
+    'Saves a note for the next agent and keeps your claim. Without a note, it only keeps the claim.',
+  release_task:
+    'Gives your task back to Ready, with a note for the next agent, and ends your claim. The next agent needs a new review.',
   get_task:
-    'Returns a task with its last submission and the last review. Use it as a reviewer, or to see the findings.',
-  create_tasks:
-    'Creates 1 to 50 tasks in Backlog, all or none. The owner decides which of them become Ready.',
+    'Returns a task with its last submission, the last review and the notes of its agents, the newest first. Use it as a reviewer, or to see the findings.',
+  create_tasks: 'Creates 1 to 50 tasks in Backlog, all or none. move_task makes them Ready.',
   submit_for_review:
     'Hands in the exact revision for review and moves your task to Review. Call it again after each change.',
   record_review:
@@ -60,21 +69,55 @@ interface Outcome {
   changed?: { ids: string[]; claim?: number };
 }
 
+// SPEC.md, R-015: an answer has at most 20,000 characters. The claim_id and the next step need
+// some of them.
+const ANSWER_LIMIT = 20_000 - 1_000;
+
+/** The newest notes that fit into this many characters. */
+function newestNotes(notes: Note[], limit: number): Note[] {
+  let length = 0;
+  const end = notes.findIndex((note) => (length += JSON.stringify(note).length + 1) > limit);
+  return end === -1 ? notes : notes.slice(0, end);
+}
+
 /** What an agent needs to work on a task or to review it. */
 function context(task: Task): Record<string, unknown> {
-  return {
+  const context = {
     task: {
       id: task.id,
       title: task.title,
       description: task.description,
       category: task.category,
+      priority: task.priority,
+      due: task.due,
       project: task.project,
       created_by: task.created_by,
       created_at: task.created_at,
       holder: task.holder,
+      stale: task.stale,
     },
     submission: task.submissions.at(-1) ?? null,
     review: task.reviews.at(-1) ?? null,
+  };
+  const notes = newestNotes(task.notes, ANSWER_LIMIT - JSON.stringify(context).length);
+  return { ...context, notes, notes_left_out: task.notes.length - notes.length };
+}
+
+/** What a holder does next, also when it took the task over from another agent. */
+function nextStep({ category, submissions, reviews }: Task): string {
+  const last = submissions.at(-1)?.number ?? 0;
+  if (category !== 'review') {
+    return 'Do the work. Then call submit_for_review with your claim_id and the exact revision.';
+  }
+  return reviews.at(-1)?.submission === last
+    ? 'The last submission is approved. Check the work, then call finish_task with your claim_id.'
+    : `Let another agent review the last submission. It calls get_task, then record_review with submission ${last}. If the work is not complete, call submit_for_review with a new revision.`;
+}
+
+function claimed({ task, claimId, claim }: NewClaim): Outcome {
+  return {
+    data: { ...context(task), claim_id: claimId, next: nextStep(task) },
+    changed: { ids: [task.id], claim },
   };
 }
 
@@ -84,15 +127,61 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
       readInput(toolInputs.next_task, input);
       const next = rules.nextTask(key);
       if (next === undefined) {
-        return { data: { task: null, next: 'No task is Ready. Tell the owner and stop.' } };
+        const { tasks, total } = rules.listStale();
+        const stale = tasks.map(({ id, title, category, holder }) => {
+          return { id, title, category, holder };
+        });
+        return {
+          data: {
+            task: null,
+            stale,
+            stale_total: total,
+            next:
+              total === 0
+                ? 'No task is Ready. Tell the owner and stop.'
+                : 'No task is Ready. To continue one of the stale tasks, call start_task with take_over: true.',
+          },
+        };
       }
+      return claimed(next);
+    }
+    case 'start_task':
+      return claimed(rules.startTask(readInput(toolInputs.start_task, input), key));
+    case 'move_task': {
+      const move = readInput(toolInputs.move_task, input);
+      rules.moveTask(move, key);
       return {
         data: {
-          ...context(next.task),
-          claim_id: next.claimId,
-          next: 'Do the work. Then call submit_for_review with your claim_id and the exact revision.',
+          task: move.task,
+          category: move.to,
+          next:
+            move.to === 'ready'
+              ? 'An agent can take it now. Call start_task to do it yourself.'
+              : 'It waits in Backlog. Call move_task to make it Ready again.',
         },
-        changed: { ids: [next.task.id], claim: next.claim },
+        changed: { ids: [move.task] },
+      };
+    }
+    case 'log_progress': {
+      const claim = rules.logProgress(readInput(toolInputs.log_progress, input), key);
+      return {
+        data: {
+          task: claim.task,
+          category: claim.category,
+          next: 'Continue. The task stays yours for two hours after your last call.',
+        },
+        changed: { ids: [claim.task], claim: claim.number },
+      };
+    }
+    case 'release_task': {
+      const claim = rules.releaseTask(readInput(toolInputs.release_task, input), key);
+      return {
+        data: {
+          task: claim.task,
+          category: 'ready',
+          next: 'Your claim has ended. Call next_task for another task.',
+        },
+        changed: { ids: [claim.task], claim: claim.number },
       };
     }
     case 'get_task':
@@ -103,7 +192,7 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
         key,
       });
       return {
-        data: { tasks, next: 'The tasks wait in Backlog. The owner decides when they are Ready.' },
+        data: { tasks, next: 'The tasks wait in Backlog. Call move_task to make one Ready.' },
         changed: { ids: tasks.map((task) => task.id) },
       };
     }

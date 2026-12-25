@@ -4,6 +4,7 @@ import type {
   Actor,
   Category,
   Handover,
+  Note,
   OwnerAction,
   Review,
   Step,
@@ -19,8 +20,14 @@ export interface Move {
   at: string;
 }
 
+export interface StoredNote extends Note {
+  kind: 'progress' | 'release';
+}
+
 export interface History {
+  /** A takeover is a move to the same category. */
   moves: Move[];
+  notes: StoredNote[];
   submissions: Submission[];
   reviews: Review[];
   handover: Handover | null;
@@ -64,11 +71,14 @@ function stepActor(category: Category, { moves, reviews }: History): Actor | nul
 
 /** The time in a category, over all visits. */
 function minutesIn(category: Category, moves: Move[], now: string): number {
-  return moves.reduce(
+  const time = moves.reduce(
     (sum, move, index) =>
-      move.to === category ? sum + minutesBetween(move.at, moves[index + 1]?.at ?? now) : sum,
+      move.to === category
+        ? sum + Math.max(0, Date.parse(moves[index + 1]?.at ?? now) - Date.parse(move.at))
+        : sum,
     0,
   );
+  return Math.floor(time / 60_000);
 }
 
 export function toSteps(history: History, category: Category, now: string): Step[] {
@@ -88,9 +98,12 @@ export function toSteps(history: History, category: Category, now: string): Step
   });
 }
 
-function moveText(move: Move, isFirst: boolean): string {
-  if (isFirst) {
+function moveText(move: Move, previous: Move | undefined): string {
+  if (previous === undefined) {
     return `Created in ${categoryName(move.to)}`;
+  }
+  if (previous.to === move.to) {
+    return 'Took the task over';
   }
   if (move.to === 'completed') {
     return 'Completed the task';
@@ -111,21 +124,31 @@ function reviewEntries(review: Review, moves: Move[]): Entry[] {
     { by, at, text: `${verdict} as ${reviewer}`, details: findings },
     ...(result === undefined
       ? []
-      : [{ by: result.by, at, text: moveText(result, false), details: [] }]),
+      : [{ by: result.by, at, text: `Moved to ${categoryName(result.to)}`, details: [] }]),
   ];
 }
 
-/** The newest entry first. A submission and a hand-over stand for the moves that they cause. */
-export function toActivity({ moves, submissions, reviews, handover }: History): Activity[] {
+/** Another entry stands for this move: a submission, a review, a release or a hand-over. */
+function hasOwnEntry({ to, by }: Move): boolean {
+  return (
+    by.kind === 'system' ||
+    to === 'review' ||
+    to === 'done' ||
+    (to === 'ready' && by.claim !== undefined)
+  );
+}
+
+/** The newest entry first. */
+export function toActivity({ moves, notes, submissions, reviews, handover }: History): Activity[] {
   const own = moves
-    .map((move, index) => ({ move, text: moveText(move, index === 0) }))
-    .filter(({ move }) => move.by.kind !== 'system' && move.to !== 'review' && move.to !== 'done')
-    .map(({ move: { by, at, to }, text }) => ({
-      by,
-      at,
-      text,
+    .map((move, index) => ({ move, previous: moves[index - 1] }))
+    .filter(({ move, previous }) => previous?.to === move.to || !hasOwnEntry(move))
+    .map(({ move, previous }) => ({
+      by: move.by,
+      at: move.at,
+      text: moveText(move, previous),
       details: [],
-      last: to === 'completed',
+      last: move.to === 'completed',
     }));
   const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
     { by, at, text: `Submission ${number}`, details: note === '' ? [revision] : [revision, note] },
@@ -133,6 +156,14 @@ export function toActivity({ moves, submissions, reviews, handover }: History): 
       .filter((review) => review.submission === number)
       .flatMap((review) => reviewEntries(review, moves)),
   ]);
+  work.push(
+    ...notes.map(({ by, at, text, kind }) => ({
+      by,
+      at,
+      text: kind === 'release' ? 'Gave the task back' : 'Progress',
+      details: [text],
+    })),
+  );
   if (handover !== null) {
     work.push({ by: handover.by, at: handover.at, text: 'Handed the task over', details: [] });
   }

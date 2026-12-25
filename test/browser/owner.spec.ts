@@ -168,6 +168,45 @@ test('the queue is oldest first, and an agent at work is shown', async ({
   await expect(working.getByRole('img', { name: 'Agent Antigravity' })).toBeVisible();
 });
 
+test('the owner sets a priority and a due date, and sees them and a stale task', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByLabel('Title').fill('Before the storm');
+  await page.getByLabel('Priority').selectOption('Urgent');
+  await page.getByLabel('Due date').fill('2027-01-06');
+  await page.getByRole('button', { name: 'Create task' }).click();
+  const row = page.getByRole('link', { name: /Before the storm/ });
+  await expect(row).toContainText('Urgent');
+  await expect(row).toContainText('6 Jan 2027');
+  await expect(row).not.toContainText('Stale');
+
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await agent.use('next_task');
+  docket.advance(120);
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(docket.origin);
+    await expect(page.getByRole('list', { name: 'Working now' })).toContainText('Stale');
+    await page.goto(`${docket.origin}/projects/HARB`);
+    await expect(row).toContainText('Stale');
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((violation) => violation.id)).toEqual([]);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(sideways).toBe(false);
+    await row.click();
+    await expect(page.getByRole('heading', { name: 'Before the storm' })).toBeVisible();
+    await expect(page.getByText('Stale')).toBeVisible();
+  }
+});
+
 test('AC-067 in part: owner, agent and Docket differ without color', async ({
   page,
   docket,

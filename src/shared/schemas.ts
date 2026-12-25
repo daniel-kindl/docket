@@ -4,6 +4,10 @@ import { z } from 'zod';
 export type Category =
   'backlog' | 'ready' | 'active' | 'review' | 'done' | 'completed' | 'cancelled';
 
+/** The most urgent first. */
+export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
 const line = (max: number): z.ZodString => z.string().trim().min(1).max(max);
 const text = (max: number): z.ZodString => z.string().max(max);
 
@@ -15,18 +19,41 @@ const projectKey = z
   .string()
   .regex(/^[A-Z][A-Z0-9]{1,9}$/, 'must be 2 to 10 capital letters and digits, letter first')
   .describe('Project key, such as PLEAT');
-const claimId = z.string().min(1).max(100).describe('The secret claim_id that next_task gave you');
+const claimId = z
+  .string()
+  .min(1)
+  .max(100)
+  .describe('The secret claim_id that next_task or start_task gave you');
+const dueDate = z.iso.date().describe('Calendar day, such as 2027-01-31');
+const note = line(1_000);
 
 const newTask = z.strictObject({
   project: projectKey,
   title: line(200),
   description: text(10_000).optional().describe('Markdown'),
+  priority: z.enum(PRIORITIES).optional().describe('Default: normal'),
+  due: dueDate.optional(),
 });
 
 export const toolInputs = {
   next_task: z.strictObject({}),
   get_task: z.strictObject({ task: taskId }),
   create_tasks: z.strictObject({ tasks: z.array(newTask).min(1).max(50) }),
+  start_task: z.strictObject({
+    task: taskId,
+    take_over: z.boolean().optional().describe('True to take a task from a stale claim'),
+  }),
+  move_task: z.strictObject({ task: taskId, to: z.enum(['backlog', 'ready']) }),
+  log_progress: z.strictObject({
+    claim_id: claimId,
+    note: note
+      .optional()
+      .describe('What the next agent must know. Without it, the claim stays yours'),
+  }),
+  release_task: z.strictObject({
+    claim_id: claimId,
+    note: note.describe('Why you stop, and what the next agent must know'),
+  }),
   submit_for_review: z.strictObject({
     claim_id: claimId,
     revision: line(200).describe('Exactly what to review, such as a full commit hash'),
@@ -62,7 +89,10 @@ const keyName = z.strictObject({ name: line(40) });
 export const webInputs = {
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({ name: line(100), key: projectKey }),
-  task: newTask,
+  // An empty date field of a form sends an empty text.
+  task: newTask.extend({
+    due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
+  }),
   keyName,
 };
 
@@ -78,13 +108,25 @@ export interface TaskRow {
   id: string;
   title: string;
   category: Category;
+  priority: Priority;
+  /** A calendar day. */
+  due: string | null;
   created_by: Actor;
   /** The agent with the claim. */
   holder: Actor | null;
+  /** The claim had no activity for two hours, so another agent may take it over. */
+  stale: boolean;
   /** When the task came into its category. */
   since: string;
   /** The whole minutes since then. */
   minutes: number;
+}
+
+/** What an agent left for the next one. */
+export interface Note {
+  by: Actor;
+  at: string;
+  text: string;
 }
 
 export interface Submission {
@@ -140,6 +182,8 @@ export interface Task extends TaskRow {
   created_at: string;
   submissions: Submission[];
   reviews: Review[];
+  /** The newest first. */
+  notes: Note[];
   handover: Handover | null;
   actions: OwnerAction[];
   steps: Step[];

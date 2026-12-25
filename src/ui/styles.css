@@ -69,6 +69,7 @@ a {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -284,6 +285,7 @@ form {
 }
 
 input,
+select,
 textarea {
   width: 100%;
   min-height: var(--control-height);
@@ -297,6 +299,13 @@ textarea {
 textarea {
   padding: 8px;
   resize: vertical;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  width: 100%;
 }
 
 ::placeholder {
@@ -426,6 +435,14 @@ dialog h2 {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* What is special about a task */
+
+.marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 /* Waiting for you */
@@ -684,6 +701,7 @@ th {
   }
 
   input,
+  select,
   textarea {
     font-size: 16px;
   }
@@ -812,7 +830,14 @@ th {
   }
 
   .row {
+    flex-wrap: wrap;
+    gap: 0 12px;
     min-height: 48px;
+  }
+
+  .row .marks {
+    order: 1;
+    flex-basis: 100%;
   }
 
   summary {

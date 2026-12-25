@@ -51,9 +51,13 @@ function Working({ tasks }: { tasks: TaskRow[] }): JSX.Element {
               <span className="cut">
                 <span className="muted">{task.id}</span> {task.title}
               </span>
-              <span className="muted">
-                {CATEGORY_NAMES[task.category]} {formatMinutes(task.minutes)}
-              </span>
+              {task.stale ? (
+                <span className="danger">Stale</span>
+              ) : (
+                <span className="muted">
+                  {CATEGORY_NAMES[task.category]} {formatMinutes(task.minutes)}
+                </span>
+              )}
             </Link>
           </li>
         ))}

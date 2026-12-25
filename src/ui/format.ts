@@ -1,9 +1,16 @@
-import type { Actor, Category } from '../shared/schemas.ts';
+import type { Actor, Category, Priority } from '../shared/schemas.ts';
 
 const TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatTime(at: string): string {
   return TIME.format(new Date(at));
+}
+
+const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+
+/** A calendar day has no time zone. */
+export function formatDay(day: string): string {
+  return DAY.format(new Date(day));
 }
 
 export function formatMinutes(minutes: number): string {
@@ -30,6 +37,13 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   done: 'Done',
   completed: 'Completed',
   cancelled: 'Cancelled',
+};
+
+export const PRIORITY_NAMES: Record<Priority, string> = {
+  urgent: 'Urgent',
+  high: 'High',
+  normal: 'Normal',
+  low: 'Low',
 };
 
 export function actorName(actor: Actor): string {
