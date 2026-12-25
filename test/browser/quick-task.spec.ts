@@ -35,11 +35,11 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(docket.origin + path);
     const created = `HARB-${index + 2}`;
-    await expect(page.getByRole('status')).toHaveText(`${created} created`);
+    await expect(page.getByRole('navigation').getByRole('status')).toHaveText(`${created} created`);
     const task = (await owner.get(`/api/tasks/${created}`)).json();
     expect(task).toMatchObject({ title: `Quick ${index}`, category: 'ready' });
   }
-  await page.getByRole('status').getByRole('link').click();
+  await page.getByRole('navigation').getByRole('status').getByRole('link').click();
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
 });
 
@@ -80,7 +80,7 @@ test('the quick form fits on a phone, in both themes', async ({ page }) => {
     await page.getByRole('dialog').getByLabel('Title').fill(`In ${colorScheme}`);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('navigation').getByRole('status')).toBeInViewport({ ratio: 1 });
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   }
 });
