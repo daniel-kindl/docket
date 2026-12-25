@@ -103,6 +103,36 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await expect(deleted.getByRole('listitem')).toHaveCount(2);
 });
 
+test('AC-040 in part: the next task stays open when the answer about the last one is late', async ({
+  page,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  const first = await owner.task('ANCH', 'Pick a color');
+  const second = await owner.task('ANCH', 'Order rope');
+  await claude.use('cancel_task', { task: first, reason: 'No color' });
+  await claude.use('cancel_task', { task: second, reason: 'Enough rope' });
+  const list = page.getByRole('list', { name: 'Cancelled by agents' });
+  await list.getByRole('button', { name: 'Pick a color' }).click();
+
+  // The home page has its new content before the sidebar has.
+  const late = Promise.withResolvers<undefined>();
+  let answered = 0;
+  await page.route('**/api/projects', async (route) => {
+    await late.promise;
+    await route.continue().catch(() => undefined);
+    answered++;
+  });
+  await page.getByRole('region', { name: first }).getByRole('button', { name: 'Reopen' }).click();
+  await expect(list).not.toContainText('Pick a color');
+  await list.getByRole('button', { name: 'Order rope' }).click();
+  await expect(page).toHaveURL(new RegExp(`/waiting/${second}$`));
+  late.resolve(undefined);
+  await expect.poll(() => answered).toBeGreaterThan(0);
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(new RegExp(`/waiting/${second}$`));
+  await expect(page.getByRole('region', { name: second })).toBeVisible();
+});
+
 test('AC-040: the owner decides about each task on the home page', async ({ page }) => {
   await owner.project('Anchor', 'ANCH');
   await owner.project('Buoy', 'BUOY');
