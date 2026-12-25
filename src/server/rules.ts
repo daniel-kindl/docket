@@ -48,6 +48,7 @@ import { Refusal } from './errors.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
+import { DEFAULT_STATUS } from './statuses.ts';
 import type { TimeLog } from './time.ts';
 import {
   categoryName,
@@ -59,6 +60,7 @@ import {
   pullName,
   pullWarnings,
   toActivity,
+  toActor,
   toSteps,
   type Move,
   type StoredChange,
@@ -82,6 +84,8 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   title: string;
   description: string;
   category: Category;
+  status: number;
+  status_name: string;
   priority: Priority;
   due: string | null;
   since: string;
@@ -114,6 +118,7 @@ const OPEN_BLOCKERS = `
 
 const TASKS = `
   SELECT tasks.id, tasks.project, projects.name AS project_name, title, tasks.description, category,
+    status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
     version, checklist, last_item, labels, links, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
@@ -167,10 +172,6 @@ function agentActor(name: string, claim: number | null = null): Actor {
   return { kind: 'agent', name, ...(claim === null ? {} : { claim }) };
 }
 
-function toActor(row: ActorColumns): Actor {
-  return row.actor === 'agent' ? agentActor(row.key_name ?? '', row.claim) : { kind: row.actor };
-}
-
 function isStale({ active_at }: TaskColumns, now: string): boolean {
   return active_at !== null && Date.parse(now) - Date.parse(active_at) >= STALE_AFTER;
 }
@@ -185,6 +186,7 @@ function toRow(row: TaskColumns, now: string): TaskRow {
     id: row.id,
     title: row.title,
     category: row.category,
+    status: { status: row.status, name: row.status_name },
     priority: row.priority,
     due: row.due,
     created_by: toActor({ ...row, claim: null }),
@@ -405,8 +407,8 @@ export class Rules {
           .prepare(
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
-                actor, key, checklist, last_item, labels, links)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                actor, key, checklist, last_item, labels, links, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${DEFAULT_STATUS})`,
           )
           .run(
             id,
@@ -424,6 +426,8 @@ export class Rules {
             checklist.lastItem,
             JSON.stringify(this.spellLabels(task.project, task.labels ?? [])),
             JSON.stringify(uniqueLinks(task.links ?? [])),
+            task.project,
+            category,
           );
         this.recordMove(id, category, doer, null, at);
         return { id, ...(task.ref === undefined ? {} : { ref: task.ref }), category };
@@ -458,13 +462,24 @@ export class Rules {
     return [...new Set(labels.map((label) => spelling.get(fold(label)) ?? label))];
   }
 
-  private listBlockers(id: string): LinkedTask[] {
+  /** The tasks on the other side of the blockers of this task. */
+  private listLinkedTasks(id: string, side: 'blocker' | 'task'): LinkedTask[] {
+    const own = side === 'blocker' ? 'task' : 'blocker';
     return this.db
-      .prepare<[string], LinkedTask>(
-        `SELECT id, title, category FROM blockers JOIN tasks ON id = blocker
-         WHERE task = ? ORDER BY tasks.row`,
+      .prepare<[string], Omit<LinkedTask, 'status'> & { status: number; status_name: string }>(
+        `SELECT id, title, category, status,
+           (SELECT name FROM statuses WHERE number = tasks.status) AS status_name
+         FROM blockers JOIN tasks ON id = ${side} WHERE ${own} = ? ORDER BY tasks.row`,
       )
-      .all(id);
+      .all(id)
+      .map(({ status, status_name, ...task }) => ({
+        ...task,
+        status: { status, name: status_name },
+      }));
+  }
+
+  private listBlockers(id: string): LinkedTask[] {
+    return this.listLinkedTasks(id, 'blocker');
   }
 
   /** Replaces the whole list. `names` has the names that the caller knows for new tasks. */
@@ -569,7 +584,7 @@ export class Rules {
   ): number {
     const { id } = row;
     const save = (
-      field: Exclude<FieldChange['field'], 'category' | 'blocked_by' | 'pull_requests'>,
+      field: Exclude<FieldChange['field'], 'category' | 'status' | 'blocked_by' | 'pull_requests'>,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
     ): void => {
@@ -584,6 +599,9 @@ export class Rules {
       this.recordChange(id, change, doer, claim, at);
     };
     const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
+    if (changes.status !== undefined) {
+      this.setStatus(row, changes.status, doer, claim, at);
+    }
     if (title !== undefined) {
       save('title', title);
     }
@@ -632,6 +650,34 @@ export class Rules {
       }
     }
     return this.findRow(id).version;
+  }
+
+  /** Changes the status inside the category, which is no move (SPEC.md, R-003). */
+  private setStatus(
+    row: TaskColumns,
+    number: number,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): void {
+    const { name } = this.projects.statuses.checkFor(row, number);
+    if (number === row.status) {
+      return;
+    }
+    this.db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(number, row.id);
+    const change = { field: 'status' as const, old: row.status_name, new: name };
+    this.recordChange(row.id, change, doer, claim, at);
+  }
+
+  /** Only the owner removes a status. Each task that it had gets the change in its history. */
+  removeStatus(project: string, number: number, target: number | undefined): void {
+    this.change((at) => {
+      const { from, to, tasks } = this.projects.statuses.remove(project, number, target);
+      for (const id of tasks) {
+        const change = { field: 'status' as const, old: from, new: to };
+        this.recordChange(id, change, { kind: 'owner' }, null, at);
+      }
+    });
   }
 
   /**
@@ -844,6 +890,7 @@ export class Rules {
     return {
       ...toRow(row, now),
       project: { key: row.project, name: row.project_name },
+      status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
       description: row.description,
       checklist,
@@ -852,12 +899,7 @@ export class Rules {
       links: JSON.parse(row.links) as TaskLink[],
       pull_requests: this.listPullRequests(row, submissions.at(-1)),
       blocked_by: this.listBlockers(id),
-      blocks: this.db
-        .prepare<[string], LinkedTask>(
-          `SELECT id, title, category FROM blockers JOIN tasks ON id = task
-           WHERE blocker = ? ORDER BY tasks.row`,
-        )
-        .all(id),
+      blocks: this.listLinkedTasks(id, 'task'),
       created_at: row.created_at,
       submissions,
       reviews,
@@ -1022,8 +1064,13 @@ export class Rules {
   ): void {
     this.time.recordActivity(id, at, to);
     this.db
-      .prepare('UPDATE tasks SET category = ?, since = ?, returned = 0 WHERE id = ?')
-      .run(to, at, id);
+      .prepare(
+        `UPDATE tasks SET category = ?, since = ?, returned = 0, status = (
+           SELECT number FROM statuses WHERE project = tasks.project AND category = ?
+           ORDER BY position, number LIMIT 1)
+         WHERE id = ?`,
+      )
+      .run(to, at, to, id);
     this.time.recordWaiting(id, at);
     if (doer.kind === 'owner' || ['backlog', 'ready', 'cancelled'].includes(to)) {
       this.endSubmissions(id);

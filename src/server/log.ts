@@ -8,7 +8,7 @@ interface LogEntry {
   action: string;
   id?: string | undefined;
   result: string;
-  /** The comment or the image of the task that `id` names. */
+  /** The comment or the image of the task, or the status of the project, that `id` names. */
   item?: string | undefined;
 }
 

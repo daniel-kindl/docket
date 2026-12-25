@@ -1,8 +1,17 @@
 // The one set of schemas for MCP, the web API and the UI (SPEC.md, C-004).
 import { z } from 'zod';
 
-export type Category =
-  'backlog' | 'ready' | 'active' | 'review' | 'done' | 'completed' | 'cancelled';
+/** In the order of the flow. */
+export const CATEGORIES = [
+  'backlog',
+  'ready',
+  'active',
+  'review',
+  'done',
+  'completed',
+  'cancelled',
+] as const;
+export type Category = (typeof CATEGORIES)[number];
 
 /** The most urgent first. */
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -174,6 +183,34 @@ function checkWorkspace(
   }
 }
 
+const statusNumber = z.int().positive().describe('Number of the status');
+const statusName = name(50);
+const category = z.enum(CATEGORIES);
+
+/** A status has a category when it is made. An edit cannot change it. */
+function checkStatus(
+  input: { status?: unknown; category?: unknown; name?: unknown; position?: unknown },
+  context: z.RefinementCtx,
+): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  if (input.status === undefined) {
+    for (const field of ['category', 'name'] as const) {
+      if (input[field] === undefined) {
+        add(field, 'is required for a new status');
+      }
+    }
+    return;
+  }
+  if (input.category !== undefined) {
+    add('category', 'never changes, so leave it out of an edit');
+  }
+  if (input.name === undefined && input.position === undefined) {
+    add('status', 'must come with a name or a position');
+  }
+}
+
 const newTask = z.strictObject({
   project: projectKey,
   title: name(200),
@@ -241,6 +278,9 @@ const changes = z.strictObject({
     .nullable()
     .optional()
     .describe('The whole list of GitHub addresses. A change ends the last submission'),
+  status: statusNumber
+    .optional()
+    .describe('Another status of the same category, by its number from list_projects'),
 });
 export type TaskChanges = z.output<typeof changes>;
 
@@ -423,6 +463,18 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkWorkspace),
+  save_status: z
+    .strictObject({
+      project: projectKey,
+      status: statusNumber.optional().describe('To edit it. Without it, a new one'),
+      category: category.optional().describe('Only for a new status. It never changes'),
+      name: statusName.optional(),
+      position: position
+        .optional()
+        .describe('The place in its category, from 1. The first is the default'),
+      request_id: requestId,
+    })
+    .superRefine(checkStatus),
   report_time: z
     .strictObject({
       from: periodDay.describe('First day, such as 2027-01-04'),
@@ -451,11 +503,9 @@ const emptyAs =
   (value: unknown): unknown =>
     value === '' ? empty : value;
 // A field of a form sends its number as a text.
-const formNumber = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value !== '' ? Number(value) : emptyAs(undefined)(value),
-  position.optional(),
-);
+const fromForm = (value: unknown): unknown =>
+  typeof value === 'string' && value !== '' ? Number(value) : emptyAs(undefined)(value);
+const formNumber = z.preprocess(fromForm, position.optional());
 
 export const webInputs = {
   login: z.strictObject({ password: z.string().max(1_000) }),
@@ -491,6 +541,15 @@ export const webInputs = {
       error: 'must name at least one field',
     }),
   // An empty date field of a form sends an empty text.
+  newStatus: z.strictObject({ category, name: statusName, position: formNumber }),
+  statusEdit: z
+    .strictObject({ name: statusName.optional(), position: formNumber })
+    .refine((edit) => edit.name !== undefined || edit.position !== undefined, {
+      path: ['name'],
+      error: 'or position is required',
+    }),
+  /** Where the tasks of a removed status go. */
+  statusRemoval: z.strictObject({ target: z.preprocess(fromForm, statusNumber.optional()) }),
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
   }),
@@ -502,6 +561,7 @@ export const webInputs = {
         labels: z.preprocess(splitList, changes.shape.labels),
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
         pull_requests: z.preprocess(splitList, changes.shape.pull_requests),
+        status: z.preprocess(fromForm, changes.shape.status),
       }),
     })
     .refine(hasChange, NO_CHANGE)
@@ -536,10 +596,17 @@ export interface Actor {
   claim?: number;
 }
 
+/** A status of a project, as a task has it. */
+export interface StatusName {
+  status: number;
+  name: string;
+}
+
 export interface TaskRow {
   id: string;
   title: string;
   category: Category;
+  status: StatusName;
   priority: Priority;
   /** A calendar day. */
   due: string | null;
@@ -741,6 +808,7 @@ export interface Step {
 export interface FieldChange {
   field:
     | 'category'
+    | 'status'
     | 'title'
     | 'description'
     | 'checklist'
@@ -781,10 +849,12 @@ export interface CurrentText {
 export type TaskLink = z.output<typeof link>;
 
 /** Another task that this one waits for, or that waits for this one. */
-export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category'>;
+export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
 export interface Task extends TaskRow {
   project: { key: string; name: string };
+  /** The statuses that the task can have in its category. Empty when there is only one. */
+  status_choices: StatusName[];
   /** Grows with each change of the title, the description or the checklist. */
   version: number;
   description: string;
@@ -872,7 +942,21 @@ export interface Workspace {
   name: string;
   /** Its place in the list, from 1. */
   position: number;
+  created_by: Actor;
   actions: StructureAction[];
+}
+
+/** A status on the page of its project. */
+export interface ProjectStatus extends StatusName {
+  category: Category;
+  /** Its place in its category, from 1. */
+  position: number;
+  created_by: Actor;
+  tasks: number;
+  /** The last status of a category cannot be removed. */
+  actions: 'delete'[];
+  /** Where its tasks can go. */
+  targets: StatusName[];
 }
 
 export interface Project {
@@ -912,7 +996,10 @@ export interface ProjectPage {
   /** Itself or through its workspace. */
   archived: boolean;
   agents_complete: boolean;
+  created_by: Actor;
   actions: StructureAction[];
+  /** In the order of the categories. */
+  statuses: ProjectStatus[];
   tasks: TaskRow[];
   /** The newest first. */
   deleted: Deletion[];

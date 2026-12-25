@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { BackupState, Task, TaskRow } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
-import { CATEGORY_NAMES, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
+import { formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import {
   ActorIcon,
   ActorLabel,
@@ -79,7 +79,7 @@ function Working({ tasks }: { tasks: TaskRow[] }): JSX.Element {
                 <span className="danger">Stale</span>
               ) : (
                 <span className="muted">
-                  {CATEGORY_NAMES[task.category]} {formatMinutes(task.minutes)}
+                  {task.status.name} {formatMinutes(task.minutes)}
                 </span>
               )}
             </Link>

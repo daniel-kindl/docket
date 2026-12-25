@@ -8,6 +8,7 @@ import type {
   FieldChange,
   LinkedTask,
   Priority,
+  StatusName,
   Step,
   Task,
   TaskLink,
@@ -32,25 +33,30 @@ import {
   TextChange,
   Time,
 } from '../parts.tsx';
+import { ChangeStatus } from '../statuses.tsx';
 import { TaskTime, TimerButton } from '../time.tsx';
 
-function Steps({ steps }: { steps: Step[] }): JSX.Element {
+/** The current step has the name of the status of the task. */
+function Steps({ steps, status }: { steps: Step[]; status: StatusName }): JSX.Element {
   return (
     <ol className="steps" aria-label="Steps">
-      {steps.map(({ category, state, by, minutes }) => (
-        <li
-          key={category}
-          className={state}
-          aria-label={CATEGORY_NAMES[category]}
-          aria-current={state === 'current' ? 'step' : undefined}
-        >
-          <span className="line">
-            <span className="strong">{CATEGORY_NAMES[category]}</span>
-            {minutes !== null && <span className="muted">{formatMinutes(minutes)}</span>}
-          </span>
-          {by !== null && <ActorLabel actor={by} />}
-        </li>
-      ))}
+      {steps.map(({ category, state, by, minutes }) => {
+        const name = state === 'current' ? status.name : CATEGORY_NAMES[category];
+        return (
+          <li
+            key={category}
+            className={state}
+            aria-label={name}
+            aria-current={state === 'current' ? 'step' : undefined}
+          >
+            <span className="line">
+              <span className="strong">{name}</span>
+              {minutes !== null && <span className="muted">{formatMinutes(minutes)}</span>}
+            </span>
+            {by !== null && <ActorLabel actor={by} />}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -121,7 +127,7 @@ function LinkedTasks({ title, tasks }: { title: string; tasks: LinkedTask[] }): 
             <Link href={`/tasks/${task.id}`}>
               {task.id} {task.title}
             </Link>{' '}
-            <span className="muted">{CATEGORY_NAMES[task.category]}</span>
+            <span className="muted">{task.status.name}</span>
           </li>
         ))}
       </ul>
@@ -317,11 +323,12 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
         <TaskActions task={task} />
         <TimerButton task={task} />
 
+        <ChangeStatus task={task} />
         <MoveTask task={task} />
         <EditTask task={task} />
         <DeleteTask task={task} />
       </header>
-      <Steps steps={task.steps} />
+      <Steps steps={task.steps} status={task.status} />
       <div className="columns">
         <div className="content">
           <div>

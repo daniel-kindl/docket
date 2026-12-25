@@ -1,5 +1,6 @@
 // Workspaces and projects. A part of the rules, for MCP and for the web API (SPEC.md, C-004).
 import type {
+  Actor,
   Deletion,
   ProjectList,
   ProjectPage,
@@ -11,6 +12,8 @@ import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Doer } from './rules.ts';
+import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
+import { toActor } from './view.ts';
 
 /** Runs a change completely or not at all, as the rules do it. */
 export type Change = <Result>(
@@ -25,13 +28,18 @@ export const ARCHIVED_PROJECTS = `
 
 const DELETED_LIST = 20;
 
-interface StoredWorkspace {
+interface Creator {
+  actor: Actor['kind'];
+  key_name: string | null;
+}
+
+interface StoredWorkspace extends Creator {
   number: number;
   name: string;
   archived: 0 | 1;
 }
 
-interface StoredProject {
+interface StoredProject extends Creator {
   key: string;
   name: string;
   workspace: number;
@@ -48,19 +56,22 @@ interface StoredProject {
 }
 
 const WORKSPACES = `
-  SELECT number, name, archived_at IS NOT NULL AS archived FROM workspaces
-  ORDER BY archived, position, number`;
+  SELECT workspaces.number, workspaces.name, archived_at IS NOT NULL AS archived, actor,
+    keys.name AS key_name
+  FROM workspaces LEFT JOIN keys ON keys.number = workspaces.actor_key
+  ORDER BY archived, position, workspaces.number`;
 
 // In the order of the workspaces, and in each one the archived projects last.
 const PROJECTS = `
   SELECT projects.key, projects.name, projects.workspace, workspaces.name AS workspace_name,
-    repository, description, agents_complete,
+    repository, description, agents_complete, projects.actor, creator.name AS key_name,
     projects.archived_at IS NOT NULL AS archived,
     workspaces.archived_at IS NOT NULL AS workspace_archived,
     (SELECT count(*) FROM tasks
      WHERE project = projects.key AND category NOT IN ('completed', 'cancelled')) AS open_tasks,
     EXISTS (SELECT 1 FROM tasks WHERE project = projects.key) AS used
   FROM projects JOIN workspaces ON workspaces.number = projects.workspace
+  LEFT JOIN keys AS creator ON creator.number = projects.actor_key
   ORDER BY workspace_archived, workspaces.position, workspaces.number, archived,
     projects.position, projects.key`;
 
@@ -94,6 +105,9 @@ export interface WorkspaceEdit {
 /** What an agent sees of the workspaces and the projects. */
 export interface Structure {
   workspaces: { workspace: number; name: string; archived: boolean }[];
+  /** Apart from the workspaces. */
+  workspace_creators: { workspace: number; created_by: Actor }[];
+  statuses: ListedStatus[];
   projects: {
     key: string;
     name: string;
@@ -103,6 +117,7 @@ export interface Structure {
     archived: boolean;
     agents_complete: boolean;
     open_tasks: number;
+    created_by: Actor;
   }[];
   labels: { project: string; labels: string[] }[];
 }
@@ -119,10 +134,14 @@ function actions(archived: 0 | 1, canDelete: boolean): StructureAction[] {
 }
 
 export class Projects {
+  readonly statuses: Statuses;
+
   constructor(
     private readonly db: Db,
     private readonly change: Change,
-  ) {}
+  ) {
+    this.statuses = new Statuses(db, change, (key) => this.find(key));
+  }
 
   private listWorkspaces(): StoredWorkspace[] {
     return this.db.prepare<[], StoredWorkspace>(WORKSPACES).all();
@@ -178,9 +197,10 @@ export class Projects {
     const projects = this.listStored();
     const shown = (archived: 0 | 1): Workspace[] => {
       const some = workspaces.filter((workspace) => workspace.archived === archived);
-      return some.map(({ number, name }, index) => ({
+      return some.map(({ number, name, ...creator }, index) => ({
         workspace: number,
         name,
+        created_by: toActor(creator),
         position: (archived === 1 ? workspaces.length - some.length : 0) + index + 1,
         actions: actions(
           archived,
@@ -222,7 +242,9 @@ export class Projects {
       position: siblings.findIndex((other) => other.key === key) + 1,
       archived: isArchived(project),
       agents_complete: project.agents_complete === 1,
+      created_by: toActor(project),
       actions: actions(project.archived, project.used === 0),
+      statuses: this.statuses.page(key),
       deleted: this.listDeleted(`project = ? AND kind = 'task'`, key),
     };
   }
@@ -240,14 +262,18 @@ export class Projects {
          ORDER BY label COLLATE NOCASE, label`,
       )
       .all();
+    const workspaces = this.listWorkspaces().filter((workspace) => isAsked(workspace.number));
     return {
-      workspaces: this.listWorkspaces()
-        .filter((workspace) => isAsked(workspace.number))
-        .map(({ number: workspace, name, archived }) => ({
-          workspace,
-          name,
-          archived: archived === 1,
-        })),
+      workspaces: workspaces.map(({ number: workspace, name, archived }) => ({
+        workspace,
+        name,
+        archived: archived === 1,
+      })),
+      workspace_creators: workspaces.map(({ number: workspace, ...creator }) => ({
+        workspace,
+        created_by: toActor(creator),
+      })),
+      statuses: projects.flatMap(({ key }) => this.statuses.list(key)),
       projects: projects.map((project) => ({
         key: project.key,
         name: project.name,
@@ -257,6 +283,7 @@ export class Projects {
         archived: isArchived(project),
         agents_complete: project.agents_complete === 1,
         open_tasks: project.open_tasks,
+        created_by: toActor(project),
       })),
       labels: projects.flatMap(({ key }) => {
         const labels = used.filter(({ project }) => project === key).map(({ label }) => label);
@@ -275,26 +302,12 @@ export class Projects {
     return isArchived(this.find(key));
   }
 
-  /** Puts one entry of a list at this place, from 1. A larger number means the end. */
-  private place<Id extends string | number>(
-    update: string,
-    all: Id[],
-    id: Id,
-    position: number,
-  ): void {
-    const order = all.filter((other) => other !== id);
-    order.splice(position - 1, 0, id);
-    const statement = this.db.prepare(update);
-    order.forEach((other, index) => {
-      statement.run(index + 1, other);
-    });
-  }
-
   private placeProject(key: string, workspace: number, position: number): void {
     const siblings = this.listStored()
       .filter((project) => project.workspace === workspace)
       .map((project) => project.key);
-    this.place('UPDATE projects SET position = ? WHERE key = ?', siblings, key, position);
+    const update = 'UPDATE projects SET position = ? WHERE key = ?';
+    placeAt(this.db, update, siblings, key, position);
   }
 
   /** A key is used once, also after its project is gone, when it had a task. */
@@ -333,9 +346,11 @@ export class Projects {
       this.db
         .prepare(
           `INSERT INTO projects
-             (key, name, created_at, workspace, position, repository, description, archived_at)
+             (key, name, created_at, workspace, position, repository, description, archived_at,
+              actor, actor_key)
            VALUES (?, ?, ?, ?,
-             (SELECT coalesce(max(position), 0) + 1 FROM projects WHERE workspace = ?), ?, ?, ?)`,
+             (SELECT coalesce(max(position), 0) + 1 FROM projects WHERE workspace = ?), ?, ?, ?,
+             ?, ?)`,
         )
         .run(
           key,
@@ -346,7 +361,10 @@ export class Projects {
           input.repository ?? null,
           input.description ?? '',
           input.archived === true ? at : null,
+          doer.kind,
+          doer.kind === 'agent' ? doer.key.number : null,
         );
+      addFirstStatuses(this.db, key);
       if (position !== undefined) {
         this.placeProject(key, workspace, position);
       }
@@ -415,14 +433,19 @@ export class Projects {
     return key;
   }
 
-  createWorkspace(name: string, position?: number, archived?: boolean): number {
+  createWorkspace(name: string, doer: Doer, position?: number, archived?: boolean): number {
     return this.change((at) => {
       const { lastInsertRowid } = this.db
         .prepare(
-          `INSERT INTO workspaces (name, position, archived_at)
-           VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM workspaces), ?)`,
+          `INSERT INTO workspaces (name, position, archived_at, actor, actor_key)
+           VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM workspaces), ?, ?, ?)`,
         )
-        .run(name, archived === true ? at : null);
+        .run(
+          name,
+          archived === true ? at : null,
+          doer.kind,
+          doer.kind === 'agent' ? doer.key.number : null,
+        );
       const number = Number(lastInsertRowid);
       if (position !== undefined) {
         this.placeWorkspace(number, position);
@@ -433,7 +456,8 @@ export class Projects {
 
   private placeWorkspace(number: number, position: number): void {
     const all = this.listWorkspaces().map((workspace) => workspace.number);
-    this.place('UPDATE workspaces SET position = ? WHERE number = ?', all, number, position);
+    const update = 'UPDATE workspaces SET position = ? WHERE number = ?';
+    placeAt(this.db, update, all, number, position);
   }
 
   editWorkspace(number: number, { name, position, archived }: WorkspaceEdit): void {
@@ -452,11 +476,11 @@ export class Projects {
   }
 
   /** What `save_workspace` does. Returns the number. */
-  saveWorkspace(input: ToolInput<'save_workspace'>): number {
+  saveWorkspace(input: ToolInput<'save_workspace'>, doer: Doer): number {
     const { workspace, name = '', position, archived } = input;
     if (workspace === undefined) {
       // The schema requires the name of a new workspace.
-      return this.createWorkspace(name, position, archived);
+      return this.createWorkspace(name, doer, position, archived);
     }
     this.editWorkspace(workspace, { name: input.name, position, archived });
     return workspace;
@@ -479,6 +503,7 @@ export class Projects {
            SELECT ? FROM projects WHERE key = ? AND last_number > 0`,
         )
         .run(hashSecret(key), key);
+      this.db.prepare('DELETE FROM statuses WHERE project = ?').run(key);
       this.db.prepare('DELETE FROM projects WHERE key = ?').run(key);
       this.db.prepare('UPDATE deletions SET project = NULL WHERE project = ?').run(key);
       this.recordDeletion('project', at);
