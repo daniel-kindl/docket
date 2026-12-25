@@ -139,7 +139,12 @@ test('only the exact shortcut opens the quick form, and not from a text field', 
     await page.keyboard.press(keys);
   }
   await page.getByRole('textbox').first().focus();
-  await page.keyboard.press('Alt+n');
+  // The second time without a release is a repetition.
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('n');
+  await page.keyboard.down('n');
+  await page.keyboard.up('n');
+  await page.keyboard.up('Alt');
   await expect(dialog).toBeHidden();
   await page.getByRole('heading', { name: 'Show tide times' }).click();
   await page.keyboard.press('Alt+n');
