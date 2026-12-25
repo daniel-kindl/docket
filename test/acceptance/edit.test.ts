@@ -107,6 +107,58 @@ describe('update_task', () => {
     });
   });
 
+  it('refuses an address with a space, and keeps links with another name apart', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const url = 'https://example.com/b';
+    const changes = { links: [{ url: `https://example.com/a: ${url}` }] };
+    expect(code(await claude.use('update_task', { task: id, changes }))).toBe('invalid_input');
+    const links = [{ url }, { url, label: 'https://example.com/a' }];
+    await claude.use('update_task', { task: id, changes: { links } });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      links,
+      activity: [{ change: { old: '', new: `${url}\nhttps://example.com/a: ${url}` } }, {}],
+    });
+  });
+
+  it('shows both categories of each move', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const changesNow = async (): Promise<unknown[]> => {
+      const { activity } = (await read(`/api/tasks/${id}`)) as {
+        activity: { text: string; change: { old: string; new: string } | null }[];
+      };
+      return activity.flatMap(({ text, change }) =>
+        change === null ? [] : [`${text}: ${change.old} ${change.new}`],
+      );
+    };
+    const start = async (): Promise<unknown> => {
+      docket.advance(1);
+      const { data } = await claude.use('start_task', { task: id });
+      docket.advance(1);
+      return data.claim_id;
+    };
+    await claude.use('release_task', { claim_id: await start(), note: 'Stop' });
+    await claude.use('ask_owner', { claim_id: await start(), question: 'Which?' });
+    await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'This' });
+    const claim = await start();
+    for (const submission of [1, 2]) {
+      await claude.use('submit_for_review', { claim_id: claim, revision: `r${submission}` });
+      docket.advance(1);
+    }
+    const review = { task: id, submission: 2, reviewer: 'Codex', outcome: 'approve' };
+    await codex.use('record_review', review);
+    const texts = { summary: 'S', how_to_check: 'H', ui_change: false };
+    expect(code(await claude.use('finish_task', { claim_id: claim, ...texts }))).toBe('ok');
+    expect(await changesNow()).toEqual([
+      'Handed the task over: review done',
+      'Submission 1: active review',
+      'Started the work: ready active',
+      'Asked you: active ready',
+      'Started the work: ready active',
+      'Gave the task back: active ready',
+      'Started the work: ready active',
+    ]);
+  });
+
   it('keeps one spelling of a label with any letters', async () => {
     const labels = [['\u010cas'], ['\u010das', 'C\u030cAS'], ['c\u030cas']];
     const tasks = labels.map((names) => ({ project: 'HARB', title: 'T', labels: names }));
