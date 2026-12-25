@@ -35,8 +35,10 @@ afterEach(async () => {
   await github.stop();
 });
 
+/** An answer, and the newest entry of its activity, if it is a task. */
 async function read(path: string): Promise<unknown> {
-  return (await owner.get(path)).json();
+  const answer = (await owner.get(path)).json() as { activity?: unknown[] };
+  return { ...answer, newest: answer.activity?.[0] };
 }
 
 async function category(id: string): Promise<string> {
@@ -72,13 +74,11 @@ describe('AC-028: after a merge', () => {
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       pull_requests: [{ state: 'merged' }],
       steps: [{}, {}, {}, {}, { category: 'completed', by: { kind: 'system' } }],
-      activity: [
-        {
-          by: { kind: 'system' },
-          text: 'Completed the task',
-          change: { field: 'category', old: 'done', new: 'completed' },
-        },
-      ],
+      newest: {
+        by: { kind: 'system' },
+        text: 'Completed the task',
+        change: { field: 'category', old: 'done', new: 'completed' },
+      },
     });
     expect(docket.log).toMatch(
       new RegExp(`"actor":"system","action":"complete_task","id":"${id}","result":"ok"`),

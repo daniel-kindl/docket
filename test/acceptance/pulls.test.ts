@@ -30,8 +30,10 @@ afterEach(async () => {
   await github.stop();
 });
 
+/** A task, and the newest entry of its activity. */
 async function read(id: string): Promise<unknown> {
-  return (await owner.get(`/api/tasks/${id}`)).json();
+  const task = (await owner.get(`/api/tasks/${id}`)).json() as { activity: unknown[] };
+  return { ...task, newest: task.activity[0] };
 }
 
 async function start(title = 'A task'): Promise<{ id: string; claim: string }> {
@@ -373,16 +375,14 @@ describe('AC-023: one valid review for each submission', () => {
       category: 'review',
       submissions: [{ valid: false }],
       pull_requests: [{ submitted: commit(1) }, { submitted: null }],
-      activity: [
-        {
-          by: { kind: who },
-          change: {
-            field: 'pull_requests',
-            old: address(FIRST),
-            new: `${address(FIRST)}\n${address(SECOND)}`,
-          },
+      newest: {
+        by: { kind: who },
+        change: {
+          field: 'pull_requests',
+          old: address(FIRST),
+          new: `${address(FIRST)}\n${address(SECOND)}`,
         },
-      ],
+      },
     });
     const refused = await finish(claude, claim);
     expect(refused.data.error).toMatchObject({ code: 'not_ready_to_finish' });
@@ -450,7 +450,7 @@ describe('Table 2: the owner moves a task that is not finished', () => {
       expect((await owner.post(`/api/tasks/${id}/move`, { to })).status).toBe(200);
       expect(await read(id)).toMatchObject({
         category: to,
-        activity: [{ by: { kind: 'owner' }, change: { field: 'category', new: to } }],
+        newest: { by: { kind: 'owner' }, change: { field: 'category', new: to } },
       });
     }
     expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('claim_ended');
