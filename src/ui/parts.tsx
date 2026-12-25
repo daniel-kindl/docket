@@ -248,12 +248,15 @@ export function DialogButton({
   name = label,
   title,
   className = 'button',
+  shortcut,
   children,
 }: {
   label: string;
   name?: string;
   title: string;
   className?: string;
+  /** The letter that opens the dialog together with Alt. */
+  shortcut?: string;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -266,17 +269,36 @@ export function DialogButton({
       dialog?.close();
     }
   }, [isOpen]);
+  useEffect(() => {
+    if (shortcut === undefined) {
+      return undefined;
+    }
+    const open = (event: KeyboardEvent): void => {
+      // The code, because Alt changes the letter on some keyboards.
+      const isShortcut = event.altKey && !event.ctrlKey && event.code === `Key${shortcut}`;
+      if (isShortcut && document.querySelector('dialog[open]') === null) {
+        event.preventDefault();
+        setIsOpen(true);
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [shortcut]);
   return (
     <>
       <button
         type="button"
         className={className}
-        aria-label={name}
+        aria-label={name === label ? undefined : name}
+        aria-keyshortcuts={shortcut === undefined ? undefined : `Alt+${shortcut}`}
         onClick={() => {
           setIsOpen(true);
         }}
       >
         {label}
+        {shortcut !== undefined && <kbd aria-hidden="true">Alt {shortcut}</kbd>}
       </button>
       <dialog
         ref={dialogRef}
