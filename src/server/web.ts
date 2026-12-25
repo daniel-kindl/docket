@@ -45,7 +45,6 @@ export interface Parts {
   files: ImageFiles;
   github: GitHub;
   backup: Backup;
-
   live: Live;
   log: Log;
   ui: UiFiles;

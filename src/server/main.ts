@@ -113,7 +113,6 @@ function startServer(): void {
   const stop = (): void => {
     const lastCopy = backup.stop();
     watcher.stop();
-
     github.stop();
     notifier.stop();
     live.stop();
