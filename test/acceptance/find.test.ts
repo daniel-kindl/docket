@@ -257,6 +257,17 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
     }).flatMap((word) => [word, `${word}s`]);
   }
 
+  /**
+   * The words that are in the files. They have only the letters of `words`, so it is enough to
+   * search the long runs of those. A search of all bytes blocks the test for so long that the
+   * server closes the idle connection of the agent.
+   */
+  function stored(list: string[]): string[] {
+    const runs = docket.storedBytes().match(/[bcdfghjklmnpqrst]{14,}/g) ?? [];
+    const text = runs.join('\n');
+    return list.filter((word) => text.includes(word));
+  }
+
   it('of long texts, which fill many pages of the index', async () => {
     await prepare();
     const texts = ['a', 'b', 'c', 'd', 'e', 'f'].map((seed) => words(seed, 900));
@@ -269,14 +280,13 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
     }
     const gone = texts.slice(0, 3).flat();
     expect(await search(gone[0] ?? '')).toEqual(['HARB-2']);
+    expect(stored(gone)).toEqual(gone);
     await send('DELETE', '/api/tasks/HARB-2');
-    const bytes = docket.storedBytes();
-    expect(gone.filter((word) => bytes.includes(word))).toEqual([]);
+    expect(stored(gone)).toEqual([]);
     for (const number of [4, 5, 6]) {
       await send('DELETE', `/api/comments/${number}`);
     }
-    const after = docket.storedBytes();
-    expect(texts.flat().filter((word) => after.includes(word))).toEqual([]);
+    expect(stored(texts.flat())).toEqual([]);
     expect(await search('stays')).toEqual(['HARB-1']);
   }, 60_000);
 
@@ -291,9 +301,7 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
       await send('POST', `/api/tasks/${task}/comments`, { text: list.join(' ') });
     }
     await send('DELETE', '/api/tasks/HARB-2');
-    const bytes = docket.storedBytes();
-    const gone = texts.slice(0, 15).flat();
-    expect(gone.filter((word) => bytes.includes(word))).toEqual([]);
+    expect(stored(texts.slice(0, 15).flat())).toEqual([]);
   }, 120_000);
 });
 
