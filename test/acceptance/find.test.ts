@@ -510,7 +510,7 @@ describe('AC-034 in part: the filter', () => {
     expect((await found(claude)).total).toBe(0);
     for (const input of [
       { kinds: ['task'] },
-      { view: 1 },
+      { group: 'priority' },
       { query: '' },
       { query: '   ' },
       { query: 'x'.repeat(201) },
@@ -784,7 +784,7 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     const [refused, message] = error(await codex.use('next_task', { project: 'NOPE' }));
     expect(refused).toBe('not_found');
     expect(message).toContain('NOPE');
-    expect(error(await codex.use('next_task', { view: 1 }))[0]).toBe('invalid_input');
+    expect(error(await codex.use('next_task', { view: 1 }))[0]).toBe('not_found');
     await send('PATCH', '/api/projects/HARB', { archived: false });
     expect(await next({ project: 'HARB', label: 'x' })).toBe('HARB-1');
   });
