@@ -44,6 +44,7 @@
     "build": "run-p build:*",
     "build:server": "tsc -p tsconfig.server.json",
     "build:ui": "vite build",
+    "build:ui-dev": "NODE_ENV=development vite build --mode development --outDir ../../dist/ui-dev",
     "format": "prettier --write .",
     "check": "run-p check:* && npm run build && run-p test:*",
     "check:format": "prettier --check .",

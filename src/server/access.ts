@@ -65,10 +65,14 @@ export class Access {
   }
 
   /**
-   * Returns the token of a new session. It runs without a pause between the count and the check,
-   * so parallel tries cannot pass the limit.
+   * Returns the token of a new session. The transaction keeps parallel tries within the limit,
+   * and a password that changes at the same time ends this session too.
    */
   login(password: string, origin: string): { token: string } | 'wrong' | 'limited' {
+    return this.db.transaction(() => this.tryLogin(password, origin)).immediate();
+  }
+
+  private tryLogin(password: string, origin: string): { token: string } | 'wrong' | 'limited' {
     const now = this.now();
     // The limit lasts 15 minutes from the fifth failure, and a failure counts for 15 minutes.
     this.db

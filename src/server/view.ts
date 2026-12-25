@@ -100,7 +100,9 @@ function moveText(move: Move, isFirst: boolean): string {
     : `Moved to ${categoryName(move.to)}`;
 }
 
-function reviewEntries(review: Review, moves: Move[]): Activity[] {
+type Entry = Omit<Activity, 'number'>;
+
+function reviewEntries(review: Review, moves: Move[]): Entry[] {
   const { by, at, reviewer, findings } = review;
   const verdict = review.outcome === 'approve' ? 'Approved' : 'Requested changes';
   // Docket moves the task in the same transaction, so the time is the same.
@@ -125,7 +127,7 @@ export function toActivity({ moves, submissions, reviews, handover }: History): 
       details: [],
       last: to === 'completed',
     }));
-  const work = submissions.flatMap(({ number, revision, note, by, at }): Activity[] => [
+  const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
     { by, at, text: `Submission ${number}`, details: note === '' ? [revision] : [revision, note] },
     ...reviews
       .filter((review) => review.submission === number)
@@ -135,10 +137,13 @@ export function toActivity({ moves, submissions, reviews, handover }: History): 
     work.push({ by: handover.by, at: handover.at, text: 'Handed the task over', details: [] });
   }
   // The sort is stable. This order decides between entries of the same millisecond.
-  const entries: Activity[] = [
+  const entries: Entry[] = [
     ...own.filter((entry) => !entry.last),
     ...work,
     ...own.filter((entry) => entry.last),
   ].map(({ by, at, text, details }) => ({ by, at, text, details }));
-  return entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).reverse();
+  return entries
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((entry, index) => ({ number: index + 1, ...entry }))
+    .reverse();
 }

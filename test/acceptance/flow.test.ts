@@ -233,6 +233,22 @@ describe('the flow of a task', () => {
     expect((await finish(claim)).data.error.code).toBe('claim_ended');
   });
 
+  it('AC-020 in part: a claim_id does not work with the key of another agent', async () => {
+    const { id, claim, submission } = await toReview('Stolen claim');
+    await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' });
+    const stolen = [
+      await codex.use('submit_for_review', { claim_id: claim, revision: 'x' }),
+      await codex.use('finish_task', {
+        claim_id: claim,
+        summary: 's',
+        how_to_check: 'c',
+        ui_change: false,
+      }),
+    ];
+    expect(stolen.map((result) => result.data.error.code)).toEqual(['claim_ended', 'claim_ended']);
+    expect((await finish(claim)).ok).toBe(true);
+  });
+
   it('a task that the owner completes ends the claim', async () => {
     const { id, claim } = await toReview('Completed early');
     expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);

@@ -33,10 +33,10 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 
 Node 24 or later. Run `npm ci` once, and `npx playwright install chromium` for the browser tests.
 
-| Command                                       | What                                                                         |
-| --------------------------------------------- | ---------------------------------------------------------------------------- |
-| `npm run check`                               | The full gate, as in CI. About 20 seconds                                    |
-| `npm run build`                               | The server and the UI into `dist/`. The tests use this build, so build first |
-| `npx vitest run test/acceptance/flow.test.ts` | One acceptance file                                                          |
-| `npx playwright test -g "queue"`              | One browser test                                                             |
-| `npm run format`                              | Formats all files                                                            |
+| Command                                       | What                                                                                                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run check`                               | The full gate, as in CI. About 20 seconds                                                                                                                                |
+| `npm run build`                               | The server and the UI into `dist/`. The tests use this build, so build first. `dist/ui-dev` has the UI with the development build of React, for the test of its warnings |
+| `npx vitest run test/acceptance/flow.test.ts` | One acceptance file                                                                                                                                                      |
+| `npx playwright test -g "queue"`              | One browser test                                                                                                                                                         |
+| `npm run format`                              | Formats all files                                                                                                                                                        |

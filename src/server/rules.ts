@@ -474,8 +474,8 @@ export class Rules {
       if (claim.category !== 'review' || last === undefined) {
         missing.unshift('the work is not submitted for review');
         next = 'Call submit_for_review, then let another agent review the work.';
-      } else if (last.outcome === null) {
-        missing.unshift(`submission ${last.number} has no review`);
+      } else if (last.outcome !== 'approve') {
+        missing.unshift(`submission ${last.number} has no approval`);
         next = 'Let another agent review the submission and call record_review.';
       }
       if (missing.length > 0) {

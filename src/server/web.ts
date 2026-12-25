@@ -40,7 +40,7 @@ export interface Parts {
 }
 
 interface Env {
-  Variables: { origin: URL };
+  Variables: { origin: URL; actor?: 'owner' };
 }
 
 function refuse(
@@ -92,14 +92,18 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.use(
     bodyLimit({
       maxSize: BODY_LIMIT,
-      onError: (c) => refuse(c, 413, 'too_large', 'The request is too large.'),
+      onError: (c) => {
+        log({ actor: 'unknown', action: 'request', result: 'too_large' });
+        return refuse(c, 413, 'too_large', 'The request is too large.');
+      },
     }),
   );
 
   app.onError((error, c) => {
     if (error instanceof Refusal) {
       const { code, message, task } = error;
-      log({ actor: 'owner', action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
+      const actor = c.get('actor') ?? 'unknown';
+      log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
       return refuse(c, STATUS[code] ?? 409, code, message);
     }
     // The text of an unexpected error can contain data, so the log has its place only.
@@ -188,6 +192,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
       return refuse(c, 401, 'unauthorized', 'Log in first.');
     }
+    c.set('actor', 'owner');
     await next();
     return undefined;
   });

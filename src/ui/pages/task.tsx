@@ -30,8 +30,8 @@ function Steps({ steps }: { steps: Step[] }): JSX.Element {
 function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
   return (
     <ul className="activity" aria-label="Activity">
-      {entries.map(({ by, at, text, details }) => (
-        <li key={`${at} ${text}`}>
+      {entries.map(({ number, by, at, text, details }) => (
+        <li key={number}>
           <span className="entry">
             <ActorLabel actor={by} />
             <span className="muted">
@@ -39,11 +39,7 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
             </span>
           </span>
           <div>{text}</div>
-          {details.map((detail) => (
-            <div key={detail} className="detail muted">
-              {detail}
-            </div>
-          ))}
+          {details.length > 0 && <div className="detail muted">{details.join('\n')}</div>}
         </li>
       ))}
     </ul>

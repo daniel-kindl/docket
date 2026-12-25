@@ -126,6 +126,8 @@ export interface Step {
 }
 
 export interface Activity {
+  /** Its place in the activity of the task, from 1. */
+  number: number;
   by: Actor;
   at: string;
   text: string;

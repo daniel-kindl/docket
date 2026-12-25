@@ -296,4 +296,27 @@ describe('start and log', () => {
     );
     expect(docket.log).not.toMatch(/marker-/);
   });
+
+  it('AC-068 in part: does not log a refused login as the owner', async () => {
+    const own = await Docket.start();
+    try {
+      const visitor = new Owner(own, own.origin);
+      expect((await visitor.post('/api/login', {})).status).toBe(400);
+      const large = await visitor.post('/api/login', { password: 'x'.repeat(5 * 1024 * 1024) });
+      expect(large.status).toBe(413);
+      // The log comes through a pipe, so it can arrive after the answer.
+      await expect.poll(() => own.log).toContain('too_large');
+      const entries = own.log
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(entries).toMatchObject([
+        { actor: 'system', action: 'start' },
+        { actor: 'unknown', result: 'invalid_input' },
+        { actor: 'unknown', result: 'too_large' },
+      ]);
+    } finally {
+      await own.stop();
+    }
+  });
 });
