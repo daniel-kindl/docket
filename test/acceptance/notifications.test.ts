@@ -111,6 +111,24 @@ it('AC-052: sends the message of a question that was answered while another one 
     .toEqual([first, first, second].map((id) => `${id} needs you`));
 });
 
+it('AC-052: shows the failure also when the question was answered before it', async () => {
+  await open(ntfy.env);
+  ntfy.answers = [500, 500, 500];
+  const id = await ask();
+  await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'A' });
+  const activity = async (): Promise<unknown> =>
+    ((await owner.get(`/api/tasks/${id}`)).json() as { activity: unknown }).activity;
+  expect(await activity()).toMatchObject([{}, { text: 'Asked you' }, {}, {}]);
+  await expect
+    .poll(activity, { timeout: 10_000 })
+    .toMatchObject([
+      { text: 'Answered' },
+      { text: 'Asked you. The notification failed', details: ['Marker question?'] },
+      {},
+      {},
+    ]);
+});
+
 it('AC-052: needs an HTTPS address for the link', async () => {
   await open({});
   const env = { ...ntfy.env, DOCKET_ORIGINS: 'http://localhost:8420' };
