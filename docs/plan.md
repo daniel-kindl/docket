@@ -10,7 +10,7 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 71 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
+All 72 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |

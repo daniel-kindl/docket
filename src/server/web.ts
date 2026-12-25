@@ -288,11 +288,11 @@ export function createWeb(parts: Parts): Hono<Env> {
 
   app.use(async (c, next) => {
     if (!isOwner(c)) {
-      if (!c.req.path.startsWith('/api/')) {
+      if (login && !c.req.path.startsWith('/api/')) {
         return c.redirect('/login');
       }
       log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
-      return refuse(c, 401, 'unauthorized', 'Log in first.');
+      return refuse(c, 401, 'unauthorized', login ? 'Log in first.' : 'A key works for MCP only.');
     }
     c.set('actor', 'owner');
     await next();
