@@ -24,13 +24,22 @@ function refuseItem(task: string, field: string, id: number, problem: string): n
   );
 }
 
-/** An item with its ID and the same text stays the same. Another text makes it a new, open one. */
+/**
+ * An item with its ID and the same text stays the same. Another text makes it a new, open one.
+ * An item without an ID is the one with the same text that no other item names, or a new one.
+ */
 export function editChecklist(task: string, before: Checklist, edited: EditedItem[]): Checklist {
   let { lastItem } = before;
   const seen = new Set<number>();
+  const named = new Set(edited.map(({ id }) => id));
+  const free = before.items.filter((item) => !named.has(item.id));
   const items = edited.map(({ id, text, done }): ChecklistItem => {
     if (id === undefined) {
-      return { id: ++lastItem, text, done: done ?? false };
+      const same = free.find((item) => item.text === text);
+      if (same !== undefined) {
+        free.splice(free.indexOf(same), 1);
+      }
+      return { id: same?.id ?? ++lastItem, text, done: done ?? same?.done ?? false };
     }
     const old = before.items.find((item) => item.id === id);
     if (old === undefined) {
@@ -58,6 +67,10 @@ export function tickItems(task: string, items: ChecklistItem[], ticks: number[])
 
 export function checklistText(items: ChecklistItem[]): string {
   return items.map(({ text, done }) => `[${done ? 'x' : ' '}] ${text}`).join('\n');
+}
+
+export function uniqueLinks(links: TaskLink[]): TaskLink[] {
+  return [...new Map(links.map((link) => [linksText([link]), link])).values()];
 }
 
 export function linksText(links: TaskLink[]): string {

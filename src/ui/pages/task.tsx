@@ -124,13 +124,12 @@ function LinkedTasks({ title, tasks }: { title: string; tasks: LinkedTask[] }): 
 }
 
 function Links({ links }: { links: TaskLink[] }): JSX.Element {
-  const unique = new Map(links.map((link) => [`${link.url} ${link.label}`, link]));
   return (
     <section>
       <h2>Links</h2>
       <ul className="links">
-        {[...unique].map(([key, { url, label }]) => (
-          <li key={key}>
+        {links.map(({ url, label }) => (
+          <li key={`${url} ${label}`}>
             <OutsideLink href={url}>{label === '' ? url : label}</OutsideLink>
           </li>
         ))}

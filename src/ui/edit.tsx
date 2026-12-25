@@ -390,7 +390,7 @@ export function Checklist({ task }: { task: Task }): JSX.Element {
       <h2>
         Checklist{' '}
         <span className="muted">
-          {task.checklist.filter((item) => item.done).length} of {task.checklist.length}
+          {task.checked.done} of {task.checked.total}
         </span>
       </h2>
       <ul className="checklist">

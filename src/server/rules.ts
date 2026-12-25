@@ -28,7 +28,14 @@ import {
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
 import type { Clock } from './clock.ts';
-import { checklistText, editChecklist, findCycle, linksText, tickItems } from './content.ts';
+import {
+  checklistText,
+  editChecklist,
+  findCycle,
+  linksText,
+  tickItems,
+  uniqueLinks,
+} from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import {
@@ -349,7 +356,7 @@ export class Rules {
             JSON.stringify(checklist.items),
             checklist.lastItem,
             JSON.stringify(this.spellLabels(task.project, task.labels ?? [])),
-            JSON.stringify(task.links ?? []),
+            JSON.stringify(uniqueLinks(task.links ?? [])),
           );
         this.recordMove(id, category, doer, null, at);
         return { id, ...(task.ref === undefined ? {} : { ref: task.ref }), category };
@@ -504,15 +511,14 @@ export class Rules {
       value: string | null,
       show: (stored: string) => string = (stored) => stored,
     ): void => {
-      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
-      // The same items with other IDs are no change: the old ones stay.
-      if (change.old === change.new) {
+      if (value === row[field]) {
         return;
       }
       this.db.prepare(`UPDATE tasks SET ${field} = ? WHERE id = ?`).run(value, id);
       if (field === 'title' || field === 'description' || field === 'checklist') {
         this.db.prepare('UPDATE tasks SET version = ? WHERE id = ?').run(row.version + 1, id);
       }
+      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
       this.recordChange(id, change, doer, claim, at);
     };
     const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
@@ -545,7 +551,7 @@ export class Rules {
       );
     }
     if (links !== undefined) {
-      save('links', JSON.stringify(links ?? []), (stored) =>
+      save('links', JSON.stringify(uniqueLinks(links ?? [])), (stored) =>
         linksText(JSON.parse(stored) as TaskLink[]),
       );
     }
@@ -718,13 +724,23 @@ export class Rules {
         by: toActor(change),
         at: change.at,
       }));
-    const history = { moves, notes, submissions, reviews, handovers, questions, changes };
+    const checklist = JSON.parse(row.checklist) as ChecklistItem[];
+    const history = {
+      moves,
+      notes,
+      submissions,
+      reviews,
+      handovers,
+      questions,
+      changes,
+    };
     return {
       ...toRow(row, now),
       project: { key: row.project, name: row.project_name },
       version: row.version,
       description: row.description,
-      checklist: JSON.parse(row.checklist) as ChecklistItem[],
+      checklist,
+      checked: { done: checklist.filter((item) => item.done).length, total: checklist.length },
       labels: JSON.parse(row.labels) as string[],
       links: JSON.parse(row.links) as TaskLink[],
       blocked_by: this.listBlockers(id),

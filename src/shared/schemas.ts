@@ -59,7 +59,11 @@ const link = z.strictObject({
 });
 const newItem = z.strictObject({ text: name(300), done: z.boolean().optional() });
 const editedItem = newItem.extend({
-  id: z.int().positive().optional().describe('Of an item that the task has. Without it, a new one'),
+  id: z
+    .int()
+    .positive()
+    .optional()
+    .describe('Of an item that the task has. Without it, the one with the same text, or a new one'),
 });
 // A refused edit returns the title, the description and the checklist in one answer.
 const CHECKLIST_SPACE = 5_000;
@@ -448,6 +452,7 @@ export interface Task extends TaskRow {
   version: number;
   description: string;
   checklist: ChecklistItem[];
+  checked: { done: number; total: number };
   labels: string[];
   links: TaskLink[];
   blocked_by: LinkedTask[];
