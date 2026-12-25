@@ -4,7 +4,8 @@ import type { ErrorCode } from '../src/server/errors.ts';
 import type { ToolName } from '../src/shared/schemas.ts';
 
 export const TOOL_ERRORS: Record<ToolName, readonly ErrorCode[]> = {
-  next_task: ['invalid_input'],
+  next_task: ['invalid_input', 'not_found'],
+  find: ['invalid_input', 'not_found'],
   start_task: ['invalid_input', 'not_found', 'not_startable', 'already_claimed'],
   get_task: ['invalid_input', 'not_found'],
   create_tasks: ['invalid_input', 'not_found', 'cycle', 'request_id_reused'],

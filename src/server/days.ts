@@ -75,6 +75,14 @@ export class Days {
     return { from, to: this.add(from, 6) };
   }
 
+  /** A whole month, a number of months after the one of this day. */
+  monthOf(day: string, shift: number): Period {
+    const [year = 0, month = 0] = day.split('-').map(Number);
+    const at = (months: number, date: number): string =>
+      new Date(Date.UTC(year, month - 1 + months, date)).toISOString().slice(0, 10);
+    return { from: at(shift, 1), to: at(shift + 1, 0) };
+  }
+
   /** How many days a period has, with its first and its last one. */
   count({ from, to }: Period): number {
     return Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;

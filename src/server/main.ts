@@ -82,7 +82,7 @@ function startServer(): void {
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
   const files = new ImageFiles(config.files);
-  const rules = new Rules(db, now, files, new TimeLog(db, config.days), () => {
+  const rules = new Rules(db, now, files, new TimeLog(db, config.days), config.days, () => {
     notifier.wake();
     live.changed();
   });

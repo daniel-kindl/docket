@@ -438,6 +438,59 @@ const MIGRATIONS = [
   );
   CREATE INDEX tasks_by_status ON tasks (status);
   `,
+  `
+  -- The words that find searches: one entry for the title and description of a task, one for each
+  -- comment and one for each file name of an image. The rowid is the number of the source times 8
+  -- plus its kind (task 0, comment 1, image 2), so that an entry is found without a scan.
+  CREATE VIRTUAL TABLE search USING fts5(
+    text, task UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
+  );
+  -- secure_delete alone leaves deleted words in the index (SPEC.md, R-006).
+  INSERT INTO search (search, rank) VALUES ('secure-delete', 1);
+
+  CREATE TRIGGER search_new_task AFTER INSERT ON tasks BEGIN
+    INSERT INTO search (rowid, text, task)
+      VALUES (new.row * 8, new.title || char(10) || new.description, new.row);
+  END;
+  CREATE TRIGGER search_task_text AFTER UPDATE OF title, description ON tasks
+  WHEN old.title IS NOT new.title OR old.description IS NOT new.description BEGIN
+    UPDATE search SET text = new.title || char(10) || new.description WHERE rowid = new.row * 8;
+  END;
+  CREATE TRIGGER search_deleted_task AFTER DELETE ON tasks BEGIN
+    DELETE FROM search WHERE rowid = old.row * 8;
+  END;
+
+  CREATE TRIGGER search_new_comment AFTER INSERT ON comments BEGIN
+    INSERT INTO search (rowid, text, task)
+      VALUES (new.number * 8 + 1, new.text, (SELECT row FROM tasks WHERE id = new.task));
+  END;
+  CREATE TRIGGER search_comment_text AFTER UPDATE OF text ON comments BEGIN
+    UPDATE search SET text = new.text WHERE rowid = new.number * 8 + 1;
+  END;
+  CREATE TRIGGER search_deleted_comment AFTER DELETE ON comments BEGIN
+    DELETE FROM search WHERE rowid = old.number * 8 + 1;
+  END;
+
+  CREATE TRIGGER search_new_image AFTER INSERT ON images BEGIN
+    INSERT INTO search (rowid, text, task)
+      VALUES (new.number * 8 + 2, new.name, (SELECT row FROM tasks WHERE id = new.task));
+  END;
+  CREATE TRIGGER search_image_name AFTER UPDATE OF name ON images BEGIN
+    UPDATE search SET text = new.name WHERE rowid = new.number * 8 + 2;
+  END;
+  CREATE TRIGGER search_deleted_image AFTER DELETE ON images BEGIN
+    DELETE FROM search WHERE rowid = old.number * 8 + 2;
+  END;
+
+  INSERT INTO search (rowid, text, task)
+    SELECT row * 8, title || char(10) || description, row FROM tasks;
+  INSERT INTO search (rowid, text, task)
+    SELECT comments.number * 8 + 1, comments.text, tasks.row
+    FROM comments JOIN tasks ON tasks.id = comments.task;
+  INSERT INTO search (rowid, text, task)
+    SELECT images.number * 8 + 2, images.name, tasks.row
+    FROM images JOIN tasks ON tasks.id = images.task;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

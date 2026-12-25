@@ -279,6 +279,22 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
     expect(texts.flat().filter((word) => after.includes(word))).toEqual([]);
     expect(await search('stays')).toEqual(['HARB-1']);
   }, 60_000);
+
+  // With fewer and shorter texts, the index can keep no word also without a new index.
+  it('of thirty long comments, of which the half goes with its task', async () => {
+    await prepare();
+    await owner.task('HARB', 'Goes');
+    // The dash keeps the words of text 1 apart from the ones of text 10.
+    const texts = Array.from({ length: 30 }, (_, index) => words(`s${index}-`, 900));
+    for (const [index, list] of texts.entries()) {
+      const task = index < 15 ? 'HARB-2' : 'HARB-1';
+      await send('POST', `/api/tasks/${task}/comments`, { text: list.join(' ') });
+    }
+    await send('DELETE', '/api/tasks/HARB-2');
+    const bytes = docket.storedBytes();
+    const gone = texts.slice(0, 15).flat();
+    expect(gone.filter((word) => bytes.includes(word))).toEqual([]);
+  }, 120_000);
 });
 
 /**

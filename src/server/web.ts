@@ -365,6 +365,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_status', key, `status-${number}`);
     return c.json({});
   });
+  app.get('/api/find', (c) => {
+    const { query, filter, limit } = readInput(webInputs.find, c.req.query());
+    const { ids, opens } = rules.find({ query, filter });
+    return c.json({ tasks: rules.listRows(ids.slice(0, limit)), total: ids.length, opens });
+  });
   app.get('/api/board', (c) => c.json(rules.getBoard()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
   app.post('/api/workspaces', async (c) => {
