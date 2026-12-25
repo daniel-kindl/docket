@@ -21,7 +21,7 @@ The flow:
 1. next_task gives you the most urgent task and a secret claim_id. Keep the claim_id. The next steps need it. start_task does the same for a task that you name.
 2. Do the work as the task and the rules of the project say. Read the notes of earlier agents first. Save what the next agent must know with log_progress.
 3. submit_for_review names the exact revision, such as a full commit hash.
-4. Let another agent review that revision, for example a subagent with a fresh context. Do not review your own work. The reviewer reads the task with get_task and saves the result with record_review.
+4. Let another agent review that revision, for example a subagent with a fresh context. Do not review your own work. The reviewer reads the task with get_task and saves the result with record_review. If it has no access to Docket, give it the task and the revision, and record its result under its name, exactly as it said.
 5. After a request for changes, fix the findings and go back to step 3. An approval counts only for the submission that was reviewed.
 6. finish_task hands the task over with a summary and the steps to check it.
 
