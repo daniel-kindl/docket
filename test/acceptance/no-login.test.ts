@@ -42,6 +42,8 @@ it('AC-072: an agent still needs a key for MCP, and a key opens no web route', a
   const { key } = await owner.key('Codex');
   const headers = { authorization: `Bearer ${key}`, origin: docket.origin };
   expect((await docket.call('/api/home', { headers })).status).toBe(401);
+  // A redirect to the login would lead back here.
+  expect((await docket.call('/', { headers })).status).toBe(401);
   const body = { name: 'Evil', key: 'EVIL' };
   expect((await docket.call('/api/projects', { method: 'POST', body, headers })).status).toBe(401);
   expect((await owner.get('/api/projects')).text).not.toContain('EVIL');
