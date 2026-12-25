@@ -104,6 +104,49 @@ describe('AC-012 in part: notes for the next agent', () => {
     expect(page.activity).toHaveLength(32);
   });
 
+  it('AC-015 in part: the longest inputs still fit into one answer, with the newest note', async () => {
+    const quotes = (count: number): string => '"'.repeat(count);
+    await owner.project(quotes(100), 'LONG');
+    const task = { project: 'LONG', title: quotes(200) };
+    const long = { ...task, description: quotes(5_000) };
+    const created = await claude.use('create_tasks', { tasks: [long] });
+    const { id } = created.data.tasks[0];
+    await claude.use('move_task', { task: id, to: 'ready' });
+    const { claim_id: claim } = (await claude.use('next_task')).data;
+    await claude.use('log_progress', { claim_id: claim, note: quotes(1_000) });
+    const handIn = { claim_id: claim, revision: quotes(200), note: quotes(500) };
+    expect(code(await claude.use('submit_for_review', handIn))).toBe('ok');
+    const review = {
+      task: id,
+      submission: 1,
+      reviewer: quotes(100),
+      outcome: 'request_changes',
+      findings: Array.from({ length: 10 }, () => quotes(200)),
+    };
+    expect(code(await codex.use('record_review', review))).toBe('ok');
+    docket.advance(120);
+    for (const answer of [await codex.use('get_task', { task: id }), await takeOver(codex, id)]) {
+      expect(answer.data.task?.description).toBe(quotes(5_000));
+      expect(answer.data.notes).toHaveLength(1);
+      expect(JSON.stringify(answer.data).length).toBeLessThanOrEqual(20_000);
+    }
+
+    // One character more, or a character that needs more space, is refused with the field.
+    const refused: [string, Record<string, unknown>, string][] = [
+      ['create_tasks', { tasks: [{ ...task, description: quotes(5_001) }] }, 'description'],
+      ['create_tasks', { tasks: [{ ...task, title: 'Two\nlines' }] }, 'title'],
+      ['log_progress', { claim_id: claim, note: quotes(1_001) }, 'note'],
+      ['submit_for_review', { ...handIn, note: quotes(501) }, 'note'],
+      ['submit_for_review', { ...handIn, revision: 'a\u0001b' }, 'revision'],
+      ['record_review', { ...review, findings: Array(11).fill(quotes(200)) }, 'findings'],
+    ];
+    for (const [name, input, field] of refused) {
+      const { data } = await claude.use(name, input);
+      expect(data.error).toMatchObject({ code: 'invalid_input' });
+      expect(data.error.message).toContain(field);
+    }
+  });
+
   it('needs a claim_id, which no answer repeats', async () => {
     const { id, claim } = await claimNew('Secret');
     const second = await Agent.connect(docket, claudeKey);

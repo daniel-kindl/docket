@@ -10,6 +10,16 @@ export type Priority = (typeof PRIORITIES)[number];
 
 const line = (max: number): z.ZodString => z.string().trim().min(1).max(max);
 const text = (max: number): z.ZodString => z.string().max(max);
+/** The space of a value in a JSON answer. A quote or a line break needs two characters. */
+const space = (value: unknown): number => JSON.stringify(value).length - 2;
+// An answer to an agent has at most 20,000 characters (SPEC.md, R-015). These limits make the
+// longest task, submission, review and note fit into one.
+const name = (max: number): z.ZodString =>
+  line(max).refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value), 'must be one line of plain text');
+const limited = (schema: z.ZodString, max: number): z.ZodString =>
+  schema.refine((value) => space(value) <= max, {
+    error: `must have at most ${max} characters. A quote, a backslash or a line break counts as two`,
+  });
 
 const taskId = z
   .string()
@@ -25,12 +35,15 @@ const claimId = z
   .max(100)
   .describe('The secret claim_id that next_task or start_task gave you');
 const dueDate = z.iso.date().describe('Calendar day, such as 2027-01-31');
-const note = line(1_000);
+const note = limited(line(1_000), 2_000);
+
+// Ten findings of 400 characters, with the quotes and commas around them.
+const FINDINGS_SPACE = 4_100;
 
 const newTask = z.strictObject({
   project: projectKey,
-  title: line(200),
-  description: text(10_000).optional().describe('Markdown'),
+  title: name(200),
+  description: limited(text(10_000), 10_000).optional().describe('Markdown'),
   priority: z.enum(PRIORITIES).optional().describe('Default: normal'),
   due: dueDate.optional(),
 });
@@ -56,20 +69,25 @@ export const toolInputs = {
   }),
   submit_for_review: z.strictObject({
     claim_id: claimId,
-    revision: line(200).describe('Exactly what to review, such as a full commit hash'),
-    note: text(1_000).optional().describe('What the reviewer must know'),
+    revision: name(200).describe('Exactly what to review, such as a full commit hash'),
+    note: limited(text(1_000), 1_000).optional().describe('What the reviewer must know'),
   }),
   record_review: z
     .strictObject({
       task: taskId,
       submission: z.int().positive().describe('Number of the submission that was reviewed'),
-      reviewer: line(100).describe('Who did the review'),
+      reviewer: name(100).describe('Who did the review'),
       outcome: z.enum(['approve', 'request_changes']),
       findings: z
         .array(line(400))
         .max(20)
+        .refine((findings) => space(findings) <= FINDINGS_SPACE, {
+          error: 'must have at most 4000 characters together',
+        })
         .optional()
-        .describe('Required with request_changes. One problem in each entry'),
+        .describe(
+          'Required with request_changes. One problem in each entry, 4000 characters together',
+        ),
     })
     .refine((review) => review.outcome === 'approve' || (review.findings ?? []).length > 0, {
       path: ['findings'],
@@ -85,10 +103,10 @@ export const toolInputs = {
 export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
 
-const keyName = z.strictObject({ name: line(40) });
+const keyName = z.strictObject({ name: name(40) });
 export const webInputs = {
   login: z.strictObject({ password: z.string().max(1_000) }),
-  project: z.strictObject({ name: line(100), key: projectKey }),
+  project: z.strictObject({ name: name(100), key: projectKey }),
   // An empty date field of a form sends an empty text.
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),

@@ -71,7 +71,7 @@ interface Outcome {
 
 // SPEC.md, R-015: an answer has at most 20,000 characters. The claim_id and the next step need
 // some of them.
-const ANSWER_LIMIT = 20_000 - 1_000;
+const ANSWER_LIMIT = 20_000 - 500;
 
 /** The newest notes that fit into this many characters. */
 function newestNotes(notes: Note[], limit: number): Note[] {
