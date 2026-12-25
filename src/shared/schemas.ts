@@ -710,6 +710,8 @@ export interface Home {
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
+  /** Whether the pages need a login. */
+  login: boolean;
   github: GitHubProblem | null;
   /** Without a folder for the daily copies, there is no state. */
   backup: BackupState | null;

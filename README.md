@@ -22,7 +22,7 @@ You need Docker with Compose, or Podman. The image is for x86-64 and needs no AV
 
    With Podman without root, use `podman` and `podman-compose` in the place of `docker` and `docker compose`, and run `export PODMAN_USERNS=keep-id` first. Without it, the container cannot write to your folders.
 
-3. Set your password, and start Docket:
+3. Set your password, and start Docket. Without a [login](#without-a-login), you need no password:
 
    ```sh
    docker compose run --rm docket set-password
@@ -32,6 +32,12 @@ You need Docker with Compose, or Podman. The image is for x86-64 and needs no AV
 4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Keys**, and [connect it](#connect-an-agent).
 
 The port is open to your home network, also when a firewall such as `ufw` runs, because Docker goes around it. Plain HTTP sends the password and the keys without encryption.
+
+### Without a login
+
+With `DOCKET_LOGIN: 'off'` in `compose.yaml`, the pages open without a password. Then each device and each program that reaches the port can do all that you can: read each task, complete and delete tasks, and create keys. An agent on your network could accept its own work, and the history would show it as yours. Use this only in a network where you trust each device. It applies to all addresses of `DOCKET_ORIGINS`.
+
+Agents still need a key, because the key says who did what. Docket still refuses requests from other websites.
 
 ### HTTPS through Tailscale
 
@@ -109,6 +115,7 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 | `DOCKET_DATA`              | `.data`                  | Folder for the database and the images                                                                                              |
 | `DOCKET_LISTEN`            | `127.0.0.1:8420`         | Address and port                                                                                                                    |
 | `DOCKET_ORIGINS`           | `http://localhost:8420`  | Each address under which you open Docket, with commas between them. Docket refuses all others                                       |
+| `DOCKET_LOGIN`             | `on`                     | `off` opens the pages [without a password](#without-a-login)                                                                        |
 | `DOCKET_NTFY_FILE`         | none                     | File with one [ntfy](https://ntfy.sh) address, such as `https://ntfy.sh/<topic>`. Docket then sends a message when a task needs you |
 | `DOCKET_GITHUB_TOKEN_FILE` | none                     | File with a GitHub token that can read your pull requests                                                                           |
 | `DOCKET_GITHUB_API`        | `https://api.github.com` | Address of the GitHub API                                                                                                           |

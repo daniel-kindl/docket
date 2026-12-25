@@ -55,14 +55,16 @@ function Shell({ children }: { children: ReactNode }): JSX.Element {
         <NavLink href="/keys" isCurrent={path === '/keys'}>
           Keys
         </NavLink>
-        <button
-          type="button"
-          onClick={() => {
-            logout.mutate();
-          }}
-        >
-          Log out
-        </button>
+        {data?.login === true && (
+          <button
+            type="button"
+            onClick={() => {
+              logout.mutate();
+            }}
+          >
+            Log out
+          </button>
+        )}
       </nav>
       <main>{children}</main>
     </div>

@@ -2,11 +2,11 @@
 
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
-- Specification version: 0.9
+- Specification version: 0.10
 - Status: APPROVED
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-25
-- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, and for the one change of version 0.9
+- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet
 - Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`
 - Approved snapshot: commit `1248535`
 - Supersedes: version 0.8
@@ -72,13 +72,14 @@ Owner decisions (session of 2026-12-24 and 2026-12-25):
 - D-013: V1 has saved views with the layouts board, list, calendar and roadmap. The roadmap shows milestones. The calendar shows plans and past work.
 - D-014: V1 has the Dump. An item is material, never permission to start work. Only a task in Ready is. Agents add, edit, archive and restore items, but never delete them. Docket saves a link with its page title only. Each file can have up to about 25 MB.
 - D-015: The interface for agents, with its workflows and tools, is made for agents first. The UI is made for the owner first. The same rules apply to both.
-- D-016: Agents connect through MCP only, with one key for each client. The owner logs in with a password.
+- D-016: Agents connect through MCP only, with one key for each client. The owner logs in with a password, or turns the login off (D-023).
 - D-017: Docket is reachable through Tailscale with HTTPS and on the home LAN with plain HTTP. The owner accepts that the password and the keys cross the LAN unencrypted.
 - D-018: The stack is TypeScript on Node LTS, Hono, Zod, the official MCP SDK, SQLite through `better-sqlite3` with plain SQL, React, Vite, TanStack Query, plain CSS, server-sent events, and Pragmatic drag and drop if it passes a test on the owner's phone.
 - D-019: The name is Docket. The repository is public, under Apache-2.0. Docket serves one owner.
 - D-020 (2026-12-25): Docket has skill files that teach agents how to use it. They have the same version as the app.
 - D-021 (2026-12-25): The UI, the logs and each other record show whether the owner or an agent did something.
 - D-022 (2026-12-25): Agents get more control. They move tasks from Backlog to Ready, complete tasks where the owner allows it for the project, change and reopen finished tasks, set up workspaces, statuses and saved views, and manage the Dump. Only the owner deletes, manages keys, and decides where agents may complete tasks.
+- D-023 (2026-12-25): The owner uses no password on the home LAN. Docket has a setting that turns the login off. It is on by default.
 
 Assumptions. The approval of this specification confirms them.
 
@@ -106,7 +107,7 @@ Blockers: none
 
 ## 5. Requirements and constraints
 
-Terms: The **owner** is the one person who logs in. An **agent** is a client with a key. A **claim** is the right of one agent session to work on one task. A task is **startable** when it is in Ready, has no unsolved blocker, has no open question, and its project is not archived. A **returned** task is one that the owner sent back or whose question they answered. It stays returned until its next claim or until it leaves Ready. A task that an agent reopened is not a returned task. A **submission** is one hand-in for review. It has a number and names the exact revisions: the head commit of each linked pull request, which Docket reads from GitHub, or a text that the agent gives, such as a commit or a document version, when none is linked. A task is **live** until it is Completed or Cancelled.
+Terms: The **owner** is the one person who uses the UI. An **agent** is a client with a key. A **claim** is the right of one agent session to work on one task. A task is **startable** when it is in Ready, has no unsolved blocker, has no open question, and its project is not archived. A **returned** task is one that the owner sent back or whose question they answered. It stays returned until its next claim or until it leaves Ready. A task that an agent reopened is not a returned task. A **submission** is one hand-in for review. It has a number and names the exact revisions: the head commit of each linked pull request, which Docket reads from GitHub, or a text that the agent gives, such as a commit or a document version, when none is linked. A task is **live** until it is Completed or Cancelled.
 
 Unless a criterion says otherwise, it is proved against the running server, through MCP calls and a real browser, with a fake GitHub, a fake ntfy and a clock that the test can move (C-005).
 
@@ -291,6 +292,7 @@ Table 4. Error codes.
 
 - R-053: Each request to the MCP endpoint needs a valid key as a Bearer token. The owner creates, names, lists and revokes keys in the UI. A key is shown once, and only its hash is stored. Each key also has a public key number, which never changes and is never used again. Two keys cannot have the same name, also when one is revoked. AC-053: No key, a wrong key and a revoked key get HTTP 401; a new key works without a restart; a new or renamed key cannot take the name of another active or revoked key; the database does not contain the key text. Trace: R-053 -> AC-053 -> integration test.
 - R-054: The UI, its web API and all files need the owner's login, except the login page and the one-time addresses of R-058. The password is set with a command on the server and stored only as a slow, salted hash. A session ends after 30 days without use, on logout, and when the password changes. After 5 wrong passwords in 15 minutes, the login refuses more tries for 15 minutes. AC-054: Without a session, each other page, web API route and file address gives no content; each end of a session and the limit work as described. Trace: R-054 -> AC-054 -> integration test over all routes.
+- R-072: With the setting `DOCKET_LOGIN=off`, the UI, its web API and its files need no login, and each request there is from the owner. R-054 then does not apply. Agents still need a key for MCP, a request with a key on the web API is refused, and R-056 applies without its rules for sessions. The setting is `on` by default, and each other value stops the start. AC-072: With `off`, the pages open without a password, offer no logout, and the owner completes a task; MCP without a key and a key on the web API each get HTTP 401; a change from another site and another `Host` are refused; without the setting, the pages need the login. Trace: R-072 -> AC-072 -> integration and browser test.
 - R-055: A key gives access to MCP only, and a session to the UI only. A one-time address needs neither. AC-055: A key on the web API and a session cookie on the MCP endpoint each get HTTP 401; a client with a key and without cookies uploads a screenshot and downloads a file. Trace: R-055 -> AC-055 -> integration test.
 - R-056: Docket answers only under its configured addresses. It refuses other `Host` values, a changing web request whose `Origin` is missing, `null` or not one of these addresses, and an MCP request with an `Origin` header. One-time addresses follow R-058 instead. Session cookies are not readable by scripts, are not sent with changing requests from other sites, and are HTTPS-only on the HTTPS address. The HTTPS and the LAN address have separate sessions. AC-056: Each refused case gets an error and changes nothing; login works on both addresses; the cookie attributes are as stated; a session of one address is refused on the other, in both directions. Trace: R-056 -> AC-056 -> integration test.
 - R-057: Text and files cannot run code in the owner's browser or load content from other servers. Markdown shows no raw HTML, and images from other servers appear as links. Only PNG, JPEG, GIF and WebP files, checked by their content, are shown in the page. All others, such as SVG and HTML, are only downloaded, also when their address is opened directly. AC-057: A set of attack texts and files, saved through each text field and upload, runs no script and causes no request to another server in a real browser; the direct address of an HTML file, an SVG file and an HTML file named `.png` starts a download. Trace: R-057 -> AC-057 -> browser test.
@@ -317,6 +319,7 @@ Table 4. Error codes.
 - C-009: Known limit. An agent can edit a task after the owner wrote it, also its goal. The history shows it, and Docket shows on a Done or Completed task whether agents changed the title or description, also after the hand-over.
 - C-010: A Ready task is the OK to do that work, also when an agent moved it there. It is not an OK for what the owner's agent rules forbid, such as a merge, a release or a deployment. The server instructions say this.
 - C-011: Known limit. An agent can turn text from a saved web page into a task and move it to Ready, and another agent then does it. The mark of R-019 and the instructions warn agents, but nothing stops it. The history shows which key did it.
+- C-012: Known limit. With the login off, each device and each agent that reaches the port can act as the owner, also complete its own task. The history then shows the owner. The owner accepts this on the home LAN.
 
 ## 6. High-level architecture and codebase context
 
@@ -345,7 +348,7 @@ The order does not reduce the scope: V1 is complete when all eight are.
 
 ## 8. Evidence-based definition of done
 
-- Each criterion AC-001 to AC-071 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
+- Each criterion AC-001 to AC-072 has passed on one commit, with the evidence that its trace names. A passing API call alone is no evidence for a stored change: the tests read the state again after a restart or a reload.
 - The runs with real clients (AC-014, AC-065, AC-066), on the phone (AC-044, AC-046) and on the home server (AC-062, AC-063) are recorded with the date and the versions.
 - An independent review of the final revision has no open finding.
 - The owner has completed one real task of a real project through Docket.
@@ -363,3 +366,4 @@ The order does not reduce the scope: V1 is complete when all eight are.
 | 0.7 | APPROVED | Claude Opus 5.6, 2026-12-25 | Findings of the review of 0.6: key numbers, claim numbers, log after a deletion | commit `72aaa81` | Codex (GPT-6.3 Astra), 2026-12-25, READY FOR OWNER APPROVAL | Daniel Kindl, 2026-12-25, commit `eabafd1` |
 | 0.8 | APPROVED | Claude Opus 5.6, 2026-12-25 | Agents get more control, at the owner's request: D-022, R-069 to R-071, C-011. Changed: R-022, R-023, R-028, D-006, D-007, D-012, D-014, A-007, A-008, A-014, A-017, A-018, Tables 1 to 3, R-001, R-003, R-012, R-034, R-040, R-045, R-048, R-050, R-058, R-064, R-067, C-009, C-010 | commit `1248535` | Codex (GPT-6.3 Astra), 2026-12-25, three rounds, SPEC.md without an open finding at `a8fe9f7` | Daniel Kindl, 2026-12-25, commit `1248535` |
 | 0.9 | APPROVED | Claude Opus 5.6, 2026-12-25 | R-047: no preview for an interlaced image that needs more than 250 MB to decode. Making the largest one took 545 MB, and R-062 allows 512 MB | the commit that adds this row | with slice 6 | Daniel Kindl, 2026-12-25, in the Claude Code session |
+| 0.10 | APPROVED | Claude Opus 5.6, 2026-12-25 | No password on the LAN, at the owner's request: D-023, R-072, C-012. Changed: D-016 | the commit that adds this row | with the change | Daniel Kindl, 2026-12-25, in the Claude Code session: "I dont want to use any password, its on LAN". They have not read the wording yet |
