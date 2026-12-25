@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.7, APPROVED, commit `eabafd1`.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.8, DRAFT. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -10,22 +10,22 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 68 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
+All 71 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |
 | 1 | AC-010, AC-053, AC-056 |
-| 4 | AC-024, AC-027, AC-042, AC-052 |
+| 4 | AC-024, AC-027, AC-042, AC-052, AC-070 |
 | 5 | AC-005, AC-007, AC-017, AC-018 |
-| 6 | AC-016, AC-021, AC-025, AC-055, AC-058 |
-| 7 | AC-023, AC-026, AC-028, AC-029, AC-030, AC-040 |
+| 6 | AC-016, AC-021, AC-025, AC-055 |
+| 7 | AC-023, AC-026, AC-028, AC-029, AC-030 |
 | 8 | AC-022, AC-031, AC-032, AC-033 |
 | 9 | AC-014, AC-060, AC-061 |
-| 10 | AC-003, AC-020, AC-041 |
+| 10 | AC-003, AC-020, AC-040, AC-041, AC-069 |
 | 11 | AC-035 |
 | 12 | AC-001, AC-004, AC-011, AC-036 |
-| 13 | AC-045, AC-047, AC-051, AC-068 |
-| 14 | AC-012, AC-019, AC-048, AC-049, AC-050, AC-064 |
+| 13 | AC-047, AC-051, AC-068 |
+| 14 | AC-012, AC-019, AC-045, AC-048, AC-049, AC-050, AC-058, AC-064, AC-071 |
 | 15 | AC-046 |
 | 16 | AC-002, AC-034, AC-038, AC-039, AC-043 |
 | 17 | AC-008, AC-037 |
@@ -94,7 +94,7 @@ Needs OK:
 Done when: CI is green, and the run by hand is recorded with the version of the client.
 
 ### 2. Several agents work at the same time without a collision, and one can continue the work of another
-Depends on 1. `start_task`, takeover, `log_progress`, `release_task`, the 20 parallel calls of AC-011, priority and due date in the order of work.
+Depends on 1. `move_task` between Backlog and Ready, `start_task`, takeover, `log_progress`, `release_task`, the 20 parallel calls of AC-011, priority and due date in the order of work.
 
 ### 3. The owner knows that real clients and the phone work as planned
 Depends on 2. A time-boxed experiment of at most one day. Its code is discarded. It answers four questions: do Claude Code, Codex and Antigravity finish a task with the server instructions alone; does the drag library work with touch on the phone; does an installed Docket receive shared text and images; does `better-sqlite3` start on the home server, if this is not known yet. The phone reaches the desktop through USB. Needs OK: a temporary HTTPS address through Tailscale, if USB is not enough for sharing, and the test on the home server.
@@ -106,7 +106,7 @@ Depends on 2. `ask_owner`, `cancel_task`, three failed reviews, returned tasks, 
 Depends on 4. Checklists, labels, links, blockers, versions, `create_tasks` and `update_task` in full, `request_id`, the history, and the deletion of a task by the owner.
 
 ### 6. An agent hands over work with screenshots, and both sides comment
-Depends on 5. Comments, one-time addresses, images, `prepare_upload`, `get_file`, `comment`, and the protection of finished tasks.
+Depends on 5. Comments, one-time addresses, images, `prepare_upload`, `get_file`, `comment`, the change and reopening of finished tasks by agents, and the protection of what was handed over.
 
 ### 7. The owner merges a pull request, and the task is Completed
 Depends on 6. Linked pull requests, the check at the hand-over, the reads each minute, warnings, and failures of the token. Needs OK: a GitHub token that can only read.
@@ -118,19 +118,19 @@ Depends on 7. The time of agents, the owner's timer, totals, and `report_time`.
 Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work` with the build checks of AC-065 and AC-066, which each later skill extends, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
 
 ### 10. The owner arranges workspaces, projects and their own statuses
-Depends on 9. Archive and restore, `list_projects`, `save_project`, and the quick form for a task on each page.
+Depends on 9. Agents can do the same. Archive and restore, `list_projects`, `save_project`, `save_workspace`, `save_status`, the setting that lets agents complete tasks of a project, and the quick form for a task on each page.
 
 ### 11. The owner moves work on a board, on the desktop and on the phone
 Depends on 10. The board of one project and of all projects, dragging, and the ways without dragging.
 
 ### 12. The owner and agents find and select tasks with search, lists and saved views
-Depends on 11. `find`, filters, the list with changes of several tasks, and views in `next_task`.
+Depends on 11. `find`, filters, the list with changes of several tasks, `save_view`, and views in `next_task`.
 
 ### 13. The owner puts any idea into the Dump and makes a task from it
 Depends on 10. Can run in parallel with 11. Text, links, files, page titles with the limits of R-051, and states.
 
-### 14. Agents find ideas, connect them and suggest tasks
-Depends on 12 and 13. `get_idea`, `annotate_idea`, search in the Dump, the marks for untrusted text, and the skill `docket-ideas`.
+### 14. Agents add, find, edit and connect ideas, and suggest tasks
+Depends on 12 and 13. `get_idea`, `save_idea`, `annotate_idea`, uploads to items, earlier versions, search in the Dump, the marks for untrusted text, and the skill `docket-ideas`.
 
 ### 15. The owner shares from the phone to the Dump
 Depends on 13 and on the answer of slice 3. Can run in parallel with 14. Needs the HTTPS address of slice 9.
