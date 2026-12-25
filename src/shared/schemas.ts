@@ -382,17 +382,9 @@ const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
 export type ViewFilter = z.output<typeof viewFilter>;
 
 const VIEW_LAYOUTS = ['board', 'list'] as const;
-export type ViewLayout = (typeof VIEW_LAYOUTS)[number];
+type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
-export const SORT_KEYS = [
-  'priority',
-  'due',
-  'created',
-  'since',
-  'title',
-  'status',
-  'project',
-] as const;
+const SORT_KEYS = ['priority', 'due', 'created', 'since', 'title', 'status', 'project'] as const;
 const viewSort = z.strictObject({
   by: z
     .enum(SORT_KEYS)
