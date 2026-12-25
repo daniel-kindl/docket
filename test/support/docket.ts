@@ -1,9 +1,18 @@
 // Starts the built server as a separate process. The tests use only its public
 // boundaries: the command line, HTTP, MCP and a browser.
+import { randomInt } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { request } from 'node:http';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -15,16 +24,39 @@ export const SECURE_ORIGIN = 'https://docket.example';
 const MAIN = join(import.meta.dirname, '../../dist/server/main.js');
 const START = Date.parse('2027-01-04T09:00:00Z');
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const probe = createServer();
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => {
-        resolve(port);
+/** The folder shows the other test processes that a port is taken, also before its server runs. */
+function portFolder(port: number): string {
+  return join(tmpdir(), `docket-test-port-${port}`);
+}
+
+/** Below the ports that the system gives to outgoing connections. */
+async function takePort(): Promise<number> {
+  for (;;) {
+    const port = randomInt(20_000, 32_000);
+    try {
+      mkdirSync(portFolder(port));
+    } catch (error) {
+      if (existsSync(portFolder(port))) {
+        continue;
+      }
+      throw error;
+    }
+    const isFree = await new Promise<boolean>((resolve) => {
+      const probe = createServer();
+      probe.once('error', () => {
+        resolve(false);
+      });
+      probe.listen(port, '127.0.0.1', () => {
+        probe.close(() => {
+          resolve(true);
+        });
       });
     });
-  });
+    if (isFree) {
+      return port;
+    }
+    rmSync(portFolder(port), { recursive: true });
+  }
 }
 
 export interface Answer {
@@ -55,7 +87,7 @@ export class Docket {
   static async start(
     options: { password?: boolean; env?: Record<string, string>; database?: string } = {},
   ): Promise<Docket> {
-    const docket = new Docket(await freePort(), options.env ?? {});
+    const docket = new Docket(await takePort(), options.env ?? {});
     docket.writeClock();
     if (options.database !== undefined) {
       docket.loadDatabase(options.database);
@@ -159,6 +191,7 @@ export class Docket {
   async stop(): Promise<void> {
     await this.halt('SIGKILL');
     rmSync(this.folder, { recursive: true, force: true });
+    rmSync(portFolder(this.port), { recursive: true, force: true });
   }
 
   /** One raw HTTP request, so that a test controls each header. */
