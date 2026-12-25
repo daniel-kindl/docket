@@ -128,10 +128,31 @@ Docket reads this file for each query, so you can replace the token without a re
 
 ## Connect an agent
 
-Docket is an MCP server with Streamable HTTP at `/mcp`. An agent sends its key as a bearer token. For Claude Code:
+Docket is an MCP server with Streamable HTTP at `/mcp`. An agent sends its key as a bearer token. Use the address under which the computer of the agent reaches Docket.
+
+Claude Code:
 
 ```sh
-claude mcp add --transport http docket http://localhost:8420/mcp --header "Authorization: Bearer <key>"
+claude mcp add --scope user --transport http docket http://localhost:8420/mcp --header "Authorization: Bearer <key>"
+```
+
+Codex reads the key from an environment variable, which must be set each time that it starts:
+
+```sh
+codex mcp add docket --url http://localhost:8420/mcp --bearer-token-env-var DOCKET_KEY
+```
+
+Antigravity, in `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "docket": {
+      "serverUrl": "http://localhost:8420/mcp",
+      "headers": { "Authorization": "Bearer <key>" }
+    }
+  }
+}
 ```
 
 Then ask: "Take the next task from Docket and finish it."

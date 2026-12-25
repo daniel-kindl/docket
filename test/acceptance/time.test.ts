@@ -414,6 +414,14 @@ describe('AC-033: totals', () => {
   });
 });
 
+it('shows the settings in one column', () => {
+  const [, settings = ''] = docket.command([]).stderr.split('Settings:\n');
+  expect(settings).toContain('DOCKET_TIME_ZONE');
+  for (const line of settings.trimEnd().split('\n')) {
+    expect(line).toMatch(/^(?: {2}DOCKET_\w+| {19}\S.*| {2}(?=DOCKET_).{16} \S.*)$/);
+  }
+});
+
 it('refuses an unknown time zone', () => {
   const result = docket.command(['serve'], '', { DOCKET_TIME_ZONE: 'Harbor/Town' });
   expect(result.status).toBe(1);

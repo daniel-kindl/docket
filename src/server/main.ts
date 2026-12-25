@@ -31,11 +31,10 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
-        DOCKET_TIME_ZONE Time zone of the days, such as Europe/Prague. Default: the one of the system
+  DOCKET_TIME_ZONE Time zone of the days, such as Europe/Prague. Default: the one of the system
   DOCKET_BACKUP    Folder for a complete copy each day. It must exist
   DOCKET_BACKUP_TIME
                    Time of the daily copy. Default: 03:00
-
   DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
   DOCKET_GITHUB_TOKEN_FILE
                    File with a GitHub token that can read your pull requests
