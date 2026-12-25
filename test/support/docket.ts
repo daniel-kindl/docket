@@ -203,10 +203,6 @@ export class Docket {
     if (IMAGE === undefined) {
       return [process.execPath, ['--throw-deprecation', MAIN, ...args]];
     }
-    const user =
-      CONTAINER_CLI === 'podman'
-        ? ['--userns=keep-id']
-        : [`--user=${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`];
     return [
       CONTAINER_CLI,
       [
@@ -217,7 +213,10 @@ export class Docket {
         '--network=host',
         '--security-opt=label=disable',
         `--volume=${this.folder}:${this.folder}`,
-        ...user,
+        // The folder of the test belongs to the user who runs it, and the image has another one.
+        `--user=${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id'] : []),
+
         ...containerArgs,
         // The image refuses the clock of the tests in production.
         ...Object.entries({ ...env, NODE_ENV: 'test' }).map((pair) => `--env=${pair.join('=')}`),

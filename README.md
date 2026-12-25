@@ -19,6 +19,9 @@ You need Docker with Compose, or Podman. The image is for x86-64 and needs no AV
    ```
 
 2. In `compose.yaml`, set `user` to the output of `id -u` and `id -g`, `DOCKET_ORIGINS` to the addresses under which you open Docket, and your time zone. [Settings](#settings) has the rest.
+
+   With Podman without root, use `podman` in the place of `docker`, and run `export PODMAN_USERNS=keep-id` first. Without it, the container cannot write to your folders.
+
 3. Set your password, and start Docket:
 
    ```sh
