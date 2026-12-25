@@ -54,6 +54,40 @@ describe('update_task', () => {
     });
   });
 
+  it('gives rewritten items new IDs, also when the list looks the same', async () => {
+    const checklist = [{ text: 'A' }, { text: 'B' }];
+    await claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T', checklist }] });
+    const id = 'HARB-1';
+    const swapped = [
+      { id: 2, text: 'A' },
+      { id: 1, text: 'B' },
+    ];
+    const edited = { task: id, version: 1, changes: { checklist: swapped } };
+    expect((await claude.use('update_task', edited)).data).toMatchObject({ version: 2 });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      checklist: [
+        { id: 3, text: 'A' },
+        { id: 4, text: 'B' },
+      ],
+      activity: [{ change: { field: 'checklist' } }, {}],
+    });
+    await owner.post(`/api/tasks/${id}/release`);
+    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+    const tick = { claim_id: claim, tick: [1] };
+    expect(code(await claude.use('log_progress', tick))).toBe('invalid_input');
+  });
+
+  it('counts the done items, and keeps an equal link once', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const link = { url: 'https://example.com', label: 'Chart' };
+    const items = [{ text: 'A', done: true }, { text: 'B' }];
+    await edit(id, { links: [link, link, { ...link, label: 'Other' }], checklist: items }, 1);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      links: [link, { ...link, label: 'Other' }],
+      checked: { done: 1, total: 2 },
+    });
+  });
+
   it('keeps one spelling of a label with any letters', async () => {
     const labels = [['\u010cas'], ['\u010das', 'C\u030cAS'], ['c\u030cas']];
     const tasks = labels.map((names) => ({ project: 'HARB', title: 'T', labels: names }));
@@ -373,8 +407,8 @@ describe('AC-015 in part: a long answer', () => {
   it('refuses a cursor after an edit that changed only the description', async () => {
     const id = await owner.task('HARB', 'Long', 'x'.repeat(9_000));
     const items = Array.from({ length: 16 }, () => ({ text: 'y'.repeat(300) }));
-    const links = Array.from({ length: 10 }, () => ({
-      url: `https://example.com/${'z'.repeat(900)}`,
+    const links = Array.from({ length: 10 }, (_, n) => ({
+      url: `https://example.com/${n}${'z'.repeat(900)}`,
     }));
     await edit(id, { checklist: items, links }, 1);
     const { cursor } = (await codex.use('get_task', { task: id })).data;
