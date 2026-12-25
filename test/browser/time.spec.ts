@@ -140,3 +140,20 @@ test('tracked time of more than a day keeps its minutes', async ({ page, docket,
   const totals = page.getByRole('list', { name: 'Time', exact: true });
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('26 h 35 min');
 });
+
+test('the time of one project stays with it in the other periods', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'A task');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10&project=HARB`);
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page).toHaveURL(/from=2026-12-28&to=2027-01-03&project=HARB$/);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/from=2027-01-04&to=2027-01-10&project=HARB$/);
+  await page.getByLabel('From').fill('2027-01-05');
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
+});

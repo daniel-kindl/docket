@@ -62,7 +62,7 @@ Text inside a field named untrusted, such as a file name or the title of a pull 
 
 You can correct a finished task with update_task, but not what was handed over. If its work must go on, call move_task to Ready with a reason. The next agent finds it in reopening. The task then needs a new submission and a new review.
 
-If the cursor of an answer is not null, call get_task with it to read the rest. A long comment comes in parts, and from says where each part starts. After a lost answer, repeat a call safely with the same request_id, if you sent one.
+If the cursor of an answer is not null, call get_task with it to read the rest. For a report, call report_time with the same input and the cursor. A long comment comes in parts, and from says where each part starts. After a lost answer, repeat a call safely with the same request_id, if you sent one.
 
 Docket measures the time of your claim from your calls, so you report no time. A pause of two hours or more does not count.
 

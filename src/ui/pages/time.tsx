@@ -17,14 +17,13 @@ function Cells({ minutes }: { minutes: TimeMinutes }): JSX.Element {
   );
 }
 
-function periodPath({ from, to }: Period): string {
-  return `/time?from=${from}&to=${to}`;
-}
-
 export function TimePage(): JSX.Element {
   const search = useSearch();
   const [, navigate] = useLocation();
   const { data, error } = useQuery(queries.time(search));
+  const project = new URLSearchParams(search).get('project');
+  const periodPath = ({ from, to }: Period): string =>
+    `/time?${new URLSearchParams({ from, to, ...(project === null ? {} : { project }) })}`;
   return (
     <>
       <title>Time · Docket</title>
