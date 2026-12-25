@@ -173,7 +173,10 @@ export class Docket {
           method: call.method ?? 'GET',
           headers: {
             host: call.host ?? `127.0.0.1:${this.port}`,
-            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            // Without its length, Node.js sends the body of a DELETE as a request of its own.
+            ...(body === undefined
+              ? {}
+              : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
             ...call.headers,
           },
         },
