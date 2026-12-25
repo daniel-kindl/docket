@@ -93,13 +93,15 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
 
 /** The boards of the projects, and the way out. */
 function Below({
+  withBoards,
   withLogout,
   onClick,
 }: {
+  withBoards: boolean;
   withLogout: boolean;
   onClick?: () => void;
 }): JSX.Element {
-  const [path, navigate] = useLocation();
+  const [, navigate] = useLocation();
   const { data } = useQuery(queries.projects);
   const logout = useMutation({
     mutationFn: async () => send('POST', '/api/logout'),
@@ -110,8 +112,7 @@ function Below({
   });
   return (
     <>
-      {/* The page of the projects has this list itself. */}
-      {data !== undefined && path !== '/projects' && (
+      {withBoards && data !== undefined && (
         <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
       )}
       {withLogout && (
@@ -151,7 +152,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             {(close) => (
               <div className="menu">
                 <Pages onClick={close} />
-                <Below withLogout={withLogout} onClick={close} />
+                <Below withBoards withLogout={withLogout} onClick={close} />
                 <button type="button" className="button" onClick={close}>
                   Close
                 </button>
@@ -159,7 +160,8 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             )}
           </DialogButton>
         ) : (
-          <Below withLogout={withLogout} />
+          // The page of the projects has this list itself, so the sidebar leaves it out there.
+          <Below withBoards={path !== '/projects'} withLogout={withLogout} />
         )}
       </nav>
       <main>{children}</main>

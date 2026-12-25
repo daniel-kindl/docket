@@ -338,6 +338,10 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   await more.getByRole('link', { name: 'Harbor' }).tap();
   await expect(more).toBeHidden();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
+  await nav.getByRole('button', { name: 'More' }).tap();
+  await more.getByRole('link', { name: 'Projects' }).tap();
+  await nav.getByRole('button', { name: 'More' }).tap();
+  await expect(more.getByRole('link', { name: 'Harbor' })).toBeVisible();
   await context.close();
 });
 
