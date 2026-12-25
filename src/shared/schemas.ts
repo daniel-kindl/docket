@@ -81,6 +81,24 @@ const fitting = <Item extends typeof newItem>(item: Item): z.ZodArray<Item> =>
       (items) => items.reduce((sum, { text }) => sum + space(text), 0) <= CHECKLIST_SPACE,
       `must have at most ${CHECKLIST_SPACE} characters together`,
     );
+const PULL_ADDRESS = 'must be an address such as https://github.com/owner/repository/pull/12';
+// A pull request has one address, so another host, a user name or a longer path is refused before
+// any connection (SPEC.md, R-030).
+const pullAddress = z
+  .string()
+  .regex(
+    /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9_-]{0,99}\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,8}$/,
+    PULL_ADDRESS,
+  )
+  .refine((address) => !/\/\.{1,2}\//.test(address), PULL_ADDRESS);
+const pullRequests = z
+  .array(pullAddress)
+  .max(10)
+  // GitHub does not tell small and capital letters apart.
+  .transform((list) => {
+    const lower = list.map((address) => address.toLowerCase());
+    return list.filter((_, index) => lower.indexOf(lower[index] ?? '') === index);
+  });
 const labels = z.array(label).max(20);
 const links = z.array(link).max(20);
 const BLOCKERS = 50;
@@ -148,6 +166,10 @@ const changes = z.strictObject({
   due: dueDate.nullable().optional(),
   blocked_by: z.array(taskId).max(BLOCKERS).nullable().optional().describe('The whole list of IDs'),
   links: links.nullable().optional().describe('The whole list'),
+  pull_requests: pullRequests
+    .nullable()
+    .optional()
+    .describe('The whole list of GitHub addresses. A change ends the last submission'),
 });
 export type TaskChanges = z.output<typeof changes>;
 
@@ -222,7 +244,14 @@ export const toolInputs = {
   }),
   submit_for_review: z.strictObject({
     claim_id: claimId,
-    revision: name(200).describe('Exactly what to review, such as a full commit hash'),
+    pull_requests: pullRequests
+      .optional()
+      .describe('The GitHub addresses of all pull requests of the task. Without it, they stay'),
+    revision: name(200)
+      .optional()
+      .describe(
+        'Exactly what to review, such as a full commit hash. Required without a pull request',
+      ),
     note: limited(text(1_000), 1_000).optional().describe('What the reviewer must know'),
     request_id: requestId,
   }),
@@ -314,6 +343,7 @@ export const webInputs = {
         due: z.preprocess((due) => (due === '' ? null : due), changes.shape.due),
         labels: z.preprocess(splitList, changes.shape.labels),
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
+        pull_requests: z.preprocess(splitList, changes.shape.pull_requests),
       }),
     })
     .refine(hasChange, NO_CHANGE)
@@ -322,6 +352,7 @@ export const webInputs = {
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
+  move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -385,9 +416,42 @@ export interface Image {
   at: string;
 }
 
+/** Why Docket cannot read GitHub now. */
+export type GitHubProblem = 'missing' | 'invalid' | 'quota' | 'unreachable';
+
+/** `unreadable`: GitHub does not show it to Docket any more. */
+export type PullState = 'open' | 'draft' | 'merged' | 'closed' | 'unreadable';
+/** The result of all checks of the head commit. */
+export type PullChecks = 'none' | 'running' | 'passing' | 'failing';
+/** What changed after the hand-over. */
+export type PullWarning = 'new_commit' | 'failing_check' | 'closed';
+
+export interface PullRequest {
+  url: string;
+  /** Such as owner/repository#12. */
+  name: string;
+  /** From GitHub, so not to trust. */
+  title: string;
+  state: PullState;
+  checks: PullChecks;
+  /** The last commit. */
+  head: string;
+  /** The commit of the last submission. */
+  submitted: string | null;
+  /** The owner can remove the link of a pull request that was handed over. */
+  linked: boolean;
+  /** For a Done task only. */
+  warnings: PullWarning[];
+}
+
 export interface Submission {
   number: number;
-  revision: string;
+  /** A submission of pull requests can have none. */
+  revision: string | null;
+  pull_requests: { url: string; name: string; commit: string }[];
+  /** Whether it can still be reviewed and handed over. */
+  valid: boolean;
+
   note: string;
   by: Actor;
   at: string;
@@ -406,7 +470,7 @@ export interface Handover {
   summary: string;
   how_to_check: string;
   /** The revision that was handed over, with its passing review. */
-  revision: string;
+  revision: string | null;
   review: Review;
   by: Actor;
   at: string;
@@ -466,7 +530,8 @@ export interface FieldChange {
     | 'labels'
     | 'due'
     | 'blocked_by'
-    | 'links';
+    | 'links'
+    | 'pull_requests';
   old: string;
   new: string;
 }
@@ -509,6 +574,7 @@ export interface Task extends TaskRow {
   checked: { done: number; total: number };
   labels: string[];
   links: TaskLink[];
+  pull_requests: PullRequest[];
   blocked_by: LinkedTask[];
   blocks: LinkedTask[];
   created_at: string;
@@ -536,6 +602,9 @@ export interface Task extends TaskRow {
   comments: Comment[];
   actions: OwnerAction[];
   forms: OwnerForm[];
+  /** Where the owner can move the task. */
+  moves: Category[];
+
   steps: Step[];
   /** The newest first. */
   activity: Activity[];
@@ -553,6 +622,7 @@ export interface Home {
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
+  github: GitHubProblem | null;
 }
 
 export interface Project {

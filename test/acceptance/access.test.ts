@@ -128,6 +128,7 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['GET', '/api/tasks/HARB-1'],
     ['POST', '/api/tasks/HARB-1/complete'],
     ['POST', '/api/tasks/HARB-1/release'],
+    ['POST', '/api/tasks/HARB-1/move'],
     ['POST', '/api/tasks/HARB-1/comments'],
     ['DELETE', '/api/comments/1'],
     ['POST', '/api/tasks/HARB-1/images'],

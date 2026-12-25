@@ -25,6 +25,7 @@ import {
   OutsideLink,
   Pending,
   Proof,
+  PullRequests,
   SendForm,
   TaskActions,
   TaskMarks,
@@ -69,7 +70,7 @@ function shortValue(field: FieldChange['field'], value: string): string {
 /** Both values of a field. The long texts open with a click. */
 function Change({ change }: { change: FieldChange }): JSX.Element {
   const { field } = change;
-  if (!['title', 'description', 'checklist', 'links'].includes(field)) {
+  if (!['title', 'description', 'checklist', 'links', 'pull_requests'].includes(field)) {
     return (
       <div className="muted">
         {shortValue(field, change.old)} → {shortValue(field, change.new)}
@@ -252,6 +253,32 @@ function Comments({ task }: { task: Task }): JSX.Element {
   );
 }
 
+function MoveTask({ task }: { task: Task }): JSX.Element | null {
+  return task.moves.length === 0 ? null : (
+    <DialogButton label="Move" title={`Move ${task.id}`}>
+      {(close) => (
+        <SendForm
+          path={`/api/tasks/${task.id}/move`}
+          label="Move"
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={close}
+        >
+          <Field label="To" name="to">
+            <select name="to">
+              {task.moves.map((category) => (
+                <option key={category} value={category}>
+                  {CATEGORY_NAMES[category]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </SendForm>
+      )}
+    </DialogButton>
+  );
+}
+
 function DeleteTask({ task }: { task: Task }): JSX.Element {
   const [, navigate] = useLocation();
   return (
@@ -287,6 +314,7 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
         <span className="muted">{task.id}</span>
         <span className="space" />
         <TaskActions task={task} />
+        <MoveTask task={task} />
         <EditTask task={task} />
         <DeleteTask task={task} />
       </header>
@@ -315,6 +343,12 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
             <section className="stack">
               <h2>Hand-over</h2>
               <Proof task={task} />
+            </section>
+          )}
+          {task.pull_requests.length > 0 && (
+            <section>
+              <h2>Pull requests</h2>
+              <PullRequests pulls={task.pull_requests} />
             </section>
           )}
           {task.description !== '' && (

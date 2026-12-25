@@ -688,6 +688,11 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 
+.pulls {
+  display: grid;
+  gap: 8px;
+}
+
 .values {
   display: grid;
   gap: 4px;

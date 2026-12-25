@@ -1,4 +1,13 @@
-import type { Actor, Category, Notification, Priority } from '../shared/schemas.ts';
+import type {
+  Actor,
+  Category,
+  GitHubProblem,
+  Notification,
+  Priority,
+  PullChecks,
+  PullState,
+  PullWarning,
+} from '../shared/schemas.ts';
 
 const TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -44,6 +53,34 @@ export const PRIORITY_NAMES: Record<Priority, string> = {
   high: 'High',
   normal: 'Normal',
   low: 'Low',
+};
+
+export const PULL_STATES: Record<PullState, string> = {
+  open: 'Open',
+  draft: 'Draft',
+  merged: 'Merged',
+  closed: 'Closed',
+  unreadable: 'Docket cannot read it',
+};
+
+export const PULL_CHECKS: Record<PullChecks, string> = {
+  none: 'No checks',
+  running: 'Checks run',
+  passing: 'Checks passed',
+  failing: 'Checks failed',
+};
+
+export const PULL_WARNINGS: Record<PullWarning, string> = {
+  new_commit: 'New commit after the hand-over',
+  failing_check: 'A check failed',
+  closed: 'Closed without a merge',
+};
+
+export const GITHUB_PROBLEMS: Record<GitHubProblem, string> = {
+  missing: 'No GitHub token',
+  invalid: 'The GitHub token is not valid',
+  quota: 'The GitHub quota is used up',
+  unreachable: 'GitHub does not answer',
 };
 
 /** A message that arrived needs no words. */

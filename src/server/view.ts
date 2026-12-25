@@ -11,6 +11,8 @@ import type {
   Notification,
   OwnerAction,
   OwnerForm,
+  PullRequest,
+  PullWarning,
   Review,
   Step,
   Submission,
@@ -96,6 +98,34 @@ export function ownerActions(category: Category): OwnerAction[] {
     case 'cancelled':
       return ['reopen'];
   }
+}
+
+/** The categories of the work that is not finished. Only a hand-over leads to Done. */
+export function ownerMoves(category: Category): Category[] {
+  const open: Category[] = ['backlog', 'ready', 'active', 'review'];
+  return open.includes(category) ? open.filter((other) => other !== category) : [];
+}
+
+/** Such as owner/repository#12. */
+export function pullName(url: string): string {
+  return new URL(url).pathname.slice(1).replace('/pull/', '#');
+}
+
+/** What the owner must know before they accept a Done task (SPEC.md, R-029). */
+export function pullWarnings({
+  state,
+  checks,
+  head,
+  submitted,
+}: Pick<PullRequest, 'state' | 'checks' | 'head' | 'submitted'>): PullWarning[] {
+  if (submitted === null) {
+    return [];
+  }
+  return [
+    ...(head === submitted ? [] : (['new_commit'] as const)),
+    ...(checks === 'failing' ? (['failing_check'] as const) : []),
+    ...(state === 'closed' ? (['closed'] as const) : []),
+  ];
 }
 
 export function ownerForms(category: Category): OwnerForm[] {
@@ -200,6 +230,7 @@ const CHANGED: Record<FieldChange['field'], string> = {
   due: 'Changed the due date',
   blocked_by: 'Changed the blockers',
   links: 'Changed the links',
+  pull_requests: 'Changed the pull requests',
 };
 
 function moveChange(move: Move, previous: Move | undefined): FieldChange | undefined {
@@ -233,8 +264,8 @@ function reviewEntries(review: Review, moves: Move[]): Entry[] {
 /** Another entry stands for this move: a submission, a review, a release, a question or a hand-over. */
 function hasOwnEntry({ to, by }: Move): boolean {
   return (
-    by.kind === 'system' ||
-    to === 'review' ||
+    (by.kind === 'system' && to !== 'completed') ||
+    (to === 'review' && by.kind === 'agent') ||
     to === 'done' ||
     (to === 'ready' && by.claim !== undefined)
   );
@@ -314,18 +345,44 @@ export function toActivity(history: History): Activity[] {
     ...plain('Added an image', history.images),
     ...plain('Commented', history.comments),
   ];
-  const work = submissions.flatMap(({ number, revision, note, by, at }): Entry[] => [
-    {
-      by,
-      at,
-      text: `Submission ${number}`,
-      details: note === '' ? [revision] : [revision, note],
-      change: submissionChange(number, moves),
-    },
-    ...reviews
-      .filter((review) => review.submission === number)
-      .flatMap((review) => reviewEntries(review, moves)),
-  ]);
+  // A submission can link the pull requests. This comes first, also in the same millisecond.
+  const linking = (submission: Submission): StoredChange[] =>
+    changes.filter(
+      ({ field, by, at }) =>
+        field === 'pull_requests' &&
+        at === submission.at &&
+        by.claim === submission.by.claim &&
+        submissions.find((other) => other.at === at) === submission,
+    );
+  const linked = new Set(submissions.flatMap(linking));
+  const changeEntry = ({ by, at, ...change }: StoredChange): Entry => ({
+    by,
+    at,
+    text: CHANGED[change.field],
+    details: [],
+    change,
+  });
+  const work = submissions.flatMap((submission): Entry[] => {
+    const { number, revision, pull_requests, note, by, at } = submission;
+    return [
+      ...linking(submission).map(changeEntry),
+
+      {
+        by,
+        at,
+        text: `Submission ${number}`,
+        details: [
+          ...(revision === null ? [] : [revision]),
+          ...pull_requests.map(({ name, commit }) => `${name} ${commit}`),
+          ...(note === '' ? [] : [note]),
+        ],
+        change: submissionChange(number, moves),
+      },
+      ...reviews
+        .filter((review) => review.submission === number)
+        .flatMap((review) => reviewEntries(review, moves)),
+    ];
+  });
   work.push(
     ...notes.map(({ by, at, text, kind }) => ({
       by,
@@ -344,13 +401,7 @@ export function toActivity(history: History): Activity[] {
       change: changeWith({ by, at }, 'done', moves),
     })),
     ...questions.flatMap((question) => questionEntries(question, moves)),
-    ...changes.map(({ by, at, ...change }) => ({
-      by,
-      at,
-      text: CHANGED[change.field],
-      details: [],
-      change,
-    })),
+    ...changes.filter((change) => !linked.has(change)).map(changeEntry),
     ...history.deletions.flatMap((deletion) =>
       plain(`Deleted ${deletion.kind === 'comment' ? 'a comment' : 'an image'}`, [deletion]),
     ),

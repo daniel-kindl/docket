@@ -137,15 +137,24 @@ export class Docket {
     db.close();
   }
 
+  /** The time of the server. */
+  get now(): Date {
+    return new Date(this.time);
+  }
+
   /** Moves the clock of the server forward. */
   advance(minutes: number): void {
     this.time += minutes * 60_000;
     this.writeClock();
   }
 
-  command(args: string[], input = ''): { status: number | null; stdout: string; stderr: string } {
+  command(
+    args: string[],
+    input = '',
+    env: Record<string, string> = {},
+  ): { status: number | null; stdout: string; stderr: string } {
     return spawnSync(process.execPath, [MAIN, ...args], {
-      env: this.env,
+      env: { ...this.env, ...env },
       input,
       encoding: 'utf8',
       timeout: 15_000,
@@ -480,6 +489,7 @@ interface ToolData {
   cursor: string | null;
   submission: number;
   review: unknown;
+  pull_requests: unknown[];
   /** The newest first. A long text comes in parts, which start at `from`. */
   comments: (NoteData & { number: number; from?: number })[];
   comments_left_out: number;

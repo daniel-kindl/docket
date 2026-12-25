@@ -6,13 +6,23 @@ import type {
   Image,
   OwnerAction,
   OwnerForm,
+  PullRequest,
   Question,
   Reasoned,
   Task,
   TaskRow,
 } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { actorName, formatDay, formatTime, NOTIFICATION_NAMES, PRIORITY_NAMES } from './format.ts';
+import {
+  actorName,
+  formatDay,
+  formatTime,
+  NOTIFICATION_NAMES,
+  PRIORITY_NAMES,
+  PULL_CHECKS,
+  PULL_STATES,
+  PULL_WARNINGS,
+} from './format.ts';
 
 // Actors: round for the owner, square for an agent, a gear for Docket.
 
@@ -334,6 +344,29 @@ export function Reason({ label, value }: { label: string; value: Reasoned }): JS
   );
 }
 
+/** The pull requests of a task, with what changed after the hand-over. */
+export function PullRequests({ pulls }: { pulls: PullRequest[] }): JSX.Element | null {
+  return pulls.length === 0 ? null : (
+    <ul className="links pulls" aria-label="Pull requests">
+      {pulls.map(({ url, name, title, state, checks, head, warnings }) => (
+        <li key={url}>
+          <OutsideLink href={url}>{name}</OutsideLink> {title}
+          <span className="facts muted">
+            <span>{PULL_STATES[state]}</span>
+            <span>{PULL_CHECKS[checks]}</span>
+            <code>{head.slice(0, 7)}</code>
+          </span>
+          {warnings.map((warning) => (
+            <div key={warning} className="danger">
+              {PULL_WARNINGS[warning]}
+            </div>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The images of a task. A click opens the original. */
 export function Images({
   images,
@@ -540,7 +573,7 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
           <span className="success">Approved</span> by {review.reviewer}{' '}
           <ActorLabel actor={review.by} />
         </span>
-        <code>{revision}</code>
+        {revision !== null && <code>{revision}</code>}
       </div>
       <Markdown text={summary} />
       <section>

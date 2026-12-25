@@ -12,6 +12,7 @@ export type ErrorCode =
   | 'cycle'
   | 'submission_outdated'
   | 'not_ready_to_finish'
+  | 'github_unavailable'
   | 'request_id_reused'
   | 'too_large'
   | 'wrong_type'

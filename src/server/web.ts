@@ -8,6 +8,7 @@ import { FILE_LIMIT, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
+import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { ImageFiles } from './images.ts';
 import type { Live } from './live.ts';
@@ -18,12 +19,13 @@ import type { Doer, OnceAddress, Rules } from './rules.ts';
 const BODY_LIMIT = 4 * 1024 * 1024;
 // The server ends a session after 30 days without use. The browser may keep the cookie longer.
 const COOKIE_AGE = 400 * 24 * 60 * 60;
-const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415>> = {
+const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415 | 503>> = {
   invalid_input: 400,
   not_allowed: 403,
   not_found: 404,
   too_large: 413,
   wrong_type: 415,
+  github_unavailable: 503,
 };
 const HEADERS = {
   'content-security-policy':
@@ -40,6 +42,7 @@ export interface Parts {
   access: Access;
   rules: Rules;
   files: ImageFiles;
+  github: GitHub;
   live: Live;
   log: Log;
   ui: UiFiles;
@@ -78,7 +81,7 @@ function pathNumber(c: Context): number {
 const IMAGES_PATH = /^\/api\/tasks\/[^/]+\/images$/;
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, files, live, log, ui, origins } = parts;
+  const { access, rules, files, github, live, log, ui, origins } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok', item });
@@ -218,7 +221,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       return c.body(null, 405);
     }
     const { origin } = c.get('origin');
-    return answerMcp(c.req.raw, parts.version, { rules, files, key, origin }, log);
+    return answerMcp(c.req.raw, parts.version, { rules, files, github, key, origin }, log);
   });
 
   // The files of the UI, which the login page needs too.
@@ -305,7 +308,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     );
   });
 
-  app.get('/api/home', (c) => c.json(rules.getHome()));
+  app.get('/api/home', (c) => c.json({ ...rules.getHome(), github: github.problem }));
 
   app.get('/api/projects', (c) => c.json({ projects: rules.listProjects() }));
   app.post('/api/projects', async (c) => {
@@ -326,7 +329,9 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.patch('/api/tasks/:id', async (c) => {
     const task = c.req.param('id');
     const edit = await readBody(c, webInputs.edit);
-    const { version } = rules.updateTask({ task, ...edit }, { kind: 'owner' });
+    const doer: Doer = { kind: 'owner' };
+    const reads = await readPulls(parts, rules.listPullsToLink({ task, ...edit }, doer));
+    const { version } = rules.updateTask({ task, ...edit }, doer, reads);
     ok('update_task', task);
     return c.json({ version });
   });
@@ -339,6 +344,12 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.post('/api/tasks/:id/release', (c) => {
     rules.release(c.req.param('id'));
     ok('release_task', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/move', async (c) => {
+    const { to } = await readBody(c, webInputs.move);
+    rules.moveByOwner(c.req.param('id'), to);
+    ok('move_task', c.req.param('id'));
     return c.json({});
   });
   app.post('/api/tasks/:id/complete', (c) => {

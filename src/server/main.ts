@@ -9,12 +9,14 @@ import { createClock } from './clock.ts';
 import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
 import { readUi } from './files.ts';
+import { GitHub } from './github.ts';
 import { ImageFiles } from './images.ts';
 
 import { Live } from './live.ts';
 import { createLog } from './log.ts';
 import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
+import { Watcher } from './watcher.ts';
 import { createWeb } from './web.ts';
 
 const STOP_AFTER = 1_000;
@@ -27,7 +29,12 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
-  DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
+    DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
+  DOCKET_GITHUB_TOKEN_FILE
+                   File with a GitHub token that can read your pull requests
+  DOCKET_GITHUB_API
+                   Address of the GitHub API. Default: https://api.github.com
+
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -74,12 +81,21 @@ function startServer(): void {
     live.changed();
   });
   files.clean(rules.listImageNumbers());
+  const github = new GitHub(config.github, now, (problem) => {
+    // Without the setting, the owner does not use GitHub.
+    if (config.github.tokenFile !== undefined) {
+      log({ actor: 'system', action: 'read_github', result: problem ?? 'ok' });
+    }
+    live.changed();
+  });
+  const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
     version: readVersion(),
     origins: config.origins,
     access: new Access(db, now),
     rules,
     files,
+    github,
     live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui')),
@@ -88,6 +104,8 @@ function startServer(): void {
     log({ actor: 'system', action: 'start', result: 'ok' });
   });
   const stop = (): void => {
+    watcher.stop();
+    github.stop();
     notifier.stop();
     live.stop();
     server.close(() => {

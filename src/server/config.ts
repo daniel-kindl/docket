@@ -12,6 +12,21 @@ export interface Config {
   origins: Map<string, URL>;
   /** Where messages to the owner go, and the origin of their links. Without it, there are none. */
   ntfy: { address: URL; origin: URL } | undefined;
+  /** Where Docket reads pull requests. The token file is read later, for each query. */
+  github: { api: URL; tokenFile: string | undefined };
+}
+
+function readGitHub(env: NodeJS.ProcessEnv): Config['github'] {
+  const text = env['DOCKET_GITHUB_API'] ?? 'https://api.github.com';
+  const api = URL.canParse(text) ? new URL(text) : undefined;
+  // The token must not leave this machine without encryption.
+  const isSafe =
+    api?.protocol === 'https:' ||
+    (api?.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(api.hostname));
+  if (api === undefined || !isSafe || api.origin !== text.replace(/\/$/, '')) {
+    throw new Error('DOCKET_GITHUB_API must be an HTTPS address such as https://api.github.com.');
+  }
+  return { api, tokenFile: env['DOCKET_GITHUB_TOKEN_FILE'] };
 }
 
 /** The address is a secret, so it comes from a file, and no error repeats it. */
@@ -71,5 +86,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     port,
     origins,
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
+    github: readGitHub(env),
   };
 }
