@@ -293,3 +293,209 @@ test('R-044: views on a phone, through More, in both themes', async ({ page, doc
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'From the phone' })).toBeVisible();
 });
+
+interface Stored {
+  name: string;
+  scope: unknown;
+  filter: Record<string, unknown>;
+  sort: unknown;
+  layout: string;
+}
+
+async function stored(owner: Owner): Promise<Stored> {
+  return (await owner.get('/api/views/1')).json() as Stored;
+}
+
+async function saveByAgent(agent: Agent, view: Record<string, unknown>): Promise<void> {
+  const saved = await agent.use('save_view', {
+    name: 'By an agent',
+    scope: 'all',
+    layout: 'list',
+    ...view,
+  });
+  expect(saved.ok, JSON.stringify(saved.data)).toBe(true);
+}
+
+async function addStatus(owner: Owner, key: string, name: string): Promise<number> {
+  const answer = await owner.post(`/api/projects/${key}/statuses`, { category: 'review', name });
+  return (answer.json() as { status: number }).status;
+}
+
+async function editView(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Edit view' }).click();
+  return dialogOf(page, 'Edit view');
+}
+
+async function saveDialog(page: Page): Promise<void> {
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+test('R-067: a form that is open keeps the key that was renamed', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const codex = await owner.key('Codex');
+  await saveByAgent(agent, { filter: { created_by: [{ kind: 'agent', name: 'Codex' }] } });
+  await open(page, docket, '/views/1');
+  const edit = await editView(page);
+  const creators = edit.getByRole('group', { name: 'Created by' });
+  await expect(creators.getByLabel('Codex')).toBeChecked();
+  expect((await owner.send('PATCH', `/api/keys/${codex.number}`, { name: 'Codex2' })).status).toBe(
+    200,
+  );
+  await owner.key('Codex');
+  await edit.getByRole('group', { name: 'Priority' }).getByLabel('High').check();
+  await saveDialog(page);
+  expect((await stored(owner)).filter).toEqual({
+    priorities: ['high'],
+    created_by: [{ kind: 'agent', name: 'Codex2', key: codex.number }],
+  });
+});
+
+test('a status filter of an agent is shown in each scope, and can be removed', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  const playtest = await addStatus(owner, 'HARB', 'Playtest');
+  await saveByAgent(agent, { filter: { statuses: [playtest] } });
+  await open(page, docket, '/views/1');
+  let edit = await editView(page);
+  let statuses = edit.getByRole('group', { name: 'Status' });
+  await expect(statuses.getByRole('checkbox')).toHaveCount(1);
+  await expect(statuses.getByLabel('Harbor: Playtest')).toBeChecked();
+
+  // Another scope keeps what is checked.
+  await edit.getByLabel('Scope').selectOption({ label: 'Projects' });
+  await edit.getByRole('group', { name: 'Projects' }).getByLabel('Anchor').check();
+  await expect(statuses.getByLabel('Harbor: Playtest')).toBeChecked();
+  await saveDialog(page);
+  expect(await stored(owner)).toMatchObject({
+    scope: { projects: ['ANCH'] },
+    filter: { statuses: [playtest] },
+  });
+
+  edit = await editView(page);
+  statuses = edit.getByRole('group', { name: 'Status' });
+  await statuses.getByLabel('Harbor: Playtest').uncheck();
+  await saveDialog(page);
+  expect((await stored(owner)).filter).toEqual({});
+});
+
+test('a view of deleted statuses shows that, and the owner can remove it', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const playtest = await addStatus(owner, 'HARB', 'Playtest');
+  const other = await addStatus(owner, 'HARB', 'Other');
+  await saveByAgent(agent, { filter: { statuses: [playtest] } });
+  const removed = await owner.send('DELETE', `/api/projects/HARB/statuses/${playtest}`, {
+    target: other,
+  });
+  expect(removed.status, removed.text).toBe(200);
+  await open(page, docket, '/views/1');
+  let edit = await editView(page);
+  await expect(edit.getByRole('group', { name: 'Status' }).getByRole('checkbox')).toHaveCount(1);
+  await expect(edit.getByLabel('Deleted status')).toBeChecked();
+  await edit.getByLabel('Scope').selectOption({ label: 'Projects' });
+  await edit.getByRole('group', { name: 'Projects' }).getByLabel('Harbor').check();
+  await expect(edit.getByLabel('Deleted status')).toBeChecked();
+  await edit.getByRole('group', { name: 'Priority' }).getByLabel('High').check();
+  await saveDialog(page);
+  expect((await stored(owner)).filter).toEqual({ statuses: [], priorities: ['high'] });
+
+  edit = await editView(page);
+  await edit.getByLabel('Deleted status').uncheck();
+  await saveDialog(page);
+  expect((await stored(owner)).filter).toEqual({ priorities: ['high'] });
+});
+
+test('the owner can remove the creator kind system', async ({ page, docket, owner, agent }) => {
+  await saveByAgent(agent, { filter: { created_by: [{ kind: 'owner' }, { kind: 'system' }] } });
+  await open(page, docket, '/views/1');
+  const edit = await editView(page);
+  const creators = edit.getByRole('group', { name: 'Created by' });
+  await expect(creators.getByLabel('Docket')).toBeChecked();
+  await creators.getByLabel('Docket').uncheck();
+  await saveDialog(page);
+  expect((await stored(owner)).filter).toEqual({ created_by: [{ kind: 'owner' }] });
+});
+
+test('each field that an agent set is in the form, and a save keeps it', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  await owner.project('Pier', 'PIER');
+  const playtest = await addStatus(owner, 'HARB', 'Playtest');
+  const mooring = await addStatus(owner, 'PIER', 'Mooring');
+  const former = await owner.key('Former');
+  await saveByAgent(agent, {
+    scope: { projects: ['ANCH', 'HARB'] },
+    filter: {
+      text: 'tide times',
+      categories: ['ready', 'review'],
+      statuses: [playtest, mooring],
+      priorities: ['urgent', 'high'],
+      labels: ['night shift', 'map'],
+      due: { from: '2027-01-05' },
+      completed: { to: '2027-02-01' },
+      created_by: [
+        { kind: 'owner' },
+        { kind: 'agent', name: 'Former' },
+        { kind: 'agent' },
+        { kind: 'system' },
+      ],
+      claim: 'stale',
+    },
+    sort: { by: 'due', descending: true },
+    layout: 'board',
+  });
+  for (const answer of [
+    await owner.post(`/api/keys/${former.number}/revoke`),
+    await owner.send('PATCH', '/api/projects/ANCH', { archived: true }),
+  ]) {
+    expect(answer.status, answer.text).toBe(200);
+  }
+  const before = await stored(owner);
+  await open(page, docket, '/views/1');
+  let edit = await editView(page);
+  const group = (name: string): Locator => edit.getByRole('group', { name, exact: true });
+  for (const [name, checked] of [
+    ['Projects', ['Anchor', 'Harbor']],
+    ['Category', ['Ready', 'Review']],
+    ['Status', ['Harbor: Playtest', 'Pier: Mooring']],
+    ['Priority', ['Urgent', 'High']],
+    ['Created by', ['Owner', 'Former', 'Any agent', 'Docket']],
+  ] as const) {
+    await expect(group(name).getByRole('checkbox', { checked: true })).toHaveCount(checked.length);
+    for (const label of checked) {
+      await expect(group(name).getByLabel(label)).toBeChecked();
+    }
+  }
+  await expect(edit.getByLabel('Text', { exact: true })).toHaveValue('tide times');
+  await expect(edit.getByLabel('Labels')).toHaveValue('night shift, map');
+  await expect(edit.getByLabel('Due from')).toHaveValue('2027-01-05');
+  await expect(edit.getByLabel('Completed to')).toHaveValue('2027-02-01');
+  await expect(edit.getByLabel('Claim')).toHaveValue('stale');
+  await expect(edit.getByLabel('Sort')).toHaveValue('due');
+  await expect(edit.getByLabel('Direction')).toHaveValue('desc');
+  await expect(edit.getByLabel('Layout')).toHaveValue('board');
+  await saveDialog(page);
+  expect(await stored(owner)).toEqual(before);
+
+  // A change of one field sends the whole filter. Each other part stays.
+  edit = await editView(page);
+  await edit.getByLabel('Claim').selectOption({ label: 'Held' });
+  await saveDialog(page);
+  expect(await stored(owner)).toEqual({ ...before, filter: { ...before.filter, claim: 'held' } });
+});

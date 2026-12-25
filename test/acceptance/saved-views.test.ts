@@ -1108,3 +1108,50 @@ describe('a database of version 10', () => {
     expect(code(await claude.use('next_task', { view }))).toBe('ok');
   });
 });
+
+describe('R-067: a filter that is sent back keeps its key', () => {
+  it('after the key was renamed and another key has its old name', async () => {
+    await structure();
+    const byCodex = await proposed(codex, { project: 'HARB', title: 'By Codex' });
+    const view = await save({ filter: { created_by: [{ kind: 'agent', name: 'Codex' }] } });
+    const before = (await page(view)).filter;
+
+    await patch(`/api/keys/${codexKey}`, { name: 'Codex2' });
+    const taken = await owner.key('Codex');
+    const other = await Agent.connect(docket, taken.key);
+    await proposed(other, { project: 'HARB', title: 'By the new Codex' });
+
+    const now = { created_by: [{ kind: 'agent', name: 'Codex2', key: codexKey }] };
+    await edit(view, { filter: before });
+    expect((await page(view)).filter).toEqual(now);
+    expect(await shown(view)).toEqual([byCodex]);
+    await patch(`/api/views/${view}`, { filter: before });
+    expect((await listProjects())[0]?.filter).toEqual(now);
+    expect(await shown(view)).toEqual([byCodex]);
+    expect(idsOf((await find({ filter: before })).tasks)).toEqual([byCodex]);
+  });
+
+  it('takes a key number alone, and refuses an unknown one', async () => {
+    await structure();
+    const byCodex = await proposed(codex, { project: 'HARB', title: 'By Codex' });
+    const view = await save({ filter: { created_by: [{ kind: 'agent', key: codexKey }] } });
+    expect(await shown(view)).toEqual([byCodex]);
+    expect((await page(view)).filter).toEqual({
+      created_by: [{ kind: 'agent', name: 'Codex', key: codexKey }],
+    });
+
+    const filter = { created_by: [{ kind: 'agent', name: 'Codex', key: 999 }] };
+    for (const call of [
+      claude.use('save_view', { view, filter }),
+      claude.use('find', { filter }),
+    ]) {
+      const [error, message] = await refused(call);
+      expect(error).toBe('not_found');
+      expect(message).toContain('filter.created_by');
+    }
+    const web = await refusedWeb(owner.send('PATCH', `/api/views/${view}`, { filter }));
+    expect(web.slice(0, 2)).toEqual([404, 'not_found']);
+    expect(web[2]).toContain('filter.created_by');
+    expect(await shown(view)).toEqual([byCodex]);
+  });
+});
