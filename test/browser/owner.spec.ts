@@ -275,6 +275,8 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   await page.getByLabel('Password').fill('wrong password');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('alert')).toContainText('wrong');
+  // An open connection for live updates finds the lost session before the click does.
+  await page.route('**/api/events', () => undefined);
   await login(page, docket);
   await page.context().clearCookies();
   await page.getByRole('link', { name: 'Projects' }).click();
