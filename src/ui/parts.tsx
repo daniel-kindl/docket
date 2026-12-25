@@ -279,13 +279,20 @@ export function DialogButton({
       if (!altKey || ctrlKey || metaKey || shiftKey || code !== `Key${shortcut}`) {
         return;
       }
-      // In a text field, the same keys can write a letter. A repetition is from the shortcut.
-      const isText = target instanceof Element && target.matches('input, textarea, select');
-      if (isText && !event.repeat) {
+      const hasDialog = document.querySelector('dialog[open]') !== null;
+      if (event.repeat) {
+        // The shortcut is still down, and must not write into the field that has the focus now.
+        if (hasDialog) {
+          event.preventDefault();
+        }
+        return;
+      }
+      // In a text field, the same keys can write a letter.
+      if (target instanceof Element && target.matches('input, textarea, select')) {
         return;
       }
       event.preventDefault();
-      if (document.querySelector('dialog[open]') === null) {
+      if (!hasDialog) {
         setIsOpen(true);
       }
     };
