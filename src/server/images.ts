@@ -27,7 +27,7 @@ const PREVIEW_SIDE = 1_568;
 const PREVIEW_PIXELS = 50_000_000;
 /**
  * The decoder needs an interlaced image in memory as a whole. With 16 bits for each color, the
- * largest one would need 400 MB, and Docket has 512 MB (SPEC.md, R-062).
+ * largest one would need 400 MB, and Docket has 512 MB (SPEC.md, R-047 and R-062).
  */
 const INTERLACED_BYTES = 250_000_000;
 
