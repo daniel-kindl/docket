@@ -34,3 +34,19 @@ Changed after the runs: the instructions now say what to do when the reviewer ha
 ## 2026-12-25: SQLite on the home server
 
 `better-sqlite3` 13.2.0 installed its ready-made binary on Debian 13 with Node 26.15 on a CPU without AVX2. It wrote 200 rows, created a full-text index, and the integrity check passed.
+
+## 2026-12-25: Dragging and sharing on the phone
+
+A throwaway page, served from the desktop over USB as `http://localhost`, which Chrome treats as a secure address. The touches were sent with `adb`, not with a finger.
+
+| Check                                                                  | Galaxy A14, Android 15, Chrome 159                              | Pixel 9a, Android 17, Chrome 159                                |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
+| Hold a card, move it to another column (Pragmatic drag and drop 4.0.2) | Works                                                           | Works                                                           |
+| Swipe scrolls the column, a tap opens the card                         | Works                                                           | Not tried                                                       |
+| Install the page as an app                                             | Refused by Google Play, because the phone has no Google account | Works, and the app is a share target for text, images and files |
+| Share a text with a link to the app                                    | Not possible without the app                                    | Arrives                                                         |
+| Share a PNG image to the app                                           | Not possible without the app                                    | Arrives with its full size                                      |
+
+- C-001 and R-046 stay as they are.
+- A shared link arrived in the field `text`, not in `url`. The Dump must find links in the text.
+- The shares were sent straight to the app. Selecting it in the share menu by hand is part of AC-046 in slice 15.
