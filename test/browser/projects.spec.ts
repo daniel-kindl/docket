@@ -135,6 +135,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   await expect(page.getByRole('list', { name: 'Questions' })).toHaveCount(0);
 
   await open('Done', 'Show tide times');
+  await expect(section(accepted.id)).not.toContainText('An agent changed the title');
   await section(accepted.id).getByRole('button', { name: 'Complete' }).click();
   await expect(page.getByRole('list', { name: 'Done' })).not.toContainText('Show tide times');
 
@@ -155,6 +156,19 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   await open('Completed by agents', 'List the boats');
   await expect(section(byAgent.id)).toContainText(/Completed by.*Claude/);
   await expect(page).toHaveURL(new RegExp(`/waiting/${byAgent.id}$`));
+
+  // A Completed task shows the change on its page, and an unchanged one does not.
+  await claude.use('update_task', {
+    task: byAgent.id,
+    changes: { description: 'A goal after the end.' },
+    version: 1,
+  });
+  await page.goto(`${docket.origin}/tasks/${byAgent.id}`);
+  const note = page.getByText('An agent changed the title or the description');
+  await expect(note).toBeVisible();
+  await page.goto(`${docket.origin}/tasks/${accepted.id}`);
+  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  await expect(note).toHaveCount(0);
 
   docket.advance(7 * 24 * 60 + 1);
   await page.goto(docket.origin);
@@ -193,6 +207,9 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
       expect(overflow, path).toEqual([0, 0]);
       expect((await new AxeBuilder({ page }).analyze()).violations, path).toEqual([]);
     }
+    await page.goto(`${docket.origin}/projects/HARB`);
+    const address = page.getByRole('link', { name: /^github\.com/ });
+    expect((await address.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await page.goto(`${docket.origin}/projects`);
     for (const name of ['New workspace', `Edit ${workspace}`, `Delete ${workspace}`]) {
       const button = page.getByRole('button', { name, exact: true });

@@ -1349,18 +1349,19 @@ export class Rules {
         );
       }
       const stale = isStale(row, at);
+      const isArchived = this.projects.isArchived(row.project);
       if (holder !== null && (!stale || input.take_over !== true)) {
         throw new Refusal(
           'already_claimed',
           holderText(row, stale),
-          stale
+          stale && !isArchived
             ? 'Call start_task with take_over: true to continue this work.'
             : 'Call next_task for another task.',
           id,
         );
       }
       // Each case that is left would claim. The holder of a claim goes on without this call.
-      if (this.projects.isArchived(row.project)) {
+      if (isArchived) {
         throw new Refusal(
           'not_startable',
           `${id} belongs to an archived project, so nobody can start it.`,

@@ -1122,11 +1122,17 @@ th {
 
   summary,
   .check,
-  .address a,
   .checklist label,
   .links li {
     min-height: 44px;
     align-content: center;
+  }
+
+  /* A link is a line of text, which takes no height of its own. */
+  .address a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 
