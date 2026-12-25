@@ -1,0 +1,159 @@
+// Slice 8: the owner runs a timer, corrects it and reads the totals.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Page } from '@playwright/test';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { approve, finish, submit } from '../support/steps.ts';
+
+interface Fixtures {
+  docket: Docket;
+  owner: Owner;
+  agent: Agent;
+}
+
+const test = base.extend<Fixtures>({
+  // Docket shows its own time zone and not the one of the browser.
+  timezoneId: 'America/New_York',
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start();
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    const owner = await docket.login();
+    await owner.project('Harbor', 'HARB');
+    await use(owner);
+  },
+  agent: async ({ docket, owner }, use) => {
+    await use(await Agent.connect(docket, (await owner.key('Claude')).key));
+  },
+});
+
+async function login(page: Page, docket: Docket): Promise<void> {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+}
+
+async function checkPage(page: Page): Promise<void> {
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(width).toBeLessThanOrEqual(0);
+}
+
+test('AC-032: a timer that goes on without the browser, and its correction', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const first = await owner.task('HARB', 'First');
+  const second = await owner.task('HARB', 'Second');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${first}`);
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
+  await page.goto('about:blank');
+  docket.advance(30);
+  await docket.restart();
+  await page.goto(docket.origin);
+  const timer = page.getByRole('link', { name: `Timer ${first}` });
+  await expect(timer).toContainText('30 min');
+  await page.goto(`${docket.origin}/tasks/${second}`);
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
+  await page.goto(`${docket.origin}/tasks/${first}`);
+  await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
+  const totals = page.getByRole('list', { name: 'Time' });
+  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('30 min');
+
+  const entries = page.getByRole('list', { name: 'Time entries' });
+  await expect(entries).toContainText('10:00');
+  await entries.getByRole('button', { name: /^Correct/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('From')).toHaveValue('2027-01-04T10:00');
+  await checkPage(page);
+  await dialog.getByLabel('To').fill('2027-01-04T09:00');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByLabel('To').fill('2027-01-04T10:12');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('12 min');
+  await entries.getByRole('button', { name: /^Delete/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(entries).toHaveCount(0);
+  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('0 min');
+});
+
+test('AC-033: the totals of a week, on the desktop and on the phone', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A long title that needs its space on a small phone');
+  const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(95);
+  await submit(agent, claim);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  docket.advance(20);
+  await approve(agent, id);
+  await finish(agent, claim);
+  docket.advance(7);
+  await login(page, docket);
+  await page.getByRole('link', { name: 'Time', exact: true }).click();
+  await expect(page.getByLabel('From')).toHaveValue('2027-01-04');
+  await expect(page.getByLabel('To')).toHaveValue('2027-01-10');
+  const cells = ['1 h 35 min', '20 min', '1 h 35 min', '7 min'];
+  for (const name of ['Total', 'Harbor', new RegExp(id)]) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
+    await expect(row.getByRole('cell')).toHaveText(cells);
+  }
+  await expect(page.getByRole('columnheader')).toHaveText([
+    'Project',
+    'Working',
+    'Review',
+    'Your timer',
+    'Waiting',
+  ]);
+  await checkPage(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await checkPage(page);
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page.getByLabel('From')).toHaveValue('2026-12-28');
+  await expect(page.getByText('No time')).toBeVisible();
+  await page.getByRole('link', { name: 'Next' }).click();
+  await page.getByLabel('From').fill('2027-01-05');
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByText('No time')).toBeVisible();
+  await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10/);
+});
+
+test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A long one');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(26 * 60 + 35);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const totals = page.getByRole('list', { name: 'Time', exact: true });
+  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('26 h 35 min');
+});
+
+test('the time of one project stays with it in the other periods', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'A task');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10&project=HARB`);
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page).toHaveURL(/from=2026-12-28&to=2027-01-03&project=HARB$/);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/from=2027-01-04&to=2027-01-10&project=HARB$/);
+  await page.getByLabel('From').fill('2027-01-05');
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
+});

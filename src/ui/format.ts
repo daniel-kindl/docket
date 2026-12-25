@@ -7,9 +7,15 @@ import type {
   PullChecks,
   PullState,
   PullWarning,
+  TimeKind,
 } from '../shared/schemas.ts';
 
-const TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const TIME = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  // The server writes it into the page.
+  timeZone: document.documentElement.dataset['timeZone'],
+});
 
 export function formatTime(at: string): string {
   return TIME.format(new Date(at));
@@ -20,6 +26,13 @@ const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'U
 /** A calendar day has no time zone. */
 export function formatDay(day: string): string {
   return DAY.format(new Date(day));
+}
+
+/** Tracked time: all of it, in hours and minutes. */
+export function formatWork(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = `${minutes % 60}\u00a0min`;
+  return hours === 0 ? rest : `${hours}\u00a0h ${rest}`;
 }
 
 export function formatMinutes(minutes: number): string {
@@ -81,6 +94,13 @@ export const GITHUB_PROBLEMS: Record<GitHubProblem, string> = {
   invalid: 'The GitHub token is not valid',
   quota: 'The GitHub quota is used up',
   unreachable: 'GitHub does not answer',
+};
+
+export const TIME_KINDS: Record<TimeKind, string> = {
+  working: 'Working',
+  review: 'Review',
+  timer: 'Your timer',
+  waiting: 'Waiting',
 };
 
 /** A message that arrived needs no words. */

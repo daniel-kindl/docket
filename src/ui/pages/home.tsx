@@ -155,6 +155,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
   const [shown, setShown] = useState<string>();
   const problem = data?.github ?? null;
+  const timer = data?.timer ?? null;
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
   const found = [...waiting, ...(data?.cancelled ?? []), ...(data?.reopened ?? [])].find(
     (task) => task.id === opened,
@@ -169,6 +170,11 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
       <title>Waiting for you · Docket</title>
       <header className="top">
         <h1>Waiting for you</h1>
+        {timer !== null && (
+          <Link href={`/tasks/${timer.task}`} aria-label={`Timer ${timer.task}`}>
+            Timer {timer.task} {formatMinutes(timer.minutes)}
+          </Link>
+        )}
         {problem !== null && (
           <span
             role="status"

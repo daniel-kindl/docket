@@ -337,6 +337,32 @@ const MIGRATIONS = [
   WHERE task IN (SELECT id FROM tasks WHERE category NOT IN ('review', 'done', 'completed'))
     OR number < (SELECT max(number) FROM submissions AS later WHERE later.task = submissions.task);
   `,
+  `
+  -- Time that passed (SPEC.md, R-031 and R-032). Only waiting and the timer can be open.
+  CREATE TABLE time_entries (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    kind TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    started_at TEXT NOT NULL,
+    ended_at TEXT
+  ) STRICT;
+  CREATE INDEX time_entries_by_task ON time_entries (task, started_at);
+  CREATE INDEX time_entries_by_end ON time_entries (ended_at);
+  CREATE UNIQUE INDEX one_timer ON time_entries (kind) WHERE kind = 'timer' AND ended_at IS NULL;
+  CREATE UNIQUE INDEX one_waiting ON time_entries (task) WHERE kind = 'waiting' AND ended_at IS NULL;
+
+  -- The category since the last activity of the claim. Until now, the activities were not stored,
+  -- so the time before the last one is not known.
+  ALTER TABLE claims ADD COLUMN active_category TEXT NOT NULL DEFAULT 'active';
+  UPDATE claims SET active_category = 'review'
+  WHERE task IN (SELECT id FROM tasks WHERE category = 'review');
+  INSERT INTO time_entries (task, kind, started_at)
+    SELECT tasks.id, 'waiting', coalesce(questions.at, since)
+    FROM tasks LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL
+    WHERE category = 'done' OR questions.number IS NOT NULL;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

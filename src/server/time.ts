@@ -1,0 +1,352 @@
+// The time of a task (SPEC.md, R-031 to R-033). An entry is stored when its time has passed,
+// because some calls that count as activity leave no other trace. The rules call this inside of
+// their transactions.
+import type {
+  Actor,
+  Period,
+  TimeChange,
+  TimeEntry,
+  TimeKind,
+  TimeMinutes,
+  TimePage,
+  TimeReport,
+  TimerState,
+} from '../shared/schemas.ts';
+import type { Db } from './database.ts';
+import type { Days } from './days.ts';
+import { Refusal } from './errors.ts';
+
+/** A longer pause between two activities is not work. */
+const LONGEST_PAUSE = 2 * 60 * 60 * 1000;
+const MINUTE = 60_000;
+
+interface StoredEntry {
+  number: number;
+  task: string;
+  kind: TimeKind;
+  key_name: string | null;
+  claim: number | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+type Durations = Record<TimeKind, number>;
+
+function nothing(): Durations {
+  return { working: 0, review: 0, timer: 0, waiting: 0 };
+}
+
+function toMinutes(durations: Durations): TimeMinutes {
+  return {
+    working: Math.floor(durations.working / MINUTE),
+    review: Math.floor(durations.review / MINUTE),
+    timer: Math.floor(durations.timer / MINUTE),
+    waiting: Math.floor(durations.waiting / MINUTE),
+  };
+}
+
+/** The part of an entry between two moments. An open one goes on until now. */
+function duration(
+  { started_at, ended_at }: Pick<StoredEntry, 'started_at' | 'ended_at'>,
+  now: number,
+  from = -Infinity,
+  to = Infinity,
+): number {
+  const end = Math.min(ended_at === null ? now : Date.parse(ended_at), now, to);
+  return Math.max(0, end - Math.max(Date.parse(started_at), from));
+}
+
+function toActor({ kind, key_name, claim }: StoredEntry): Actor {
+  if (kind === 'timer') {
+    return { kind: 'owner' };
+  }
+  return key_name === null
+    ? { kind: 'system' }
+    : { kind: 'agent', name: key_name, ...(claim === null ? {} : { claim }) };
+}
+
+export class TimeLog {
+  constructor(
+    private readonly db: Db,
+    private readonly days: Days,
+  ) {}
+
+  /**
+   * An activity of the claim that a task has now. The time since the last one counts for the
+   * category that the task had since then. From now on, `category` counts.
+   */
+  recordActivity(task: string, at: string, category?: string): void {
+    const claim = this.db
+      .prepare<
+        [string],
+        { number: number; key: number; active_at: string; active_category: 'active' | 'review' }
+      >(
+        `SELECT number, key, active_at, active_category FROM claims
+         WHERE task = ? AND ended_at IS NULL`,
+      )
+      .get(task);
+    if (claim === undefined) {
+      return;
+    }
+    const { number, key, active_at, active_category } = claim;
+    const passed = Date.parse(at) - Date.parse(active_at);
+    if (passed > 0 && passed < LONGEST_PAUSE) {
+      const kind: TimeKind = active_category === 'review' ? 'review' : 'working';
+      const { changes } = this.db
+        .prepare(
+          `UPDATE time_entries SET ended_at = ?
+           WHERE task = ? AND claim = ? AND kind = ? AND ended_at = ?`,
+        )
+        .run(at, task, number, kind, active_at);
+      if (changes === 0) {
+        this.db
+          .prepare(
+            `INSERT INTO time_entries (task, kind, key, claim, started_at, ended_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(task, kind, key, number, active_at, at);
+      }
+    }
+    this.db
+      .prepare(`UPDATE claims SET active_at = ?, active_category = ? WHERE task = ? AND number = ?`)
+      .run(at, category ?? active_category, task, number);
+  }
+
+  /** A task waits for the owner in Done and while a question is open. */
+  recordWaiting(task: string, at: string): void {
+    const waits =
+      this.db
+        .prepare(
+          `SELECT 1 FROM tasks WHERE id = ? AND (category = 'done' OR EXISTS (
+             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL))`,
+        )
+        .get(task) !== undefined;
+    if (!waits) {
+      this.end('waiting', at, task);
+    } else if (this.findOpen('waiting', task) === undefined) {
+      this.begin(task, 'waiting', at);
+    }
+  }
+
+  /** One timer runs at most, so this stops the other one. */
+  startTimer(task: string, at: string): void {
+    if (this.findOpen('timer')?.task !== task) {
+      this.end('timer', at);
+      this.begin(task, 'timer', at);
+    }
+  }
+
+  stopTimer(task: string, at: string): void {
+    if (this.findOpen('timer', task) === undefined) {
+      throw new Refusal('conflict', `No timer runs on ${task}.`, 'Load the task again.', task);
+    }
+    this.end('timer', at, task);
+  }
+
+  private begin(task: string, kind: 'timer' | 'waiting', at: string): void {
+    this.db
+      .prepare('INSERT INTO time_entries (task, kind, started_at) VALUES (?, ?, ?)')
+      .run(task, kind, at);
+  }
+
+  private end(kind: 'timer' | 'waiting', at: string, task?: string): void {
+    const open = this.findOpen(kind, task);
+    if (open === undefined) {
+      return;
+    }
+    if (open.started_at < at) {
+      this.db.prepare('UPDATE time_entries SET ended_at = ? WHERE number = ?').run(at, open.number);
+    } else {
+      this.remove(open.number);
+    }
+  }
+
+  private findOpen(kind: TimeKind, task?: string): StoredEntry | undefined {
+    return this.list('kind = ? AND ended_at IS NULL AND (? IS NULL OR task = ?)', [
+      kind,
+      task ?? null,
+      task ?? null,
+    ])[0];
+  }
+
+  private list(where: string, values: unknown[]): StoredEntry[] {
+    return this.db
+      .prepare<unknown[], StoredEntry>(
+        `SELECT time_entries.number, task, kind, claim, started_at, ended_at, name AS key_name
+         FROM time_entries LEFT JOIN keys ON keys.number = time_entries.key
+         WHERE ${where} ORDER BY started_at DESC, time_entries.number DESC`,
+      )
+      .all(...values);
+  }
+
+  private remove(number: number): void {
+    this.db.prepare('DELETE FROM time_entries WHERE number = ?').run(number);
+  }
+
+  /** Only the owner's own entries can change. The others come from the state of the task. */
+  private findOwn(number: number): StoredEntry {
+    const [entry] = this.list('time_entries.number = ?', [number]);
+    if (entry === undefined) {
+      const text = `There is no time entry ${number}.`;
+      throw new Refusal('not_found', text, 'Load the task again.');
+    }
+    if (entry.kind !== 'timer') {
+      const text = 'Docket measured this time, so nobody can change it.';
+      throw new Refusal('not_allowed', text, 'Change only your own entries.', entry.task);
+    }
+    return entry;
+  }
+
+  /** Changes the start or the end of an entry, in local time. Returns the task. */
+  correct(number: number, change: TimeChange, at: string): string {
+    const entry = this.findOwn(number);
+    const { task, started_at, ended_at } = entry;
+    const refuse = (message: string): never => {
+      throw new Refusal('invalid_input', message, 'Correct the time.', task);
+    };
+    if (ended_at === null && change.to !== undefined) {
+      refuse('to: the timer still runs. Stop it first.');
+    }
+    const from = change.from === undefined ? started_at : this.toTime(change.from);
+    const to = change.to === undefined ? ended_at : this.toTime(change.to);
+    if (to !== null && to > at) {
+      refuse('to: must not be in the future');
+    }
+    if (from >= (to ?? at)) {
+      refuse('from: must be before the end');
+    }
+    this.db
+      .prepare('UPDATE time_entries SET started_at = ?, ended_at = ? WHERE number = ?')
+      .run(from, to, number);
+    return task;
+  }
+
+  private toTime(local: string): string {
+    return new Date(this.days.fromLocal(local)).toISOString();
+  }
+
+  delete(number: number): string {
+    const { task } = this.findOwn(number);
+    this.remove(number);
+    return task;
+  }
+
+  /** What the page of a task shows. The newest entry is first. */
+  ofTask(
+    task: string,
+    now: string,
+  ): { time: TimeMinutes; time_entries: TimeEntry[]; timer_runs: boolean } {
+    const entries = this.list('task = ?', [task]);
+    const sum = nothing();
+    const time_entries = entries.map((entry): TimeEntry => {
+      const passed = duration(entry, Date.parse(now));
+      sum[entry.kind] += passed;
+      return {
+        number: entry.number,
+        kind: entry.kind,
+        by: toActor(entry),
+        from: entry.started_at,
+        to: entry.ended_at,
+        local_from: this.days.toLocal(entry.started_at),
+        local_to: entry.ended_at === null ? null : this.days.toLocal(entry.ended_at),
+        minutes: Math.floor(passed / MINUTE),
+        own: entry.kind === 'timer',
+      };
+    });
+    return {
+      time: toMinutes(sum),
+      time_entries,
+      timer_runs: entries.some(({ kind, ended_at }) => kind === 'timer' && ended_at === null),
+    };
+  }
+
+  runningTimer(now: string): TimerState | null {
+    const open = this.findOpen('timer');
+    if (open === undefined) {
+      return null;
+    }
+    const title =
+      this.db
+        .prepare<[string], string>('SELECT title FROM tasks WHERE id = ?')
+        .pluck()
+        .get(open.task) ?? '';
+    const minutes = Math.floor(duration(open, Date.parse(now)) / MINUTE);
+    return { task: open.task, title, minutes };
+  }
+
+  /** The time of a period, with both days. An entry over midnight belongs to both of its days. */
+  report(period: Period, project: string | undefined, now: number): TimeReport {
+    const from = this.days.startOf(period.from);
+    const to = this.days.startOf(this.days.add(period.to, 1));
+    const rows = this.db
+      .prepare<
+        [string, string, string | null, string | null],
+        Pick<StoredEntry, 'kind' | 'started_at' | 'ended_at'> & {
+          id: string;
+          title: string;
+          project: string;
+          name: string;
+        }
+      >(
+        `SELECT kind, started_at, ended_at, tasks.id, title, project, projects.name
+         FROM time_entries JOIN tasks ON tasks.id = task JOIN projects ON projects.key = project
+         WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?) AND (? IS NULL OR project = ?)
+         ORDER BY projects.name COLLATE NOCASE, project, tasks.row`,
+      )
+      .all(
+        new Date(to).toISOString(),
+        new Date(from).toISOString(),
+        project ?? null,
+        project ?? null,
+      );
+    const total = nothing();
+    const projects = new Map<
+      string,
+      { name: string; sum: Durations; tasks: Map<string, { title: string; sum: Durations }> }
+    >();
+    for (const row of rows) {
+      const passed = duration(row, now, from, to);
+      if (passed === 0) {
+        continue;
+      }
+      const inProject = projects.get(row.project) ?? {
+        name: row.name,
+        sum: nothing(),
+        tasks: new Map<string, { title: string; sum: Durations }>(),
+      };
+      const inTask = inProject.tasks.get(row.id) ?? { title: row.title, sum: nothing() };
+      projects.set(row.project, inProject);
+      inProject.tasks.set(row.id, inTask);
+      for (const sum of [total, inProject.sum, inTask.sum]) {
+        sum[row.kind] += passed;
+      }
+    }
+    return {
+      ...period,
+      time_zone: this.days.zone,
+      minutes: toMinutes(total),
+      projects: [...projects].map(([key, { name, sum, tasks }]) => ({
+        key,
+        name,
+        minutes: toMinutes(sum),
+        tasks: [...tasks].map(([id, task]) => ({
+          id,
+          title: task.title,
+          minutes: toMinutes(task.sum),
+        })),
+      })),
+    };
+  }
+
+  /** The page shows this week first, and leads to the periods of the same length around it. */
+  page(chosen: Period | undefined, project: string | undefined, at: string): TimePage {
+    const period = chosen ?? this.days.weekOf(at);
+    const { from, to } = period;
+    const length = this.days.count(period);
+    return {
+      ...this.report(period, project, Date.parse(at)),
+      previous: { from: this.days.add(from, -length), to: this.days.add(from, -1) },
+      next: { from: this.days.add(to, 1), to: this.days.add(to, length) },
+    };
+  }
+}

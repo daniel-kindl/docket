@@ -117,6 +117,7 @@ export class Docket {
       DOCKET_DATA: join(this.folder, 'data'),
       DOCKET_LISTEN: `127.0.0.1:${this.port}`,
       DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
+      DOCKET_TIME_ZONE: 'Europe/Prague',
       DOCKET_TEST_CLOCK: join(this.folder, 'clock'),
       ...this.extra,
     };

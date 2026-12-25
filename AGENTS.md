@@ -18,22 +18,23 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 
 ## Layout
 
-| Path                          | What                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `src/server/main.ts`          | Commands `serve` and `set-password`                                                              |
-| `src/server/rules.ts`         | Each change of a task, in a transaction                                                          |
-| `src/server/content.ts`       | What an edit does to a checklist, values as text, cycles of blockers                             |
-| `src/server/view.ts`          | What a page shows about a task                                                                   |
-| `src/server/mcp.ts`, `web.ts` | The two interfaces. No rules for tasks                                                           |
-| `src/server/images.ts`        | The image files: receive, check, preview, delete                                                 |
-| `src/server/live.ts`          | Tells the open pages that something changed                                                      |
-| `src/server/notifier.ts`      | The ntfy messages, with their state in the database                                              |
-| `src/server/github.ts`        | Reads pull requests from GitHub, with one query for many                                         |
-| `src/server/watcher.ts`       | Reads the linked pull requests each minute                                                       |
-| `src/server/access.ts`        | Password, sessions, keys                                                                         |
-| `src/server/database.ts`      | SQLite and its migrations. Never change a migration that is on `main`                            |
-| `src/ui/`                     | React pages                                                                                      |
-| `test/support/docket.ts`      | Starts the built server on a free port with an empty data folder and a clock that the test moves |
+| Path                            | What                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `src/server/main.ts`            | Commands `serve` and `set-password`                                                              |
+| `src/server/rules.ts`           | Each change of a task, in a transaction                                                          |
+| `src/server/content.ts`         | What an edit does to a checklist, values as text, cycles of blockers                             |
+| `src/server/view.ts`            | What a page shows about a task                                                                   |
+| `src/server/mcp.ts`, `web.ts`   | The two interfaces. No rules for tasks                                                           |
+| `src/server/images.ts`          | The image files: receive, check, preview, delete                                                 |
+| `src/server/live.ts`            | Tells the open pages that something changed                                                      |
+| `src/server/notifier.ts`        | The ntfy messages, with their state in the database                                              |
+| `src/server/github.ts`          | Reads pull requests from GitHub, with one query for many                                         |
+| `src/server/time.ts`, `days.ts` | The time of a task, stored when it has passed, and the days of the one time zone                 |
+| `src/server/watcher.ts`         | Reads the linked pull requests each minute                                                       |
+| `src/server/access.ts`          | Password, sessions, keys                                                                         |
+| `src/server/database.ts`        | SQLite and its migrations. Never change a migration that is on `main`                            |
+| `src/ui/`                       | React pages                                                                                      |
+| `test/support/docket.ts`        | Starts the built server on a free port with an empty data folder and a clock that the test moves |
 
 ## Verification
 

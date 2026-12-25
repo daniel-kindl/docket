@@ -1,7 +1,15 @@
 // The only connection to the server. The UI draws the answers and has no rules of its own.
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/react-query';
 import { navigate } from 'wouter/use-browser-location';
-import type { CurrentText, Home, Key, Project, ProjectPage, Task } from '../shared/schemas.ts';
+import type {
+  CurrentText,
+  Home,
+  Key,
+  Project,
+  ProjectPage,
+  Task,
+  TimePage,
+} from '../shared/schemas.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -125,6 +133,12 @@ export const queries = {
     queryOptions({
       queryKey: ['tasks', id],
       queryFn: async () => (await send('GET', `/api/tasks/${encodeURIComponent(id)}`)) as Task,
+    }),
+  time: (search: string) =>
+    queryOptions({
+      queryKey: ['time', search],
+      queryFn: async () =>
+        (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
     }),
   keys: queryOptions({
     queryKey: ['keys'],

@@ -200,6 +200,14 @@ const requestId = z
   .optional()
   .describe('Any text. A repeated call with the same one within 24 hours changes nothing');
 
+/** A day of a report. Other centuries are mistakes. */
+const periodDay = z.iso.date().regex(/^2/, 'must be a day from the year 2000 on');
+const isPeriod = ({ from, to }: { from: string; to: string }): boolean => from <= to;
+const NO_PERIOD = { path: ['to'], error: 'must not be before from' };
+const localTime = z.iso
+  .datetime({ local: true, precision: -1, error: 'must be a time such as 2027-01-04T10:00' })
+  .regex(/^2.{15}$/, 'must be a time such as 2027-01-04T10:00');
+
 export const toolInputs = {
   next_task: z.strictObject({}),
   get_task: z.strictObject({
@@ -315,6 +323,14 @@ export const toolInputs = {
   get_file: z.strictObject({
     file: z.int().positive().describe('Number of the file, from the images of a task'),
   }),
+  report_time: z
+    .strictObject({
+      from: periodDay.describe('First day, such as 2027-01-04'),
+      to: periodDay.describe('Last day'),
+      project: projectKey.optional(),
+      cursor: z.string().min(1).max(100).optional().describe('To read the rest of an answer'),
+    })
+    .refine(isPeriod, NO_PERIOD),
 };
 export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
@@ -352,12 +368,23 @@ export const webInputs = {
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
+  // Local times, as the form has them. A field that is absent stays as it is.
+  time: z
+    .strictObject({ from: localTime.optional(), to: localTime.optional() })
+    .refine(({ from, to }) => from !== undefined || to !== undefined, {
+      path: ['from'],
+      error: 'from or to is required',
+    }),
+  period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
+  project_filter: projectKey.optional(),
   move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
   keyName,
 };
+
+export type TimeChange = z.output<typeof webInputs.time>;
 
 export interface Actor {
   kind: 'owner' | 'agent' | 'system';
@@ -511,6 +538,55 @@ export type OwnerAction = 'release' | 'complete' | 'reopen';
 /** What the owner can do with a task now, with a text. */
 export type OwnerForm = 'send_back' | 'cancel';
 
+/** Agents work and review, the owner runs a timer, and a task waits for the owner. */
+export type TimeKind = 'working' | 'review' | 'timer' | 'waiting';
+/** Whole minutes. */
+export type TimeMinutes = Record<TimeKind, number>;
+
+export interface TimeEntry {
+  number: number;
+  kind: TimeKind;
+  by: Actor;
+  from: string;
+  /** An open entry goes on. */
+  to: string | null;
+  /** In the time zone of Docket, as a form needs it. */
+  local_from: string;
+  local_to: string | null;
+  minutes: number;
+  /** The owner can correct and delete it. */
+  own: boolean;
+}
+
+/** The timer that runs now. */
+export interface TimerState {
+  task: string;
+  title: string;
+  minutes: number;
+}
+
+/** Calendar days, with the first and the last one. */
+export interface Period {
+  from: string;
+  to: string;
+}
+
+export interface TimeReport extends Period {
+  time_zone: string;
+  minutes: TimeMinutes;
+  projects: {
+    key: string;
+    name: string;
+    minutes: TimeMinutes;
+    tasks: { id: string; title: string; minutes: TimeMinutes }[];
+  }[];
+}
+
+export interface TimePage extends TimeReport {
+  previous: Period;
+  next: Period;
+}
+
 export interface Step {
   category: Category;
   state: 'passed' | 'current' | 'open';
@@ -605,7 +681,12 @@ export interface Task extends TaskRow {
   /** Where the owner can move the task. */
   moves: Category[];
 
+  time: TimeMinutes;
+  /** The newest first. */
+  time_entries: TimeEntry[];
+  timer_runs: boolean;
   steps: Step[];
+
   /** The newest first. */
   activity: Activity[];
 }
@@ -623,6 +704,7 @@ export interface Home {
   /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
   github: GitHubProblem | null;
+  timer: TimerState | null;
 }
 
 export interface Project {
