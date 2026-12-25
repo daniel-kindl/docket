@@ -54,6 +54,19 @@ const valid: Record<string, Record<string, unknown>> = {
   prepare_upload: { task: 'HARB-1', name: 'a.png', size: 1, claim_id: 'c' },
   get_file: { file: 1 },
   report_time: { from: '2027-01-04', to: '2027-01-10', project: 'HARB', cursor: 'c' },
+  list_projects: { workspace: 1, cursor: 'c' },
+  save_project: {
+    project: 'HARB',
+    workspace: 1,
+    name: 'N',
+    key: 'HARB',
+    repository: 'https://github.com/octo/harbor',
+    description: 'D',
+    position: 1,
+    archived: false,
+    request_id: 'q',
+  },
+  save_workspace: { workspace: 1, name: 'N', position: 1, archived: false, request_id: 'q' },
   update_task: {
     task: 'HARB-1',
     changes: { priority: 'low' },
@@ -80,6 +93,9 @@ const required: Record<string, string[]> = {
   get_file: ['file'],
   report_time: ['from', 'to'],
   update_task: ['task', 'changes'],
+  list_projects: [],
+  save_project: [],
+  save_workspace: [],
 };
 
 describe('AC-009 in part: the tools of this version', () => {

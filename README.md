@@ -2,9 +2,9 @@
 
 A self-hosted work board for one person and their AI agents.
 
-You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back.
+You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket is in development. This version has projects, tasks with comments, images, pull requests and tracked time, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next.
+Docket is in development. This version has workspaces and projects, tasks with comments, images, pull requests and tracked time, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next.
 
 ## Install it on a home server
 
@@ -185,7 +185,7 @@ To update it, run the same command with the new version.
 | `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours               |
 | `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim                |
 | `release_task`      | Gives a task back with a note                                                             |
-| `move_task`         | Moves a task from Backlog to Ready or back, or reopens a finished one with a reason       |
+| `move_task`         | Moves a task between Backlog and Ready, reopens one with a reason, or completes one       |
 | `get_task`          | Reads a task with its last submission and review, and the rest of a long answer           |
 | `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other            |
 | `update_task`       | Changes the text, checklist, priority, due date, labels, links, blockers or pull requests |
@@ -196,6 +196,9 @@ To update it, run the same command with the new version.
 | `cancel_task`       | Cancels a task with a reason. You can reopen it                                           |
 | `comment`           | Comments on a task                                                                        |
 | `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                                   |
+| `list_projects`     | Returns workspaces, projects and the labels of each project                               |
+| `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive            |
+| `save_workspace`    | Creates or edits a workspace                                                              |
 | `report_time`       | Returns the minutes of a period for each project and task                                 |
 | `get_file`          | Shows a small version of an image and returns a one-time address for the original         |
 

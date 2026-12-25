@@ -871,6 +871,48 @@ legend {
   min-width: 72px;
 }
 
+/* A workspace with what the owner can do with it */
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.heading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What a project is */
+
+.about {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.about > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -1079,10 +1121,18 @@ th {
   }
 
   summary,
+  .check,
   .checklist label,
   .links li {
     min-height: 44px;
     align-content: center;
+  }
+
+  /* A link is a line of text, which takes no height of its own. */
+  .address a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 

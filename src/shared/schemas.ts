@@ -103,6 +103,77 @@ const labels = z.array(label).max(20);
 const links = z.array(link).max(20);
 const BLOCKERS = 50;
 
+const workspaceNumber = z.int().positive().describe('Number of the workspace');
+const projectName = name(100);
+const position = z
+  .int()
+  .positive()
+  .describe('The place in the list, from 1. A larger number means the end');
+const repository = z
+  .url({ protocol: /^https$/, error: 'must be an address that begins with https://' })
+  .max(2_000)
+  .refine((value) => !/\s/u.test(value), 'must not contain a space');
+/** A description that does not fit into one answer comes in parts. */
+const projectDescription = text(30_000);
+const listCursor = z.string().min(1).max(100).optional().describe('To read the rest of an answer');
+
+/** A project has a key and a workspace when it is made. An edit cannot change them. */
+function checkProject(
+  input: {
+    project?: unknown;
+    workspace?: unknown;
+    name?: unknown;
+    key?: unknown;
+    repository?: unknown;
+    description?: unknown;
+    position?: unknown;
+    archived?: unknown;
+  },
+  context: z.RefinementCtx,
+): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  if (input.project === undefined) {
+    for (const field of ['workspace', 'name', 'key'] as const) {
+      if (input[field] === undefined) {
+        add(field, 'is required for a new project');
+      }
+    }
+    return;
+  }
+  for (const field of ['workspace', 'key'] as const) {
+    if (input[field] !== undefined) {
+      add(field, 'never changes, so leave it out of an edit');
+    }
+  }
+  const { name, repository: address, description, position: place, archived } = input;
+  if ([name, address, description, place, archived].every((value) => value === undefined)) {
+    add('project', 'must come with at least one field to change');
+  }
+}
+
+function checkWorkspace(
+  input: { workspace?: unknown; name?: unknown; position?: unknown; archived?: unknown },
+  context: z.RefinementCtx,
+): void {
+  const { workspace, name, position: place, archived } = input;
+  if (workspace === undefined && name === undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['name'],
+      message: 'is required for a new workspace',
+    });
+  }
+  if (workspace !== undefined && [name, place, archived].every((value) => value === undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['workspace'],
+      message: 'must come with at least one field to change',
+    });
+  }
+}
+
 const newTask = z.strictObject({
   project: projectKey,
   title: name(200),
@@ -233,7 +304,7 @@ export const toolInputs = {
   }),
   move_task: z.strictObject({
     task: taskId,
-    to: z.enum(['backlog', 'ready']),
+    to: z.enum(['backlog', 'ready', 'completed']),
     reason: reason.optional().describe('Required to reopen a finished task'),
     request_id: requestId,
   }),
@@ -323,6 +394,35 @@ export const toolInputs = {
   get_file: z.strictObject({
     file: z.int().positive().describe('Number of the file, from the images of a task'),
   }),
+  list_projects: z.strictObject({
+    workspace: workspaceNumber.optional().describe('Only this workspace'),
+    cursor: listCursor,
+  }),
+  save_project: z
+    .strictObject({
+      project: projectKey.optional().describe('Key of the project to edit. Without it, a new one'),
+      workspace: workspaceNumber.optional().describe('Only for a new project'),
+      name: projectName.optional(),
+      key: projectKey.optional().describe('Only for a new project. It never changes'),
+      repository: repository.nullable().optional().describe('Its https address'),
+      description: projectDescription
+        .nullable()
+        .optional()
+        .describe('Markdown. The rules of the project for its agents'),
+      position: position.optional(),
+      archived: z.boolean().optional(),
+      request_id: requestId,
+    })
+    .superRefine(checkProject),
+  save_workspace: z
+    .strictObject({
+      workspace: workspaceNumber.optional().describe('To edit it. Without it, a new one'),
+      name: projectName.optional(),
+      position: position.optional(),
+      archived: z.boolean().optional(),
+      request_id: requestId,
+    })
+    .superRefine(checkWorkspace),
   report_time: z
     .strictObject({
       from: periodDay.describe('First day, such as 2027-01-04'),
@@ -345,9 +445,51 @@ const splitList = (value: unknown): unknown =>
         .filter((entry) => entry !== '')
     : value;
 
+/** An empty field of a form means that there is no value. */
+const emptyAs =
+  (empty: null | undefined) =>
+  (value: unknown): unknown =>
+    value === '' ? empty : value;
+// A field of a form sends its number as a text.
+const formNumber = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value !== '' ? Number(value) : emptyAs(undefined)(value),
+  position.optional(),
+);
+
 export const webInputs = {
   login: z.strictObject({ password: z.string().max(1_000) }),
-  project: z.strictObject({ name: name(100), key: projectKey }),
+  project: z.strictObject({
+    workspace: z.preprocess(
+      (value) => (typeof value === 'string' ? Number(value) : value),
+      workspaceNumber.optional(),
+    ),
+    name: projectName,
+    key: projectKey,
+  }),
+  projectEdit: z
+    .strictObject({
+      name: projectName.optional(),
+      repository: z.preprocess(emptyAs(null), repository.nullable().optional()),
+      description: projectDescription.nullable().optional(),
+      position: formNumber,
+      archived: z.boolean().optional(),
+      // Only the owner changes this, so no tool has it (SPEC.md, R-069).
+      agents_complete: z.boolean().optional(),
+    })
+    .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
+      error: 'must name at least one field',
+    }),
+  workspace: z.strictObject({ name: projectName }),
+  workspaceEdit: z
+    .strictObject({
+      name: projectName.optional(),
+      position: formNumber,
+      archived: z.boolean().optional(),
+    })
+    .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
+      error: 'must name at least one field',
+    }),
   // An empty date field of a form sends an empty text.
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
@@ -665,6 +807,8 @@ export interface Task extends TaskRow {
   owner_reply: OwnerReply | null;
   /** For a cancelled task only. */
   cancellation: Reasoned | null;
+  /** For a completed task only: who completed it, and when. */
+  completion: { by: Actor; at: string } | null;
   /** When an agent was the last one who took the task out of a finished category. */
   reopening: Reasoned | null;
   /**
@@ -710,6 +854,8 @@ export interface Home {
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
+  /** What agents completed in the last seven days and is still Completed, the oldest first. */
+  completed: Task[];
   /** Whether the pages need a login. */
   login: boolean;
   github: GitHubProblem | null;
@@ -718,14 +864,32 @@ export interface Home {
   timer: TimerState | null;
 }
 
+/** What the owner can do with a project or a workspace now. */
+export type StructureAction = 'archive' | 'restore' | 'delete';
+
+export interface Workspace {
+  workspace: number;
+  name: string;
+  /** Its place in the list, from 1. */
+  position: number;
+  actions: StructureAction[];
+}
+
 export interface Project {
   key: string;
   name: string;
+  workspace: number;
   open_tasks: number;
 }
 
 export interface ProjectList {
+  /** Those that are not archived, in their order, as the other lists are. */
+  workspaces: Workspace[];
   projects: Project[];
+  /** A project is archived also when its workspace is. */
+  archived: { workspaces: Workspace[]; projects: Project[] };
+  /** The newest first. */
+  deleted: Deletion[];
   /** Where the owner created a task last. */
   last_used: string | null;
 }
@@ -733,7 +897,7 @@ export interface ProjectList {
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
-  kind: 'task';
+  kind: 'task' | 'project' | 'workspace';
   by: Actor;
   at: string;
 }
@@ -741,6 +905,14 @@ export interface Deletion {
 export interface ProjectPage {
   key: string;
   name: string;
+  workspace: { workspace: number; name: string };
+  repository: string | null;
+  description: string;
+  position: number;
+  /** Itself or through its workspace. */
+  archived: boolean;
+  agents_complete: boolean;
+  actions: StructureAction[];
   tasks: TaskRow[];
   /** The newest first. */
   deleted: Deletion[];

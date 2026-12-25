@@ -49,4 +49,7 @@ export const TOOL_ERRORS: Record<ToolName, readonly ErrorCode[]> = {
   prepare_upload: ['invalid_input', 'not_found', 'claim_ended'],
   get_file: ['invalid_input', 'not_found'],
   report_time: ['invalid_input', 'not_found'],
+  list_projects: ['invalid_input', 'not_found'],
+  save_project: ['invalid_input', 'not_found', 'request_id_reused'],
+  save_workspace: ['invalid_input', 'not_found', 'request_id_reused'],
 };
