@@ -190,7 +190,7 @@
 
 @media (max-width: 800px) {
   .board-column {
-    flex: 0 0 min(328px, 100% - 48px);
+    flex: 0 0 min(328px, 100% - 80px);
   }
 
   .board-column.folded {
@@ -201,15 +201,30 @@
     min-height: 52px;
   }
 
-  .move,
-  .fold {
+  .fold,
+  .move {
     width: 44px;
     height: 44px;
   }
 
+  /* The button lies over the corner, so that it takes no line of its own. */
+  .card {
+    position: relative;
+  }
+
+  .move {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .card-head,
   .card-title {
-    display: flex;
-    align-items: center;
+    padding-right: 40px;
+  }
+
+  .card-title {
+    display: block;
     min-width: 44px;
     min-height: 44px;
   }

@@ -69,17 +69,9 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
   );
 }
 
-/** What the sidebar has, and on the phone `More`. */
-function Rest({ withLogout, onClick }: { withLogout: boolean; onClick?: () => void }): JSX.Element {
-  const [path, navigate] = useLocation();
-  const { data } = useQuery(queries.projects);
-  const logout = useMutation({
-    mutationFn: async () => send('POST', '/api/logout'),
-    onSuccess: () => {
-      client.clear();
-      navigate('/login');
-    },
-  });
+/** The pages that are not about what waits or what moves. */
+function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
+  const [path] = useLocation();
   return (
     <>
       <NavLink
@@ -95,6 +87,29 @@ function Rest({ withLogout, onClick }: { withLogout: boolean; onClick?: () => vo
       <NavLink href="/keys" onClick={onClick}>
         Keys
       </NavLink>
+    </>
+  );
+}
+
+/** The boards of the projects, and the way out. */
+function Below({
+  withLogout,
+  onClick,
+}: {
+  withLogout: boolean;
+  onClick?: () => void;
+}): JSX.Element {
+  const [path, navigate] = useLocation();
+  const { data } = useQuery(queries.projects);
+  const logout = useMutation({
+    mutationFn: async () => send('POST', '/api/logout'),
+    onSuccess: () => {
+      client.clear();
+      navigate('/login');
+    },
+  });
+  return (
+    <>
       {/* The page of the projects has this list itself. */}
       {data !== undefined && path !== '/projects' && (
         <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
@@ -129,12 +144,14 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           {data !== undefined && data.waiting > 0 && <span className="count">{data.waiting}</span>}
         </NavLink>
         <NavLink href="/board">Board</NavLink>
+        {!isPhone && <Pages />}
         <QuickTask />
         {isPhone ? (
           <DialogButton label="More" title="More" className="more">
             {(close) => (
               <div className="menu">
-                <Rest withLogout={withLogout} onClick={close} />
+                <Pages onClick={close} />
+                <Below withLogout={withLogout} onClick={close} />
                 <button type="button" className="button" onClick={close}>
                   Close
                 </button>
@@ -142,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             )}
           </DialogButton>
         ) : (
-          <Rest withLogout={withLogout} />
+          <Below withLogout={withLogout} />
         )}
       </nav>
       <main>{children}</main>

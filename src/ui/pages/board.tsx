@@ -10,7 +10,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Board, BoardCard, BoardColumn, Category, ColumnId } from '../../shared/schemas.ts';
-import { queries, send } from '../api.ts';
+import { ApiError, queries, send } from '../api.ts';
 import { formatMinutes } from '../format.ts';
 import { useIsPhone } from '../nav.tsx';
 import { ActorIcon, Field, FormEnd, Pending, TaskMarks } from '../parts.tsx';
@@ -77,7 +77,10 @@ function CategoryIcon({ category }: { category: Category }): JSX.Element {
 /** Where a card is shown before the server has said it. */
 interface Placed {
   column: ColumnId;
-  /** Set when the request is done. The next answer for the board says where the card is. */
+  /**
+   * Set when the request is done: the time of the answer for the board before it. A newer one says
+   * where the card is.
+   */
   until?: number;
 }
 
@@ -423,6 +426,21 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
     setProblem(error?.message ?? '');
   };
 
+  /** A move of the dialog leaves the focus on the card, wherever it is then. */
+  const moveFromDialog = async (
+    id: string,
+    column: ColumnId,
+    comment?: string,
+  ): Promise<Error | null> => {
+    const from = columns.find(({ cards }) => cards.some((card) => card.id === id))?.column;
+    focusRef.current = { column, card: id };
+    const error = await move(id, column, comment);
+    if (error !== null) {
+      focusRef.current = from === undefined ? undefined : { column: from, card: id };
+    }
+    return error;
+  };
+
   const drop = useEffectEvent((id: string, column: ColumnId): void => {
     const source = query.data?.columns.find(({ cards }) => cards.some((card) => card.id === id));
     const card = source?.cards.find((other) => other.id === id);
@@ -467,7 +485,9 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
     focusRef.current = { column };
   };
 
-  if (board === undefined || query.error !== null) {
+  // A project that was deleted a moment ago is still in the memory of the page. Any other error
+  // keeps the board, which the next answer brings up to date.
+  if (board === undefined || (query.error instanceof ApiError && query.error.status === 404)) {
     return <Pending error={query.error} />;
   }
   const { project, columns } = board;
@@ -522,13 +542,12 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
           asked={asked}
           columns={columns}
           onMove={(column) => {
-            focusRef.current = { column, card: asked.card.id };
-            void moveAndReport(asked.card.id, column);
+            void (async () => {
+              const error = await moveFromDialog(asked.card.id, column);
+              setProblem(error?.message ?? '');
+            })();
           }}
-          onDropped={async (column, comment) => {
-            focusRef.current = { column, card: asked.card.id };
-            return move(asked.card.id, column, comment);
-          }}
+          onDropped={async (column, comment) => moveFromDialog(asked.card.id, column, comment)}
           onClose={() => {
             setAsked(undefined);
           }}
