@@ -75,6 +75,21 @@ export function isFinished(category: Category): boolean {
   return category === 'done' || category === 'completed' || category === 'cancelled';
 }
 
+export function toActor({
+  actor,
+  key_name,
+  claim = null,
+}: {
+  actor: Actor['kind'];
+  key_name: string | null;
+  claim?: number | null;
+}): Actor {
+  if (actor !== 'agent') {
+    return { kind: actor };
+  }
+  return { kind: 'agent', name: key_name ?? '', ...(claim === null ? {} : { claim }) };
+}
+
 export function categoryName(category: Category): string {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
@@ -222,6 +237,7 @@ type Entry = Omit<Activity, 'number' | 'change'> & { change?: FieldChange | unde
 
 const CHANGED: Record<FieldChange['field'], string> = {
   category: 'Moved the task',
+  status: 'Changed the status',
   title: 'Changed the title',
   description: 'Changed the description',
   checklist: 'Changed the checklist',

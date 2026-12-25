@@ -134,7 +134,9 @@ describe('a database of version 7', () => {
   it('gets the workspace General with all projects, in the old order', async () => {
     await open({ database: 'version-7.sql' });
     const listing = await list();
-    expect(listing.workspaces).toEqual([{ workspace: 1, name: 'General', archived: false }]);
+    expect(listing.workspaces).toEqual([
+      { workspace: 1, name: 'General', archived: false, created_by: { kind: 'system' } },
+    ]);
     expect(listing.projects).toMatchObject([
       { key: 'ANCH', name: 'Anchor', workspace: 1, repository: null, description: '' },
       { key: 'HARB', name: 'Harbor', workspace: 1, archived: false, agents_complete: false },
@@ -179,8 +181,13 @@ describe('AC-001 in part: workspaces and projects', () => {
     await saveWorkspace({ workspace: port, archived: true });
     listing = await list();
     expect(listing.workspaces).toEqual([
-      { workspace: 1, name: 'General', archived: false },
-      { workspace: port, name: 'Ports', archived: true },
+      { workspace: 1, name: 'General', archived: false, created_by: { kind: 'system' } },
+      {
+        workspace: port,
+        name: 'Ports',
+        archived: true,
+        created_by: { kind: 'agent', name: 'Antigravity' },
+      },
     ]);
     expect(listing.projects.every((project) => project.archived)).toBe(true);
     expect(await webList()).toMatchObject({

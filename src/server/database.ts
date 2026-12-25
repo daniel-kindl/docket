@@ -402,6 +402,42 @@ const MIGRATIONS = [
   -- A task ID is never used again, so neither is the key of a deleted project that had a task.
   CREATE TABLE deleted_keys (key_hash TEXT PRIMARY KEY) STRICT;
   `,
+  `
+  -- Who created a workspace, a project or a status. Until now, only the owner and agents could,
+  -- and it was not recorded which. Docket itself made the first workspace.
+  ALTER TABLE workspaces ADD COLUMN actor TEXT NOT NULL DEFAULT 'owner';
+  ALTER TABLE workspaces ADD COLUMN actor_key INTEGER REFERENCES keys (number);
+  ALTER TABLE projects ADD COLUMN actor TEXT NOT NULL DEFAULT 'owner';
+  ALTER TABLE projects ADD COLUMN actor_key INTEGER REFERENCES keys (number);
+  UPDATE workspaces SET actor = 'system' WHERE number = 1;
+
+  CREATE TABLE statuses (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL REFERENCES projects (key),
+    category TEXT NOT NULL,
+    name TEXT NOT NULL,
+    -- The place inside the category. The first one is the default.
+    position INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    actor_key INTEGER REFERENCES keys (number)
+  ) STRICT;
+  CREATE INDEX statuses_by_project ON statuses (project, category, position);
+  WITH first (place, category, name) AS (VALUES
+    (1, 'backlog', 'Backlog'), (2, 'ready', 'Ready'), (3, 'active', 'Active'),
+    (4, 'review', 'Review'), (5, 'done', 'Done'), (6, 'completed', 'Completed'),
+    (7, 'cancelled', 'Cancelled'))
+  INSERT INTO statuses (project, category, name, position, actor)
+    SELECT projects.key, first.category, first.name, 1, 'system' FROM projects, first
+    ORDER BY projects.rowid, first.place;
+
+  -- SQLite adds a reference only with NULL as its default. Each task has a status.
+  ALTER TABLE tasks ADD COLUMN status INTEGER REFERENCES statuses (number);
+  UPDATE tasks SET status = (
+    SELECT number FROM statuses
+    WHERE statuses.project = tasks.project AND statuses.category = tasks.category
+  );
+  CREATE INDEX tasks_by_status ON tasks (status);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

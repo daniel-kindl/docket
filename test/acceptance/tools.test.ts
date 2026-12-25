@@ -67,6 +67,14 @@ const valid: Record<string, Record<string, unknown>> = {
     request_id: 'q',
   },
   save_workspace: { workspace: 1, name: 'N', position: 1, archived: false, request_id: 'q' },
+  save_status: {
+    project: 'HARB',
+    status: 1,
+    category: 'review',
+    name: 'N',
+    position: 1,
+    request_id: 'q',
+  },
   update_task: {
     task: 'HARB-1',
     changes: { priority: 'low' },
@@ -96,6 +104,7 @@ const required: Record<string, string[]> = {
   list_projects: [],
   save_project: [],
   save_workspace: [],
+  save_status: ['project'],
 };
 
 describe('AC-009 in part: the tools of this version', () => {

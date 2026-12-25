@@ -54,7 +54,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Until Docket holds its own work, this file has the state. Slices 1 to 9 are done. [runs.md](runs.md) has the results of slice 3. After slice 9 the owner can move the later slices into Docket.
+- Until Docket holds its own work, this file has the state. Slices 1 to 10 are done. [runs.md](runs.md) has the results of slice 3. After slice 9 the owner can move the later slices into Docket.
 
 ## Slices
 
@@ -118,7 +118,7 @@ Depends on 7. The time of agents, the owner's timer, totals, and `report_time`.
 Depends on 8. The container image, updates of the database, the daily copy and a restore, the skill `docket-work` with the build checks of AC-065 and AC-066, which each later skill extends, and the documentation for this state. Needs OK: only the owner releases the image, deploys it and sets up HTTPS through Tailscale.
 
 ### 10. The owner arranges workspaces, projects and their own statuses
-Depends on 9. Agents can do the same. Archive and restore, `list_projects`, `save_project`, `save_workspace`, `save_status`, the setting that lets agents complete tasks of a project, and the quick form for a task on each page. The setting that turns the login off (AC-072) came first, in its own pull request. The rest comes in three: the quick form (AC-041, done), workspaces and projects (AC-040 and AC-069, done), and statuses (AC-003, open).
+Depends on 9. Agents can do the same. Archive and restore, `list_projects`, `save_project`, `save_workspace`, `save_status`, the setting that lets agents complete tasks of a project, and the quick form for a task on each page. The setting that turns the login off (AC-072) came first, in its own pull request. The rest comes in three: the quick form (AC-041, done), workspaces and projects (AC-040 and AC-069, done), and statuses (AC-003, done).
 
 ### 11. The owner moves work on a board, on the desktop and on the phone
 Depends on 10. The board of one project and of all projects, dragging, and the ways without dragging.

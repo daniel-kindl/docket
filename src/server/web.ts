@@ -343,9 +343,31 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_project', key);
     return gone(c, isGone);
   });
+  app.post('/api/projects/:key/statuses', async (c) => {
+    const key = c.req.param('key');
+    const input = await readBody(c, webInputs.newStatus);
+    const status = rules.projects.statuses.add(key, input, { kind: 'owner' });
+    ok('create_status', key, `status-${status}`);
+    return c.json({ status }, 201);
+  });
+  app.patch('/api/projects/:key/statuses/:number', async (c) => {
+    const key = c.req.param('key');
+    const number = pathNumber(c);
+    rules.projects.statuses.edit(key, number, await readBody(c, webInputs.statusEdit));
+    ok('update_status', key, `status-${number}`);
+    return c.json({});
+  });
+  app.delete('/api/projects/:key/statuses/:number', async (c) => {
+    const key = c.req.param('key');
+    const number = pathNumber(c);
+    const { target } = await readBody(c, webInputs.statusRemoval);
+    rules.removeStatus(key, number, target);
+    ok('delete_status', key, `status-${number}`);
+    return c.json({});
+  });
   app.post('/api/workspaces', async (c) => {
     const { name } = await readBody(c, webInputs.workspace);
-    const workspace = rules.projects.createWorkspace(name);
+    const workspace = rules.projects.createWorkspace(name, { kind: 'owner' });
     ok('create_workspace', String(workspace));
     return c.json({ workspace }, 201);
   });

@@ -9,7 +9,6 @@ import type {
   Workspace,
 } from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
-import { CATEGORY_NAMES } from '../format.ts';
 import { ChangeForm } from '../edit.tsx';
 import {
   ActorIcon,
@@ -24,6 +23,7 @@ import {
   TaskMarks,
   Time,
 } from '../parts.tsx';
+import { ProjectStatuses } from '../statuses.tsx';
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
   task: 'Task',
@@ -224,6 +224,7 @@ export function ProjectsPage(): JSX.Element {
               <section key={workspace.workspace}>
                 <div className="heading">
                   <h2>{workspace.name}</h2>
+                  <ActorLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>
                 {projects.length === 0 ? (
@@ -245,6 +246,7 @@ export function ProjectsPage(): JSX.Element {
                 {data.archived.workspaces.map((workspace) => (
                   <li key={workspace.workspace} className="row">
                     <span className="strong wide">{workspace.name}</span>
+                    <ActorLabel actor={workspace.created_by} />
                     <WorkspaceActions workspace={workspace} />
                   </li>
                 ))}
@@ -382,6 +384,9 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
           )}
         </div>
         {data.description !== '' && <Markdown text={data.description} />}
+        <span className="fact muted">
+          Created by <ActorLabel actor={data.created_by} />
+        </span>
         <AgentsComplete project={data} />
       </div>
       {data.tasks.length === 0 ? (
@@ -395,12 +400,13 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
                 <span className="strong wide">{task.title}</span>
                 <TaskMarks task={task} />
                 {task.holder !== null && <ActorIcon actor={task.holder} />}
-                <span className="muted state">{CATEGORY_NAMES[task.category]}</span>
+                <span className="muted state">{task.status.name}</span>
               </Link>
             </li>
           ))}
         </ul>
       )}
+      <ProjectStatuses project={data.key} statuses={data.statuses} />
       <Deleted entries={data.deleted} />
     </>
   );

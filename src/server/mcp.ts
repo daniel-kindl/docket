@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   toolInputs,
   type Image,
+  type LinkedTask,
   type PullRequest,
   type Question,
   type Task,
@@ -71,6 +72,8 @@ Docket measures the time of your claim from your calls, so you report no time. A
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
+Each project has one or more statuses in each category, and a task has one of its category. A move puts it into the first one. Change it inside the category with update_task and changes.status, with a number from list_projects. save_status adds, renames and orders statuses. Only the owner removes one.
+
 A Done task waits for the owner. Where the owner set agents_complete for the project, move_task to completed accepts a task that was handed over without a pull request. Do this only when the person asks for it.
 
 If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
@@ -99,7 +102,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   create_tasks:
     'Creates 1 to 50 tasks in Backlog, all or none. A task can wait for others of the same call: name them with ref and blocked_by. move_task makes them Ready.',
   update_task:
-    'Changes fields of a task. A field that is absent stays as it is, null clears it, and a list replaces the whole list. The title, the description and the checklist need the version that you read.',
+    'Changes fields of a task. A field that is absent stays as it is, null clears it, and a list replaces the whole list. The title, the description and the checklist need the version that you read. status changes to another status of the same category.',
   submit_for_review:
     'Hands in the exact revision for review and moves your task to Review. Call it again after each change. It links the pull requests that you name. Without one, revision is required.',
   record_review:
@@ -116,10 +119,12 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   report_time:
     'Returns the minutes of a period for each project, task and kind: working and review by agents, the timer of the owner, and waiting for the owner.',
   list_projects:
-    'Returns the workspaces and projects, and the labels that each project uses. Call it to find a project key or a workspace number.',
+    'Returns the workspaces and projects, the statuses of each project in order, and the labels that each project uses. Call it to find a project key, a workspace number or a status number.',
   save_project:
     'Creates a project with a workspace, a name and a key, or edits the one that project names. Its key and workspace never change. Its description holds the rules of the project for the agents that work on its tasks.',
   save_workspace: 'Creates a workspace, or renames, orders, archives or restores one.',
+  save_status:
+    'Adds a status to a category of a project, or renames or orders one. The first status of a category is its default, which each move to the category uses. The category of a status never changes.',
   get_file:
     'Returns a small version of an image and a one-time address for the original, which works with GET for ten minutes.',
 };
@@ -169,6 +174,11 @@ function agentImage({ name, ...image }: Image): object {
   return { ...image, untrusted: { name } };
 }
 
+/** A blocker needs no status: its category says whether it is finished. */
+function agentLinked({ status: _, ...task }: LinkedTask): object {
+  return task;
+}
+
 /** The title comes from GitHub, so it is marked. */
 function agentPull({ title, ...pull }: PullRequest): object {
   return { ...pull, untrusted: { title } };
@@ -200,7 +210,7 @@ function entries(task: Task, { repository, description }: About): Entry[] {
     ...single('repository', repository),
     ...list('pull_requests', task.pull_requests.map(agentPull)),
     ...list('checklist', task.checklist),
-    ...list('blocked_by', task.blocked_by),
+    ...list('blocked_by', task.blocked_by.map(agentLinked)),
     ...list('labels', task.labels),
     ...list('links', task.links),
     ...list('images', task.images.map(agentImage)),
@@ -354,7 +364,7 @@ function listProjects(
   { workspace, cursor }: ToolInput<'list_projects'>,
   rules: Rules,
 ): Record<string, unknown> {
-  const { workspaces, projects, labels } = rules.projects.describe(workspace);
+  const { workspaces, projects, statuses, labels } = rules.projects.describe(workspace);
   // A project can use more labels than one answer has space for.
   const groups = labels.flatMap(({ project, labels: all }) =>
     Array.from({ length: Math.ceil(all.length / LABEL_GROUP) }, (_, index) => ({
@@ -367,6 +377,7 @@ function listProjects(
   const all = [
     ...of('workspaces', workspaces),
     ...of('projects', projects, 'description'),
+    ...of('statuses', statuses),
     ...of('labels', groups),
   ];
   const state = stateOf([workspace, all]);
@@ -380,7 +391,12 @@ function listProjects(
         'Call list_projects without a cursor to read the list again.',
       ),
   );
-  const answer = { workspaces: [], projects: [], labels: [] };
+  const answer = {
+    workspaces: [],
+    projects: [],
+    statuses: [],
+    labels: [],
+  };
   const end = fill(answer, all, start);
   return { ...answer, entries_left_out: all.length - end.entry, cursor: cursorOf(end, all, state) };
 }
@@ -397,6 +413,7 @@ function context(task: Task, about: About): Record<string, unknown> {
       title: task.title,
       description: task.description,
       category: task.category,
+      status: task.status,
       priority: task.priority,
       due: task.due,
       project: task.project,
@@ -525,8 +542,8 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
       const next = rules.nextTask(key);
       if (next === undefined) {
         const { tasks, total } = rules.listStale();
-        const stale = tasks.map(({ id, title, category, holder }) => {
-          return { id, title, category, holder };
+        const stale = tasks.map(({ id, title, category, status, holder }) => {
+          return { id, title, category, status, holder };
         });
         return {
           data: {
@@ -719,10 +736,18 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
     }
     case 'save_workspace': {
       const save = readInput(toolInputs.save_workspace, input);
-      const workspace = rules.projects.saveWorkspace(save);
+      const workspace = rules.projects.saveWorkspace(save, { kind: 'agent', key });
       return {
         data: { workspace, next: 'Use this number in save_project.' },
         changed: { ids: [String(workspace)] },
+      };
+    }
+    case 'save_status': {
+      const save = readInput(toolInputs.save_status, input);
+      const status = rules.projects.statuses.save(save, { kind: 'agent', key });
+      return {
+        data: { status, next: 'list_projects shows the statuses of each project.' },
+        changed: { ids: [save.project], item: `status-${status}` },
       };
     }
     case 'report_time':
