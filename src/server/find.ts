@@ -144,12 +144,12 @@ function claimCondition(state: NonNullable<Filter['claim']>, { now }: Moment): C
   return { where: `EXISTS (${open} AND active_at ${compare} ?)`, values: [border] };
 }
 
-function missing(field: string, thing: string): Refusal {
-  return new Refusal(
-    'not_found',
-    `filter.${field}: there is no ${thing}.`,
-    'Call list_projects to see what there is, or leave the value out.',
-  );
+const SEE_PROJECTS = 'Call list_projects to see what there is, or leave the value out.';
+// No tool lists the keys.
+const SEE_KEYS = 'Use a name that answers show in created_by, or leave the name out.';
+
+function missing(field: string, thing: string, next = SEE_PROJECTS): Refusal {
+  return new Refusal('not_found', `filter.${field}: there is no ${thing}.`, next);
 }
 
 /** A filter that names a thing which does not exist is a mistake, not an empty result. */
@@ -171,7 +171,7 @@ function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): 
       }
       const key = find.get(creator.name);
       if (key === undefined) {
-        throw missing('created_by', `key with the name ${creator.name}`);
+        throw missing('created_by', `key with the name ${creator.name}`, SEE_KEYS);
       }
       return { where: `(tasks.actor = 'agent' AND tasks.key = ?)`, values: [key] };
     }),

@@ -89,7 +89,7 @@ const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
     'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project and label limit it to their tasks. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
-  find: 'Lists tasks as short rows: those with each word of query, those that pass the filter, or all. A task ID as query comes first. Unfinished tasks come in the order of work, then finished ones, the newest first. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. It changes nothing.',
+  find: 'Lists tasks as short rows: those with each word of query, those that pass the filter, or all. A task ID as query comes first. Unfinished tasks come in the order of work, then finished ones, the newest first. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
