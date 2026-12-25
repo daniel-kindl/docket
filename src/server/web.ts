@@ -249,9 +249,17 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ version });
   });
   app.delete('/api/tasks/:id', (c) => {
-    rules.deleteTask(c.req.param('id'));
-    ok('delete_task', c.req.param('id'));
-    return c.json({});
+    const task = c.req.param('id');
+    const isGone = rules.deleteTask(task);
+    ok('delete_task', task);
+    return isGone
+      ? c.json({})
+      : refuse(
+          c,
+          409,
+          'conflict',
+          `${task} is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.`,
+        );
   });
   app.post('/api/tasks/:id/release', (c) => {
     rules.release(c.req.param('id'));

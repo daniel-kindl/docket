@@ -368,18 +368,20 @@ export class Rules {
 
   /** A label has one spelling in a project: the first one. */
   private spellLabels(project: string, labels: string[]): string[] {
+    // SQLite compares only the letters A to Z without case.
+    const fold = (label: string): string => label.normalize('NFC').toLowerCase();
     const known = this.db
-      .prepare<[string, string], string>(
+      .prepare<[string], string>(
         `SELECT value FROM tasks, json_each(tasks.labels)
-         WHERE project = ? AND lower(value) = lower(?) ORDER BY tasks.row LIMIT 1`,
+         WHERE project = ? GROUP BY value ORDER BY min(tasks.row) DESC`,
       )
-      .pluck();
-    const spelled = new Map<string, string>();
-    for (const label of labels) {
-      const name = label.toLowerCase();
-      spelled.set(name, spelled.get(name) ?? known.get(project, label) ?? label);
-    }
-    return [...spelled.values()];
+      .pluck()
+      .all(project);
+    // The last entry of a name wins, so the oldest spelling comes last.
+    const spelling = new Map(
+      [...labels.toReversed(), ...known].map((label) => [fold(label), label.normalize('NFC')]),
+    );
+    return [...new Set(labels.map((label) => spelling.get(fold(label)) ?? label))];
   }
 
   private listBlockers(id: string): LinkedTask[] {
@@ -502,17 +504,16 @@ export class Rules {
       value: string | null,
       show: (stored: string) => string = (stored) => stored,
     ): void => {
-      if (value === row[field]) {
+      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
+      // The same items with other IDs are no change: the old ones stay.
+      if (change.old === change.new) {
         return;
       }
       this.db.prepare(`UPDATE tasks SET ${field} = ? WHERE id = ?`).run(value, id);
       if (field === 'title' || field === 'description' || field === 'checklist') {
         this.db.prepare('UPDATE tasks SET version = ? WHERE id = ?').run(row.version + 1, id);
       }
-      const change = { field, old: show(row[field] ?? ''), new: show(value ?? '') };
-      if (change.old !== change.new) {
-        this.recordChange(id, change, doer, claim, at);
-      }
+      this.recordChange(id, change, doer, claim, at);
     };
     const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
     if (title !== undefined) {
@@ -563,8 +564,11 @@ export class Rules {
     return this.findRow(id).version;
   }
 
-  /** Leaves only the entry that the owner deleted a task (SPEC.md, R-006). */
-  deleteTask(id: string): void {
+  /**
+   * Leaves only the entry that the owner deleted a task (SPEC.md, R-006). The answer is false
+   * when another program still keeps the old text in the log of the database.
+   */
+  deleteTask(id: string): boolean {
     this.change((at) => {
       const { project } = this.findRow(id);
       const waiting = this.db
@@ -595,14 +599,7 @@ export class Rules {
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
         .run(project, at);
     });
-    if (!clearLog(this.db)) {
-      throw new Refusal(
-        'conflict',
-        `${id} is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.`,
-        'Stop the other program.',
-        id,
-      );
-    }
+    return clearLog(this.db);
   }
 
   /** A remembered answer of `create_tasks` keeps the ID, but not the name that the agent gave. */
