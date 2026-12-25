@@ -9,6 +9,7 @@ import type { Access } from './access.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
 import { readInput } from './input.ts';
+import type { Live } from './live.ts';
 import type { Log } from './log.ts';
 import { answerMcp } from './mcp.ts';
 import type { Rules } from './rules.ts';
@@ -35,6 +36,7 @@ export interface Parts {
   origins: Map<string, URL>;
   access: Access;
   rules: Rules;
+  live: Live;
   log: Log;
   ui: UiFiles;
 }
@@ -70,10 +72,14 @@ function keyNumber(c: Context): number {
 }
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, log, ui, origins } = parts;
+  const { access, rules, live, log, ui, origins } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok' });
+  };
+  const okKey = (action: string, number: number): void => {
+    ok(action, String(number));
+    live.changed();
   };
 
   app.use(async (c, next) => {
@@ -202,7 +208,19 @@ export function createWeb(parts: Parts): Hono<Env> {
     access.logout(getCookie(c, name) ?? '');
     deleteCookie(c, name, { path: '/', secure: c.get('origin').protocol === 'https:' });
     ok('logout');
+    // Ends the connections of this session.
+    live.changed();
     return c.json({});
+  });
+
+  app.get('/api/events', (c) => {
+    const { origin } = c.get('origin');
+    const token = getCookie(c, cookieName(c.get('origin'))) ?? '';
+    return c.body(
+      live.open(() => access.hasSession(token, origin)),
+      200,
+      { 'content-type': 'text/event-stream' },
+    );
   });
 
   app.get('/api/home', (c) => c.json(rules.getHome()));
@@ -233,24 +251,47 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('complete_task', c.req.param('id'));
     return c.json({});
   });
+  app.post('/api/tasks/:id/reopen', (c) => {
+    rules.reopen(c.req.param('id'));
+    ok('reopen_task', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/answer', async (c) => {
+    const { question, text } = await readBody(c, webInputs.answer);
+    rules.answer(c.req.param('id'), question, text);
+    ok('answer_question', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/send-back', async (c) => {
+    const { comment } = await readBody(c, webInputs.sendBack);
+    rules.sendBack(c.req.param('id'), comment);
+    ok('send_back_task', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/cancel', async (c) => {
+    const { reason } = await readBody(c, webInputs.cancel);
+    rules.cancel(c.req.param('id'), reason);
+    ok('cancel_task', c.req.param('id'));
+    return c.json({});
+  });
 
   app.get('/api/keys', (c) => c.json({ keys: access.listKeys() }));
   app.post('/api/keys', async (c) => {
     const { name } = await readBody(c, webInputs.keyName);
     const key = access.createKey(name);
-    ok('create_key', String(key.number));
+    okKey('create_key', key.number);
     return c.json(key, 201);
   });
   app.patch('/api/keys/:number', async (c) => {
     const number = keyNumber(c);
     access.renameKey(number, (await readBody(c, webInputs.keyName)).name);
-    ok('rename_key', String(number));
+    okKey('rename_key', number);
     return c.json({});
   });
   app.post('/api/keys/:number/revoke', (c) => {
     const number = keyNumber(c);
     access.revokeKey(number);
-    ok('revoke_key', String(number));
+    okKey('revoke_key', number);
     return c.json({});
   });
 

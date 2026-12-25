@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface Config {
@@ -7,6 +7,28 @@ export interface Config {
   port: number;
   /** The addresses under which Docket answers, by their Host value. */
   origins: Map<string, URL>;
+  /** Where messages to the owner go, and the origin of their links. Without it, there are none. */
+  ntfy: { address: URL; origin: URL } | undefined;
+}
+
+/** The address is a secret, so it comes from a file, and no error repeats it. */
+function readNtfy(file: string | undefined): URL | undefined {
+  let text = '';
+  try {
+    text = file === undefined ? '' : readFileSync(file, 'utf8').trim();
+  } catch {
+    // Without the file, only the messages are off. The UI shows it at each question.
+  }
+  if (text === '') {
+    return undefined;
+  }
+  const url = URL.canParse(text) ? new URL(text) : undefined;
+  if (url === undefined || !/^https?:$/.test(url.protocol) || url.username + url.password !== '') {
+    throw new Error(
+      'The file of DOCKET_NTFY_FILE must contain one address such as https://ntfy.example/topic.',
+    );
+  }
+  return url;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -33,5 +55,17 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     }
     origins.set(url.host, url);
   }
-  return { database: join(data, 'docket.db'), host, port, origins };
+  const address = readNtfy(env['DOCKET_NTFY_FILE']);
+  const origin = [...origins.values()].find((url) => url.protocol === 'https:');
+  if (address !== undefined && origin === undefined) {
+    // The link opens on another device, such as a phone.
+    throw new Error('DOCKET_NTFY_FILE needs an HTTPS address in DOCKET_ORIGINS for the links.');
+  }
+  return {
+    database: join(data, 'docket.db'),
+    host,
+    port,
+    origins,
+    ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
+  };
 }

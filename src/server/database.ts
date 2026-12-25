@@ -126,6 +126,72 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX notes_by_task ON notes (task, row);
   `,
+  `
+  -- A question to the owner, from an agent or from Docket. It is open until it has an end.
+  CREATE TABLE questions (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    number INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    options TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL,
+    ended_at TEXT,
+    answer TEXT,
+    -- The last move before the end. It gives the order when the times do not.
+    last_move INTEGER,
+    notification TEXT NOT NULL DEFAULT 'waiting',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (task, number)
+  ) STRICT;
+  CREATE UNIQUE INDEX one_question ON questions (task) WHERE ended_at IS NULL;
+
+  -- The comment or the reason of a move, and the review that caused it. Until now, each request
+  -- for changes caused exactly one move by the system.
+  ALTER TABLE moves ADD COLUMN note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE moves ADD COLUMN submission INTEGER;
+  UPDATE moves SET submission = failed.submission
+  FROM (
+    SELECT task, submission, row_number() OVER (PARTITION BY task ORDER BY submission) AS place
+    FROM reviews WHERE outcome = 'request_changes'
+  ) AS failed
+  JOIN (
+    SELECT row, task, row_number() OVER (PARTITION BY task ORDER BY row) AS place
+    FROM moves WHERE actor = 'system'
+  ) AS caused ON caused.task = failed.task AND caused.place = failed.place
+  WHERE moves.row = caused.row;
+
+  ALTER TABLE tasks ADD COLUMN returned INTEGER NOT NULL DEFAULT 0;
+  -- The requests for changes since the last approval.
+  ALTER TABLE tasks ADD COLUMN failed_reviews INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET failed_reviews = (
+    SELECT count(*) FROM reviews
+    WHERE reviews.task = tasks.id AND submission > coalesce(
+      (SELECT max(submission) FROM reviews AS approvals
+       WHERE approvals.task = tasks.id AND outcome = 'approve'), 0)
+  );
+
+  -- A task that was sent back can be handed over again.
+  ALTER TABLE handovers RENAME TO old_handovers;
+  CREATE TABLE handovers (
+    task TEXT NOT NULL,
+    submission INTEGER NOT NULL,
+    summary TEXT NOT NULL,
+    how_to_check TEXT NOT NULL,
+    key INTEGER NOT NULL REFERENCES keys (number),
+    claim INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (task, submission),
+    FOREIGN KEY (task, submission) REFERENCES submissions (task, number)
+  ) STRICT;
+  INSERT INTO handovers (task, submission, summary, how_to_check, key, claim, at)
+    SELECT task, (SELECT max(number) FROM submissions WHERE submissions.task = old_handovers.task),
+      summary, how_to_check, key, claim, at
+    FROM old_handovers;
+  DROP TABLE old_handovers;
+  `,
 ];
 
 export function openDatabase(path: string): Db {

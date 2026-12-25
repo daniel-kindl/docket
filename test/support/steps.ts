@@ -14,6 +14,20 @@ export async function approve(agent: Agent, task: string, submission = 1): Promi
   return agent.use('record_review', { task, submission, reviewer: 'R', outcome: 'approve' });
 }
 
+export async function requestChanges(
+  agent: Agent,
+  task: string,
+  submission: number,
+): Promise<ToolResult> {
+  return agent.use('record_review', {
+    task,
+    submission,
+    reviewer: 'R',
+    outcome: 'request_changes',
+    findings: [`Finding ${submission}`],
+  });
+}
+
 export async function finish(agent: Agent, claim: string): Promise<ToolResult> {
   return agent.use('finish_task', {
     claim_id: claim,

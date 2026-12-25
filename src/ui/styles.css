@@ -113,6 +113,11 @@ code,
   color: var(--danger);
 }
 
+.attention {
+  color: var(--turn);
+  font-weight: 500;
+}
+
 .strong {
   font-weight: 500;
 }
@@ -254,6 +259,13 @@ nav button {
   border-color: var(--turn);
   background: var(--turn);
   color: var(--on-turn);
+}
+
+.button.option {
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .button.danger {
@@ -420,6 +432,13 @@ dialog h2 {
   border-radius: 6px;
   background: var(--hover);
   white-space: pre-wrap;
+}
+
+.findings {
+  max-width: 68ch;
+  padding-left: 20px;
+  list-style: disc;
+  overflow-wrap: anywhere;
 }
 
 .facts {

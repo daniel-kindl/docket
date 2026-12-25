@@ -65,6 +65,8 @@ test('React has no warning on any page', async ({ page }) => {
         }
       }
     }
+    // A page that is open when the server stops loses its live updates, which the browser logs.
+    await page.goto('about:blank');
   } finally {
     await docket.stop();
   }

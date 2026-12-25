@@ -1,4 +1,4 @@
-import type { Actor, Category, Priority } from '../shared/schemas.ts';
+import type { Actor, Category, Notification, Priority } from '../shared/schemas.ts';
 
 const TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -44,6 +44,14 @@ export const PRIORITY_NAMES: Record<Priority, string> = {
   high: 'High',
   normal: 'Normal',
   low: 'Low',
+};
+
+/** A message that arrived needs no words. */
+export const NOTIFICATION_NAMES: Record<Notification, string> = {
+  waiting: '',
+  sent: '',
+  failed: 'The notification failed',
+  off: 'Notifications are off',
 };
 
 export function actorName(actor: Actor): string {

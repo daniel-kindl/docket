@@ -122,6 +122,16 @@ export class Access {
     );
   }
 
+  /** Unlike `useSession`, this does not extend the session. */
+  hasSession(token: string, origin: string): boolean {
+    const oldest = new Date(this.now().getTime() - SESSION_IDLE).toISOString();
+    return (
+      this.db
+        .prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND origin = ? AND used_at > ?')
+        .get(hashSecret(token), origin, oldest) !== undefined
+    );
+  }
+
   logout(token: string): void {
     this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashSecret(token));
   }

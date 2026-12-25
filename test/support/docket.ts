@@ -237,6 +237,38 @@ export class Owner {
     return this.docket.call(path, { host: new URL(this.origin).host, headers: this.headers });
   }
 
+  /** Opens the live updates of a page. */
+  async live(): Promise<LiveUpdates> {
+    return new Promise((resolve, reject) => {
+      const outgoing = request(
+        {
+          host: '127.0.0.1',
+          port: this.docket.port,
+          path: '/api/events',
+          headers: { ...this.headers, host: new URL(this.origin).host },
+        },
+        (incoming) => {
+          let text = '';
+          let isOpen = true;
+          incoming.setEncoding('utf8');
+          incoming.on('data', (chunk: string) => (text += chunk));
+          incoming.on('error', () => (isOpen = false));
+          incoming.on('close', () => (isOpen = false));
+          resolve({
+            status: incoming.statusCode ?? 0,
+            text: () => text,
+            isOpen: () => isOpen,
+            close: () => {
+              outgoing.destroy();
+            },
+          });
+        },
+      );
+      outgoing.on('error', reject);
+      outgoing.end();
+    });
+  }
+
   async send(method: string, path: string, body: unknown = {}): Promise<Answer> {
     return this.docket.call(path, {
       method,
@@ -280,6 +312,15 @@ export class Owner {
   }
 }
 
+/** An open connection for live updates. */
+export interface LiveUpdates {
+  status: number;
+  /** All that the server sent. */
+  text: () => string;
+  isOpen: () => boolean;
+  close: () => void;
+}
+
 export function setCookie(answer: Answer): string {
   const header = answer.headers['set-cookie'];
   return Array.isArray(header) ? (header[0] ?? '') : (header ?? '');
@@ -310,6 +351,12 @@ interface ToolData {
   /** The newest first. */
   notes: NoteData[];
   notes_left_out: number;
+  /** The last answer or send-back comment of the owner. */
+  owner_reply: unknown;
+  open_question: unknown;
+  cancellation: unknown;
+  /** The parts that did not fit into the answer. */
+  left_out: string[];
   stale: { id: string }[];
   stale_total: number;
   next: string;

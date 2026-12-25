@@ -29,6 +29,8 @@ const valid: Record<string, Record<string, unknown>> = {
   submit_for_review: { claim_id: 'c', revision: 'r', note: 'n' },
   record_review: { task: 'HARB-1', submission: 1, reviewer: 'r', outcome: 'approve', findings: [] },
   finish_task: { claim_id: 'c', summary: 's', how_to_check: 'h', ui_change: false },
+  ask_owner: { claim_id: 'c', question: 'q', options: ['o'] },
+  cancel_task: { task: 'HARB-1', reason: 'r', claim_id: 'c' },
 };
 const required: Record<string, string[]> = {
   next_task: [],
@@ -41,6 +43,8 @@ const required: Record<string, string[]> = {
   submit_for_review: ['claim_id', 'revision'],
   record_review: ['task', 'submission', 'reviewer', 'outcome'],
   finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
+  ask_owner: ['claim_id', 'question'],
+  cancel_task: ['task', 'reason'],
 };
 
 describe('AC-009 in part: the tools of this version', () => {
@@ -90,6 +94,9 @@ describe('AC-009 in part: the tools of this version', () => {
     expect(agent.instructions).toMatch(/merge/i);
     expect(agent.instructions).toContain('no access to Docket');
     for (const word of ['start_task', 'log_progress', 'release_task', 'move_task', 'two hours']) {
+      expect(agent.instructions).toContain(word);
+    }
+    for (const word of ['ask_owner', 'cancel_task', 'owner_reply', 'Three']) {
       expect(agent.instructions).toContain(word);
     }
   });

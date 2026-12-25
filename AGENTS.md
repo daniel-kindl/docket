@@ -13,7 +13,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - **So test without the browser.** Prove behavior in `test/acceptance` over HTTP and MCP. Use `test/browser` only for what needs a browser: rendering, keyboard, accessibility and hostile text.
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
 - An agent has a key and uses MCP. The owner has a session and uses the web API. Neither works in the place of the other. Agents and the owner move tasks to Ready. Only the owner completes them.
-- The log names who did what and never contains the text of a task, a password, a key or a `claim_id`.
+- The log names who did what and never contains the text of a task, a password, a key, a `claim_id` or the ntfy address.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.
 
 ## Layout
@@ -24,6 +24,8 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/rules.ts`         | Each change of a task, in a transaction                                                          |
 | `src/server/view.ts`          | What a page shows about a task                                                                   |
 | `src/server/mcp.ts`, `web.ts` | The two interfaces. No rules for tasks                                                           |
+| `src/server/live.ts`          | Tells the open pages that something changed                                                      |
+| `src/server/notifier.ts`      | The ntfy messages, with their state in the database                                              |
 | `src/server/access.ts`        | Password, sessions, keys                                                                         |
 | `src/server/database.ts`      | SQLite and its migrations. Never change a migration that is on `main`                            |
 | `src/ui/`                     | React pages                                                                                      |
@@ -35,7 +37,7 @@ Node 24 or later. Run `npm ci` once, and `npx playwright install chromium` for t
 
 | Command                                       | What                                                                                                                                                                     |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check`                               | The full gate, as in CI. About 20 seconds                                                                                                                                |
+| `npm run check`                               | The full gate, as in CI. About 45 seconds                                                                                                                                |
 | `npm run build`                               | The server and the UI into `dist/`. The tests use this build, so build first. `dist/ui-dev` has the UI with the development build of React, for the test of its warnings |
 | `npx vitest run test/acceptance/flow.test.ts` | One acceptance file                                                                                                                                                      |
 | `npx playwright test -g "queue"`              | One browser test                                                                                                                                                         |

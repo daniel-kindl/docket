@@ -2,9 +2,9 @@
 
 A self-hosted work board for one person and their AI agents.
 
-You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it.
+You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back.
 
-Docket is in development. This version has projects, tasks, the agent flow for several agents at the same time, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
+Docket is in development. This version has projects, tasks, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
 
 ## Run it
 
@@ -19,11 +19,14 @@ npm start
 
 Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Keys**.
 
-| Setting          | Default                 | What                                                                                          |
-| ---------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
-| `DOCKET_DATA`    | `.data`                 | Folder for all data                                                                           |
-| `DOCKET_LISTEN`  | `127.0.0.1:8420`        | Address and port                                                                              |
-| `DOCKET_ORIGINS` | `http://localhost:8420` | Each address under which you open Docket, with commas between them. Docket refuses all others |
+| Setting            | Default                 | What                                                                                                                                |
+| ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `DOCKET_DATA`      | `.data`                 | Folder for all data                                                                                                                 |
+| `DOCKET_LISTEN`    | `127.0.0.1:8420`        | Address and port                                                                                                                    |
+| `DOCKET_ORIGINS`   | `http://localhost:8420` | Each address under which you open Docket, with commas between them. Docket refuses all others                                       |
+| `DOCKET_NTFY_FILE` | none                    | File with one [ntfy](https://ntfy.sh) address, such as `https://ntfy.sh/<topic>`. Docket then sends a message when a task needs you |
+
+A message has only the task ID and a link to the first HTTPS address of `DOCKET_ORIGINS`, which must list one. Anyone who knows the topic can read it, so use a long random one. Docket reads the file when it starts.
 
 ## Connect an agent
 
@@ -35,18 +38,20 @@ claude mcp add --transport http docket http://localhost:8420/mcp --header "Autho
 
 Then ask: "Take the next task from Docket and finish it."
 
-| Tool                | What                                                                        |
-| ------------------- | --------------------------------------------------------------------------- |
-| `next_task`         | Claims the first Ready task by priority, due date and age                   |
-| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours |
-| `log_progress`      | Saves a note for the next agent and keeps the claim                         |
-| `release_task`      | Gives a task back with a note                                               |
-| `move_task`         | Moves a task from Backlog to Ready or back                                  |
-| `get_task`          | Reads a task with its last submission and review                            |
-| `create_tasks`      | Adds tasks to Backlog, where they wait                                      |
-| `submit_for_review` | Hands in an exact revision                                                  |
-| `record_review`     | Saves the review by another agent                                           |
-| `finish_task`       | Hands the approved work over to you                                         |
+| Tool                | What                                                                             |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age |
+| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours      |
+| `log_progress`      | Saves a note for the next agent and keeps the claim                              |
+| `release_task`      | Gives a task back with a note                                                    |
+| `move_task`         | Moves a task from Backlog to Ready or back                                       |
+| `get_task`          | Reads a task with its last submission and review                                 |
+| `create_tasks`      | Adds tasks to Backlog, where they wait                                           |
+| `submit_for_review` | Hands in an exact revision                                                       |
+| `record_review`     | Saves the review by another agent                                                |
+| `finish_task`       | Hands the approved work over to you                                              |
+| `ask_owner`         | Asks you a question. The task waits for your answer                              |
+| `cancel_task`       | Cancels a task with a reason. You can reopen it                                  |
 
 ## Development
 

@@ -8,7 +8,13 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { toolInputs, type Note, type Task, type ToolName } from '../shared/schemas.ts';
+import {
+  toolInputs,
+  type Note,
+  type Question,
+  type Task,
+  type ToolName,
+} from '../shared/schemas.ts';
 import type { AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
 import { readInput } from './input.ts';
@@ -29,13 +35,17 @@ Several agents can work at the same time, each on its own task. Your claim is st
 
 A task in Ready is the OK to do that work, also when an agent moved it there. It is not an OK for what your own rules forbid, such as a merge, a release or a deployment. Leave these to the owner.
 
+Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question. Your claim ends, and the task waits for the answer. owner_reply has the last answer or comment of the owner. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
+
+If nobody should do a task, because it is done already or makes no sense any more, call cancel_task with the reason. The owner sees it.
+
 If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
 
 Each error has a code, a message and the next useful action.`;
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
-    'Claims the first Ready task for you and returns it with a secret claim_id. The order is priority, due date, age. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
@@ -52,6 +62,10 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   record_review:
     'Saves the one review of the last submission. The reviewer must be another agent than the one who did the work.',
   finish_task: 'Hands your approved task over to the owner as Done and ends your claim.',
+  ask_owner:
+    'Asks the owner one question that only they can decide, and ends your claim. The task waits for the answer. Then next_task returns it first, with owner_reply.',
+  cancel_task:
+    'Cancels a task that nobody should do, with the reason. A task that is claimed needs the claim_id of its holder. A Done task or one with an open question belongs to the owner.',
 };
 
 const TOOLS = Object.entries(toolInputs).map(([name, schema]): Tool => {
@@ -80,9 +94,14 @@ function newestNotes(notes: Note[], limit: number): Note[] {
   return end === -1 ? notes : notes.slice(0, end);
 }
 
+/** Without what only the pages of the owner show. The review has the findings. */
+function agentQuestion({ number, by, at, text, options }: Question): object {
+  return { number, by, at, text, options };
+}
+
 /** What an agent needs to work on a task or to review it. */
 function context(task: Task): Record<string, unknown> {
-  const context = {
+  const context: Record<string, unknown> = {
     task: {
       id: task.id,
       title: task.title,
@@ -96,18 +115,37 @@ function context(task: Task): Record<string, unknown> {
       holder: task.holder,
       stale: task.stale,
     },
+    owner_reply: task.owner_reply,
+    open_question: null,
+    cancellation: null,
+    left_out: [],
     submission: task.submissions.at(-1) ?? null,
     review: task.reviews.at(-1) ?? null,
   };
-  const notes = newestNotes(task.notes, ANSWER_LIMIT - JSON.stringify(context).length);
+  const room = (): number => ANSWER_LIMIT - JSON.stringify(context).length;
+  // The input limits make the parts above fit. Each other one is there if it fits as well.
+  const leftOut: string[] = [];
+  for (const [name, part] of Object.entries({
+    open_question: task.question === null ? null : agentQuestion(task.question),
+    cancellation: task.cancellation,
+  })) {
+    if (part !== null && JSON.stringify(part).length > room()) {
+      leftOut.push(name);
+    } else {
+      context[name] = part;
+    }
+  }
+  context['left_out'] = leftOut;
+  const notes = newestNotes(task.notes, room());
   return { ...context, notes, notes_left_out: task.notes.length - notes.length };
 }
 
 /** What a holder does next, also when it took the task over from another agent. */
-function nextStep({ category, submissions, reviews }: Task): string {
+function nextStep({ category, submissions, reviews, owner_reply }: Task): string {
   const last = submissions.at(-1)?.number ?? 0;
   if (category !== 'review') {
-    return 'Do the work. Then call submit_for_review with your claim_id and the exact revision.';
+    const read = owner_reply === null ? '' : 'Read owner_reply first. ';
+    return `${read}Do the work. Then call submit_for_review with your claim_id and the exact revision.`;
   }
   return reviews.at(-1)?.submission === last
     ? 'The last submission is approved. Check the work, then call finish_task with your claim_id.'
@@ -138,8 +176,8 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
             stale_total: total,
             next:
               total === 0
-                ? 'No task is Ready. Tell the owner and stop.'
-                : 'No task is Ready. To continue one of the stale tasks, call start_task with take_over: true.',
+                ? 'No task can be started. Tell the owner and stop.'
+                : 'No task can be started. To continue one of the stale tasks, call start_task with take_over: true.',
           },
         };
       }
@@ -221,7 +259,9 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
           next:
             category === 'review'
               ? 'The holder of the task can call finish_task now.'
-              : 'The holder of the task fixes the findings and calls submit_for_review again.',
+              : category === 'active'
+                ? 'The holder of the task fixes the findings and calls submit_for_review again.'
+                : 'This was the third request for changes in a row. The claim has ended, and Docket asked the owner. Stop the work on this task and call next_task for another one.',
         },
         changed: { ids: [review.task] },
       };
@@ -235,6 +275,29 @@ function useTool(name: ToolName, input: unknown, rules: Rules, key: AgentKey): O
           next: 'The owner accepts the task. Call next_task for another one.',
         },
         changed: { ids: [task], claim },
+      };
+    }
+    case 'ask_owner': {
+      const claim = rules.askOwner(readInput(toolInputs.ask_owner, input), key);
+      return {
+        data: {
+          task: claim.task,
+          category: 'ready',
+          next: 'The task waits for the owner, and your claim has ended. Call next_task for another task. After the answer, it returns this one.',
+        },
+        changed: { ids: [claim.task], claim: claim.number },
+      };
+    }
+    case 'cancel_task': {
+      const cancel = readInput(toolInputs.cancel_task, input);
+      const claim = rules.cancelTask(cancel, key);
+      return {
+        data: {
+          task: cancel.task,
+          category: 'cancelled',
+          next: 'The owner sees the reason. Call next_task for another task.',
+        },
+        changed: { ids: [cancel.task], ...(claim === undefined ? {} : { claim }) },
       };
     }
   }
