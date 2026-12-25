@@ -64,7 +64,8 @@ test('React has no warning on any page', async ({ page }) => {
     });
     await agent.use('next_task');
 
-    await page.goto(docket.origin);
+    // Not the start: route.fetch follows its redirect to the login without a change of the address.
+    await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('region', { name: 'HARB-1' })).toBeVisible();
