@@ -1,7 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import type { Actor, OwnerAction, OwnerForm, Question, Task, TaskRow } from '../shared/schemas.ts';
+import type {
+  Actor,
+  Image,
+  OwnerAction,
+  OwnerForm,
+  Question,
+  Reasoned,
+  Task,
+  TaskRow,
+} from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { actorName, formatDay, formatTime, NOTIFICATION_NAMES, PRIORITY_NAMES } from './format.ts';
 
@@ -298,6 +307,63 @@ export function TaskMarks({
       {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
       {due !== null && <span>Due {formatDay(due)}</span>}
     </span>
+  );
+}
+
+const TEXT_CHANGES = {
+  before_handover: 'An agent changed the title or the description',
+  after_handover: 'An agent changed the title or the description after the hand-over',
+};
+
+/** An agent can change the goal of a task that the owner accepts, so the owner must see it. */
+export function TextChange({ task }: { task: Task }): JSX.Element | null {
+  return task.text_changed === null ? null : (
+    <p className="strong">{TEXT_CHANGES[task.text_changed]}</p>
+  );
+}
+
+/** Who cancelled or reopened a task, and why. */
+export function Reason({ label, value }: { label: string; value: Reasoned }): JSX.Element {
+  return (
+    <>
+      <span className="fact muted">
+        {label} by <ActorLabel actor={value.by} /> <Time at={value.at} />
+      </span>
+      <Markdown text={value.reason} />
+    </>
+  );
+}
+
+/** The images of a task. A click opens the original. */
+export function Images({
+  images,
+  children,
+}: {
+  images: Image[];
+  /** What comes below an image. */
+  children?: (image: Image) => ReactNode;
+}): JSX.Element | null {
+  return images.length === 0 ? null : (
+    <ul className="images" aria-label="Images">
+      {images.map((image) => (
+        <li key={image.file}>
+          <a href={`/api/files/${image.file}`} target="_blank" rel="noopener noreferrer">
+            {image.preview ? (
+              <img
+                src={`/api/files/${image.file}/preview`}
+                alt={image.name}
+                width={image.width}
+                height={image.height}
+                loading="lazy"
+              />
+            ) : (
+              image.name
+            )}
+          </a>
+          {children?.(image)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

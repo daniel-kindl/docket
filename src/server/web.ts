@@ -4,23 +4,26 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
-import { webInputs } from '../shared/schemas.ts';
+import { FILE_LIMIT, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
 import { readInput } from './input.ts';
+import type { ImageFiles } from './images.ts';
 import type { Live } from './live.ts';
 import type { Log } from './log.ts';
-import { answerMcp } from './mcp.ts';
-import type { Rules } from './rules.ts';
+import { answerMcp, ONCE_PATH } from './mcp.ts';
+import type { Doer, OnceAddress, Rules } from './rules.ts';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 // The server ends a session after 30 days without use. The browser may keep the cookie longer.
 const COOKIE_AGE = 400 * 24 * 60 * 60;
-const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404>> = {
+const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415>> = {
   invalid_input: 400,
   not_allowed: 403,
   not_found: 404,
+  too_large: 413,
+  wrong_type: 415,
 };
 const HEADERS = {
   'content-security-policy':
@@ -36,6 +39,7 @@ export interface Parts {
   origins: Map<string, URL>;
   access: Access;
   rules: Rules;
+  files: ImageFiles;
   live: Live;
   log: Log;
   ui: UiFiles;
@@ -47,7 +51,7 @@ interface Env {
 
 function refuse(
   c: Context,
-  status: 400 | 401 | 403 | 404 | 409 | 413 | 421 | 429,
+  status: 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429,
   code: string,
   message: string,
 ): Response {
@@ -67,15 +71,40 @@ async function readBody<Schema extends z.ZodType>(
   return readInput(schema, body);
 }
 
-function keyNumber(c: Context): number {
+function pathNumber(c: Context): number {
   return readInput(z.coerce.number().int().positive(), c.req.param('number'));
 }
 
+const IMAGES_PATH = /^\/api\/tasks\/[^/]+\/images$/;
+
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, live, log, ui, origins } = parts;
+  const { access, rules, files, live, log, ui, origins } = parts;
   const app = new Hono<Env>();
-  const ok = (action: string, id?: string): void => {
-    log({ actor: 'owner', action, id, result: 'ok' });
+  const ok = (action: string, id?: string, item?: string): void => {
+    log({ actor: 'owner', action, id, result: 'ok', item });
+  };
+  /** The answer to a deletion. Another program can still keep the old text for a while. */
+  const gone = (c: Context, isGone: boolean): Response =>
+    isGone
+      ? c.json({})
+      : refuse(
+          c,
+          409,
+          'conflict',
+          'This is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.',
+        );
+  /** An original with its true type. The name in the header is not the one of the uploader. */
+  const sendImage = (c: Context, number: number, how: 'inline' | 'attachment'): Response => {
+    const { type, size } = rules.getImage(number);
+    if (!files.has(number)) {
+      return refuse(c, 404, 'not_found', 'The file is lost.');
+    }
+
+    const ending = type.replace('image/', '');
+    c.header('content-type', type);
+    c.header('content-length', String(size));
+    c.header('content-disposition', `${how}; filename="image-${number}.${ending}"`);
+    return c.req.method === 'HEAD' ? c.body(null) : c.body(files.read(number));
   };
   const okKey = (action: string, number: number): void => {
     ok(action, String(number));
@@ -95,14 +124,64 @@ export function createWeb(parts: Parts): Hono<Env> {
     await next();
     return undefined;
   });
-  app.use(
-    bodyLimit({
-      maxSize: BODY_LIMIT,
-      onError: (c) => {
-        log({ actor: 'unknown', action: 'request', result: 'too_large' });
-        return refuse(c, 413, 'too_large', 'The request is too large.');
-      },
-    }),
+
+  // One-time addresses: the address itself is the permission (SPEC.md, R-058). Its secret is in no
+  // log, because the log has no paths.
+
+  const upload = async (c: Context, address: OnceAddress): Promise<Response> => {
+    const { key, task, name, size } = address;
+    const doer: Doer = { kind: 'agent', key };
+    const claim = address.claim ?? undefined;
+    const who = { actor: 'agent', key: key.number, name: key.name, claim } as const;
+    try {
+      const file = await files.receive(c.req.raw.body, size ?? 0, (image) =>
+        rules.addImage(task, name ?? '', image, doer, address.claim),
+      );
+      log({ ...who, action: 'upload', id: task, result: 'ok', item: `image-${file}` });
+      return c.json({ task, file }, 201);
+    } catch (error) {
+      if (!(error instanceof Refusal)) {
+        throw error;
+      }
+      const { code, message } = error;
+      log({ ...who, action: 'upload', id: task, result: code });
+      return refuse(
+        c,
+        code === 'too_large' ? 413 : code === 'wrong_type' ? 415 : 404,
+        code,
+        message,
+      );
+    }
+  };
+
+  app.all(`${ONCE_PATH}:token`, async (c) => {
+    c.header('cache-control', 'no-store');
+    const token = c.req.param('token');
+    const known = rules.findAddress(token);
+    const method = known?.image === null ? 'PUT' : 'GET';
+    if (known !== undefined && c.req.method !== method) {
+      log({ actor: 'unknown', action: 'one_time_address', id: known.task, result: 'wrong_method' });
+      c.header('allow', method);
+      return refuse(c, 405, 'wrong_method', `This address works with ${method} only.`);
+    }
+    const address = known === undefined ? undefined : rules.useAddress(token);
+    if (address === undefined) {
+      log({ actor: 'unknown', action: 'one_time_address', result: 'not_found' });
+      return refuse(c, 404, 'not_found', 'This address does not work, or not any more.');
+    }
+    return address.image === null ? upload(c, address) : sendImage(c, address.image, 'attachment');
+  });
+
+  const limitBody = bodyLimit({
+    maxSize: BODY_LIMIT,
+    onError: (c) => {
+      log({ actor: 'unknown', action: 'request', result: 'too_large' });
+      return refuse(c, 413, 'too_large', 'The request is too large.');
+    },
+  });
+  // An image has its own limit, which counts only after the login.
+  app.use(async (c, next) =>
+    c.req.method === 'POST' && IMAGES_PATH.test(c.req.path) ? next() : limitBody(c, next),
   );
 
   app.onError((error, c) => {
@@ -136,7 +215,8 @@ export function createWeb(parts: Parts): Hono<Env> {
       c.header('allow', 'POST');
       return c.body(null, 405);
     }
-    return answerMcp(c.req.raw, parts.version, rules, key, log);
+    const { origin } = c.get('origin');
+    return answerMcp(c.req.raw, parts.version, { rules, files, key, origin }, log);
   });
 
   // The files of the UI, which the login page needs too.
@@ -252,14 +332,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const task = c.req.param('id');
     const isGone = rules.deleteTask(task);
     ok('delete_task', task);
-    return isGone
-      ? c.json({})
-      : refuse(
-          c,
-          409,
-          'conflict',
-          `${task} is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.`,
-        );
+    return gone(c, isGone);
   });
   app.post('/api/tasks/:id/release', (c) => {
     rules.release(c.req.param('id'));
@@ -295,6 +368,43 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
 
+  app.post('/api/tasks/:id/comments', async (c) => {
+    const task = c.req.param('id');
+    const { text } = await readBody(c, webInputs.comment);
+    const { number } = rules.addComment({ task, text }, { kind: 'owner' });
+    ok('comment', task, `comment-${number}`);
+    return c.json({ comment: number }, 201);
+  });
+  app.delete('/api/comments/:number', (c) => {
+    const number = pathNumber(c);
+    const { task, isGone } = rules.deleteComment(number);
+    ok('delete_comment', task, `comment-${number}`);
+    return gone(c, isGone);
+  });
+
+  app.post('/api/tasks/:id/images', async (c) => {
+    const task = c.req.param('id');
+    const { name } = readInput(webInputs.image, c.req.query());
+    const file = await files.receive(c.req.raw.body, FILE_LIMIT, (image) =>
+      rules.addImage(task, name, image, { kind: 'owner' }),
+    );
+    ok('upload', task, `image-${file}`);
+    return c.json({ file }, 201);
+  });
+  app.get('/api/files/:number', (c) => sendImage(c, pathNumber(c), 'inline'));
+  app.get('/api/files/:number/preview', (c) => {
+    const preview = files.readPreview(pathNumber(c));
+    return preview === undefined
+      ? refuse(c, 404, 'not_found', 'There is no such file.')
+      : c.body(preview, 200, { 'content-type': 'image/webp' });
+  });
+  app.delete('/api/files/:number', (c) => {
+    const number = pathNumber(c);
+    const { task, isGone } = rules.deleteImage(number);
+    ok('delete_image', task, `image-${number}`);
+    return gone(c, isGone);
+  });
+
   app.get('/api/keys', (c) => c.json({ keys: access.listKeys() }));
   app.post('/api/keys', async (c) => {
     const { name } = await readBody(c, webInputs.keyName);
@@ -303,13 +413,13 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(key, 201);
   });
   app.patch('/api/keys/:number', async (c) => {
-    const number = keyNumber(c);
+    const number = pathNumber(c);
     access.renameKey(number, (await readBody(c, webInputs.keyName)).name);
     okKey('rename_key', number);
     return c.json({});
   });
   app.post('/api/keys/:number/revoke', (c) => {
-    const number = keyNumber(c);
+    const number = pathNumber(c);
     access.revokeKey(number);
     okKey('revoke_key', number);
     return c.json({});

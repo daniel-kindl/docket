@@ -15,12 +15,20 @@ export class ApiError extends Error {
 }
 
 export async function send(method: string, path: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(path, {
+  return call(path, {
     method,
     ...(body === undefined
       ? {}
       : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-  }).catch(() => {
+  });
+}
+
+export async function sendFile(path: string, file: File): Promise<unknown> {
+  return call(`${path}?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+}
+
+async function call(path: string, request: RequestInit): Promise<unknown> {
+  const response = await fetch(path, request).catch(() => {
     throw new ApiError(0, 'Docket does not answer.');
   });
   const answer: unknown = await response.json().catch(() => null);

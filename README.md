@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back.
 
-Docket is in development. This version has projects, tasks, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
+Docket is in development. This version has projects, tasks with comments and images, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
 
 ## Run it
 
@@ -21,7 +21,7 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 
 | Setting            | Default                 | What                                                                                                                                |
 | ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `DOCKET_DATA`      | `.data`                 | Folder for all data                                                                                                                 |
+| `DOCKET_DATA`      | `.data`                 | Folder for the database and the images                                                                                              |
 | `DOCKET_LISTEN`    | `127.0.0.1:8420`        | Address and port                                                                                                                    |
 | `DOCKET_ORIGINS`   | `http://localhost:8420` | Each address under which you open Docket, with commas between them. Docket refuses all others                                       |
 | `DOCKET_NTFY_FILE` | none                    | File with one [ntfy](https://ntfy.sh) address, such as `https://ntfy.sh/<topic>`. Docket then sends a message when a task needs you |
@@ -38,21 +38,26 @@ claude mcp add --transport http docket http://localhost:8420/mcp --header "Autho
 
 Then ask: "Take the next task from Docket and finish it."
 
-| Tool                | What                                                                             |
-| ------------------- | -------------------------------------------------------------------------------- |
-| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age |
-| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours      |
-| `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim       |
-| `release_task`      | Gives a task back with a note                                                    |
-| `move_task`         | Moves a task from Backlog to Ready or back                                       |
-| `get_task`          | Reads a task with its last submission and review, and the rest of a long answer  |
-| `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other   |
-| `update_task`       | Changes the text, checklist, priority, due date, labels, links or blockers       |
-| `submit_for_review` | Hands in an exact revision                                                       |
-| `record_review`     | Saves the review by another agent                                                |
-| `finish_task`       | Hands the approved work over to you                                              |
-| `ask_owner`         | Asks you a question. The task waits for your answer                              |
-| `cancel_task`       | Cancels a task with a reason. You can reopen it                                  |
+| Tool                | What                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age    |
+| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours         |
+| `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim          |
+| `release_task`      | Gives a task back with a note                                                       |
+| `move_task`         | Moves a task from Backlog to Ready or back, or reopens a finished one with a reason |
+| `get_task`          | Reads a task with its last submission and review, and the rest of a long answer     |
+| `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other      |
+| `update_task`       | Changes the text, checklist, priority, due date, labels, links or blockers          |
+| `submit_for_review` | Hands in an exact revision                                                          |
+| `record_review`     | Saves the review by another agent                                                   |
+| `finish_task`       | Hands the approved work over to you                                                 |
+| `ask_owner`         | Asks you a question. The task waits for your answer                                 |
+| `cancel_task`       | Cancels a task with a reason. You can reopen it                                     |
+| `comment`           | Comments on a task                                                                  |
+| `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                             |
+| `get_file`          | Shows a small version of an image and returns a one-time address for the original   |
+
+A one-time address works once, for ten minutes, without the key. Whoever has it can use it.
 
 ## Development
 

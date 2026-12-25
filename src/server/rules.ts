@@ -3,13 +3,14 @@ import {
   changesText,
   PRIORITIES,
   type Actor,
-  type Cancellation,
   type Category,
   type ChecklistItem,
+  type Comment,
   type Deletion,
   type FieldChange,
   type Handover,
   type Home,
+  type Image,
   type LinkedTask,
   type OwnerAction,
   type OwnerForm,
@@ -17,6 +18,7 @@ import {
   type Priority,
   type Project,
   type ProjectPage,
+  type Reasoned,
   type Review,
   type Submission,
   type Task,
@@ -38,8 +40,10 @@ import {
 } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import type { ImageFiles, NewImage } from './images.ts';
 import {
   categoryName,
+  isFinished,
   minutesBetween,
   ownerActions,
   ownerForms,
@@ -119,8 +123,21 @@ const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
 const DELETED_LIST = 20;
 /** The tasks of a longer cycle would not fit into an answer. */
 const CYCLE_LIST = 20;
-const CANCELLED_LIST = 7 * 24 * 60 * 60 * 1000;
+/** How long the home page shows what agents cancelled or reopened. */
+const RECENT = 7 * 24 * 60 * 60 * 1000;
+const ADDRESS_AGE = 10 * 60 * 1000;
 const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
+
+/** What a one-time address is for. */
+export interface OnceAddress {
+  key: AgentKey;
+  task: string;
+  claim: number | null;
+  /** The image to download. An upload has none. */
+  image: number | null;
+  name: string | null;
+  size: number | null;
+}
 
 /** A claim that a task has now. */
 export interface NewClaim {
@@ -169,7 +186,8 @@ type EndReason = 'released' | 'taken_over' | 'moved' | 'asked' | 'failed_reviews
 function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | null {
   const answered = questions.findLast((question) => question.answer !== null);
   const sentBack = moves.findLast(
-    (move, index) => move.to === 'ready' && moves[index - 1]?.to === 'done',
+    (move, index) =>
+      move.to === 'ready' && move.by.kind === 'owner' && moves[index - 1]?.to === 'done',
   );
   if (sentBack !== undefined && (answered?.last_move ?? 0) < sentBack.row) {
     return { kind: 'send_back', text: sentBack.note, at: sentBack.at };
@@ -184,17 +202,29 @@ function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | nul
       };
 }
 
-function lastCancellation(category: Category, moves: Move[]): Cancellation | null {
+function toReasoned({ by, at, note }: Move): Reasoned {
+  return { by, at, reason: note };
+}
+
+function lastCancellation(category: Category, moves: Move[]): Reasoned | null {
   const last = moves.at(-1);
-  return category === 'cancelled' && last !== undefined
-    ? { by: last.by, at: last.at, reason: last.note }
-    : null;
+  return category === 'cancelled' && last !== undefined ? toReasoned(last) : null;
+}
+
+/** The owner gives no reason, or the task has it as `owner_reply`. */
+function lastReopening(moves: Move[]): Reasoned | null {
+  const last = moves.findLast((move, index) => {
+    const from = moves[index - 1]?.to;
+    return move.to === 'ready' && from !== undefined && isFinished(from);
+  });
+  return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
 
 export class Rules {
   constructor(
     private readonly db: Db,
     private readonly now: Clock,
+    private readonly files: ImageFiles,
     /** Runs after each change that is stored. */
     private readonly onChange: () => void,
   ) {}
@@ -292,7 +322,7 @@ export class Rules {
     const deleted = this.db
       .prepare<[string, number], Omit<Deletion, 'by'> & { actor: 'owner' }>(
         `SELECT row AS number, kind, actor, at FROM deletions
-         WHERE project = ? ORDER BY row DESC LIMIT ?`,
+                  WHERE project = ? AND kind = 'task' ORDER BY row DESC LIMIT ?`,
       )
       .all(key, DELETED_LIST)
       .map(({ actor, ...deletion }) => ({ ...deletion, by: { kind: actor } }));
@@ -462,18 +492,7 @@ export class Rules {
   ): { version: number; category: Category; claim: number | undefined } {
     return this.change((at) => {
       const row = this.findRow(id);
-      if (doer.kind === 'agent' && ['done', 'completed', 'cancelled'].includes(row.category)) {
-        throw new Refusal(
-          'not_allowed',
-          `${id} is in ${categoryName(row.category)}, so only the owner can change it.`,
-          'Call create_tasks for new work.',
-          id,
-        );
-      }
-      const claim =
-        claim_id === undefined || doer.kind !== 'agent'
-          ? undefined
-          : this.findClaimOf(id, claim_id, doer.key).number;
+      const claim = this.readClaim(id, claim_id, doer);
       if (changesText(changes) && version !== row.version) {
         throw new Refusal(
           'version_conflict',
@@ -577,8 +596,9 @@ export class Rules {
    * when another program still keeps the old text in the log of the database.
    */
   deleteTask(id: string): boolean {
-    this.change((at) => {
+    const images = this.change((at) => {
       const { project } = this.findRow(id);
+      const numbers = this.listImages(id).map((image) => image.file);
       const waiting = this.db
         .prepare<[string], string>('SELECT task FROM blockers WHERE blocker = ?')
         .pluck()
@@ -589,6 +609,10 @@ export class Rules {
         this.saveChanges(this.findRow(task), { blocked_by: others }, { kind: 'owner' }, null, at);
       }
       for (const table of [
+        'addresses',
+        'images',
+        'comments',
+        'deletions',
         'blockers',
         'changes',
         'questions',
@@ -606,7 +630,9 @@ export class Rules {
       this.db
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
         .run(project, at);
+      return numbers;
     });
+    this.files.remove(images);
     return clearLog(this.db);
   }
 
@@ -727,6 +753,14 @@ export class Rules {
         at: change.at,
       }));
     const checklist = JSON.parse(row.checklist) as ChecklistItem[];
+    const comments = this.listComments(id);
+    const images = this.listImages(id);
+    const deletions = this.db
+      .prepare<[string], { kind: 'comment' | 'image'; at: string }>(
+        'SELECT kind, at FROM deletions WHERE task = ? ORDER BY row',
+      )
+      .all(id)
+      .map((deletion) => ({ ...deletion, by: { kind: 'owner' as const } }));
     const history = {
       moves,
       notes,
@@ -735,6 +769,9 @@ export class Rules {
       handovers,
       questions,
       changes,
+      comments,
+      images,
+      deletions,
     };
     return {
       ...toRow(row, now),
@@ -771,11 +808,63 @@ export class Rules {
             },
       owner_reply: lastReply(questions, moves),
       cancellation: lastCancellation(row.category, moves),
+      reopening: lastReopening(moves),
+      text_changed: this.findTextChange(row),
+      images,
+      comments,
       actions: ownerActions(row.category),
       forms: ownerForms(row.category),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history),
     };
+  }
+
+  /** Whether agents changed the goal of a task that the owner accepts (SPEC.md, C-009). */
+  private findTextChange({ id, category }: TaskColumns): Task['text_changed'] {
+    if (category !== 'done' && category !== 'completed') {
+      return null;
+    }
+    const isAfter = this.db
+      .prepare<[string, string], 0 | 1 | null>(
+        `SELECT max(row) > coalesce(
+           (SELECT last_change FROM handovers WHERE task = ? ORDER BY submission DESC LIMIT 1),
+           max(row))
+         FROM changes
+         WHERE task = ? AND actor = 'agent' AND field IN ('title', 'description')`,
+      )
+      .pluck()
+      .get(id, id);
+    if (isAfter === undefined || isAfter === null) {
+      return null;
+    }
+    return isAfter === 1 ? 'after_handover' : 'before_handover';
+  }
+
+  private listComments(id: string): Comment[] {
+    return this.db
+      .prepare<[string], ActorColumns & Omit<Comment, 'by'>>(
+        `SELECT comments.number, text, actor, claim, at, name AS key_name
+         FROM comments LEFT JOIN keys ON keys.number = comments.key
+         WHERE task = ? ORDER BY comments.number`,
+      )
+      .all(id)
+      .map((row) => ({ number: row.number, by: toActor(row), at: row.at, text: row.text }));
+  }
+
+  private listImages(id: string): Image[] {
+    return this.db
+      .prepare<[string], ActorColumns & Omit<Image, 'by' | 'preview'> & { preview: 0 | 1 }>(
+        `SELECT images.number AS file, images.name, type, size, width, height, preview, actor,
+           claim, at, keys.name AS key_name
+         FROM images LEFT JOIN keys ON keys.number = images.key
+         WHERE task = ? ORDER BY images.number`,
+      )
+      .all(id)
+      .map(({ actor, key_name, claim, preview, ...image }) => ({
+        ...image,
+        preview: preview === 1,
+        by: toActor({ actor, key_name, claim }),
+      }));
   }
 
   private listQuestions(id: string): StoredQuestion[] {
@@ -806,13 +895,23 @@ export class Rules {
 
   getHome(): Home {
     const now = this.now();
+    const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db
       .prepare<[string], TaskColumns>(
         `${TASKS} WHERE category IN ('done', 'active', 'review') OR questions.number IS NOT NULL
            OR (category = 'cancelled' AND since > ?)
          ORDER BY since, tasks.row`,
       )
-      .all(new Date(now.getTime() - CANCELLED_LIST).toISOString());
+      .all(recent);
+    const reopened = this.db
+      .prepare<[string], string>(
+        `SELECT task FROM moves WHERE category = 'ready' AND actor = 'agent' AND at > ?
+         GROUP BY task ORDER BY max(row) DESC`,
+      )
+      .pluck()
+      .all(recent)
+      .map((id) => this.getTask(id))
+      .filter(({ reopening }) => reopening !== null && reopening.at > recent);
     const tasks = (belongs: (row: TaskColumns) => boolean): Task[] =>
       all.filter(belongs).map((row) => this.getTask(row.id));
     const questions = tasks((row) => row.question !== null);
@@ -827,6 +926,7 @@ export class Rules {
       cancelled: tasks((row) => row.category === 'cancelled')
         .filter((task) => task.cancellation?.by.kind === 'agent')
         .reverse(),
+      reopened,
     };
   }
 
@@ -990,21 +1090,30 @@ export class Rules {
     }
   }
 
-  /** An agent decides between Backlog and Ready only (SPEC.md, Table 2). */
-  moveTask({ task, to }: ToolInput<'move_task'>, key: AgentKey): void {
+  /** An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2). */
+  moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): void {
     this.change((at) => {
       const row = this.findRow(task);
       const { category } = row;
       this.refuseOpenQuestion(row);
-      if (category !== (to === 'ready' ? 'backlog' : 'ready')) {
+      const isReopening = to === 'ready' && isFinished(category);
+      if (!isReopening && category !== (to === 'ready' ? 'backlog' : 'ready')) {
         throw new Refusal(
           'not_allowed',
           `${task} is in ${categoryName(category)}, so you cannot move it to ${categoryName(to)}.`,
-          'Call move_task only from Backlog to Ready or back.',
+          'Call move_task only from Backlog to Ready or back, or to reopen a finished task.',
           task,
         );
       }
-      this.move(task, to, { kind: 'agent', key }, null, at);
+      if (isReopening && reason === undefined) {
+        throw new Refusal(
+          'invalid_input',
+          `reason: is required, because ${task} is in ${categoryName(category)}.`,
+          'Say in reason why the work must go on.',
+          task,
+        );
+      }
+      this.move(task, to, { kind: 'agent', key }, null, at, { note: reason });
     });
   }
 
@@ -1259,6 +1368,233 @@ export class Rules {
     return claim;
   }
 
+  /** The number of the claim that an agent sent with a task. */
+  private readClaim(id: string, claimId: string | undefined, doer: Doer): number | undefined {
+    return claimId === undefined || doer.kind !== 'agent'
+      ? undefined
+      : this.findClaimOf(id, claimId, doer.key).number;
+  }
+
+  // Comments and images. They change neither the category nor the version of a task.
+
+  addComment(
+    { task, text, claim_id }: Pick<ToolInput<'comment'>, 'task' | 'text' | 'claim_id'>,
+    doer: Doer,
+  ): { number: number; category: Category; claim: number | undefined } {
+    return this.change((at) => {
+      const { category } = this.findRow(task);
+      const claim = this.readClaim(task, claim_id, doer);
+      const { lastInsertRowid } = this.db
+        .prepare(
+          'INSERT INTO comments (task, text, actor, key, claim, at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          task,
+          text,
+          doer.kind,
+          doer.kind === 'agent' ? doer.key.number : null,
+          claim ?? null,
+          at,
+        );
+      if (claim !== undefined) {
+        this.touch(task, at);
+      }
+      return { number: Number(lastInsertRowid), category, claim };
+    });
+  }
+
+  /** Leaves only the entry that something was deleted, like `deleteTask`. */
+  deleteComment(number: number): { task: string; isGone: boolean } {
+    const task = this.change((at) => {
+      const id = this.db
+        .prepare<[number], string>('DELETE FROM comments WHERE number = ? RETURNING task')
+        .pluck()
+        .get(number);
+      return this.recordDeletion('comment', number, id, at);
+    });
+    return { task, isGone: clearLog(this.db) };
+  }
+
+  deleteImage(number: number): { task: string; isGone: boolean } {
+    const task = this.change((at) => {
+      this.db.prepare('DELETE FROM addresses WHERE image = ?').run(number);
+      const id = this.db
+        .prepare<[number], string>('DELETE FROM images WHERE number = ? RETURNING task')
+        .pluck()
+        .get(number);
+      return this.recordDeletion('image', number, id, at);
+    });
+    this.files.remove([number]);
+    return { task, isGone: clearLog(this.db) };
+  }
+
+  private recordDeletion(
+    kind: 'comment' | 'image',
+    number: number,
+    task: string | undefined,
+    at: string,
+  ): string {
+    if (task === undefined) {
+      throw new Refusal('not_found', `There is no ${kind} ${number}.`, 'Load the task again.');
+    }
+    this.db
+      .prepare(
+        `INSERT INTO deletions (kind, project, actor, at, task)
+         VALUES (?, (SELECT project FROM tasks WHERE id = ?), 'owner', ?, ?)`,
+      )
+      .run(kind, task, at, task);
+    return task;
+  }
+
+  /** The secret of a one-time address for one new image. */
+  prepareUpload(
+    { task, name, size, claim_id }: ToolInput<'prepare_upload'>,
+    key: AgentKey,
+  ): { token: string; expiresAt: string; claim: number | undefined } {
+    return this.change((at) => {
+      this.findRow(task);
+      const claim = this.readClaim(task, claim_id, { kind: 'agent', key });
+      if (claim !== undefined) {
+        this.touch(task, at);
+      }
+      const address = { task, claim: claim ?? null, image: null, name, size, key };
+      return { ...this.addAddress(address, at), claim };
+    });
+  }
+
+  private addAddress(
+    { key, task, image, name, size, claim }: OnceAddress,
+    at: string,
+  ): { token: string; expiresAt: string } {
+    this.db.prepare('DELETE FROM addresses WHERE at <= ?').run(this.oldestAddress());
+    const token = newSecret('');
+    this.db
+      .prepare(
+        `INSERT INTO addresses (token_hash, key, task, image, name, size, claim, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(hashSecret(token), key.number, task, image, name, size, claim, at);
+    return { token, expiresAt: new Date(Date.parse(at) + ADDRESS_AGE).toISOString() };
+  }
+
+  private oldestAddress(): string {
+    return new Date(this.now().getTime() - ADDRESS_AGE).toISOString();
+  }
+
+  /** An address that still works. It ends with its use, after ten minutes, and with its key. */
+  findAddress(token: string): OnceAddress | undefined {
+    const row = this.db
+      .prepare<
+        [string, string],
+        Omit<OnceAddress, 'key'> & { key_number: number; key_name: string }
+      >(
+        `SELECT task, claim, image, addresses.name, size, keys.number AS key_number,
+           keys.name AS key_name
+         FROM addresses JOIN keys ON keys.number = addresses.key
+         WHERE token_hash = ? AND at > ? AND revoked_at IS NULL`,
+      )
+      .get(hashSecret(token), this.oldestAddress());
+    if (row === undefined) {
+      return undefined;
+    }
+    const { key_number, key_name, ...address } = row;
+    return { ...address, key: { number: key_number, name: key_name } };
+  }
+
+  /** Uses an address up. Of two uses at the same moment, one gets it. */
+  useAddress(token: string): OnceAddress | undefined {
+    return this.db
+      .transaction(() => {
+        const address = this.findAddress(token);
+        this.db.prepare('DELETE FROM addresses WHERE token_hash = ?').run(hashSecret(token));
+        return address;
+      })
+      .immediate();
+  }
+
+  /** Stores an image that is received and checked. The task or the key can be gone by now. */
+  addImage(
+    task: string,
+    name: string,
+    image: NewImage,
+    doer: Doer,
+    claim: number | null = null,
+  ): number {
+    return this.change((at) => {
+      this.findRow(task);
+      if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
+        throw new Refusal('not_found', 'This address does not work any more.', '', task);
+      }
+      const { lastInsertRowid } = this.db
+        .prepare(
+          `INSERT INTO images
+             (task, name, type, size, width, height, preview, actor, key, claim, at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          task,
+          name,
+          image.type,
+          image.size,
+          image.width,
+          image.height,
+          image.preview === undefined ? 0 : 1,
+          doer.kind,
+          doer.kind === 'agent' ? doer.key.number : null,
+          claim,
+          at,
+        );
+      const number = Number(lastInsertRowid);
+      this.files.keep(image, number);
+      return number;
+    });
+  }
+
+  private isRevoked(key: AgentKey): boolean {
+    return (
+      this.db
+        .prepare('SELECT 1 FROM keys WHERE number = ? AND revoked_at IS NULL')
+        .get(key.number) === undefined
+    );
+  }
+
+  getImage(number: number): Image & { task: string } {
+    const task = this.db
+      .prepare<[number], string>('SELECT task FROM images WHERE number = ?')
+      .pluck()
+      .get(number);
+    const image =
+      task === undefined ? undefined : this.listImages(task).find(({ file }) => file === number);
+    if (task === undefined || image === undefined) {
+      throw new Refusal(
+        'not_found',
+        `There is no file ${number}.`,
+        'Call get_task to see the images of a task.',
+      );
+    }
+    return { ...image, task };
+  }
+
+  /** The image, and the secret of a one-time address for its original. No page shows a change. */
+  shareImage(
+    number: number,
+    key: AgentKey,
+  ): { image: Image & { task: string }; token: string; expiresAt: string } {
+    return this.db
+      .transaction(() => {
+        const image = this.getImage(number);
+        const at = this.now().toISOString();
+        const address = { key, task: image.task, image: number, name: null, size: null };
+        return { image, ...this.addAddress({ ...address, claim: null }, at) };
+      })
+      .immediate();
+  }
+
+  /** The numbers of all images, to find files that belong to none. */
+  listImageNumbers(): number[] {
+    return this.db.prepare<[], number>('SELECT number FROM images').pluck().all();
+  }
+
   submitForReview(
     input: ToolInput<'submit_for_review'>,
     key: AgentKey,
@@ -1356,8 +1692,8 @@ export class Rules {
       const claim = this.findClaim(input.claim_id, key);
       const last = this.lastSubmission(claim.task);
       const missing: string[] = [];
-      let next = 'Attach an image of the change first. This version of Docket cannot store one.';
-      if (input.ui_change) {
+      let next = 'Attach an image of the change with prepare_upload.';
+      if (input.ui_change && this.listImages(claim.task).length === 0) {
         missing.push('a UI change needs an image');
       }
       const checklist = JSON.parse(this.findRow(claim.task).checklist) as ChecklistItem[];
@@ -1384,8 +1720,10 @@ export class Rules {
       }
       this.db
         .prepare(
-          `INSERT INTO handovers (task, submission, summary, how_to_check, key, claim, at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO handovers
+             (task, submission, summary, how_to_check, key, claim, at, last_change)
+           VALUES (?, ?, ?, ?, ?, ?, ?,
+             (SELECT coalesce(max(row), 0) FROM changes WHERE task = ?))`,
         )
         .run(
           claim.task,
@@ -1395,6 +1733,7 @@ export class Rules {
           key.number,
           claim.number,
           at,
+          claim.task,
         );
       this.move(claim.task, 'done', { kind: 'agent', key }, claim.number, at);
       this.endClaim(claim.task, 'moved', at);

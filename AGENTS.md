@@ -13,7 +13,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - **So test without the browser.** Prove behavior in `test/acceptance` over HTTP and MCP. Use `test/browser` only for what needs a browser: rendering, keyboard, accessibility and hostile text.
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
 - An agent has a key and uses MCP. The owner has a session and uses the web API. Neither works in the place of the other. Agents and the owner move tasks to Ready. Only the owner completes them.
-- The log names who did what and never contains the text of a task, a password, a key, a `claim_id` or the ntfy address.
+- The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name or the ntfy address.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.
 
 ## Layout
@@ -25,6 +25,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/content.ts`       | What an edit does to a checklist, values as text, cycles of blockers                             |
 | `src/server/view.ts`          | What a page shows about a task                                                                   |
 | `src/server/mcp.ts`, `web.ts` | The two interfaces. No rules for tasks                                                           |
+| `src/server/images.ts`        | The image files: receive, check, preview, delete                                                 |
 | `src/server/live.ts`          | Tells the open pages that something changed                                                      |
 | `src/server/notifier.ts`      | The ntfy messages, with their state in the database                                              |
 | `src/server/access.ts`        | Password, sessions, keys                                                                         |

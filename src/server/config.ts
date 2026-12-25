@@ -3,6 +3,9 @@ import { join } from 'node:path';
 
 export interface Config {
   database: string;
+  /** The folder of the uploaded files. */
+  files: string;
+
   host: string;
   port: number;
   /** The addresses under which Docket answers, by their Host value. */
@@ -63,6 +66,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   }
   return {
     database: join(data, 'docket.db'),
+    files: join(data, 'files'),
     host,
     port,
     origins,

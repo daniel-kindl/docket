@@ -166,6 +166,11 @@ const NO_VERSION = {
   error: 'is required for a new title, description or checklist',
 };
 
+/** The largest file, in bytes. */
+export const FILE_LIMIT = 25_000_000;
+const comment = line(30_000);
+const fileName = name(255);
+
 const requestId = z
   .string()
   .min(1)
@@ -199,6 +204,7 @@ export const toolInputs = {
   move_task: z.strictObject({
     task: taskId,
     to: z.enum(['backlog', 'ready']),
+    reason: reason.optional().describe('Required to reopen a finished task'),
     request_id: requestId,
   }),
   log_progress: z.strictObject({
@@ -261,6 +267,25 @@ export const toolInputs = {
     claim_id: claimId.optional().describe('Required when you hold the claim of this task'),
     request_id: requestId,
   }),
+  comment: z.strictObject({
+    task: taskId,
+    text: comment.describe('Markdown'),
+    claim_id: claimId.optional().describe('When you hold the claim of this task'),
+    request_id: requestId,
+  }),
+  prepare_upload: z.strictObject({
+    task: taskId,
+    name: fileName.describe('File name, such as board.png'),
+    size: z
+      .int()
+      .positive()
+      .max(FILE_LIMIT, 'must be at most 25,000,000 bytes')
+      .describe('Size of the file in bytes'),
+    claim_id: claimId.optional().describe('When you hold the claim of this task'),
+  }),
+  get_file: z.strictObject({
+    file: z.int().positive().describe('Number of the file, from the images of a task'),
+  }),
 };
 export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
@@ -295,6 +320,8 @@ export const webInputs = {
     .refine(hasVersion, NO_VERSION),
   answer: z.strictObject({ question: z.coerce.number().int().positive(), text: reply }),
   sendBack: z.strictObject({ comment: reply }),
+  comment: z.strictObject({ text: comment }),
+  image: z.strictObject({ name: fileName }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -336,6 +363,26 @@ export interface Note {
   by: Actor;
   at: string;
   text: string;
+}
+
+export interface Comment extends Note {
+  number: number;
+}
+
+export interface Image {
+  /** The number of the file. */
+  file: number;
+  /** From the uploader, so not to trust. */
+  name: string;
+  type: string;
+  /** In bytes. */
+  size: number;
+  width: number;
+  height: number;
+  /** An image with too many pixels has none. */
+  preview: boolean;
+  by: Actor;
+  at: string;
 }
 
 export interface Submission {
@@ -388,7 +435,8 @@ export interface OwnerReply {
   at: string;
 }
 
-export interface Cancellation {
+/** Who cancelled or reopened a task, and why. */
+export interface Reasoned {
   by: Actor;
   at: string;
   reason: string;
@@ -474,7 +522,18 @@ export interface Task extends TaskRow {
   question: Question | null;
   owner_reply: OwnerReply | null;
   /** For a cancelled task only. */
-  cancellation: Cancellation | null;
+  cancellation: Reasoned | null;
+  /** When an agent was the last one who took the task out of a finished category. */
+  reopening: Reasoned | null;
+  /**
+   * Whether an agent changed the title or the description of a Done or Completed task, and
+   * whether this was after the hand-over.
+   */
+  text_changed: 'before_handover' | 'after_handover' | null;
+  /** The oldest first. */
+  images: Image[];
+  /** The oldest first. */
+  comments: Comment[];
   actions: OwnerAction[];
   forms: OwnerForm[];
   steps: Step[];
@@ -492,6 +551,8 @@ export interface Home {
   working: TaskRow[];
   /** What agents cancelled in the last seven days, the newest first. */
   cancelled: Task[];
+  /** What agents reopened in the last seven days, the newest first. */
+  reopened: Task[];
 }
 
 export interface Project {

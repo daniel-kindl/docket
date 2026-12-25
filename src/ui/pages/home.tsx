@@ -6,13 +6,14 @@ import { queries } from '../api.ts';
 import { CATEGORY_NAMES, formatMinutes } from '../format.ts';
 import {
   ActorIcon,
-  ActorLabel,
   Ask,
+  Images,
   Markdown,
   Pending,
   Proof,
+  Reason,
   TaskActions,
-  Time,
+  TextChange,
 } from '../parts.tsx';
 
 function Queue({
@@ -108,7 +109,10 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
           <h2 className="title" ref={headingRef} tabIndex={-1}>
             {task.title}
           </h2>
+          <TextChange task={task} />
         </div>
+        {task.cancellation !== null && <Reason label="Cancelled" value={task.cancellation} />}
+        {task.reopening !== null && <Reason label="Reopened" value={task.reopening} />}
         {task.question === null ? (
           <Proof task={task} />
         ) : (
@@ -121,15 +125,8 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
             }}
           />
         )}
-        {task.cancellation !== null && (
-          <>
-            <span className="fact muted">
-              Cancelled by <ActorLabel actor={task.cancellation.by} />{' '}
-              <Time at={task.cancellation.at} />
-            </span>
-            <Markdown text={task.cancellation.reason} />
-          </>
-        )}
+        <Images images={task.images} />
+
         {task.description !== '' && (
           <details>
             <summary>Description</summary>
@@ -156,7 +153,9 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
   const [shown, setShown] = useState<string>();
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
-  const found = [...waiting, ...(data?.cancelled ?? [])].find((task) => task.id === opened);
+  const found = [...waiting, ...(data?.cancelled ?? []), ...(data?.reopened ?? [])].find(
+    (task) => task.id === opened,
+  );
   // A new question comes first, but it must not replace what the owner reads or writes.
   const task = found ?? waiting.find((entry) => entry.id === shown) ?? waiting[0];
   if (task !== undefined && task.id !== shown) {
@@ -187,6 +186,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
               </>
             )}
             <Queue name="Cancelled by agents" tasks={data.cancelled} selected={task?.id} />
+            <Queue name="Reopened by agents" tasks={data.reopened} selected={task?.id} />
             {data.working.length > 0 && <Working tasks={data.working} />}
           </div>
           {task !== undefined && (

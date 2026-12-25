@@ -1,9 +1,9 @@
 // Slice 6: images on a task, with one-time addresses for agents.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
-import { picture, pictureOf, sizeOf } from '../support/pictures.ts';
+import { interlaced, picture, pictureOf, sizeOf, turned } from '../support/pictures.ts';
 import { approve, code, submit } from '../support/steps.ts';
 
 let docket: Docket;
@@ -396,4 +396,40 @@ it('keeps the images over a restart, and an image does not change the version', 
   await docket.restart();
   expect((await owner.bytes(`/api/files/${file}`)).bytes.equals(bytes)).toBe(true);
   expect(await read()).toMatchObject({ version: 1, images: [{ file }] });
+});
+
+it('an interlaced image that needs too much memory has no preview', async () => {
+  const file = await upload(interlaced(7_000, 7_000));
+  const got = await codex.use('get_file', { file });
+  expect(got.data).toMatchObject({ preview: false, width: 7_000 });
+  expect(got.pictures).toEqual([]);
+});
+
+it('shows a photo the way it was taken', async () => {
+  const file = await upload(await turned(300, 200));
+  const got = await codex.use('get_file', { file });
+  expect(got.data).toMatchObject({ width: 200, height: 300 });
+  expect(await sizeOf(got.pictures[0]?.bytes ?? Buffer.alloc(0))).toEqual({
+    width: 200,
+    height: 300,
+  });
+});
+
+it('R-060 in part: a start removes the files that a crash left behind', async () => {
+  const bytes = await picture(300, 200);
+  const file = await upload(bytes);
+  const before = files();
+  for (const name of ['new-1', '99', '99.webp']) {
+    writeFileSync(join(docket.folder, 'data', 'files', name), 'left');
+  }
+  await docket.restart();
+  expect(files()).toEqual(before);
+  expect((await owner.bytes(`/api/files/${file}`)).bytes.equals(bytes)).toBe(true);
+});
+
+it('R-068 in part: the log names the comment and the image', async () => {
+  const file = await upload(await picture(10, 10));
+  const { comment } = (await claude.use('comment', { task, text: 'x' })).data;
+  expect(docket.log).toContain(`"result":"ok","item":"image-${file}"`);
+  expect(docket.log).toContain(`"result":"ok","item":"comment-${comment}"`);
 });

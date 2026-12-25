@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type {
   Activity,
   Category,
+  Comment,
   FieldChange,
   LinkedTask,
   Priority,
@@ -11,13 +12,15 @@ import type {
   Task,
   TaskLink,
 } from '../../shared/schemas.ts';
-import { ApiError, queries } from '../api.ts';
+import { ApiError, queries, sendFile } from '../api.ts';
 import { Checklist, EditTask } from '../edit.tsx';
 import { CATEGORY_NAMES, formatDay, formatMinutes, PRIORITY_NAMES } from '../format.ts';
 import {
   ActorLabel,
   Ask,
   DialogButton,
+  Field,
+  Images,
   Markdown,
   OutsideLink,
   Pending,
@@ -25,6 +28,7 @@ import {
   SendForm,
   TaskActions,
   TaskMarks,
+  TextChange,
   Time,
 } from '../parts.tsx';
 
@@ -138,6 +142,116 @@ function Links({ links }: { links: TaskLink[] }): JSX.Element {
   );
 }
 
+/** Asks first, and then deletes a part of the task. */
+function DeletePart({
+  path,
+  label,
+  name,
+}: {
+  path: string;
+  label: string;
+  name: string;
+}): JSX.Element {
+  return (
+    <DialogButton label="Delete" name={`${label} ${name}`} title={`${label} ${name}`}>
+      {(close) => (
+        <SendForm
+          method="DELETE"
+          path={path}
+          label={label}
+          tone="danger"
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={close}
+        />
+      )}
+    </DialogButton>
+  );
+}
+
+function TaskImages({ task }: { task: Task }): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (file: File) => sendFile(`/api/tasks/${task.id}/images`, file),
+  });
+  return (
+    <section className="stack">
+      <div className="line">
+        <h2>Images</h2>
+        <label className="button file">
+          Add image
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            disabled={isPending}
+            onChange={({ target }) => {
+              const file = target.files?.[0];
+              if (file !== undefined) {
+                mutate(file);
+              }
+              // The same file can be selected again after an error.
+              target.value = '';
+            }}
+          />
+        </label>
+      </div>
+      {error !== null && (
+        <p className="danger" role="alert">
+          {error.message}
+        </p>
+      )}
+      <Images images={task.images}>
+        {({ file, name, by, at }) => (
+          <>
+            <span className="cut">{name}</span>
+            <span className="line">
+              <ActorLabel actor={by} />
+              <DeletePart path={`/api/files/${file}`} label="Delete image" name={name} />
+            </span>
+            <span className="muted">
+              <Time at={at} />
+            </span>
+          </>
+        )}
+      </Images>
+    </section>
+  );
+}
+
+function Comments({ task }: { task: Task }): JSX.Element {
+  return (
+    <section className="stack">
+      <h2>Comments</h2>
+      {task.comments.length > 0 && (
+        <ul className="comments" aria-label="Comments">
+          {task.comments.map(({ number, by, at, text }: Comment) => (
+            <li key={number}>
+              <div className="line">
+                <span className="entry">
+                  <ActorLabel actor={by} />
+                  <span className="muted">
+                    <Time at={at} />
+                  </span>
+                </span>
+                <DeletePart
+                  path={`/api/comments/${number}`}
+                  label="Delete comment"
+                  name={String(number)}
+                />
+              </div>
+              <Markdown text={text} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <SendForm path={`/api/tasks/${task.id}/comments`} label="Comment">
+        <Field label="Comment" name="text">
+          <textarea name="text" rows={3} required />
+        </Field>
+      </SendForm>
+    </section>
+  );
+}
+
 function DeleteTask({ task }: { task: Task }): JSX.Element {
   const [, navigate] = useLocation();
   return (
@@ -182,6 +296,7 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
           <div>
             <h1 className="title">{task.title}</h1>
             <TaskMarks task={task} />
+            <TextChange task={task} />
             {task.labels.length > 0 && (
               <ul className="labels" aria-label="Labels">
                 {task.labels.map((label) => (
@@ -212,6 +327,8 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
           <LinkedTasks title="Blocked by" tasks={task.blocked_by} />
           <LinkedTasks title="Blocks" tasks={task.blocks} />
           {task.links.length > 0 && <Links links={task.links} />}
+          <TaskImages task={task} />
+          <Comments task={task} />
           <span className="fact muted">
             Created by <ActorLabel actor={task.created_by} /> <Time at={task.created_at} />
           </span>
