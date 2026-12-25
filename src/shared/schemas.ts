@@ -691,6 +691,13 @@ export interface Task extends TaskRow {
   activity: Activity[];
 }
 
+export interface BackupState {
+  /** The time of the last complete copy. */
+  at: string | null;
+  /** The last try did not make a copy. */
+  failed: boolean;
+}
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -704,6 +711,8 @@ export interface Home {
   /** What agents reopened in the last seven days, the oldest first. */
   reopened: Task[];
   github: GitHubProblem | null;
+  /** Without a folder for the daily copies, there is no state. */
+  backup: BackupState | null;
   timer: TimerState | null;
 }
 

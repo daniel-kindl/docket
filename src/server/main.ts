@@ -5,6 +5,7 @@ import { Writable } from 'node:stream';
 import { serve } from '@hono/node-server';
 import { z } from 'zod';
 import { Access } from './access.ts';
+import { Backup } from './backup.ts';
 import { createClock } from './clock.ts';
 import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
@@ -30,13 +31,16 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
-      DOCKET_TIME_ZONE Time zone of the days, such as Europe/Prague. Default: the one of the system
+        DOCKET_TIME_ZONE Time zone of the days, such as Europe/Prague. Default: the one of the system
+  DOCKET_BACKUP    Folder for a complete copy each day. It must exist
+  DOCKET_BACKUP_TIME
+                   Time of the daily copy. Default: 03:00
+
   DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
   DOCKET_GITHUB_TOKEN_FILE
                    File with a GitHub token that can read your pull requests
   DOCKET_GITHUB_API
                    Address of the GitHub API. Default: https://api.github.com
-
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -90,6 +94,7 @@ function startServer(): void {
     }
     live.changed();
   });
+  const backup = new Backup(db, files, config, now, log, live.changed);
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
     version: readVersion(),
@@ -98,6 +103,7 @@ function startServer(): void {
     rules,
     files,
     github,
+    backup,
     live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui'), config.days.zone),
@@ -106,12 +112,16 @@ function startServer(): void {
     log({ actor: 'system', action: 'start', result: 'ok' });
   });
   const stop = (): void => {
+    const lastCopy = backup.stop();
     watcher.stop();
+
     github.stop();
     notifier.stop();
     live.stop();
     server.close(() => {
-      db.close();
+      void lastCopy.then(() => {
+        db.close();
+      });
     });
     if ('closeIdleConnections' in server) {
       server.closeIdleConnections();

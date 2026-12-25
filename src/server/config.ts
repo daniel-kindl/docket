@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { Days } from './days.ts';
 
 export interface Config {
@@ -16,6 +16,23 @@ export interface Config {
   /** Where Docket reads pull requests. The token file is read later, for each query. */
   github: { api: URL; tokenFile: string | undefined };
   days: Days;
+  /** Where the daily copy goes, and its local time, such as 03:00. */
+  backup: { folder: string; time: string } | undefined;
+}
+
+function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
+  const folder = env['DOCKET_BACKUP'];
+  const time = env['DOCKET_BACKUP_TIME'] ?? '03:00';
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    throw new Error(`DOCKET_BACKUP_TIME must be a time such as 03:00, not "${time}".`);
+  }
+  if (folder === undefined) {
+    return undefined;
+  }
+  if (`${resolve(folder)}${sep}`.startsWith(`${resolve(data)}${sep}`)) {
+    throw new Error('DOCKET_BACKUP must be a folder outside of DOCKET_DATA.');
+  }
+  return { folder, time };
 }
 
 function readDays(env: NodeJS.ProcessEnv): Days {
@@ -103,5 +120,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
     days: readDays(env),
+    backup: readBackup(env, data),
   };
 }

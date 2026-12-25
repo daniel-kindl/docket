@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { Task, TaskRow } from '../../shared/schemas.ts';
+import type { BackupState, Task, TaskRow } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { CATEGORY_NAMES, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import {
@@ -15,6 +15,7 @@ import {
   Reason,
   TaskActions,
   TextChange,
+  Time,
 } from '../parts.tsx';
 
 function Queue({
@@ -151,6 +152,25 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
   );
 }
 
+function BackupStatus({ backup }: { backup: BackupState | null }): JSX.Element {
+  const time = backup === null || backup.at === null ? null : <Time at={backup.at} />;
+  return (
+    <span
+      role="status"
+      aria-label="Backup"
+      className={backup?.failed === true ? 'danger' : 'muted'}
+    >
+      {backup === null ? (
+        'No backup'
+      ) : backup.failed ? (
+        <>Backup failed{time !== null && <>. Last {time}</>}</>
+      ) : (
+        time !== null && <>Backup {time}</>
+      )}
+    </span>
+  );
+}
+
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
   const [shown, setShown] = useState<string>();
@@ -184,6 +204,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
             {GITHUB_PROBLEMS[problem]}
           </span>
         )}
+        {data !== undefined && <BackupStatus backup={data.backup} />}
       </header>
       {data === undefined ? (
         <Pending error={error} />

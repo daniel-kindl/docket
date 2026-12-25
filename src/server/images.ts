@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { open, readFile, rm } from 'node:fs/promises';
+import { copyFile, open, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
@@ -72,6 +72,8 @@ function withSync(path: string, flags: 'r' | 'w', work: (file: number) => void):
 export class ImageFiles {
   /** The end of the last preview in the queue. */
   private previews: Promise<unknown> = Promise.resolve();
+  /** What the owner deleted during a copy. Without a copy, there is no list. */
+  private held: number[] | undefined;
 
   constructor(private readonly folder: string) {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -189,6 +191,40 @@ export class ImageFiles {
     withSync(this.folder, 'r', () => undefined);
   }
 
+  /** From now on, the files of deleted images stay until `release`. */
+  hold(): void {
+    this.held = [];
+  }
+
+  release(): void {
+    const numbers = this.held ?? [];
+    this.held = undefined;
+    this.remove(numbers);
+  }
+
+  /** The owner deleted these images. */
+  removeDeleted(numbers: number[]): void {
+    if (this.held === undefined) {
+      this.remove(numbers);
+    } else {
+      this.held.push(...numbers);
+    }
+  }
+
+  /** Copies the files of an image, and returns their new paths. */
+  async copy(number: number, folder: string): Promise<string[]> {
+    const names = [String(number)];
+    if (existsSync(this.path(number, true))) {
+      names.push(`${number}.webp`);
+    }
+    const paths = names.map((name) => join(folder, name));
+    for (const [index, name] of names.entries()) {
+      await copyFile(join(this.folder, name), paths[index] ?? '');
+    }
+    return paths;
+  }
+
+  /** Removes the files at once. After a failed change, the next image gets the same number. */
   remove(numbers: number[]): void {
     for (const number of numbers) {
       rmSync(this.path(number, true), { force: true });

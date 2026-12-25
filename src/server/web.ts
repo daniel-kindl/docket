@@ -6,6 +6,7 @@ import { routePath } from 'hono/route';
 import { z } from 'zod';
 import { FILE_LIMIT, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
+import type { Backup } from './backup.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
 import { readPulls, type GitHub } from './github.ts';
@@ -43,6 +44,8 @@ export interface Parts {
   rules: Rules;
   files: ImageFiles;
   github: GitHub;
+  backup: Backup;
+
   live: Live;
   log: Log;
   ui: UiFiles;
@@ -81,7 +84,7 @@ function pathNumber(c: Context): number {
 const IMAGES_PATH = /^\/api\/tasks\/[^/]+\/images$/;
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, files, github, live, log, ui, origins } = parts;
+  const { access, rules, files, github, backup, live, log, ui, origins } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok', item });
@@ -308,7 +311,9 @@ export function createWeb(parts: Parts): Hono<Env> {
     );
   });
 
-  app.get('/api/home', (c) => c.json({ ...rules.getHome(), github: github.problem }));
+  app.get('/api/home', (c) =>
+    c.json({ ...rules.getHome(), github: github.problem, backup: backup.state }),
+  );
 
   app.get('/api/projects', (c) => c.json({ projects: rules.listProjects() }));
   app.post('/api/projects', async (c) => {
