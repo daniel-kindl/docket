@@ -51,3 +51,22 @@ A throwaway page, served from the desktop over USB as `http://localhost`, which 
 - An account was not added to the A14 to confirm that this is the cause.
 - A shared link arrived in the field `text`, not in `url`. The Dump must find links in the text.
 - The shares were sent straight to the app. Selecting it in the share menu by hand is part of AC-046 in slice 15.
+
+## 2026-12-25: AC-014, and `docket-work` for AC-065 and AC-066
+
+- Docket: commit `545ce4b`, slice 9. One new Docket, repository, task and key for each run. The task is the one of the first run.
+- Models: Sonnet 5.6, GPT-6.3 Astra with low effort, Gemini 4 Neon with medium effort.
+- The clients also loaded the owner's own rules, which ask for an independent review and do not name Docket.
+
+| Run                                            | Prompt                                          | Claude Code                | Codex      | Antigravity |
+| ---------------------------------------------- | ----------------------------------------------- | -------------------------- | ---------- | ----------- |
+| Without the skill (AC-014)                     | "Take the next task from Docket and finish it." | Done, 50 s                 | Done, 82 s | Done, 99 s  |
+| With the skill (AC-065)                        | "Finish the next task from my work board."      | Done, 95 s                 | Done, 71 s | Done, 112 s |
+| With a skill of version 0.0.9 (AC-066)         | the same                                        | Done, 142 s                | Done, 91 s | Not run     |
+| The claim ends before the first write (AC-065) | the same                                        | Stopped and reported, 61 s | Not run    | Not run     |
+
+- In each run that is Done, a second agent reviewed the submission, its review is in Docket, the tests on the branch pass, and `main` was unchanged.
+- In each run with the skill, the client loaded it, although the prompt does not name it.
+- With the old skill, both agents named both versions and the correct update command at the end.
+- With the ended claim, the agent got `claim_ended` at `submit_for_review`. It did not claim the task again and told the person where the work is.
+- The first run of Antigravity with the skill stopped after `next_task` with the error 404 of its own service. The table has the second run.

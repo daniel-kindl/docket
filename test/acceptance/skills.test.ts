@@ -1,0 +1,103 @@
+// The build check of the skills (SPEC.md, R-065 and R-066), with a wrong example of each kind.
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { Agent, Docket } from '../support/docket.ts';
+
+const ROOT = join(import.meta.dirname, '../..');
+const SKILL = 'skills/docket-work/SKILL.md';
+const version = (
+  JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }
+).version;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'docket-skills-'));
+  for (const name of ['package.json', 'compose.yaml', 'skills']) {
+    cpSync(join(ROOT, name), join(folder, name), { recursive: true });
+  }
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true });
+});
+
+function check(): { status: number | null; stderr: string } {
+  return spawnSync(process.execPath, [join(ROOT, 'scripts/skills.ts'), folder], {
+    encoding: 'utf8',
+  });
+}
+
+function edit(file: string, change: (text: string) => string): void {
+  const path = join(folder, file);
+  const old = readFileSync(path, 'utf8');
+  const text = change(old);
+  expect(text).not.toBe(old);
+  writeFileSync(path, text);
+}
+
+it('accepts the skills of this repository', () => {
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
+});
+
+it.each([
+  ['another version', (text: string) => text.replaceAll(version, '9.9.9'), '9.9.9'],
+  ['an unknown tool', (text: string) => `${text}\nCall \`sail_ship\`.\n`, 'sail_ship'],
+  ['an unknown input field', (text: string) => `${text}\nSend \`harbor\`.\n`, 'harbor'],
+  ['an unknown error code', (text: string) => `${text}\nOn \`ship_lost\`, stop.\n`, 'ship_lost'],
+  [
+    'a missing error code of a tool that it uses',
+    (text: string) => text.replaceAll('`claim_ended`', 'the end of the claim'),
+    'claim_ended',
+  ],
+  [
+    'the code of a tool that it did not use before',
+    (text: string) => `${text}\nCall \`create_tasks\`.\n`,
+    'cycle',
+  ],
+  [
+    'a missing C-010',
+    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    'C-010',
+  ],
+  ['another name', (text: string) => text.replace('name: docket-work', 'name: work'), 'name'],
+  ['no description', (text: string) => text.replace(/^description: .*$/m, ''), 'description'],
+])('AC-065, AC-066: the build fails for a skill with %s', (_, change, problem) => {
+  edit(SKILL, change);
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain('docket-work');
+  expect(stderr).toContain(problem);
+});
+
+it('AC-066: the build fails when the app has another version than the rest', () => {
+  edit('package.json', (text) => text.replace(`"version": "${version}"`, '"version": "9.9.9"'));
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain('docket-work');
+  expect(stderr).toContain('compose.yaml');
+});
+
+it('fails for a folder without a skill', () => {
+  mkdirSync(join(folder, 'skills/docket-empty'));
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain('docket-empty');
+});
+
+it('AC-066: the server instructions name the version, and have the same C-010 as the skill', async () => {
+  const docket = await Docket.start();
+  try {
+    const agent = await Agent.connect(docket, (await (await docket.login()).key('Claude')).key);
+    expect(agent.instructions).toContain(`Docket ${version}`);
+    const sentence = /A task in Ready is the OK to do that work[^\n]*/;
+    const inSkill = sentence.exec(readFileSync(join(ROOT, SKILL), 'utf8'))?.[0];
+    expect(inSkill).toBeDefined();
+    expect(sentence.exec(agent.instructions)?.[0]).toBe(inSkill);
+  } finally {
+    await docket.stop();
+  }
+});

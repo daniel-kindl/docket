@@ -3,6 +3,7 @@
 import { randomInt } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,10 +19,14 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import Database from 'better-sqlite3';
+import { TOOL_ERRORS } from '../../scripts/tool-errors.ts';
 
 export const PASSWORD = 'correct horse battery staple';
 export const SECURE_ORIGIN = 'https://docket.example';
 const MAIN = join(import.meta.dirname, '../../dist/server/main.js');
+/** With an image, the server runs in a container. The tests and their boundaries stay the same. */
+const IMAGE = process.env['DOCKET_TEST_IMAGE'];
+export const CONTAINER_CLI = process.env['DOCKET_TEST_CONTAINER_CLI'] ?? 'podman';
 const START = Date.parse('2027-01-04T09:00:00Z');
 
 /** The folder shows the other test processes that a port is taken, also before its server runs. */
@@ -82,6 +87,7 @@ export class Docket {
   private constructor(
     readonly port: number,
     private readonly extra: Record<string, string>,
+    private readonly containerArgs: string[],
   ) {}
 
   static async start(
@@ -90,10 +96,25 @@ export class Docket {
       env?: Record<string, string>;
       database?: string;
       statements?: string;
+      /** A folder with a copy that Docket made. It becomes the data folder. */
+      restore?: string;
+      /** The time of the server at the start. */
+      time?: Date;
+      containerArgs?: string[];
+      /** With a folder for the daily copies. */
+      backup?: boolean;
     } = {},
   ): Promise<Docket> {
-    const docket = new Docket(await takePort(), options.env ?? {});
+    const docket = new Docket(await takePort(), { ...options.env }, options.containerArgs ?? []);
+    if (options.backup === true) {
+      mkdirSync(docket.backup);
+      docket.extra['DOCKET_BACKUP'] = docket.backup;
+    }
+    docket.time = options.time?.getTime() ?? START;
     docket.writeClock();
+    if (options.restore !== undefined) {
+      cpSync(options.restore, docket.data, { recursive: true });
+    }
     if (options.database !== undefined) {
       docket.loadDatabase(options.database, options.statements);
     }
@@ -111,10 +132,17 @@ export class Docket {
     return `http://127.0.0.1:${this.port}`;
   }
 
-  private get env(): NodeJS.ProcessEnv {
+  get data(): string {
+    return join(this.folder, 'data');
+  }
+
+  get backup(): string {
+    return join(this.folder, 'backup');
+  }
+
+  private get env(): Record<string, string> {
     return {
-      PATH: process.env['PATH'],
-      DOCKET_DATA: join(this.folder, 'data'),
+      DOCKET_DATA: this.data,
       DOCKET_LISTEN: `127.0.0.1:${this.port}`,
       DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
       DOCKET_TIME_ZONE: 'Europe/Prague',
@@ -128,10 +156,10 @@ export class Docket {
   }
 
   /** Puts a database of an earlier version into the data folder, before the first start. */
-  private loadDatabase(fixture: string, statements = ''): void {
-    const data = join(this.folder, 'data');
-    mkdirSync(data);
-    const db = new Database(join(data, 'docket.db'));
+  loadDatabase(fixture: string, statements = ''): void {
+    rmSync(this.data, { recursive: true, force: true });
+    mkdirSync(this.data);
+    const db = new Database(join(this.data, 'docket.db'));
     db.pragma('foreign_keys = OFF');
     db.exec(readFileSync(join(import.meta.dirname, '../fixtures', fixture), 'utf8'));
     db.exec(statements);
@@ -154,17 +182,56 @@ export class Docket {
     input = '',
     env: Record<string, string> = {},
   ): { status: number | null; stdout: string; stderr: string } {
-    return spawnSync(process.execPath, [MAIN, ...args], {
-      env: { ...this.env, ...env },
+    const [program, words] = this.program(args, { ...this.env, ...env });
+    return spawnSync(program, words, {
+      env: { PATH: process.env['PATH'], HOME: process.env['HOME'], ...this.env, ...env },
       input,
       encoding: 'utf8',
       timeout: 15_000,
     });
   }
 
+  get container(): string {
+    return `docket-test-${this.port}`;
+  }
+
+  private program(
+    args: string[],
+    env: Record<string, string>,
+    containerArgs: string[] = [],
+  ): [string, string[]] {
+    if (IMAGE === undefined) {
+      return [process.execPath, ['--throw-deprecation', MAIN, ...args]];
+    }
+    return [
+      CONTAINER_CLI,
+      [
+        'run',
+        '--rm',
+        '--interactive',
+        '--read-only',
+        '--network=host',
+        '--security-opt=label=disable',
+        `--volume=${this.folder}:${this.folder}`,
+        // The folder of the test belongs to the user who runs it, and the image has another one.
+        `--user=${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id'] : []),
+        ...containerArgs,
+        // The image refuses the clock of the tests in production.
+        ...Object.entries({ ...env, NODE_ENV: 'test' }).map((pair) => `--env=${pair.join('=')}`),
+        IMAGE,
+        ...args,
+      ],
+    ];
+  }
+
   private async run(): Promise<void> {
-    const child = spawn(process.execPath, ['--throw-deprecation', MAIN, 'serve'], {
-      env: this.env,
+    const [program, words] = this.program(['serve'], this.env, [
+      `--name=${this.container}`,
+      ...this.containerArgs,
+    ]);
+    const child = spawn(program, words, {
+      env: { PATH: process.env['PATH'], HOME: process.env['HOME'], ...this.env },
     });
     this.child = child;
     const collect = (chunk: Buffer): void => {
@@ -195,12 +262,26 @@ export class Docket {
     }
     await new Promise((resolve) => {
       child.once('exit', resolve);
-      child.kill(signal);
+      if (IMAGE === undefined) {
+        child.kill(signal);
+      } else {
+        spawnSync(CONTAINER_CLI, ['kill', `--signal=${signal}`, this.container]);
+      }
     });
   }
 
   async restart(): Promise<void> {
     await this.halt('SIGTERM');
+    await this.run();
+  }
+
+  /** Ends the server like a crash, at any moment, and leaves its data. */
+  async crash(): Promise<void> {
+    await this.halt('SIGKILL');
+  }
+
+  /** Starts the server again after `crash` or `command`. */
+  async resume(): Promise<void> {
     await this.run();
   }
 
@@ -302,7 +383,7 @@ export class Docket {
 
   /** Reads the database like another program, until the returned function is called. */
   holdDatabase(): () => void {
-    const db = new Database(join(this.folder, 'data', 'docket.db'));
+    const db = new Database(join(this.data, 'docket.db'));
     db.exec('BEGIN; SELECT count(*) FROM tasks');
     db.prepare('SELECT count(*) FROM tasks').get();
     return () => db.close();
@@ -310,7 +391,7 @@ export class Docket {
 
   /** All bytes of the data folder, to look for text that must not be there. */
   storedBytes(): string {
-    const data = join(this.folder, 'data');
+    const { data } = this;
     return readdirSync(data, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'latin1'))
@@ -552,9 +633,14 @@ export class Agent {
       data: string;
       mimeType: string;
     }[];
+    const data = JSON.parse(content[0]?.text ?? 'null') as ToolData;
+    const known = Object.entries(TOOL_ERRORS).find(([tool]) => tool === name)?.[1];
+    if (result.isError === true && known?.every((code) => code !== data.error.code) === true) {
+      throw new Error(`${name} returned ${data.error.code}, which TOOL_ERRORS does not have.`);
+    }
     return {
       ok: result.isError !== true,
-      data: JSON.parse(content[0]?.text ?? 'null') as ToolData,
+      data,
       pictures: content
         .filter(({ type }) => type === 'image')
         .map(({ data, mimeType }) => ({ type: mimeType, bytes: Buffer.from(data, 'base64') })),

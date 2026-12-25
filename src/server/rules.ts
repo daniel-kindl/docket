@@ -725,7 +725,7 @@ export class Rules {
       return numbers;
     };
     this.change(remove, (images) => {
-      this.files.remove(images);
+      this.files.removeDeleted(images);
       isGone = clearLog(this.db);
     });
     return isGone;
@@ -1008,7 +1008,7 @@ export class Rules {
       }));
   }
 
-  getHome(): Omit<Home, 'github'> {
+  getHome(): Omit<Home, 'github' | 'backup'> {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db
@@ -1565,7 +1565,7 @@ export class Rules {
       return this.recordDeletion('image', number, id, at);
     };
     const task = this.change(remove, () => {
-      this.files.remove([number]);
+      this.files.removeDeleted([number]);
       isGone = clearLog(this.db);
     });
     return { task, isGone };

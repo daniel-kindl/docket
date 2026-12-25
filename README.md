@@ -4,9 +4,92 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back.
 
-Docket is in development. This version has projects, tasks with comments, images, pull requests and tracked time, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next. There is no release and no container image yet.
+Docket is in development. This version has projects, tasks with comments, images, pull requests and tracked time, the agent flow for several agents at the same time, questions to you, and keys. [The plan](docs/plan.md) shows what comes next.
 
-## Run it
+## Install it on a home server
+
+You need Docker with Compose, or Podman. The image is for x86-64 and needs no AVX. In these steps, `<version>` is the number of [a release](https://github.com/daniel-kindl/docket/releases), such as `0.1.0`.
+
+1. Make a folder for Docket, and in it the folders for its data, its copies and its secrets:
+
+   ```sh
+   mkdir docket && cd docket
+   mkdir -m 700 data backup secrets
+   curl -O https://raw.githubusercontent.com/daniel-kindl/docket/v<version>/compose.yaml
+   ```
+
+2. In `compose.yaml`, set `user` to the output of `id -u` and `id -g`, `DOCKET_ORIGINS` to the addresses under which you open Docket, and your time zone. [Settings](#settings) has the rest.
+
+   With Podman without root, use `podman` and `podman-compose` in the place of `docker` and `docker compose`, and run `export PODMAN_USERNS=keep-id` first. Without it, the container cannot write to your folders.
+
+3. Set your password, and start Docket:
+
+   ```sh
+   docker compose run --rm docket set-password
+   docker compose up -d
+   ```
+
+4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Keys**, and [connect it](#connect-an-agent).
+
+The port is open to your home network, also when a firewall such as `ufw` runs, because Docker goes around it. Plain HTTP sends the password and the keys without encryption.
+
+### HTTPS through Tailscale
+
+With [Tailscale](https://tailscale.com) on the server, your devices reach Docket from everywhere with HTTPS:
+
+```sh
+sudo tailscale serve --bg 8420
+```
+
+The first time, Tailscale asks you to turn on HTTPS for your network. The name of the server is then in the public list of certificates. The command prints the address, such as `https://<server>.<network>.ts.net`. Add it to `DOCKET_ORIGINS` and run `docker compose up -d` again. Each address has its own login.
+
+### Update
+
+1. Stop Docket, and keep its data as it is now:
+
+   ```sh
+   docker compose stop
+   cp -a data data-before
+   ```
+
+2. Set the new version in `compose.yaml`, and start it:
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   ```
+
+3. Install the skill in the same version, as [below](#install-the-skill). When all works, delete `data-before`.
+
+Docket updates its database at the start, or stops without a change to it. An older version cannot open the updated database. To go back, put `data-before` in the place of `data` and set the old version again.
+
+## Copies and restore
+
+Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. **Waiting for you** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
+
+- There is one copy. For older ones and for the loss of the disk, let your own backup program save this folder. Set `DOCKET_BACKUP_TIME` to a time before it starts.
+- A copy has all your texts and images, and the hashes of the password and the keys. Something that you delete stays in it until the next copy.
+- The files in `secrets` and `compose.yaml` are not in it.
+
+To restore a copy:
+
+```sh
+docker compose stop
+mv data data-old
+cp -a backup/docket-<time> data
+docker compose up -d
+```
+
+Log in with the password of the time of the copy, and look for a task that you know. Then delete `data-old`.
+
+To test a copy without a change to the running Docket, start a second one with it, and open <http://localhost:8421>:
+
+```sh
+cp -a backup/docket-<time> test-data
+docker run --rm -p 127.0.0.1:8421:8420 --user "$(id -u):$(id -g)" -v ./test-data:/data -e DOCKET_ORIGINS=http://localhost:8421 ghcr.io/daniel-kindl/docket:<version>
+```
+
+## Run it from the source
 
 You need Node 24 or later.
 
@@ -19,6 +102,8 @@ npm start
 
 Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Keys**.
 
+## Settings
+
 | Setting                    | Default                  | What                                                                                                                                |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `DOCKET_DATA`              | `.data`                  | Folder for the database and the images                                                                                              |
@@ -28,6 +113,10 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 | `DOCKET_GITHUB_TOKEN_FILE` | none                     | File with a GitHub token that can read your pull requests                                                                           |
 | `DOCKET_GITHUB_API`        | `https://api.github.com` | Address of the GitHub API                                                                                                           |
 | `DOCKET_TIME_ZONE`         | the one of the system    | Time zone of all days and times, such as `Europe/Prague`                                                                            |
+| `DOCKET_BACKUP`            | none                     | Folder for the daily copy. It must exist                                                                                            |
+| `DOCKET_BACKUP_TIME`       | `03:00`                  | Time of the daily copy                                                                                                              |
+
+The image sets `DOCKET_DATA` to `/data` and `DOCKET_LISTEN` to `0.0.0.0:8420`. Its time zone is UTC until you set one. Put the files for ntfy and GitHub into `secrets`, with read access for `user` only.
 
 A message has only the task ID and a link to the first HTTPS address of `DOCKET_ORIGINS`, which must list one. Anyone who knows the topic can read it, so use a long random one. Docket reads the file when it starts.
 
@@ -42,13 +131,46 @@ Docket reads this file for each query, so you can replace the token without a re
 
 ## Connect an agent
 
-Docket is an MCP server with Streamable HTTP at `/mcp`. An agent sends its key as a bearer token. For Claude Code:
+Docket is an MCP server with Streamable HTTP at `/mcp`. An agent sends its key as a bearer token. Use the address under which the computer of the agent reaches Docket.
+
+Claude Code:
 
 ```sh
-claude mcp add --transport http docket http://localhost:8420/mcp --header "Authorization: Bearer <key>"
+claude mcp add --scope user --transport http docket http://localhost:8420/mcp --header "Authorization: Bearer <key>"
+```
+
+Codex reads the key from an environment variable, which must be set each time that it starts:
+
+```sh
+codex mcp add docket --url http://localhost:8420/mcp --bearer-token-env-var DOCKET_KEY
+```
+
+Antigravity, in `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "docket": {
+      "serverUrl": "http://localhost:8420/mcp",
+      "headers": { "Authorization": "Bearer <key>" }
+    }
+  }
+}
 ```
 
 Then ask: "Take the next task from Docket and finish it."
+
+### Install the skill
+
+Docket explains itself to each agent. The skill `docket-work` adds when to use it and what to do after each error. Install it in the version of your Docket, on each computer with an agent:
+
+```sh
+npx skills add daniel-kindl/docket@v<version> --skill docket-work --global
+```
+
+To update it, run the same command with the new version.
+
+### Tools
 
 | Tool                | What                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------- |
@@ -74,7 +196,7 @@ A one-time address works once, for ten minutes, without the key. Whoever has it 
 
 ## Development
 
-`npm run check` runs each check and test. [AGENTS.md](AGENTS.md) has the rules and the layout.
+`npm run check` runs each check and test, and `npm run container` builds the image and tests it. [AGENTS.md](AGENTS.md) has the rules and the layout.
 
 ## License
 
