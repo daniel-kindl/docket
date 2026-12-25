@@ -1043,3 +1043,59 @@ th {
     align-content: center;
   }
 }
+
+.entries {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.period .field {
+  flex: 1;
+  width: auto;
+  min-width: 132px;
+}
+
+@media (max-width: 800px) {
+  .period .field {
+    min-width: 172px;
+  }
+}
+
+.own {
+  display: flex;
+  gap: 8px;
+}
+
+.times {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.times th,
+.times td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  font-weight: inherit;
+  text-align: right;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.times th:first-child {
+  padding-left: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.times th:last-child,
+.times td:last-child {
+  padding-right: 16px;
+}

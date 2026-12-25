@@ -32,6 +32,7 @@ import {
   TextChange,
   Time,
 } from '../parts.tsx';
+import { TaskTime, TimerButton } from '../time.tsx';
 
 function Steps({ steps }: { steps: Step[] }): JSX.Element {
   return (
@@ -314,6 +315,8 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
         <span className="muted">{task.id}</span>
         <span className="space" />
         <TaskActions task={task} />
+        <TimerButton task={task} />
+
         <MoveTask task={task} />
         <EditTask task={task} />
         <DeleteTask task={task} />
@@ -361,6 +364,7 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
           <LinkedTasks title="Blocked by" tasks={task.blocked_by} />
           <LinkedTasks title="Blocks" tasks={task.blocks} />
           {task.links.length > 0 && <Links links={task.links} />}
+          <TaskTime task={task} />
           <TaskImages task={task} />
           <Comments task={task} />
           <span className="fact muted">

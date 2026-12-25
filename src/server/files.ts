@@ -14,7 +14,8 @@ export interface UiFiles {
   assets: Map<string, { type: string; bytes: Uint8Array<ArrayBuffer> }>;
 }
 
-export function readUi(folder: string): UiFiles {
+/** The page shows each time in the time zone of Docket, not in the one of the browser. */
+export function readUi(folder: string, zone: string): UiFiles {
   const assets: UiFiles['assets'] = new Map();
   for (const name of readdirSync(join(folder, 'assets'))) {
     const type = TYPES[extname(name)];
@@ -24,5 +25,9 @@ export function readUi(folder: string): UiFiles {
     const bytes = new Uint8Array(readFileSync(join(folder, 'assets', name)));
     assets.set(`/assets/${name}`, { type, bytes });
   }
-  return { page: readFileSync(join(folder, 'index.html'), 'utf8'), assets };
+  const page = readFileSync(join(folder, 'index.html'), 'utf8').replace(
+    '<html',
+    `<html data-time-zone="${zone}"`,
+  );
+  return { page, assets };
 }

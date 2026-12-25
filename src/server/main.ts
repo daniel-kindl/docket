@@ -16,6 +16,7 @@ import { Live } from './live.ts';
 import { createLog } from './log.ts';
 import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
+import { TimeLog } from './time.ts';
 import { Watcher } from './watcher.ts';
 import { createWeb } from './web.ts';
 
@@ -29,7 +30,8 @@ Settings:
   DOCKET_DATA      Folder for all data. Default: .data
   DOCKET_LISTEN    Address and port. Default: 127.0.0.1:8420
   DOCKET_ORIGINS   Addresses of the UI, with commas between them. Default: http://localhost:<port>
-    DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
+      DOCKET_TIME_ZONE Time zone of the days, such as Europe/Prague. Default: the one of the system
+  DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
   DOCKET_GITHUB_TOKEN_FILE
                    File with a GitHub token that can read your pull requests
   DOCKET_GITHUB_API
@@ -76,7 +78,7 @@ function startServer(): void {
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
   const files = new ImageFiles(config.files);
-  const rules = new Rules(db, now, files, () => {
+  const rules = new Rules(db, now, files, new TimeLog(db, config.days), () => {
     notifier.wake();
     live.changed();
   });
@@ -98,7 +100,7 @@ function startServer(): void {
     github,
     live,
     log,
-    ui: readUi(join(import.meta.dirname, '../ui')),
+    ui: readUi(join(import.meta.dirname, '../ui'), config.days.zone),
   });
   const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
     log({ actor: 'system', action: 'start', result: 'ok' });

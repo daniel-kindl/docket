@@ -129,3 +129,14 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   await expect(page.getByText('No time')).toBeVisible();
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10/);
 });
+
+test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A long one');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(26 * 60 + 35);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const totals = page.getByRole('list', { name: 'Time', exact: true });
+  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('26 h 35 min');
+});

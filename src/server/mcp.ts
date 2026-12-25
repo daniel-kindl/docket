@@ -14,6 +14,7 @@ import {
   type PullRequest,
   type Question,
   type Task,
+  type ToolInput,
   type ToolName,
 } from '../shared/schemas.ts';
 import { hashSecret, type AgentKey } from './access.ts';
@@ -63,6 +64,8 @@ You can correct a finished task with update_task, but not what was handed over. 
 
 If the cursor of an answer is not null, call get_task with it to read the rest. A long comment comes in parts, and from says where each part starts. After a lost answer, repeat a call safely with the same request_id, if you sent one.
 
+Docket measures the time of your claim from your calls, so you report no time. A pause of two hours or more does not count.
+
 If you find other work that is worth doing, save it with create_tasks and continue with your own task. It waits in Backlog. When it is clear what to do and the work is wanted, move it to Ready with move_task, so that an agent can take it.
 
 Each error has a code, a message and the next useful action.`;
@@ -97,6 +100,8 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   comment: 'Adds a comment to a task in any category. The owner and other agents see it.',
   prepare_upload:
     'Returns a one-time address for one image of a task. Send the bytes to it with PUT within ten minutes. PNG, JPEG, GIF and WebP, up to 25 MB.',
+  report_time:
+    'Returns the minutes of a period for each project, task and kind: working and review by agents, the timer of the owner, and waiting for the owner.',
   get_file:
     'Returns a small version of an image and a one-time address for the original, which works with GET for ten minutes.',
 };
@@ -345,6 +350,56 @@ function listPulls(name: ToolName, input: unknown, { rules, key }: Caller): stri
     : [];
 }
 
+/**
+ * A report in parts. The cursor keeps the moment of the first part, so that the time that goes on
+ * does not change the rest.
+ */
+function reportTime(
+  { cursor, project, ...period }: ToolInput<'report_time'>,
+  rules: Rules,
+): Record<string, unknown> {
+  const [, start = '0', moment, stateBefore] =
+    /^(\d{1,6})\.(\d{1,15})\.([0-9a-f]{16})$/.exec(cursor ?? '') ?? [];
+  const { report, now } = rules.reportTime(
+    period,
+    project,
+    moment === undefined ? undefined : Number(moment),
+  );
+  const { projects, ...totals } = report;
+  const rows = [
+    ...projects.map(({ key, name, minutes }) => ({
+      part: 'projects' as const,
+      row: { key, name, minutes },
+    })),
+    ...projects.flatMap(({ tasks }) => tasks.map((row) => ({ part: 'tasks' as const, row }))),
+  ];
+  const state = hashSecret(JSON.stringify([period, project, rows])).slice(0, 16);
+  if (cursor !== undefined && stateBefore !== state) {
+    throw new Refusal(
+      'invalid_input',
+      'cursor: the time changed, or this cursor is not from this report.',
+      'Call report_time without a cursor to read the report again.',
+    );
+  }
+  const answer = { ...totals, projects: [] as object[], tasks: [] as object[] };
+  let length = JSON.stringify(answer).length;
+  let end = Number(start);
+  for (const { part, row } of rows.slice(end)) {
+    length += JSON.stringify(row).length + 1;
+    if (length > ANSWER_LIMIT) {
+      break;
+    }
+    answer[part].push(row);
+    end++;
+  }
+  const left = Math.max(0, rows.length - end);
+  return {
+    ...answer,
+    entries_left_out: left,
+    cursor: left === 0 ? null : `${end}.${now}.${state}`,
+  };
+}
+
 function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads): Outcome {
   const { rules, files, key, origin } = caller;
   switch (name) {
@@ -535,6 +590,8 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
         changed: { ids: [upload.task], claim },
       };
     }
+    case 'report_time':
+      return { data: reportTime(readInput(toolInputs.report_time, input), rules) };
     case 'get_file': {
       const { file } = readInput(toolInputs.get_file, input);
       const { image, token, expiresAt } = rules.shareImage(file, key);

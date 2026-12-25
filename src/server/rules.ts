@@ -15,6 +15,7 @@ import {
   type OwnerAction,
   type OwnerForm,
   type OwnerReply,
+  type Period,
   type Priority,
   type Project,
   type ProjectPage,
@@ -28,6 +29,9 @@ import {
   type TaskChanges,
   type TaskLink,
   type TaskRow,
+  type TimeChange,
+  type TimePage,
+  type TimeReport,
   type ToolInput,
   type ToolName,
 } from '../shared/schemas.ts';
@@ -45,6 +49,7 @@ import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
+import type { TimeLog } from './time.ts';
 import {
   categoryName,
   isFinished,
@@ -275,6 +280,8 @@ export class Rules {
     private readonly db: Db,
     private readonly now: Clock,
     private readonly files: ImageFiles,
+    private readonly time: TimeLog,
+
     /** Runs after each change that is stored. */
     private readonly onChange: () => void,
   ) {}
@@ -690,6 +697,7 @@ export class Rules {
         this.saveChanges(this.findRow(task), { blocked_by: others }, { kind: 'owner' }, null, at);
       }
       for (const table of [
+        'time_entries',
         'addresses',
         'images',
         'comments',
@@ -920,6 +928,7 @@ export class Rules {
       actions: ownerActions(row.category),
       forms: ownerForms(row.category),
       moves: ownerMoves(row.category),
+      ...this.time.ofTask(id, now),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history),
     };
@@ -1034,6 +1043,7 @@ export class Rules {
         (task) => task.cancellation?.by.kind === 'agent',
       ),
       reopened,
+      timer: this.time.runningTimer(now.toISOString()),
     };
   }
 
@@ -1046,9 +1056,11 @@ export class Rules {
     at: string,
     more: { note?: string | undefined; submission?: number } = {},
   ): void {
+    this.time.recordActivity(id, at, to);
     this.db
       .prepare('UPDATE tasks SET category = ?, since = ?, returned = 0 WHERE id = ?')
       .run(to, at, id);
+    this.time.recordWaiting(id, at);
     if (doer.kind === 'owner' || ['backlog', 'ready', 'cancelled'].includes(to)) {
       this.endSubmissions(id);
     }
@@ -1150,6 +1162,7 @@ export class Rules {
          WHERE task = ? AND ended_at IS NULL`,
       )
       .run(at, answer, id);
+    this.time.recordWaiting(id, at);
   }
 
   private addQuestion(
@@ -1175,6 +1188,7 @@ export class Rules {
         claim,
         at,
       );
+    this.time.recordWaiting(id, at);
   }
 
   /** The number makes sure that the owner answers the question that they read. */
@@ -1356,13 +1370,14 @@ export class Rules {
     const claimId = newSecret('clm_');
     const claim =
       this.db
-        .prepare<[string, string, string, number, string, string], number>(
-          `INSERT INTO claims (task, number, secret_hash, key, started_at, active_at)
-           VALUES (?, (SELECT count(*) + 1 FROM claims WHERE task = ?), ?, ?, ?, ?)
+        .prepare<[string, string, string, number, string, string, string], number>(
+          `INSERT INTO claims (task, number, secret_hash, key, started_at, active_at,
+             active_category)
+           VALUES (?, (SELECT count(*) + 1 FROM claims WHERE task = ?), ?, ?, ?, ?, ?)
            RETURNING number`,
         )
         .pluck()
-        .get(id, id, hashSecret(claimId), key.number, at, at) ?? 0;
+        .get(id, id, hashSecret(claimId), key.number, at, at, category) ?? 0;
     if (category === 'ready') {
       this.move(id, 'active', { kind: 'agent', key }, claim, at);
     } else {
@@ -1373,6 +1388,7 @@ export class Rules {
   }
 
   private endClaim(id: string, reason: EndReason, at: string): void {
+    this.time.recordActivity(id, at);
     this.db
       .prepare('UPDATE claims SET ended_at = ?, end_reason = ? WHERE task = ? AND ended_at IS NULL')
       .run(at, reason, id);
@@ -1380,9 +1396,7 @@ export class Rules {
 
   /** Each activity keeps the claim of the task from being stale (SPEC.md, R-021). */
   private touch(id: string, at: string): void {
-    this.db
-      .prepare('UPDATE claims SET active_at = ? WHERE task = ? AND ended_at IS NULL')
-      .run(at, id);
+    this.time.recordActivity(id, at);
   }
 
   private addNote(
@@ -1733,6 +1747,51 @@ export class Rules {
   /** The numbers of all images, to find files that belong to none. */
   listImageNumbers(): number[] {
     return this.db.prepare<[], number>('SELECT number FROM images').pluck().all();
+  }
+
+  // Time
+
+  startTimer(id: string): void {
+    this.change((at) => {
+      this.findRow(id);
+      this.time.startTimer(id, at);
+    });
+  }
+
+  stopTimer(id: string): void {
+    this.change((at) => {
+      this.findRow(id);
+      this.time.stopTimer(id, at);
+    });
+  }
+
+  /** Returns the task of the entry. */
+  correctTime(number: number, change: TimeChange): string {
+    return this.change((at) => this.time.correct(number, change, at));
+  }
+
+  deleteTime(number: number): string {
+    return this.change(() => this.time.delete(number));
+  }
+
+  /** Without a moment, the report is about now. It returns the moment for the next part. */
+  reportTime(
+    period: Period,
+    project: string | undefined,
+    moment: number | undefined,
+  ): { report: TimeReport; now: number } {
+    if (project !== undefined) {
+      this.findProject(project);
+    }
+    const now = moment ?? this.now().getTime();
+    return { report: this.time.report(period, project, now), now };
+  }
+
+  getTimePage(period: Period | undefined, project: string | undefined): TimePage {
+    if (project !== undefined) {
+      this.findProject(project);
+    }
+    return this.time.page(period, project, this.now().toISOString());
   }
 
   // Pull requests. Docket reads GitHub before a change and never inside of one. So a change checks

@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Days } from './days.ts';
 
 export interface Config {
   database: string;
@@ -14,6 +15,20 @@ export interface Config {
   ntfy: { address: URL; origin: URL } | undefined;
   /** Where Docket reads pull requests. The token file is read later, for each query. */
   github: { api: URL; tokenFile: string | undefined };
+  days: Days;
+}
+
+function readDays(env: NodeJS.ProcessEnv): Days {
+  const zone = env['DOCKET_TIME_ZONE'];
+  if (zone === undefined) {
+    const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+    return new Days(timeZone === 'Etc/Unknown' ? 'UTC' : timeZone);
+  }
+  try {
+    return new Days(zone);
+  } catch {
+    throw new Error(`DOCKET_TIME_ZONE must be a time zone such as Europe/Prague, not "${zone}".`);
+  }
 }
 
 function readGitHub(env: NodeJS.ProcessEnv): Config['github'] {
@@ -87,5 +102,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     origins,
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
+    days: readDays(env),
   };
 }

@@ -352,6 +352,16 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('move_task', c.req.param('id'));
     return c.json({});
   });
+  app.post('/api/tasks/:id/start-timer', (c) => {
+    rules.startTimer(c.req.param('id'));
+    ok('start_timer', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/stop-timer', (c) => {
+    rules.stopTimer(c.req.param('id'));
+    ok('stop_timer', c.req.param('id'));
+    return c.json({});
+  });
   app.post('/api/tasks/:id/complete', (c) => {
     rules.complete(c.req.param('id'));
     ok('complete_task', c.req.param('id'));
@@ -418,6 +428,27 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { task, isGone } = rules.deleteImage(number);
     ok('delete_image', task, `image-${number}`);
     return gone(c, isGone);
+  });
+
+  app.get('/api/time', (c) => {
+    const { project, ...period } = c.req.query();
+    return c.json(
+      rules.getTimePage(
+        Object.keys(period).length === 0 ? undefined : readInput(webInputs.period, period),
+        readInput(webInputs.project_filter, project),
+      ),
+    );
+  });
+  app.patch('/api/time/:number', async (c) => {
+    const number = pathNumber(c);
+    const task = rules.correctTime(number, await readBody(c, webInputs.time));
+    ok('update_time', task, `time-${number}`);
+    return c.json({});
+  });
+  app.delete('/api/time/:number', (c) => {
+    const number = pathNumber(c);
+    ok('delete_time', rules.deleteTime(number), `time-${number}`);
+    return c.json({});
   });
 
   app.get('/api/keys', (c) => c.json({ keys: access.listKeys() }));

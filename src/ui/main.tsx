@@ -8,6 +8,7 @@ import { KeysPage } from './pages/keys.tsx';
 import { LoginPage } from './pages/login.tsx';
 import { ProjectPage, ProjectsPage } from './pages/projects.tsx';
 import { TaskPage } from './pages/task.tsx';
+import { TimePage } from './pages/time.tsx';
 import './styles.css';
 
 function NavLink({
@@ -48,6 +49,9 @@ function Shell({ children }: { children: ReactNode }): JSX.Element {
         <NavLink href="/projects" isCurrent={path.startsWith('/projects')}>
           Projects
         </NavLink>
+        <NavLink href="/time" isCurrent={path === '/time'}>
+          Time
+        </NavLink>
         <NavLink href="/keys" isCurrent={path === '/keys'}>
           Keys
         </NavLink>
@@ -83,6 +87,9 @@ function App(): JSX.Element {
             </Route>
             <Route path="/projects/:key">{({ key }) => <ProjectPage projectKey={key} />}</Route>
             <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
+            <Route path="/time">
+              <TimePage />
+            </Route>
             <Route path="/keys">
               <KeysPage />
             </Route>
