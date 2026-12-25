@@ -69,8 +69,7 @@ interface Status {
 }
 
 interface Listing {
-  workspaces: { workspace: number; name: string }[];
-  workspace_creators: { workspace: number; created_by: Actor }[];
+  workspaces: { workspace: number; name: string; created_by: Actor }[];
   projects: { key: string; created_by: Actor }[];
   statuses: Status[];
   cursor: string | null;
@@ -134,7 +133,6 @@ const page = async (
 async function listAll(): Promise<Listing> {
   const all: Listing = {
     workspaces: [],
-    workspace_creators: [],
     projects: [],
     statuses: [],
     cursor: null,
@@ -146,7 +144,6 @@ async function listAll(): Promise<Listing> {
     )) as unknown as Listing;
     expect(JSON.stringify(data).length).toBeLessThanOrEqual(20_000);
     all.workspaces.push(...data.workspaces);
-    all.workspace_creators.push(...data.workspace_creators);
     all.projects.push(...data.projects);
     all.statuses.push(...data.statuses);
     cursor = data.cursor;
@@ -271,7 +268,7 @@ describe('a database of version 8', () => {
       'owner',
       'owner',
     ]);
-    expect(listing.workspace_creators).toEqual([
+    expect(listing.workspaces).toMatchObject([
       { workspace: 1, created_by: { kind: 'system' } },
       { workspace: 3, created_by: { kind: 'owner' } },
     ]);
@@ -793,7 +790,7 @@ describe('R-067 and R-068: who created it, and the log', () => {
 
     const agent = { kind: 'agent', name: 'Gemini' };
     const listing = await listAll();
-    expect(listing.workspace_creators).toEqual([
+    expect(listing.workspaces).toMatchObject([
       { workspace: 1, created_by: { kind: 'system' } },
       { workspace: byAgent.workspace, created_by: agent },
       { workspace: mine.workspace, created_by: { kind: 'owner' } },
