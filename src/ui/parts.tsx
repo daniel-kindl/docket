@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Actor,
@@ -355,6 +356,24 @@ export function TaskMarks({
       {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
       {due !== null && <span>Due {formatDay(due)}</span>}
     </span>
+  );
+}
+
+export function TaskList({ tasks }: { tasks: TaskRow[] }): JSX.Element {
+  return (
+    <ul className="rows">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <Link href={`/tasks/${task.id}`} className="row">
+            <span className="muted id">{task.id}</span>
+            <span className="strong wide">{task.title}</span>
+            <TaskMarks task={task} />
+            {task.holder !== null && <ActorIcon actor={task.holder} />}
+            <span className="muted state">{task.status.name}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
