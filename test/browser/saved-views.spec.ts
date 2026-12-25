@@ -153,7 +153,7 @@ test('the dialog shows what the server refuses, and each part of a filter', asyn
   await dialog.getByLabel('Labels').fill('one, two');
   await dialog.getByLabel('Due', { exact: true }).selectOption({ label: 'Between' });
   await dialog.getByLabel('Due from').fill('2027-01-05');
-  await dialog.getByLabel('Completed', { exact: true }).selectOption({ label: 'This week' });
+  await dialog.getByRole('combobox', { name: 'Completed' }).selectOption({ label: 'This week' });
   await dialog.getByLabel('Claim').selectOption({ label: 'Held' });
   await dialog.getByRole('button', { name: 'Create view' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
