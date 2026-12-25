@@ -94,8 +94,10 @@ export function createWeb(parts: Parts): Hono<Env> {
           'This is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.',
         );
   /** An original with its true type. The name in the header is not the one of the uploader. */
-  const sendImage = (c: Context, number: number, how: 'inline' | 'attachment'): Response => {
-    const { type, size } = rules.getImage(number);
+  const sendImage = (c: Context, number: number, isPage: boolean): Response => {
+    const { type, size, preview } = rules.getImage(number);
+    // An image that is too large for a preview is too large for a page too (SPEC.md, R-047).
+    const how = isPage && preview ? 'inline' : 'attachment';
     if (!files.has(number)) {
       return refuse(c, 404, 'not_found', 'The file is lost.');
     }
@@ -169,7 +171,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor: 'unknown', action: 'one_time_address', result: 'not_found' });
       return refuse(c, 404, 'not_found', 'This address does not work, or not any more.');
     }
-    return address.image === null ? upload(c, address) : sendImage(c, address.image, 'attachment');
+    return address.image === null ? upload(c, address) : sendImage(c, address.image, false);
   });
 
   const limitBody = bodyLimit({
@@ -391,7 +393,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('upload', task, `image-${file}`);
     return c.json({ file }, 201);
   });
-  app.get('/api/files/:number', (c) => sendImage(c, pathNumber(c), 'inline'));
+  app.get('/api/files/:number', (c) => sendImage(c, pathNumber(c), true));
   app.get('/api/files/:number/preview', (c) => {
     const { file, preview: hasPreview } = rules.getImage(pathNumber(c));
     const preview = hasPreview ? files.readPreview(file) : undefined;

@@ -482,19 +482,49 @@ it.each(['png', 'gif', 'jpeg', 'webp'] as const)(
   },
 );
 
+/** After each change, Docket looks for questions to send. This makes only that step fail. */
+async function withoutQuestions(work: () => Promise<void>): Promise<void> {
+  const db = new Database(join(docket.folder, 'data', 'docket.db'));
+  db.exec('ALTER TABLE questions RENAME COLUMN notification TO hidden');
+  await work();
+  db.exec('ALTER TABLE questions RENAME COLUMN hidden TO notification');
+  db.close();
+}
+
 it('keeps the files of a stored image when what follows fails', async () => {
   const bytes = await picture(300, 200);
   const address = await prepare(bytes.length);
-  // After each change, Docket looks for questions to send. This makes only that step fail.
-  const db = new Database(join(docket.folder, 'data', 'docket.db'));
-  const rename = (from: string, to: string): void => {
-    db.exec(`ALTER TABLE questions RENAME COLUMN ${from} TO ${to}`);
-  };
-  rename('notification', 'hidden');
-  expect((await docket.bytes('PUT', address, bytes)).status).toBe(500);
-  rename('hidden', 'notification');
-  db.close();
+  await withoutQuestions(async () => {
+    expect((await docket.bytes('PUT', address, bytes)).status).toBe(500);
+  });
   expect(await read()).toMatchObject({ images: [{ file: 1, preview: true }] });
   expect((await owner.bytes('/api/files/1')).bytes.equals(bytes)).toBe(true);
   expect((await owner.bytes('/api/files/1/preview')).status).toBe(200);
+});
+
+it('AC-006 in part: removes the files and the text when what follows a deletion fails', async () => {
+  const marker = 'zzmarkerzz';
+  const bytes = await picture(300, 200);
+  const file = await upload(bytes, { name: `${marker}.png` });
+  await withoutQuestions(async () => {
+    await owner.send('DELETE', `/api/files/${file}`);
+    expect(files()).toEqual([]);
+    expect(docket.storedBytes()).not.toContain(marker);
+  });
+  await upload(bytes, { name: `${marker}.png` });
+  await owner.post(`/api/tasks/${task}/comments`, { text: marker });
+  await withoutQuestions(async () => {
+    await owner.send('DELETE', `/api/tasks/${task}`);
+    expect(files()).toEqual([]);
+    expect(docket.storedBytes()).not.toContain(marker);
+  });
+});
+
+it('R-047: an image without a preview is a download for the owner too', async () => {
+  const small = await upload(await picture(300, 200));
+  const large = await upload(await picture(8_000, 7_000));
+  const shown = async (file: number): Promise<unknown> =>
+    (await owner.bytes(`/api/files/${file}`)).headers['content-disposition'];
+  expect(await shown(small)).toMatch(/^inline/);
+  expect(await shown(large)).toMatch(/^attachment/);
 });

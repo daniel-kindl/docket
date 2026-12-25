@@ -229,13 +229,17 @@ export class Rules {
     private readonly onChange: () => void,
   ) {}
 
-  /** Runs a change completely or not at all. A change can be a part of another one. */
-  private change<Result>(work: (at: string) => Result): Result {
+  /**
+   * Runs a change completely or not at all. A change can be a part of another one. `finish` does
+   * what must follow a stored change, before anything else can fail.
+   */
+  private change<Result>(work: (at: string) => Result, finish?: (result: Result) => void): Result {
     if (this.db.inTransaction) {
       return work(this.now().toISOString());
     }
     const before = this.countChanges();
     const result = this.db.transaction(() => work(this.now().toISOString())).immediate();
+    finish?.(result);
     if (this.countChanges() !== before) {
       this.onChange();
     }
@@ -596,7 +600,8 @@ export class Rules {
    * when another program still keeps the old text in the log of the database.
    */
   deleteTask(id: string): boolean {
-    const images = this.change((at) => {
+    let isGone = false;
+    const remove = (at: string): number[] => {
       const { project } = this.findRow(id);
       const numbers = this.listImages(id).map((image) => image.file);
       const waiting = this.db
@@ -631,9 +636,12 @@ export class Rules {
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
         .run(project, at);
       return numbers;
+    };
+    this.change(remove, (images) => {
+      this.files.remove(images);
+      isGone = clearLog(this.db);
     });
-    this.files.remove(images);
-    return clearLog(this.db);
+    return isGone;
   }
 
   /** A remembered answer of `create_tasks` keeps the ID, but not the name that the agent gave. */
@@ -1406,27 +1414,35 @@ export class Rules {
 
   /** Leaves only the entry that something was deleted, like `deleteTask`. */
   deleteComment(number: number): { task: string; isGone: boolean } {
-    const task = this.change((at) => {
+    let isGone = false;
+    const remove = (at: string): string => {
       const id = this.db
         .prepare<[number], string>('DELETE FROM comments WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
       return this.recordDeletion('comment', number, id, at);
+    };
+    const task = this.change(remove, () => {
+      isGone = clearLog(this.db);
     });
-    return { task, isGone: clearLog(this.db) };
+    return { task, isGone };
   }
 
   deleteImage(number: number): { task: string; isGone: boolean } {
-    const task = this.change((at) => {
+    let isGone = false;
+    const remove = (at: string): string => {
       this.db.prepare('DELETE FROM addresses WHERE image = ?').run(number);
       const id = this.db
         .prepare<[number], string>('DELETE FROM images WHERE number = ? RETURNING task')
         .pluck()
         .get(number);
       return this.recordDeletion('image', number, id, at);
+    };
+    const task = this.change(remove, () => {
+      this.files.remove([number]);
+      isGone = clearLog(this.db);
     });
-    this.files.remove([number]);
-    return { task, isGone: clearLog(this.db) };
+    return { task, isGone };
   }
 
   private recordDeletion(
