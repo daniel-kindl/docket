@@ -88,6 +88,7 @@ describe('AC-009 in part: the tools of this version', () => {
     }
     expect(agent.instructions).toMatch(/another agent/i);
     expect(agent.instructions).toMatch(/merge/i);
+    expect(agent.instructions).toContain('no access to Docket');
     for (const word of ['start_task', 'log_progress', 'release_task', 'move_task', 'two hours']) {
       expect(agent.instructions).toContain(word);
     }
