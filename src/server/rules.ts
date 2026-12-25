@@ -1283,7 +1283,7 @@ export class Rules {
             at,
           ) ?? 0;
       if (claim.category !== 'review') {
-        this.move(claim.task, 'review', { kind: 'agent', key }, claim.number, at);
+        this.move(claim.task, 'review', { kind: 'agent', key }, claim.number, at, { submission });
       }
       this.touch(claim.task, at);
       return { task: claim.task, claim: claim.number, submission };

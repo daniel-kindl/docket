@@ -232,6 +232,11 @@ const MIGRATIONS = [
     PRIMARY KEY (key, tool, request_hash)
   ) STRICT;
 
+  UPDATE moves SET submission = (
+    SELECT min(number) FROM submissions
+    WHERE submissions.task = moves.task AND submissions.claim = moves.claim
+      AND submissions.at = moves.at
+  ) WHERE category = 'review';
   CREATE TABLE deletions (
     row INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,

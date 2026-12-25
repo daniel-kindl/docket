@@ -25,7 +25,7 @@ export interface Move {
   at: string;
   /** The comment of a send-back or the reason of a cancellation. */
   note: string;
-  /** The submission whose review caused the move. */
+  /** For a move to Review, the submission itself. Otherwise the one whose review caused the move. */
   submission: number | null;
 }
 
@@ -201,7 +201,9 @@ function moveChange(move: Move, previous: Move | undefined): FieldChange | undef
 function reviewEntries(review: Review, moves: Move[]): Entry[] {
   const { by, at, reviewer, findings } = review;
   const verdict = review.outcome === 'approve' ? 'Approved' : 'Requested changes';
-  const result = moves.find((move) => move.submission === review.submission);
+  const result = moves.find(
+    (move) => move.to !== 'review' && move.submission === review.submission,
+  );
   return [
     { by, at, text: `${verdict} as ${reviewer}`, details: findings },
     ...(result === undefined
@@ -228,7 +230,7 @@ function hasOwnEntry({ to, by }: Move): boolean {
   );
 }
 
-/** The change of the category that came with another entry, such as a submission. */
+/** The change of the category that came with the end of a claim. */
 function changeWith(
   entry: { by: Actor; at: string },
   to: Category,
@@ -242,6 +244,18 @@ function changeWith(
       move.submission === null &&
       hasOwnEntry(move),
   );
+  return moveAt(index, moves);
+}
+
+/** Only the first of several submissions in Review moved the task. */
+function submissionChange(number: number, moves: Move[]): FieldChange | undefined {
+  return moveAt(
+    moves.findIndex((move) => move.to === 'review' && move.submission === number),
+    moves,
+  );
+}
+
+function moveAt(index: number, moves: Move[]): FieldChange | undefined {
   const move = moves[index];
   return move === undefined ? undefined : moveChange(move, moves[index - 1]);
 }
@@ -290,7 +304,7 @@ export function toActivity(history: History): Activity[] {
       at,
       text: `Submission ${number}`,
       details: note === '' ? [revision] : [revision, note],
-      change: changeWith({ by, at }, 'review', moves),
+      change: submissionChange(number, moves),
     },
     ...reviews
       .filter((review) => review.submission === number)
