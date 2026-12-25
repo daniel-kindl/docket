@@ -65,6 +65,14 @@ test('React has no warning on any page', async ({ page }) => {
         }
       }
     }
+    for (const path of ['/board', '/projects/HARB/board']) {
+      await page.goto(docket.origin + path);
+      await page.getByRole('button', { name: 'Unfold Completed' }).click();
+      await page.getByRole('button', { name: 'Move HARB-2' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
     // A page that is open when the server stops loses its live updates, which the browser logs.
     await page.goto('about:blank');
   } finally {
