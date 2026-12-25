@@ -301,6 +301,42 @@ const MIGRATIONS = [
     (SELECT max(row) FROM changes
      WHERE changes.task = handovers.task AND changes.at <= handovers.at), 0);
   `,
+  `
+  -- What GitHub said last about each pull request that a task links or that was submitted.
+  CREATE TABLE pulls (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    address TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    title TEXT NOT NULL,
+    state TEXT NOT NULL,
+    head TEXT NOT NULL,
+    checks TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE task_pulls (
+    task TEXT NOT NULL REFERENCES tasks (id),
+    pull INTEGER NOT NULL REFERENCES pulls (number),
+    place INTEGER NOT NULL,
+    PRIMARY KEY (task, pull)
+  ) STRICT;
+  CREATE INDEX task_pulls_by_pull ON task_pulls (pull);
+  -- The commit of each pull request that a submission hands in.
+  CREATE TABLE submission_pulls (
+    task TEXT NOT NULL,
+    submission INTEGER NOT NULL,
+    pull INTEGER NOT NULL REFERENCES pulls (number),
+    place INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    PRIMARY KEY (task, submission, pull),
+    FOREIGN KEY (task, submission) REFERENCES submissions (task, number)
+  ) STRICT;
+  CREATE INDEX submission_pulls_by_pull ON submission_pulls (pull);
+
+  -- Whether a submission can still be reviewed and handed over (SPEC.md, R-023). Until now, a task
+  -- came to Review only with a new submission.
+  ALTER TABLE submissions ADD COLUMN valid INTEGER NOT NULL DEFAULT 1;
+  UPDATE submissions SET valid = 0
+  WHERE task IN (SELECT id FROM tasks WHERE category NOT IN ('review', 'done', 'completed'))
+    OR number < (SELECT max(number) FROM submissions AS later WHERE later.task = submissions.task);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

@@ -18,6 +18,9 @@ import {
   type Priority,
   type Project,
   type ProjectPage,
+  type PullChecks,
+  type PullRequest,
+  type PullState,
   type Reasoned,
   type Review,
   type Submission,
@@ -40,6 +43,7 @@ import {
 } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
 import {
   categoryName,
@@ -47,6 +51,9 @@ import {
   minutesBetween,
   ownerActions,
   ownerForms,
+  ownerMoves,
+  pullName,
+  pullWarnings,
   toActivity,
   toSteps,
   type Move,
@@ -139,6 +146,13 @@ export interface OnceAddress {
   size: number | null;
 }
 
+/** A call of an agent with a `request_id`. */
+export interface AgentRequest {
+  tool: ToolName;
+  requestId: string;
+  input: string;
+}
+
 /** A claim that a task has now. */
 export interface NewClaim {
   task: Task;
@@ -178,6 +192,39 @@ function toRow(row: TaskColumns, now: string): TaskRow {
     since: row.since,
     minutes: minutesBetween(row.since, now),
   };
+}
+
+/** The hand-over of a Done task that a merge can complete. */
+export interface WatchedHandover {
+  task: string;
+  submission: number;
+}
+
+interface StoredPull {
+  number: number;
+  address: string;
+  title: string;
+  state: PullState;
+  head: string;
+  checks: PullChecks;
+}
+
+/** One reason for each thing that is wrong with a pull request at the hand-over (R-026). */
+function pullProblems(
+  { address, state, head, checks }: StoredPull,
+  commit: string | undefined,
+): string[] {
+  const name = pullName(address);
+  if (state === 'unreadable') {
+    return [`Docket cannot read ${name} any more`];
+  }
+  return [
+    ...(head === commit ? [] : [`${name} has another commit than the submission`]),
+    ...(state === 'draft' ? [`${name} is a draft`] : []),
+    ...(state === 'closed' ? [`${name} was closed without a merge`] : []),
+    ...(checks === 'failing' ? [`a check of ${name} failed`] : []),
+    ...(checks === 'running' ? [`a check of ${name} still runs`] : []),
+  ];
 }
 
 type EndReason = 'released' | 'taken_over' | 'moved' | 'asked' | 'failed_reviews';
@@ -221,6 +268,9 @@ function lastReopening(moves: Move[]): Reasoned | null {
 }
 
 export class Rules {
+  /** The last read that was saved for each pull request. */
+  private readonly newest = new Map<string, number>();
+
   constructor(
     private readonly db: Db,
     private readonly now: Clock,
@@ -254,21 +304,12 @@ export class Rules {
    * Runs a call with a `request_id`. A repeated one returns the first result and does nothing.
    * A refused call is not remembered (SPEC.md, R-016).
    */
-  once(
-    { tool, requestId, input }: { tool: ToolName; requestId: string; input: string },
-    key: AgentKey,
-    work: () => object,
-  ): { result: object; isRepeated: boolean } {
+  once(call: AgentRequest, key: AgentKey, work: () => object): { result: object } {
     return this.change((at) => {
       this.db
         .prepare('DELETE FROM requests WHERE at <= ?')
         .run(new Date(Date.parse(at) - REPEAT_WITHIN).toISOString());
-      const id = [key.number, tool, hashSecret(requestId)];
-      const known = this.db
-        .prepare<unknown[], { input_hash: string; result: string }>(
-          'SELECT input_hash, result FROM requests WHERE key = ? AND tool = ? AND request_hash = ?',
-        )
-        .get(...id);
+      const known = this.findRequest(call, key);
       if (known === undefined) {
         const result = work();
         this.db
@@ -276,18 +317,47 @@ export class Rules {
             `INSERT INTO requests (key, tool, request_hash, input_hash, result, at)
              VALUES (?, ?, ?, ?, ?, ?)`,
           )
-          .run(...id, hashSecret(input), JSON.stringify(result), at);
-        return { result, isRepeated: false };
+          .run(
+            key.number,
+            call.tool,
+            hashSecret(call.requestId),
+            hashSecret(call.input),
+            JSON.stringify(result),
+            at,
+          );
+        return { result };
       }
-      if (known.input_hash !== hashSecret(input)) {
+      if (known.input_hash !== hashSecret(call.input)) {
         throw new Refusal(
           'request_id_reused',
           'This request_id came with other input before.',
           'Use a new request_id for a new call.',
         );
       }
-      return { result: JSON.parse(known.result) as object, isRepeated: true };
+      return { result: JSON.parse(known.result) as object };
     });
+  }
+
+  /** Whether `once` has an answer already, so that nothing must be read for the call. */
+  isRepeated(call: AgentRequest, key: AgentKey): boolean {
+    return this.findRequest(call, key) !== undefined;
+  }
+
+  private findRequest(
+    { tool, requestId }: AgentRequest,
+    key: AgentKey,
+  ): { input_hash: string; result: string } | undefined {
+    return this.db
+      .prepare<[number, string, string, string], { input_hash: string; result: string }>(
+        `SELECT input_hash, result FROM requests
+         WHERE key = ? AND tool = ? AND request_hash = ? AND at > ?`,
+      )
+      .get(
+        key.number,
+        tool,
+        hashSecret(requestId),
+        new Date(this.now().getTime() - REPEAT_WITHIN).toISOString(),
+      );
   }
 
   // Projects
@@ -493,10 +563,12 @@ export class Rules {
       claim_id,
     }: Pick<ToolInput<'update_task'>, 'task' | 'changes' | 'version' | 'claim_id'>,
     doer: Doer,
+    reads?: Reads,
   ): { version: number; category: Category; claim: number | undefined } {
     return this.change((at) => {
       const row = this.findRow(id);
       const claim = this.readClaim(id, claim_id, doer);
+      this.checkPullChange(row, changes, doer);
       if (changesText(changes) && version !== row.version) {
         throw new Refusal(
           'version_conflict',
@@ -513,6 +585,10 @@ export class Rules {
         );
       }
       const current = this.saveChanges(row, changes, doer, claim ?? null, at);
+      if (changes.pull_requests !== undefined) {
+        this.linkPulls(id, changes.pull_requests ?? [], reads, doer, claim ?? null, at);
+      }
+
       if (claim !== undefined) {
         this.touch(id, at);
       }
@@ -530,7 +606,7 @@ export class Rules {
   ): number {
     const { id } = row;
     const save = (
-      field: Exclude<FieldChange['field'], 'category' | 'blocked_by'>,
+      field: Exclude<FieldChange['field'], 'category' | 'blocked_by' | 'pull_requests'>,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
     ): void => {
@@ -619,6 +695,8 @@ export class Rules {
         'comments',
         'deletions',
         'blockers',
+        'task_pulls',
+        'submission_pulls',
         'changes',
         'questions',
         'notes',
@@ -631,6 +709,7 @@ export class Rules {
         this.db.prepare(`DELETE FROM ${table} WHERE task = ?`).run(id);
       }
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      this.forgetPulls();
       this.forgetRef(id);
       this.db
         .prepare(`INSERT INTO deletions (kind, project, actor, at) VALUES ('task', ?, 'owner', ?)`)
@@ -678,13 +757,30 @@ export class Rules {
   getTask(id: string): Task {
     const row = this.findRow(id);
     const submissions = this.db
-      .prepare<[string], Omit<Submission, 'by'> & { key_name: string; claim: number }>(
-        `SELECT submissions.number, revision, note, at, claim, keys.name AS key_name
+      .prepare<
+        [string],
+        Omit<Submission, 'by' | 'valid' | 'pull_requests'> & {
+          valid: 0 | 1;
+          key_name: string;
+          claim: number;
+        }
+      >(
+        `SELECT submissions.number, nullif(revision, '') AS revision, note, valid, at, claim,
+           keys.name AS key_name
          FROM submissions JOIN keys ON keys.number = submissions.key
          WHERE task = ? ORDER BY submissions.number`,
       )
       .all(id)
-      .map(({ key_name, claim, ...rest }) => ({ ...rest, by: agentActor(key_name, claim) }));
+      .map(({ key_name, claim, valid, ...rest }) => ({
+        ...rest,
+        valid: valid === 1,
+        pull_requests: this.listSubmitted(id, rest.number).map(({ address, commit }) => ({
+          url: address,
+          name: pullName(address),
+          commit,
+        })),
+        by: agentActor(key_name, claim),
+      }));
     const reviews = this.db
       .prepare<[string], Omit<Review, 'by' | 'findings'> & { findings: string; key_name: string }>(
         `SELECT submission, reviewer, outcome, findings, at, keys.name AS key_name
@@ -702,7 +798,7 @@ export class Rules {
         [string],
         Omit<Handover, 'by' | 'review'> & { submission: number; key_name: string; claim: number }
       >(
-        `SELECT submission, summary, how_to_check, revision, handovers.at, handovers.claim,
+        `SELECT submission, summary, how_to_check, nullif(revision, '') AS revision, handovers.at, handovers.claim,
            keys.name AS key_name
          FROM handovers
          JOIN submissions ON submissions.task = handovers.task AND submissions.number = submission
@@ -790,6 +886,7 @@ export class Rules {
       checked: { done: checklist.filter((item) => item.done).length, total: checklist.length },
       labels: JSON.parse(row.labels) as string[],
       links: JSON.parse(row.links) as TaskLink[],
+      pull_requests: this.listPullRequests(row, submissions.at(-1)),
       blocked_by: this.listBlockers(id),
       blocks: this.db
         .prepare<[string], LinkedTask>(
@@ -822,6 +919,7 @@ export class Rules {
       comments,
       actions: ownerActions(row.category),
       forms: ownerForms(row.category),
+      moves: ownerMoves(row.category),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history),
     };
@@ -901,7 +999,7 @@ export class Rules {
       }));
   }
 
-  getHome(): Home {
+  getHome(): Omit<Home, 'github'> {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db
@@ -951,6 +1049,9 @@ export class Rules {
     this.db
       .prepare('UPDATE tasks SET category = ?, since = ?, returned = 0 WHERE id = ?')
       .run(to, at, id);
+    if (doer.kind === 'owner' || ['backlog', 'ready', 'cancelled'].includes(to)) {
+      this.endSubmissions(id);
+    }
     this.recordMove(id, to, doer, claim, at, more);
   }
 
@@ -1010,11 +1111,22 @@ export class Rules {
     this.act(id, 'send_back', 'ready', comment);
   }
 
-  private act(id: string, action: OwnerAction | OwnerForm, to: Category, note?: string): void {
+  moveByOwner(id: string, to: Category): void {
+    this.act(id, 'move', to);
+  }
+
+  private act(
+    id: string,
+    action: OwnerAction | OwnerForm | 'move',
+    to: Category,
+    note?: string,
+  ): void {
     this.change((at) => {
       const { category } = this.findRow(id);
       const allowed: string[] = [...ownerActions(category), ...ownerForms(category)];
-      if (!allowed.includes(action)) {
+      const isAllowed =
+        action === 'move' ? ownerMoves(category).includes(to) : allowed.includes(action);
+      if (!isAllowed) {
         const problem = `${id} is in ${categoryName(category)}, so this is not possible.`;
         throw new Refusal('conflict', problem, 'Load the task again.', id);
       }
@@ -1623,12 +1735,287 @@ export class Rules {
     return this.db.prepare<[], number>('SELECT number FROM images').pluck().all();
   }
 
+  // Pull requests. Docket reads GitHub before a change and never inside of one. So a change checks
+  // again what the read was for.
+
+  /** What GitHub must be asked for before a submission. */
+  listPullsToSubmit(input: ToolInput<'submit_for_review'>, key: AgentKey): string[] {
+    const { task } = this.findClaim(input.claim_id, key);
+    return input.pull_requests ?? this.listLinked(task).map(({ address }) => address);
+  }
+
+  /** What GitHub must be asked for before a hand-over. */
+  listPullsToFinish(input: ToolInput<'finish_task'>, key: AgentKey): string[] {
+    return this.listLinked(this.findClaim(input.claim_id, key).task).map(({ address }) => address);
+  }
+
+  /** What GitHub must be asked for before an edit. */
+  listPullsToLink(
+    { task, changes, claim_id }: Pick<ToolInput<'update_task'>, 'task' | 'changes' | 'claim_id'>,
+    doer: Doer,
+  ): string[] {
+    const row = this.findRow(task);
+    this.readClaim(task, claim_id, doer);
+    this.checkPullChange(row, changes, doer);
+    return changes.pull_requests ?? [];
+  }
+
+  /** What was handed over stays, so only the owner links another one (SPEC.md, R-064). */
+  private checkPullChange({ id, category }: TaskColumns, changes: TaskChanges, doer: Doer): void {
+    if (changes.pull_requests !== undefined && doer.kind === 'agent' && isFinished(category)) {
+      throw new Refusal(
+        'not_allowed',
+        `${id} is in ${categoryName(category)}, so you cannot change its pull requests.`,
+        'If the work must go on, reopen the task with move_task and a reason.',
+        id,
+      );
+    }
+  }
+
+  private listLinked(id: string): StoredPull[] {
+    return this.db
+      .prepare<[string], StoredPull>(
+        `SELECT pulls.* FROM task_pulls JOIN pulls ON number = pull WHERE task = ? ORDER BY place`,
+      )
+      .all(id);
+  }
+
+  /** The pull requests of a submission, each with the commit that it hands in. */
+  private listSubmitted(id: string, submission: number): (StoredPull & { commit: string })[] {
+    return this.db
+      .prepare<[string, number], StoredPull & { commit: string }>(
+        `SELECT pulls.*, submission_pulls.head AS "commit"
+         FROM submission_pulls JOIN pulls ON number = pull
+         WHERE task = ? AND submission = ? ORDER BY place`,
+      )
+      .all(id, submission);
+  }
+
+  /** The linked ones, and for a Done task also those that were handed over. */
+  private listPullRequests(
+    { id, category }: TaskColumns,
+    last: Submission | undefined,
+  ): PullRequest[] {
+    const submitted = last === undefined ? [] : this.listSubmitted(id, last.number);
+    const linked = this.listLinked(id);
+    const isLinked = (pull: StoredPull): boolean =>
+      linked.some(({ number }) => number === pull.number);
+    const removed = category === 'done' ? submitted.filter((pull) => !isLinked(pull)) : [];
+    return [...linked, ...removed].map((pull) => {
+      const { number, address, title, state, checks, head } = pull;
+      const commit = submitted.find((other) => other.number === number)?.commit ?? null;
+      const shown = { state, checks, head, submitted: commit };
+      return {
+        url: address,
+        name: pullName(address),
+        title,
+        ...shown,
+        linked: isLinked(pull),
+        warnings: category === 'done' ? pullWarnings(shown) : [],
+      };
+    });
+  }
+
+  /** Refuses the change when somebody linked another pull request after GitHub was asked. */
+  private checkAsked(
+    id: string,
+    pulls: Pick<StoredPull, 'address'>[],
+    reads: Reads | undefined,
+  ): void {
+    if (pulls.some(({ address }) => reads?.pulls.has(address.toLowerCase()) !== true)) {
+      throw new Refusal(
+        'github_unavailable',
+        `The pull requests of ${id} changed while Docket read GitHub.`,
+        'Try again.',
+        id,
+      );
+    }
+  }
+
+  /** Refuses the change when GitHub does not show one of them. */
+  private checkRead(id: string, addresses: string[], reads: Reads | undefined): void {
+    this.checkAsked(
+      id,
+      addresses.map((address) => ({ address })),
+      reads,
+    );
+    for (const address of addresses) {
+      if (reads?.pulls.get(address.toLowerCase()) === undefined) {
+        throw new Refusal(
+          'not_found',
+          `GitHub does not show ${address} with its checks to Docket.`,
+          'Check the address. If it is right, tell the owner that the token cannot read it.',
+          id,
+        );
+      }
+    }
+  }
+
+  /** Replaces the whole list. Other pull requests need a new review (SPEC.md, R-023). */
+  private linkPulls(
+    id: string,
+    addresses: string[],
+    reads: Reads | undefined,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): void {
+    this.checkRead(id, addresses, reads);
+    const old = this.listLinked(id).map(({ address }) => address);
+    const names = (list: string[]): string =>
+      JSON.stringify(list.map((address) => address.toLowerCase()).sort());
+    if (names(old) === names(addresses)) {
+      return;
+    }
+    this.db.prepare('DELETE FROM task_pulls WHERE task = ?').run(id);
+    addresses.forEach((address, place) => {
+      const read = reads?.pulls.get(address.toLowerCase());
+      this.db
+        .prepare(
+          `INSERT INTO pulls (address, title, state, head, checks) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT DO NOTHING`,
+        )
+        .run(address, read?.title, read?.state, read?.head, read?.checks);
+      this.db
+        .prepare(
+          `INSERT INTO task_pulls (task, pull, place)
+           VALUES (?, (SELECT number FROM pulls WHERE address = ?), ?)`,
+        )
+        .run(id, address, place);
+    });
+    const linked = this.listLinked(id).map(({ address }) => address);
+    const change = {
+      field: 'pull_requests' as const,
+      old: old.join('\n'),
+      new: linked.join('\n'),
+    };
+    this.recordChange(id, change, doer, claim, at);
+    this.endSubmissions(id);
+    this.forgetPulls();
+  }
+
+  /** The title comes from outside, so it goes with the last task that needs it. */
+  private forgetPulls(): void {
+    this.db.exec(
+      `DELETE FROM pulls WHERE number NOT IN (
+         SELECT pull FROM task_pulls UNION SELECT pull FROM submission_pulls)`,
+    );
+  }
+
+  private endSubmissions(id: string): void {
+    this.db.prepare('UPDATE submissions SET valid = 0 WHERE task = ? AND valid = 1').run(id);
+  }
+
+  /** Saves what GitHub said, except when a read that started later is saved already. */
+  saveReads({ order, pulls }: Reads): void {
+    this.change(() => {
+      for (const [address, read] of pulls) {
+        if (order < (this.newest.get(address) ?? 0)) {
+          continue;
+        }
+        this.newest.set(address, order);
+        const old = this.db
+          .prepare<[string], StoredPull>('SELECT * FROM pulls WHERE address = ?')
+          .get(address);
+        if (old === undefined) {
+          continue;
+        }
+        const now = { ...old, ...(read ?? { state: 'unreadable' as const }) };
+        if (JSON.stringify(now) !== JSON.stringify(old)) {
+          this.db
+            .prepare('UPDATE pulls SET title = ?, state = ?, head = ?, checks = ? WHERE number = ?')
+            .run(now.title, now.state, now.head, now.checks, old.number);
+        }
+      }
+    });
+  }
+
+  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
+  listWatched(): { addresses: string[]; handovers: WatchedHandover[] } {
+    const handovers = this.db
+      .prepare<[], WatchedHandover>(
+        `SELECT task, max(submission) AS submission FROM handovers JOIN tasks ON id = task
+         WHERE category = 'done' GROUP BY task ORDER BY since, tasks.row`,
+      )
+      .all();
+    const live = this.db
+      .prepare<[], string>(
+        `SELECT address FROM task_pulls JOIN pulls ON number = pull JOIN tasks ON id = task
+         WHERE category NOT IN ('completed', 'cancelled')
+         ORDER BY category <> 'done', since, tasks.row, place`,
+      )
+      .pluck()
+      .all();
+    const handed = handovers.flatMap(({ task, submission }) =>
+      this.listSubmitted(task, submission).map(({ address }) => address),
+    );
+    return { addresses: [...new Set([...handed, ...live])], handovers };
+  }
+
+  /**
+   * Uses the answers of GitHub. A Done task is Completed when each pull request that it handed over
+   * is merged with that commit, but only for the hand-over that the read was started for.
+   */
+  applyReads(reads: Reads, handovers: WatchedHandover[]): string[] {
+    this.saveReads(reads);
+    return handovers.flatMap(({ task, submission }) =>
+      this.change((at) => {
+        const current = this.findHandover(task);
+        const pulls = this.listSubmitted(task, submission);
+        const isMerged = pulls.every(({ address, commit }) => {
+          const read = reads.pulls.get(address.toLowerCase());
+          return read?.state === 'merged' && read.head === commit;
+        });
+        if (current !== submission || pulls.length === 0 || !isMerged) {
+          return [];
+        }
+        this.move(task, 'completed', { kind: 'system' }, null, at);
+        return [task];
+      }),
+    );
+  }
+
+  /** The submission that a task handed over, while it is Done. */
+  private findHandover(id: string): number | undefined {
+    return (
+      this.db
+        .prepare<[string], number | null>(
+          `SELECT max(submission) FROM handovers JOIN tasks ON id = task
+           WHERE task = ? AND category = 'done'`,
+        )
+        .pluck()
+        .get(id) ?? undefined
+    );
+  }
+
   submitForReview(
     input: ToolInput<'submit_for_review'>,
     key: AgentKey,
+    reads?: Reads,
   ): { task: string; claim: number; submission: number } {
     return this.change((at) => {
       const claim = this.findClaim(input.claim_id, key);
+      const doer: Doer = { kind: 'agent', key };
+      if (input.pull_requests !== undefined) {
+        this.linkPulls(claim.task, input.pull_requests, reads, doer, claim.number, at);
+      }
+      const pulls = this.listLinked(claim.task);
+      this.checkRead(
+        claim.task,
+        pulls.map(({ address }) => address),
+        reads,
+      );
+      if (pulls.length === 0 && input.revision === undefined) {
+        throw new Refusal(
+          'invalid_input',
+          `revision: is required, because ${claim.task} has no pull request.`,
+          'Send the exact revision, or the addresses in pull_requests.',
+          claim.task,
+          claim.number,
+        );
+      }
+      this.endSubmissions(claim.task);
+
       const submission =
         this.db
           .prepare<[string, string, string, string, number, number, string], number>(
@@ -1640,14 +2027,22 @@ export class Rules {
           .get(
             claim.task,
             claim.task,
-            input.revision,
+            input.revision ?? '',
             input.note ?? '',
             key.number,
             claim.number,
             at,
           ) ?? 0;
+      pulls.forEach(({ number, head }, place) => {
+        this.db
+          .prepare(
+            `INSERT INTO submission_pulls (task, submission, pull, place, head)
+             VALUES (?, ?, ?, ?, ?)`,
+          )
+          .run(claim.task, submission, number, place, head);
+      });
       if (claim.category !== 'review') {
-        this.move(claim.task, 'review', { kind: 'agent', key }, claim.number, at, { submission });
+        this.move(claim.task, 'review', doer, claim.number, at, { submission });
       }
       this.touch(claim.task, at);
       return { task: claim.task, claim: claim.number, submission };
@@ -1657,10 +2052,10 @@ export class Rules {
   /** The number of the last submission and the outcome of its review. */
   private lastSubmission(
     id: string,
-  ): { number: number; outcome: Review['outcome'] | null } | undefined {
+  ): { number: number; valid: 0 | 1; outcome: Review['outcome'] | null } | undefined {
     return this.db
-      .prepare<[string], { number: number; outcome: Review['outcome'] | null }>(
-        `SELECT number, outcome FROM submissions
+      .prepare<[string], { number: number; valid: 0 | 1; outcome: Review['outcome'] | null }>(
+        `SELECT number, valid, outcome FROM submissions
          LEFT JOIN reviews ON reviews.task = submissions.task AND submission = number
          WHERE submissions.task = ? ORDER BY number DESC LIMIT 1`,
       )
@@ -1671,13 +2066,20 @@ export class Rules {
     return this.change((at) => {
       const { category, failed_reviews } = this.findRow(input.task);
       const last = this.lastSubmission(input.task);
-      if (category !== 'review' || last?.number !== input.submission || last.outcome !== null) {
+      if (
+        category !== 'review' ||
+        last?.number !== input.submission ||
+        last.valid === 0 ||
+        last.outcome !== null
+      ) {
         throw new Refusal(
           'submission_outdated',
           category !== 'review'
             ? `${input.task} is not in Review.`
             : last?.number === input.submission
-              ? `Submission ${input.submission} has a review already.`
+              ? last.valid === 0
+                ? `Submission ${input.submission} is not valid any more, because the task was moved or its pull requests changed.`
+                : `Submission ${input.submission} has a review already.`
               : `The last submission of ${input.task} is ${last?.number ?? 0}, not ${input.submission}.`,
           'Call get_task to see the last submission. A new review needs a new submit_for_review by the holder of the task.',
           input.task,
@@ -1715,12 +2117,19 @@ export class Rules {
     });
   }
 
-  finishTask(input: ToolInput<'finish_task'>, key: AgentKey): { task: string; claim: number } {
+  finishTask(
+    input: ToolInput<'finish_task'>,
+    key: AgentKey,
+    reads?: Reads,
+  ): { task: string; claim: number } {
     return this.change((at) => {
       const claim = this.findClaim(input.claim_id, key);
       const last = this.lastSubmission(claim.task);
       const missing: string[] = [];
+      const pulls = this.listLinked(claim.task);
+      this.checkAsked(claim.task, pulls, reads);
       let next = 'Attach an image of the change with prepare_upload.';
+
       if (input.ui_change && this.listImages(claim.task).length === 0) {
         missing.push('a UI change needs an image');
       }
@@ -1730,9 +2139,23 @@ export class Rules {
         missing.unshift(`the checklist has open items: ${open.join(', ')}`);
         next = 'Do the open items, and tick them with log_progress.';
       }
+      const submitted = last === undefined ? [] : this.listSubmitted(claim.task, last.number);
+      const problems = pulls.flatMap((pull) =>
+        pullProblems(pull, submitted.find(({ number }) => number === pull.number)?.commit),
+      );
+      if (last?.valid === 1 && problems.length > 0) {
+        missing.unshift(...problems);
+        next =
+          'Correct the pull request. Wait for a check that runs. After a new commit, call submit_for_review again.';
+      }
       if (claim.category !== 'review' || last === undefined) {
         missing.unshift('the work is not submitted for review');
         next = 'Call submit_for_review, then let another agent review the work.';
+      } else if (last.valid === 0) {
+        missing.unshift(
+          `submission ${last.number} is not valid any more, because the task was moved or its pull requests changed`,
+        );
+        next = 'Call submit_for_review again, then let another agent review the work.';
       } else if (last.outcome !== 'approve') {
         missing.unshift(`submission ${last.number} has no approval`);
         next = 'Let another agent review the submission and call record_review.';
