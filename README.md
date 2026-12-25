@@ -179,29 +179,29 @@ To update it, run the same command with the new version.
 
 ### Tools
 
-| Tool                | What                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age          |
-| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours               |
-| `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim                |
-| `release_task`      | Gives a task back with a note                                                             |
-| `move_task`         | Moves a task between Backlog and Ready, reopens one with a reason, or completes one       |
-| `get_task`          | Reads a task with its last submission and review, and the rest of a long answer           |
-| `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other            |
-| `update_task`       | Changes the text, checklist, priority, due date, labels, links, blockers or pull requests |
-| `submit_for_review` | Hands in pull requests or an exact revision                                               |
-| `record_review`     | Saves the review by another agent                                                         |
-| `finish_task`       | Hands the approved work over to you, if its pull requests are ready                       |
-| `ask_owner`         | Asks you a question. The task waits for your answer                                       |
-| `cancel_task`       | Cancels a task with a reason. You can reopen it                                           |
-| `comment`           | Comments on a task                                                                        |
-| `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                                   |
-| `list_projects`     | Returns workspaces, projects, their statuses and the labels of each project               |
-| `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive            |
-| `save_workspace`    | Creates or edits a workspace                                                              |
-| `save_status`       | Adds, renames or orders a status of a project. Only you remove one                        |
-| `report_time`       | Returns the minutes of a period for each project and task                                 |
-| `get_file`          | Shows a small version of an image and returns a one-time address for the original         |
+| Tool                | What                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age        |
+| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours             |
+| `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim              |
+| `release_task`      | Gives a task back with a note                                                           |
+| `move_task`         | Moves a task between Backlog and Ready, reopens one with a reason, or completes one     |
+| `get_task`          | Reads a task with its last submission and review, and the rest of a long answer         |
+| `create_tasks`      | Adds tasks to Backlog, where they wait. Tasks of one call can block each other          |
+| `update_task`       | Changes the text, checklist, priority, status, due date, labels, links, blockers or PRs |
+| `submit_for_review` | Hands in pull requests or an exact revision                                             |
+| `record_review`     | Saves the review by another agent                                                       |
+| `finish_task`       | Hands the approved work over to you, if its pull requests are ready                     |
+| `ask_owner`         | Asks you a question. The task waits for your answer                                     |
+| `cancel_task`       | Cancels a task with a reason. You can reopen it                                         |
+| `comment`           | Comments on a task                                                                      |
+| `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                                 |
+| `list_projects`     | Returns workspaces, projects, their statuses and the labels of each project             |
+| `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
+| `save_workspace`    | Creates or edits a workspace                                                            |
+| `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |
+| `report_time`       | Returns the minutes of a period for each project and task                               |
+| `get_file`          | Shows a small version of an image and returns a one-time address for the original       |
 
 A one-time address works once, for ten minutes, without the key. Whoever has it can use it.
 
