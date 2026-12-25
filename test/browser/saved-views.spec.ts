@@ -1,0 +1,295 @@
+// Slice 12, part B1: saved views in the browser (R-034, R-035, R-044, AC-034).
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+
+interface Fixtures {
+  docket: Docket;
+  owner: Owner;
+  agent: Agent;
+  problems: string[];
+}
+
+const test = base.extend<Fixtures>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start();
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    const owner = await docket.login();
+    await owner.project('Harbor', 'HARB');
+    await use(owner);
+  },
+  agent: async ({ docket, owner }, use) => {
+    await use(await Agent.connect(docket, (await owner.key('Claude')).key));
+  },
+  problems: [
+    async ({ page }, use) => {
+      const problems: string[] = [];
+      page.on('pageerror', (error) => problems.push(error.message));
+      page.on('console', (message) => {
+        const expected = message.text().startsWith('Failed to load resource');
+        if (['warning', 'error'].includes(message.type()) && !expected) {
+          problems.push(message.text());
+        }
+      });
+      await use(problems);
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
+  await page.goto(`${docket.origin}/login`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await page.goto(docket.origin + path);
+}
+
+const sidebar = (page: Page): Locator => page.getByRole('navigation');
+const views = (page: Page): Locator => page.getByRole('group', { name: 'Views' });
+const main = (page: Page): Locator => page.getByRole('main');
+const rows = (page: Page): Locator => main(page).getByRole('listitem');
+const column = (page: Page, name: string): Locator =>
+  page.getByRole('region', { name, exact: true });
+const card = (page: Page, name: string, title: string): Locator =>
+  column(page, name).getByRole('listitem').filter({ hasText: title });
+const dialogOf = (page: Page, name: string): Locator => page.getByRole('dialog', { name });
+
+async function addView(owner: Owner, view: Record<string, unknown>): Promise<void> {
+  const answer = await owner.post('/api/views', {
+    name: 'A view',
+    scope: 'all',
+    layout: 'list',
+    ...view,
+  });
+  expect(answer.status, answer.text).toBe(201);
+}
+
+async function expectClean(page: Page, name: string): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, name).toBe(0);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => `${name} ${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+}
+
+test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'High one', '', { priority: 'high' });
+  await owner.task('HARB', 'Normal one');
+  await open(page, docket);
+  await sidebar(page).getByRole('button', { name: 'New view' }).click();
+  const dialog = dialogOf(page, 'New view');
+  await dialog.getByLabel('Name').fill('High tasks');
+  await dialog.getByLabel('Layout').selectOption({ label: 'List' });
+  await dialog.getByRole('group', { name: 'Priority' }).getByLabel('High').check();
+  await dialog.getByRole('button', { name: 'Create view' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(`${docket.origin}/views/1`);
+  await expect(page.getByRole('heading', { name: 'High tasks' })).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('High one');
+  await expect(main(page)).toContainText('1 task');
+  await expect(views(page).getByRole('link', { name: 'High tasks' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(views(page).getByRole('link', { name: 'High tasks' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit view' }).click();
+  const edit = dialogOf(page, 'Edit view');
+  await expect(edit.getByLabel('Name')).toHaveValue('High tasks');
+  await expect(edit.getByRole('group', { name: 'Priority' }).getByLabel('High')).toBeChecked();
+  await edit.getByLabel('Name').fill('All tasks');
+  await edit.getByRole('group', { name: 'Priority' }).getByLabel('High').uncheck();
+  await edit.getByLabel('Sort').selectOption({ label: 'Title' });
+  await edit.getByLabel('Direction').selectOption({ label: 'Descending' });
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toContainText('Normal one');
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const remove = dialogOf(page, 'Delete All tasks');
+  await remove.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await remove.getByRole('button', { name: 'Delete view' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+  await expect(views(page).getByRole('link')).toHaveCount(0);
+  await expect(views(page).getByRole('button', { name: 'New view' })).toBeVisible();
+
+  await page.goto(`${docket.origin}/views/1`);
+  await expect(main(page).getByRole('alert')).toHaveText('There is no view 1.');
+});
+
+test('the dialog shows what the server refuses, and each part of a filter', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket, '/board');
+  await views(page).getByRole('button', { name: 'New view' }).click();
+  const dialog = dialogOf(page, 'New view');
+  await dialog.getByLabel('Name').fill('Picky');
+  await dialog.getByLabel('Scope').selectOption({ label: 'Projects' });
+  await dialog.getByRole('button', { name: 'Create view' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('scope');
+  await dialog.getByRole('group', { name: 'Projects' }).getByLabel('Harbor').check();
+  await dialog.getByRole('group', { name: 'Category' }).getByLabel('Ready').check();
+  await dialog.getByRole('group', { name: 'Status' }).getByLabel('Ready').check();
+  await dialog.getByRole('group', { name: 'Created by' }).getByLabel('Owner').check();
+  await dialog.getByLabel('Text', { exact: true }).fill('pier');
+  await dialog.getByLabel('Labels').fill('one, two');
+  await dialog.getByLabel('Due', { exact: true }).selectOption({ label: 'Between' });
+  await dialog.getByLabel('Due from').fill('2027-01-05');
+  await dialog.getByLabel('Completed', { exact: true }).selectOption({ label: 'This week' });
+  await dialog.getByLabel('Claim').selectOption({ label: 'Held' });
+  await dialog.getByRole('button', { name: 'Create view' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const saved = (await owner.get('/api/views/1')).json() as Record<string, unknown>;
+  expect(saved).toMatchObject({ name: 'Picky', layout: 'board', scope: { projects: ['HARB'] } });
+  expect(saved['filter']).toEqual({
+    categories: ['ready'],
+    statuses: [2],
+    created_by: [{ kind: 'owner' }],
+    text: 'pier',
+    labels: ['one', 'two'],
+    due: { from: '2027-01-05' },
+    completed: 'this_week',
+    claim: 'held',
+  });
+
+  // An edit keeps each part that the owner does not change.
+  await page.getByRole('button', { name: 'Edit view' }).click();
+  const edit = dialogOf(page, 'Edit view');
+  await edit.getByLabel('Text', { exact: true }).fill('quay');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const edited = (await owner.get('/api/views/1')).json() as Record<string, unknown>;
+  expect(edited['filter']).toEqual({ ...(saved['filter'] as object), text: 'quay' });
+});
+
+test('the button on a board opens the dialog with its scope', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Show tide times');
+  await open(page, docket, '/projects/HARB/board');
+  await main(page).getByRole('button', { name: 'New view' }).click();
+  const dialog = dialogOf(page, 'New view');
+  await expect(dialog.getByLabel('Layout')).toHaveValue('board');
+  await expect(dialog.getByRole('group', { name: 'Projects' }).getByLabel('Harbor')).toBeChecked();
+  await dialog.getByLabel('Name').fill('Harbor board');
+  await dialog.getByRole('button', { name: 'Create view' }).click();
+  await expect(page.getByRole('heading', { name: 'Harbor board' })).toBeVisible();
+  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
+
+  await page.goto(`${docket.origin}/board`);
+  await main(page).getByRole('button', { name: 'New view' }).click();
+  await expect(dialog.getByLabel('Scope')).toHaveValue('all');
+  await expect(dialog.getByLabel('Layout')).toHaveValue('board');
+});
+
+test('AC-035: a drag and the Move button work on a view board', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Show tide times');
+  await addView(owner, { name: 'Moving', layout: 'board' });
+  await open(page, docket, '/views/1');
+  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Review'));
+  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await page.reload();
+  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await page.getByRole('button', { name: `Move ${id}` }).click();
+  await dialogOf(page, `Move ${id}`).getByRole('button', { name: 'Ready' }).click();
+  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
+});
+
+test('a view of an agent appears without a reload, with its creator', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await owner.task('HARB', 'Show tide times');
+  await open(page, docket, '/board');
+  await expect(views(page).getByRole('button', { name: 'New view' })).toBeVisible();
+  const saved = await agent.use('save_view', { name: 'By an agent', scope: 'all', layout: 'list' });
+  expect(saved.ok).toBe(true);
+  await views(page).getByRole('link', { name: 'By an agent' }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(main(page).locator('header')).toContainText('Claude');
+  const renamed = await agent.use('save_view', { view: 1, name: 'Renamed' });
+  expect(renamed.ok).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Renamed' })).toBeVisible();
+});
+
+test('a list view grows on request', async ({ page, docket, owner }) => {
+  for (let count = 1; count <= 55; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  await addView(owner, {});
+  await open(page, docket, '/views/1');
+  await expect(rows(page)).toHaveCount(50);
+  await expect(main(page)).toContainText('55 tasks');
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(rows(page)).toHaveCount(55);
+});
+
+test('AC-057 in part: a hostile view name is text', async ({ page, docket, owner }) => {
+  const name = '<img src=x onerror="document.title=\'taken\'">';
+  await addView(owner, { name });
+  await open(page, docket, '/views/1');
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(views(page).getByRole('link')).toHaveText(name);
+  await expect(page.locator('img')).toHaveCount(0);
+  await expect(page).toHaveTitle(`${name} · Docket`);
+});
+
+test('R-044: views on a phone, through More, in both themes', async ({ page, docket, owner }) => {
+  await owner.task('HARB', `needle ${'wide'.repeat(40)}`, '', { priority: 'high' });
+  await addView(owner, { name: `A list ${'long'.repeat(20)}` });
+  await addView(owner, { name: 'A board', layout: 'board' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket);
+  const more = async (): Promise<Locator> => {
+    await page.getByRole('button', { name: 'More' }).click();
+    return page.getByRole('dialog', { name: 'More' });
+  };
+  await (await more()).getByRole('link', { name: 'A board' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'A board' })).toBeVisible();
+  await expect(main(page).getByRole('button', { name: 'New view' })).toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${docket.origin}/views/2`);
+    await expect(card(page, 'Ready', 'needle')).toBeVisible();
+    await expectClean(page, `${colorScheme} board`);
+    await page.goto(`${docket.origin}/views/1`);
+    await expect(rows(page)).toHaveCount(1);
+    await expectClean(page, `${colorScheme} list`);
+    await page.getByRole('button', { name: 'Edit view' }).click();
+    const edit = dialogOf(page, 'Edit view');
+    await edit.getByLabel('Scope').selectOption({ label: 'Projects' });
+    await edit.getByLabel('Due', { exact: true }).selectOption({ label: 'Between' });
+    await expectClean(page, `${colorScheme} dialog`);
+    for (const control of await edit.locator('button, select, input:not([type=checkbox])').all()) {
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await (await more()).getByRole('button', { name: 'New view' }).click();
+  const created = dialogOf(page, 'New view');
+  await created.getByLabel('Name').fill('From the phone');
+  await created.getByLabel('Layout').selectOption({ label: 'List' });
+  await created.getByRole('button', { name: 'Create view' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'From the phone' })).toBeVisible();
+});
