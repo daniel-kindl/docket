@@ -365,6 +365,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_status', key, `status-${number}`);
     return c.json({});
   });
+  app.get('/api/board', (c) => c.json(rules.getBoard()));
+  app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
   app.post('/api/workspaces', async (c) => {
     const { name } = await readBody(c, webInputs.workspace);
     const workspace = rules.projects.createWorkspace(name, { kind: 'owner' });
@@ -414,6 +416,12 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.post('/api/tasks/:id/move', async (c) => {
     const { to } = await readBody(c, webInputs.move);
     rules.moveByOwner(c.req.param('id'), to);
+    ok('move_task', c.req.param('id'));
+    return c.json({});
+  });
+  app.post('/api/tasks/:id/column', async (c) => {
+    const { column, comment } = await readBody(c, webInputs.column);
+    rules.moveToColumn(c.req.param('id'), column, comment);
     ok('move_task', c.req.param('id'));
     return c.json({});
   });

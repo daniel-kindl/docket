@@ -338,6 +338,31 @@ function ProjectActions({ project }: { project: ProjectData }): JSX.Element {
   );
 }
 
+/** The form for a new task in this project. */
+export function NewTask({ project }: { project: string }): JSX.Element {
+  return (
+    <DialogButton label="New task" title="New task">
+      {(close) => (
+        <SendForm path="/api/tasks" label="Create task" onCancel={close} onDone={close}>
+          <input type="hidden" name="project" value={project} />
+          <Field label="Title" name="title" maxLength={200} />
+          <Field label="Description" name="description">
+            <textarea name="description" rows={8} maxLength={10_000} />
+          </Field>
+          <div className="pair">
+            <Field label="Priority" name="priority">
+              <select name="priority" defaultValue="normal">
+                <PriorityOptions />
+              </select>
+            </Field>
+            <Field label="Due date" name="due" type="date" required={false} />
+          </div>
+        </SendForm>
+      )}
+    </DialogButton>
+  );
+}
+
 export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element {
   const { data, error } = useQuery(queries.project(projectKey));
   // A project that was deleted a moment ago is still in the memory of the page.
@@ -350,25 +375,10 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
       <header className="top">
         <h1>{data.name}</h1>
         <span className="space" />
-        <DialogButton label="New task" title="New task">
-          {(close) => (
-            <SendForm path="/api/tasks" label="Create task" onCancel={close} onDone={close}>
-              <input type="hidden" name="project" value={data.key} />
-              <Field label="Title" name="title" maxLength={200} />
-              <Field label="Description" name="description">
-                <textarea name="description" rows={8} maxLength={10_000} />
-              </Field>
-              <div className="pair">
-                <Field label="Priority" name="priority">
-                  <select name="priority" defaultValue="normal">
-                    <PriorityOptions />
-                  </select>
-                </Field>
-                <Field label="Due date" name="due" type="date" required={false} />
-              </div>
-            </SendForm>
-          )}
-        </DialogButton>
+        <Link href={`/projects/${data.key}/board`} className="button">
+          Board
+        </Link>
+        <NewTask project={data.key} />
         <ProjectActions project={data} />
       </header>
       <div className="about">

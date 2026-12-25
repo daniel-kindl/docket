@@ -144,6 +144,16 @@ export class Statuses {
     return all.length > 1 ? all.map(({ status, name }) => ({ status, name })) : [];
   }
 
+  /** The category of a status of this project, which a column of its board has. */
+  categoryOf(project: string, number: number): Category {
+    const status = this.listStored(project).find((other) => other.status === number);
+    if (status === undefined) {
+      const problem = `column: ${project} has no status ${number}.`;
+      throw new Refusal('invalid_input', problem, `Load the board of ${project} again.`);
+    }
+    return status.category;
+  }
+
   /** The status of this number, when this task can have it. */
   checkFor(
     { id, project, category }: { id: string; project: string; category: Category },

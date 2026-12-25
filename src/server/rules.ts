@@ -1,8 +1,10 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
+  CATEGORIES,
   changesText,
-  PRIORITIES,
   type Actor,
+  type Board,
+  type ColumnId,
   type Category,
   type ChecklistItem,
   type Comment,
@@ -34,6 +36,7 @@ import {
   type ToolName,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
+import { entersDone, needsComment, readColumns } from './board.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -47,6 +50,7 @@ import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Reads } from './github.ts';
 import type { ImageFiles, NewImage } from './images.ts';
+import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
 import type { TimeLog } from './time.ts';
@@ -111,11 +115,6 @@ interface Claim {
   category: Category;
 }
 
-/** The unfinished tasks that must be finished before the task of the outer query. */
-const OPEN_BLOCKERS = `
-  FROM blockers JOIN tasks AS blocking ON blocking.id = blockers.blocker
-  WHERE blockers.task = tasks.id AND blocking.category NOT IN ('completed', 'cancelled')`;
-
 const TASKS = `
   SELECT tasks.id, tasks.project, projects.name AS project_name, title, tasks.description, category,
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
@@ -129,9 +128,6 @@ const TASKS = `
   LEFT JOIN keys AS holders ON holders.number = claims.key
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
-// The order of work (SPEC.md, R-011).
-const WORK_ORDER = `CASE priority ${PRIORITIES.map((name, rank) => `WHEN '${name}' THEN ${rank}`).join(' ')} END,
-  due IS NULL, due, tasks.created_at, tasks.row`;
 const STALE_AFTER = 2 * 60 * 60 * 1000;
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
@@ -1151,12 +1147,88 @@ export class Rules {
         const problem = `${id} is in ${categoryName(category)}, so this is not possible.`;
         throw new Refusal('conflict', problem, 'Load the task again.', id);
       }
-      this.move(id, to, { kind: 'owner' }, null, at, { note });
-      this.endClaim(id, 'moved', at);
-      this.endQuestion(id, null, at);
-      this.countFailedReviews(id, 0);
-      if (action === 'send_back') {
-        this.markReturned(id);
+      this.moveAsOwner(id, to, at, note, action === 'send_back');
+    });
+  }
+
+  /** What each move of the owner does, after it is allowed. */
+  private moveAsOwner(
+    id: string,
+    to: Category,
+    at: string,
+    note: string | undefined,
+    isSentBack: boolean,
+  ): void {
+    this.move(id, to, { kind: 'owner' }, null, at, { note });
+    this.endClaim(id, 'moved', at);
+    this.endQuestion(id, null, at);
+    this.countFailedReviews(id, 0);
+    if (isSentBack) {
+      this.markReturned(id);
+    }
+  }
+
+  // Boards
+
+  /** The board of one project has its statuses as columns, the board of all has the categories. */
+  getBoard(key?: string): Board {
+    const now = this.now().toISOString();
+    if (key === undefined) {
+      const places = CATEGORIES.map((category) => ({
+        column: category,
+        name: categoryName(category),
+        category,
+      }));
+      const where = `project NOT IN (${ARCHIVED_PROJECTS})`;
+      return {
+        project: null,
+        columns: readColumns(this.db, now, places, 'category', where, []),
+      };
+    }
+    const { name, archived, statuses } = this.projects.page(key);
+    const places = statuses.map(({ status, name: column, category }) => ({
+      column: status,
+      name: column,
+      category,
+    }));
+    return {
+      project: { key, name, archived },
+      columns: readColumns(this.db, now, places, 'status', 'project = ?', [key]),
+    };
+  }
+
+  /**
+   * Puts a task into a column of a board: a category, or a status of its project. The owner can
+   * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
+   * changes, which is no move.
+   */
+  moveToColumn(id: string, column: ColumnId, comment?: string): void {
+    this.change((at) => {
+      const row = this.findRow(id);
+      const from = row.category;
+      const to =
+        typeof column === 'number'
+          ? this.projects.statuses.categoryOf(row.project, column)
+          : column;
+      const refuse = (code: 'not_allowed' | 'invalid_input', problem: string): Refusal =>
+        new Refusal(code, problem, '', id);
+      if (entersDone(from, to)) {
+        const problem = `${id} cannot be moved to Done. Only the hand-over of an agent leads there.`;
+        throw refuse('not_allowed', problem);
+      }
+      const isSentBack = needsComment(from, to);
+      if (isSentBack && comment === undefined) {
+        const problem = `comment: is required, because ${id} goes from Done back to Ready.`;
+        throw refuse('invalid_input', problem);
+      }
+      if (!isSentBack && comment !== undefined) {
+        throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
+      }
+      if (to !== from) {
+        this.moveAsOwner(id, to, at, comment, isSentBack);
+      }
+      if (typeof column === 'number') {
+        this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
       }
     });
   }

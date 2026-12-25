@@ -70,3 +70,15 @@ A throwaway page, served from the desktop over USB as `http://localhost`, which 
 - With the old skill, both agents named both versions and the correct update command at the end.
 - With the ended claim, the agent got `claim_ended` at `submit_for_review`. It did not claim the task again and told the person where the work is.
 - The first run of Antigravity with the skill stopped after `next_task` with the error 404 of its own service. The table has the second run.
+
+## 2026-12-25: The board on the phone
+
+Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over USB. The touches were sent with `adb`, not with a finger.
+
+| Check                                                  | Result                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Hold a card on its title and move it to another column | Opened the menu for links at first. Works after the title lets the touch through to the card |
+| Drop on the folded Backlog                             | Works                                                                                        |
+| Hold a card at the side to reach the other columns     | Did not scroll at first. Works after Docket scrolls the board                                |
+| Drop on Done                                           | The card goes back, and the page says why                                                    |
+| Swipe scrolls the column, a tap opens the task         | Works                                                                                        |

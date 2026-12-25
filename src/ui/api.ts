@@ -2,6 +2,7 @@
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/react-query';
 import { navigate } from 'wouter/use-browser-location';
 import type {
+  Board,
   CurrentText,
   Home,
   Key,
@@ -139,6 +140,19 @@ export const queries = {
       queryKey: ['time', search],
       queryFn: async () =>
         (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
+    }),
+  board: (project: string | undefined) =>
+    queryOptions({
+      queryKey: ['board', project ?? ''],
+      queryFn: async () =>
+        (await send(
+          'GET',
+          project === undefined
+            ? '/api/board'
+            : `/api/projects/${encodeURIComponent(project)}/board`,
+        )) as Board,
+      // The times of the cards go on.
+      refetchInterval: 60_000,
     }),
   keys: queryOptions({
     queryKey: ['keys'],

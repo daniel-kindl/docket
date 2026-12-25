@@ -165,7 +165,10 @@ test('AC-042: two open pages follow a change and a restart', async ({
   const [home, project] = pages as [Page, Page];
   await Promise.all(pages.map(async (page) => login(page, docket)));
   await project.getByRole('link', { name: 'Projects' }).click();
-  await project.getByRole('link', { name: /Harbor/ }).click();
+  await project
+    .getByRole('main')
+    .getByRole('link', { name: /Harbor/ })
+    .click();
   await expect(project.getByRole('heading', { name: 'Harbor' })).toBeVisible();
 
   const asked = await ask(owner, agent, 'Pick a map');
@@ -200,7 +203,10 @@ test('AC-042: a change during the first load of a page is not lost', async ({
   const id = await owner.task('HARB', 'Changed at once');
   await login(page, docket);
   await page.getByRole('link', { name: 'Projects' }).click();
-  await page.getByRole('link', { name: /Harbor/ }).click();
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Harbor/ })
+    .click();
   const row = page.getByRole('link', { name: /Changed at once/ });
   await expect(row).toBeVisible();
 
@@ -247,7 +253,7 @@ test('a new question does not take away what the owner writes', async ({
 test('a page returns to the login when its session ends', async ({ page, docket, owner }) => {
   await login(page, docket);
   await page.getByRole('link', { name: 'Projects' }).click();
-  await expect(page.getByRole('link', { name: /Harbor/ })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: /Harbor/ })).toBeVisible();
   docket.command(['set-password'], `${PASSWORD}\n`);
   await expect(page.getByLabel('Password')).toBeVisible({ timeout: 15_000 });
   expect((await owner.get('/api/home')).status).toBe(401);

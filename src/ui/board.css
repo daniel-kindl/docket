@@ -1,0 +1,239 @@
+/* The board scrolls inside its own area, and each column scrolls its cards. */
+.board {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto hidden;
+}
+
+.board-column {
+  display: flex;
+  flex: 1 0 220px;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 360px;
+  border-right: 1px solid var(--line);
+}
+
+.board-column.folded {
+  flex: 0 0 40px;
+}
+
+.board-column.over {
+  background: var(--hover);
+}
+
+.column-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px 4px 12px;
+}
+
+.column-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board-column ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 8px;
+}
+
+.card {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  /* A long press must drag the card, not select its text. */
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.card:hover {
+  border-color: var(--control-border);
+}
+
+.card.waiting {
+  border-top: 2px solid var(--turn);
+}
+
+.card.dragged {
+  opacity: 0.4;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-title {
+  text-decoration: none;
+}
+
+.move,
+.fold,
+.unfold {
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+
+.move,
+.fold {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.move:hover,
+.fold:hover,
+.unfold:hover {
+  background: var(--hover);
+}
+
+.move svg,
+.fold svg,
+.category {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+
+.board-column.folded {
+  position: relative;
+  align-items: center;
+}
+
+.unfold {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12px 0 0;
+  border-radius: 0;
+}
+
+.unfold:focus-visible {
+  outline-offset: -2px;
+}
+
+/* It is above the button, and a click on it reaches the button. */
+.folded h2 {
+  position: relative;
+  margin-top: 36px;
+  pointer-events: none;
+  writing-mode: vertical-rl;
+}
+
+.category {
+  color: var(--ink);
+}
+
+.category.done {
+  color: var(--turn);
+}
+
+.category .fill {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.category .cut-out {
+  stroke: var(--background);
+}
+
+.board-problem {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+}
+
+.choices .button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 800px) {
+  .board-column {
+    flex: 0 0 min(328px, 100% - 80px);
+  }
+
+  .board-column.folded {
+    flex-basis: 48px;
+  }
+
+  .column-head {
+    min-height: 52px;
+  }
+
+  .fold,
+  .move {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The button lies over the corner, so that it takes no line of its own. */
+  .card {
+    position: relative;
+  }
+
+  .move {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .card-head,
+  .card-title {
+    padding-right: 40px;
+  }
+
+  .card-title {
+    display: block;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Android opens its menu for a link that is held, and then there is no drag. The card opens the
+   task on a tap. */
+@media (pointer: coarse) {
+  .card-title {
+    pointer-events: none;
+  }
+}

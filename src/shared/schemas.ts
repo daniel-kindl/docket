@@ -580,6 +580,11 @@ export const webInputs = {
   period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
   project_filter: projectKey.optional(),
   move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
+  /** A category, or the number of a status. */
+  column: z.strictObject({
+    column: z.union([category, statusNumber]),
+    comment: reply.optional(),
+  }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -976,6 +981,51 @@ export interface ProjectList {
   deleted: Deletion[];
   /** Where the owner created a task last. */
   last_used: string | null;
+}
+
+/** A column of a board: a category over all projects, a status on the board of one. */
+export type ColumnId = Category | number;
+
+/** A column that a card can go to now. */
+export interface BoardMove {
+  column: ColumnId;
+  /** Whether the owner must say why (SPEC.md, R-027). */
+  comment: boolean;
+}
+
+/** A field that is null or false is not on the card. */
+export interface BoardCard {
+  id: string;
+  title: string;
+  /** The agent with the claim. */
+  holder: Actor | null;
+  /** Of a Done task, the agent who handed it over. */
+  handed_by: Actor | null;
+  /** The time in the step, while somebody works on it. */
+  minutes: number | null;
+  /** Null for Normal. */
+  priority: Priority | null;
+  due: string | null;
+  blocked: boolean;
+  needs_you: boolean;
+  /** Whether the task waits for the owner: for an answer or for the completion. */
+  waiting: boolean;
+  moves: BoardMove[];
+}
+
+export interface BoardColumn {
+  column: ColumnId;
+  name: string;
+  category: Category;
+  /** All tasks of the column, also those without a card. */
+  total: number;
+  cards: BoardCard[];
+}
+
+export interface Board {
+  /** Null on the board of all projects. */
+  project: { key: string; name: string; archived: boolean } | null;
+  columns: BoardColumn[];
 }
 
 /** All that stays of a thing that the owner deleted. */

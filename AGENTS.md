@@ -27,6 +27,8 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/statuses.ts`              | The statuses of a project, a part of the rules                                                                                |
 | `src/server/content.ts`               | What an edit does to a checklist, values as text, cycles of blockers                                                          |
 | `src/server/view.ts`                  | What a page shows about a task                                                                                                |
+| `src/server/board.ts`                 | A board: its columns, its cards in their order and where each card can go                                                     |
+| `src/server/order.ts`                 | The order of work and the open blockers, as SQL                                                                               |
 | `src/server/mcp.ts`, `web.ts`         | The two interfaces. No rules for tasks                                                                                        |
 | `src/server/images.ts`                | The image files: receive, check, preview, delete                                                                              |
 | `src/server/live.ts`                  | Tells the open pages that something changed                                                                                   |
@@ -41,6 +43,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `scripts/skills.ts`, `tool-errors.ts` | Compares the skills with the tools, and the codes that each tool can return. The tests fail on a code that is not in the list |
 | `Dockerfile`, `compose.yaml`          | The image, and an example for a home server                                                                                   |
 | `src/ui/`                             | React pages                                                                                                                   |
+| `src/ui/nav.tsx`, `pages/board.tsx`   | The sidebar and the bar on the phone; the board with its dragging                                                             |
 | `test/support/docket.ts`              | Starts the built server on a free port with an empty data folder and a clock that the test moves                              |
 
 ## Verification
