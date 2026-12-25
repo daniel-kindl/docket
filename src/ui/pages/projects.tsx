@@ -8,7 +8,7 @@ import type {
   StructureAction,
   Workspace,
 } from '../../shared/schemas.ts';
-import { ApiError, queries, send } from '../api.ts';
+import { ApiError, leave, queries, send } from '../api.ts';
 import { ChangeForm } from '../edit.tsx';
 import {
   ActorLabel,
@@ -291,7 +291,6 @@ function AgentsComplete({ project }: { project: ProjectData }): JSX.Element {
 }
 
 function ProjectActions({ project }: { project: ProjectData }): JSX.Element {
-  const [, navigate] = useLocation();
   const { key, name, repository, description, position, actions } = project;
   const path = `/api/projects/${key}`;
   return (
@@ -329,7 +328,7 @@ function ProjectActions({ project }: { project: ProjectData }): JSX.Element {
           kind="project"
           name={key}
           onDone={() => {
-            navigate('/projects');
+            leave(`/projects/${key}`, '/projects');
           }}
         />
       )}

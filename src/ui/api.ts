@@ -62,6 +62,16 @@ function toLogin(error: Error): void {
   }
 }
 
+/**
+ * Leaves a page after its last action. The answer is complete only when all lists are new, and
+ * until then the owner can open another page, which must stay.
+ */
+export function leave(from: string, to: string): void {
+  if (location.pathname === from) {
+    navigate(to);
+  }
+}
+
 /** Without the cancellation, a page that loads for the first time keeps an answer from before. */
 async function refresh(): Promise<void> {
   await client.cancelQueries();
