@@ -304,9 +304,52 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole('button', { name: 'Add task' })).toBeVisible();
-  // The page of the projects has the list itself.
   await nav.getByRole('link', { name: 'Projects' }).click();
-  await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Harbor' })).toBeVisible();
+});
+
+test('a card that is held at the edge scrolls the board', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Show tide times');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page, docket);
+  await card(page, 'Ready', 'Show tide times').hover();
+  await page.mouse.down();
+  await page.mouse.move(200, 400, { steps: 4 });
+  await page.mouse.move(350, 400, { steps: 4 });
+  // The browser needs no more movement for this.
+  await expect(column(page, 'Cancelled')).toBeInViewport({ ratio: 0.9 });
+  await page.mouse.move(12, 400, { steps: 4 });
+  await expect(column(page, 'Backlog')).toBeInViewport({ ratio: 0.9 });
+  await page.mouse.move(20, 400, { steps: 2 });
+  await page.mouse.up();
+  await expect(column(page, 'Backlog').getByRole('heading')).toHaveText('Backlog 1');
+});
+
+test('a touch on the title holds the card, and a tap opens the task', async ({
+  browser,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'Show tide times');
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 780 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await open(page, docket);
+  const title = page.getByRole('link', { name: 'Show tide times' });
+  const box = await title.boundingBox();
+  const point = { x: (box?.x ?? 0) + 20, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
+  // Android opens its menu for a link that is held, and then there is no drag.
+  const isLink = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('a') !== null,
+    point,
+  );
+  expect(isLink).toBe(false);
+  await page.touchscreen.tap(point.x, point.y);
+  await expect(page).toHaveURL(/\/tasks\/HARB-1$/);
+  await context.close();
 });
 
 test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }) => {
@@ -326,7 +369,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
   await dialog.getByRole('button', { name: 'Active' }).tap();
   await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
-  await card(page, 'Active', 'Show tide times').getByText('Show tide times').tap();
+  await card(page, 'Active', 'Show tide times').tap();
   await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
 
   await nav.getByRole('button', { name: 'More' }).tap();
