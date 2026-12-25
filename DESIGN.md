@@ -71,7 +71,8 @@ A quiet tool. Surfaces are neutral, and the layout is compact on the desktop. On
 
 - **Waiting for you:** the queue on the left, oldest first in each group, with the agents at work below it. The selected task with its proof and its actions is on the right. On the phone, the list opens the task as its own page.
 - **Task:** a strip at the top shows each step, who did it and where the task is now. The task is below on the left, the activity on the right.
-- **Board:** Backlog and Completed fold to narrow columns, so that the columns with moving work get the space.
+- **Board:** Backlog, Completed and Cancelled fold to narrow columns, so that the columns with moving work get the space.
+- **Phone:** the bar at the bottom has Waiting for you, Board, Add task and More. More has the other pages.
 
 ## Decision log
 
