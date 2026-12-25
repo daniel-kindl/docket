@@ -318,6 +318,7 @@ describe('each scope and each filter', () => {
 
   it('selects the same as find with the same filter', async () => {
     const { playtest, id } = await varied();
+    const byName = { created_by: [{ kind: 'agent', name: 'Codex' }] };
     const filters: Record<string, unknown>[] = [
       { text: 'alpha' },
       { categories: ['backlog', 'completed'] },
@@ -332,7 +333,7 @@ describe('each scope and each filter', () => {
       { completed: { from: '2027-01-04', to: '2027-01-04' } },
       { created_by: [{ kind: 'owner' }] },
       { created_by: [{ kind: 'agent' }] },
-      { created_by: [{ kind: 'agent', name: 'Codex' }] },
+      byName,
       { claim: 'none' },
       { claim: 'held' },
       { claim: 'stale' },
@@ -346,7 +347,12 @@ describe('each scope and each filter', () => {
       expect(await shown(view), label).toEqual(expected);
       expect(expected.length, label).toBeGreaterThan(0);
       expect(expected.length, label).toBeLessThan(count);
-      expect((await page(view)).filter, label).toEqual(filter);
+      // The answer has the number of the key too.
+      const answered =
+        filter === byName
+          ? { created_by: [{ kind: 'agent', name: 'Codex', key: codexKey }] }
+          : filter;
+      expect((await page(view)).filter, label).toEqual(answered);
     }
     expect(await shown(await save({ filter: { claim: 'stale' } }))).toEqual([id['stale']]);
     expect(await shown(await save({ filter: { statuses: [playtest] } }))).toEqual([id['playtest']]);
@@ -620,7 +626,7 @@ describe('R-067: a view for a key keeps its tasks', () => {
     const other = await Agent.connect(docket, taken.key);
     await proposed(other, { project: 'HARB', title: 'By another' });
     expect(await shown(view)).toEqual([byCodex]);
-    const renamed = { created_by: [{ kind: 'agent', name: 'Gemini' }] };
+    const renamed = { created_by: [{ kind: 'agent', name: 'Gemini', key: codexKey }] };
     expect((await page(view)).filter).toEqual(renamed);
     expect((await listProjects())[0]?.filter).toEqual(renamed);
   });
