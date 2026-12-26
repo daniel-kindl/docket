@@ -89,7 +89,7 @@ test('the owner adds, edits, reaches and deletes a milestone', async ({ page }) 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rows(page)).toContainText(['31 Mar 2027']);
 
-  await section(page).getByRole('button', { name: 'Mark Quay as reached' }).click();
+  await section(page).getByRole('button', { name: 'Mark reached Quay' }).click();
   await expect(rows(page)).toContainText(['Reached']);
   await section(page).getByRole('button', { name: 'Reopen Quay' }).click();
   await expect(rows(page)).not.toContainText(['Reached']);
