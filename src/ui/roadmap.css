@@ -139,7 +139,9 @@
   -webkit-touch-callout: none;
 }
 
+/* Above the line of today. */
 .dated > .goal-card {
+  position: relative;
   grid-column: 1;
   justify-self: start;
   width: 200px;
