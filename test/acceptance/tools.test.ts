@@ -20,7 +20,7 @@ afterAll(async () => {
 
 const valid: Record<string, Record<string, unknown>> = {
   next_task: { project: 'HARB', label: 'l', view: 1 },
-  find: { query: 'q', filter: {}, view: 1, limit: 1, cursor: 'c' },
+  find: { query: 'q', kinds: ['task'], filter: {}, view: 1, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: {
     tasks: [{ project: 'HARB', title: 'T', description: 'D', idea: 1 }],

@@ -509,7 +509,6 @@ describe('AC-034 in part: the filter', () => {
     await open();
     expect((await found(claude)).total).toBe(0);
     for (const input of [
-      { kinds: ['task'] },
       { group: 'priority' },
       { query: '' },
       { query: '   ' },
@@ -527,7 +526,6 @@ describe('AC-034 in part: the filter', () => {
       'limit=0',
       'limit=1001',
       'limit=many',
-      'kinds=task',
       'query=',
     ]) {
       const answer = await owner.get(`/api/find?${path}`);

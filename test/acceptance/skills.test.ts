@@ -73,6 +73,45 @@ it.each([
   expect(stderr).toContain(problem);
 });
 
+const IDEAS = 'skills/docket-ideas/SKILL.md';
+
+it.each([
+  ['another version', (text: string) => text.replaceAll(version, '9.9.9'), '9.9.9'],
+  ['an unknown tool', (text: string) => `${text}\nCall \`sail_ship\`.\n`, 'sail_ship'],
+  ['an unknown input field', (text: string) => `${text}\nSend \`harbor\`.\n`, 'harbor'],
+  ['an unknown error code', (text: string) => `${text}\nOn \`ship_lost\`, stop.\n`, 'ship_lost'],
+  [
+    'a missing error code of a tool that it uses',
+    (text: string) => text.replaceAll('`version_conflict`', 'a conflict'),
+    'version_conflict',
+  ],
+  [
+    'the code of a tool that it did not use before',
+    (text: string) => `${text}\nCall \`start_task\`.\n`,
+    'not_startable',
+  ],
+  [
+    'a missing C-010',
+    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    'C-010',
+  ],
+  ['another name', (text: string) => text.replace('name: docket-ideas', 'name: ideas'), 'name'],
+  ['no description', (text: string) => text.replace(/^description: .*$/m, ''), 'description'],
+])('AC-065, AC-066: the build fails for docket-ideas with %s', (_, change, problem) => {
+  edit(IDEAS, change);
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain('docket-ideas');
+  expect(stderr).toContain(problem);
+});
+
+it.each(['docket-work', 'docket-ideas'])('AC-065: the build fails without %s', (name) => {
+  rmSync(join(folder, 'skills', name), { recursive: true });
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain(`${name}: SKILL.md is missing`);
+});
+
 it('AC-066: the build fails when the app has another version than the rest', () => {
   edit('package.json', (text) => text.replace(`"version": "${version}"`, '"version": "9.9.9"'));
   const { status, stderr } = check();
