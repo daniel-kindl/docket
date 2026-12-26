@@ -177,7 +177,7 @@ describe('R-051: the limits of a read', () => {
       broken.on('connection', (socket) => {
         socket.once('data', (data) => {
           const index = Number(/^GET \/(\d)/.exec(data.toString())?.[1]);
-          socket.end(answers[index]);
+          socket.end(answers[index] ?? '');
         });
       });
       await new Promise<void>((resolve) => broken?.listen(0, '127.0.0.1', resolve));

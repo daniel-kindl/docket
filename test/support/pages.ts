@@ -19,7 +19,7 @@ export interface PageRequest {
   path: string;
   headers: IncomingMessage['headers'];
   /** The name that the server was asked for in TLS. False without one. */
-  name: string | false | undefined;
+  name: string | false | null | undefined;
 }
 
 export interface Certificate {
