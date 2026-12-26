@@ -6,6 +6,7 @@ export interface Config {
   database: string;
   /** The folder of the uploaded files. */
   files: string;
+  ideaFiles: string;
 
   host: string;
   port: number;
@@ -124,6 +125,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   return {
     database: join(data, 'docket.db'),
     files: join(data, 'files'),
+    ideaFiles: join(data, 'idea-files'),
     host,
     port,
     origins,

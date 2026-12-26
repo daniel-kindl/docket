@@ -11,7 +11,7 @@ import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
 import { readUi } from './files.ts';
 import { GitHub } from './github.ts';
-import { ImageFiles } from './images.ts';
+import { FileStore } from './images.ts';
 
 import { Live } from './live.ts';
 import { createLog } from './log.ts';
@@ -81,12 +81,14 @@ function startServer(): void {
   const live = new Live();
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
-  const files = new ImageFiles(config.files);
-  const rules = new Rules(db, now, files, new TimeLog(db, config.days), config.days, () => {
+  const files = new FileStore(config.files);
+  const ideaFiles = new FileStore(config.ideaFiles);
+  const rules = new Rules(db, now, files, ideaFiles, new TimeLog(db, config.days), config.days, () => {
     notifier.wake();
     live.changed();
   });
   files.clean(rules.listImageNumbers());
+  ideaFiles.clean(rules.ideas.listFileNumbers());
   const github = new GitHub(config.github, now, (problem) => {
     // Without the setting, the owner does not use GitHub.
     if (config.github.tokenFile !== undefined) {
@@ -94,7 +96,7 @@ function startServer(): void {
     }
     live.changed();
   });
-  const backup = new Backup(db, files, config, now, log, live.changed);
+  const backup = new Backup(db, { images: files, idea_files: ideaFiles }, config, now, log, live.changed);
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
     version: readVersion(),
@@ -103,6 +105,7 @@ function startServer(): void {
     access: new Access(db, now),
     rules,
     files,
+    ideaFiles,
     github,
     backup,
     live,

@@ -4,18 +4,21 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { access, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { BackupState } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import type { Db } from './database.ts';
-import type { ImageFiles } from './images.ts';
+import type { FileStore } from './images.ts';
 import type { Log } from './log.ts';
 
 /** How often this looks at the clock, which the tests move. */
 const LOOK = 1_000;
 const TRY_AGAIN = 60 * 60 * 1000;
+/** The folders of the files, by the table that names their numbers. */
+type Stores = Record<'images' | 'idea_files', FileStore>;
+
 /** The time of a copy, in a form that each file system takes. */
 const COPY = /^docket-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/;
 const UNFINISHED = /^docket-unfinished-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -50,7 +53,7 @@ export class Backup {
 
   constructor(
     private readonly db: Db,
-    private readonly files: ImageFiles,
+    private readonly stores: Stores,
     private readonly config: Pick<Config, 'backup' | 'days'>,
     private readonly now: Clock,
     private readonly log: Log,
@@ -145,8 +148,11 @@ export class Backup {
       }
     }
     const unfinished = join(folder, `docket-unfinished-${randomUUID()}`);
-    // An image that the owner deletes now can still be in the copy of the database.
-    this.files.hold();
+    // A file that the owner deletes now can still be in the copy of the database.
+    const stores = Object.values(this.stores);
+    for (const store of stores) {
+      store.hold();
+    }
     try {
       await mkdir(unfinished, { mode: 0o700 });
       await this.fill(unfinished);
@@ -156,7 +162,9 @@ export class Backup {
       await rm(unfinished, { recursive: true, force: true });
       throw error;
     } finally {
-      this.files.release();
+      for (const store of stores) {
+        store.release();
+      }
     }
     await sync(folder);
     try {
@@ -180,22 +188,25 @@ export class Backup {
         return 100;
       },
     });
-    const images = this.check(database);
+    const numbers = this.check(database);
     await sync(database);
-    const files = join(folder, 'files');
-    await mkdir(files, { mode: 0o700 });
-    for (const number of images) {
-      this.stopped.signal.throwIfAborted();
-      for (const path of await this.files.copy(number, files)) {
-        await sync(path);
+    for (const [table, store] of Object.entries(this.stores)) {
+      // The same names as in the data folder, so that a restore is a copy of the folder.
+      const files = join(folder, basename(store.folder));
+      await mkdir(files, { mode: 0o700 });
+      for (const number of numbers.get(table) ?? []) {
+        this.stopped.signal.throwIfAborted();
+        for (const path of await store.copy(number, files)) {
+          await sync(path);
+        }
       }
+      await sync(files);
     }
-    await sync(files);
     await sync(folder);
   }
 
-  /** Checks the copy, and returns the numbers of its images. */
-  private check(path: string): number[] {
+  /** Checks the copy, and returns the numbers of its files by their table. */
+  private check(path: string): Map<string, number[]> {
     const copy = new Database(path);
     try {
       // One file is easier to handle than one with a log beside it.
@@ -203,7 +214,12 @@ export class Backup {
       if (copy.pragma('integrity_check', { simple: true }) !== 'ok') {
         throw new Error('The copy of the database is damaged.');
       }
-      return copy.prepare<[], number>('SELECT number FROM images').pluck().all();
+      return new Map(
+        Object.keys(this.stores).map((table) => [
+          table,
+          copy.prepare<[], number>(`SELECT number FROM ${table}`).pluck().all(),
+        ]),
+      );
     } finally {
       copy.close();
     }

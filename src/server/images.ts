@@ -1,4 +1,5 @@
-// The files of the images: received from a stream, checked by their content, and stored by number.
+// The files of the images and of the items of the Dump: received from a stream, checked by their
+// content, and stored by number. Each of the two has a folder and numbers of its own.
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -35,15 +36,31 @@ const INTERLACED_BYTES = 250_000_000;
 sharp.cache(false);
 sharp.concurrency(1);
 
-/** A checked image in a file with a name of its own. */
-export interface NewImage {
+/** A received file under a name of its own. Only an image has a width and a height. */
+export interface NewFile {
   path: string;
   type: string;
   size: number;
-  width: number;
-  height: number;
+  width: number | null;
+  height: number | null;
   preview: Buffer | undefined;
 }
+
+/** A checked image. */
+export interface NewImage extends NewFile {
+  width: number;
+  height: number;
+}
+
+type ImageFacts = Pick<NewImage, 'type' | 'width' | 'height' | 'preview'>;
+
+/** What stays of a file that is not a complete image. It is only for download. */
+const OTHER = {
+  type: 'application/octet-stream',
+  width: null,
+  height: null,
+  preview: undefined,
+} as const;
 
 function wrongType(): Refusal {
   return new Refusal(
@@ -69,13 +86,14 @@ function withSync(path: string, flags: 'r' | 'w', work: (file: number) => void):
   }
 }
 
-export class ImageFiles {
-  /** The end of the last preview in the queue. */
-  private previews: Promise<unknown> = Promise.resolve();
+/** The end of the last preview in the queue. There is one queue for all folders. */
+let previews: Promise<unknown> = Promise.resolve();
+
+export class FileStore {
   /** What the owner deleted during a copy. Without a copy, there is no list. */
   private held: number[] | undefined;
 
-  constructor(private readonly folder: string) {
+  constructor(readonly folder: string) {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
   }
 
@@ -92,12 +110,51 @@ export class ImageFiles {
     limit: number,
     store: (image: NewImage) => Result,
   ): Promise<Result> {
+    return this.take(body, limit, async (path, size, start) =>
+      store({ path, size, ...(await this.inspect(path, start)) }),
+    );
+  }
+
+  /** Like `receive`, for a file of any type. Only an empty one is refused for its content. */
+  async receiveAny<Result>(
+    body: ReadableStream<Uint8Array> | null,
+    limit: number,
+    store: (file: NewFile) => Result,
+  ): Promise<Result> {
+    return this.take(body, limit, async (path, size, start) => {
+      if (size === 0) {
+        throw new Refusal('invalid_input', 'The file is empty.', 'Send a file with content.');
+      }
+      return store({ path, size, ...(await this.inspectAny(path, start)) });
+    });
+  }
+
+  private async take<Result>(
+    body: ReadableStream<Uint8Array> | null,
+    limit: number,
+    use: (path: string, size: number, start: Buffer) => Promise<Result>,
+  ): Promise<Result> {
     const path = join(this.folder, `new-${randomUUID()}`);
     try {
       const { size, start } = await this.write(path, body, limit);
-      return store({ path, size, ...(await this.inspect(path, start)) });
+      return await use(path, size, start);
     } finally {
       await rm(path, { force: true });
+    }
+  }
+
+  /** A file that does not say that it is an image stays on the disk, and is not read again. */
+  private async inspectAny(path: string, start: Buffer): Promise<ImageFacts | typeof OTHER> {
+    if (readFormat(start) === undefined) {
+      return OTHER;
+    }
+    try {
+      return await this.inspect(path, start);
+    } catch (error) {
+      if (error instanceof Refusal && error.code === 'wrong_type') {
+        return OTHER;
+      }
+      throw error;
     }
   }
 
@@ -130,10 +187,7 @@ export class ImageFiles {
     return { size, start };
   }
 
-  private async inspect(
-    path: string,
-    start: Buffer,
-  ): Promise<Pick<NewImage, 'type' | 'width' | 'height' | 'preview'>> {
+  private async inspect(path: string, start: Buffer): Promise<ImageFacts> {
     const format = readFormat(start);
     if (format === undefined) {
       throw wrongType();
@@ -170,8 +224,8 @@ export class ImageFiles {
         })
         .webp()
         .toBuffer();
-    const preview = this.previews.then(draw);
-    this.previews = preview.catch(() => undefined);
+    const preview = previews.then(draw);
+    previews = preview.catch(() => undefined);
     return preview;
   }
 
@@ -179,8 +233,8 @@ export class ImageFiles {
    * Gives the files of a new image their number. It runs in the transaction that stores the row.
    * If this or the transaction fails, `remove` must follow, because the number is used again.
    */
-  keep(image: NewImage, number: number): void {
-    const { path, preview } = image;
+  private keep(file: NewFile, number: number): void {
+    const { path, preview } = file;
     if (preview !== undefined) {
       withSync(this.path(number, true), 'w', (file) => {
         writeFileSync(file, preview);
@@ -189,6 +243,30 @@ export class ImageFiles {
     renameSync(path, this.path(number));
     // The names must survive a crash of the machine too.
     withSync(this.folder, 'r', () => undefined);
+  }
+
+  /**
+   * Runs `change`, which stores the row of a new file and gives the number of the row to `keep`.
+   * When the change fails, nothing stays under this number, because the next file gets it.
+   */
+  store<Result>(
+    file: NewFile,
+    change: (keep: (number: number) => void) => Result,
+    known: () => number[],
+  ): Result {
+    let kept: number | undefined;
+    try {
+      return change((number) => {
+        kept = number;
+        this.keep(file, number);
+      });
+    } catch (error) {
+      // An error after the change is stored, such as in `onChange`, does not take the file back.
+      if (kept !== undefined && !known().includes(kept)) {
+        this.remove([kept]);
+      }
+      throw error;
+    }
   }
 
   /** From now on, the files of deleted images stay until `release`. */
