@@ -565,6 +565,26 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX idea_files_by_idea ON idea_files (idea, number);
   `,
+  `
+  -- The titles of the linked pages of the items (SPEC.md, R-051), one row for each address of an
+  -- item. A title is no part of the links, of their version or of their history. The number is
+  -- never used again, so a title cannot reach a link that was removed and added again. The links
+  -- that are there already wait too.
+  CREATE TABLE idea_titles (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    url TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting', 'done', 'failed')),
+    title TEXT,
+    at TEXT,
+    UNIQUE (idea, url)
+  ) STRICT;
+  CREATE INDEX idea_titles_waiting ON idea_titles (number) WHERE state = 'waiting';
+  INSERT OR IGNORE INTO idea_titles (idea, url, state)
+    SELECT ideas.number, link.value ->> 'url', 'waiting'
+    FROM ideas, json_each(ideas.links) AS link
+    ORDER BY ideas.number, link.key;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

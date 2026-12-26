@@ -15,9 +15,11 @@ import { FileStore } from './images.ts';
 
 import { Live } from './live.ts';
 import { createLog } from './log.ts';
+import { createNetwork } from './network.ts';
 import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
 import { TimeLog } from './time.ts';
+import { TitleReader } from './titles.ts';
 import { Watcher } from './watcher.ts';
 import { createWeb } from './web.ts';
 
@@ -75,12 +77,14 @@ function readVersion(): string {
 
 function startServer(): void {
   const now = createClock(process.env);
+  const network = createNetwork(process.env);
   const config = readConfig(process.env);
   const db = openDatabase(config.database);
   const log = createLog(now);
   const live = new Live();
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
   notifier.wake();
+  const titles = new TitleReader(db, network, now, log, live.changed);
   const files = new FileStore(config.files);
   const ideaFiles = new FileStore(config.ideaFiles);
   const rules = new Rules(
@@ -92,6 +96,7 @@ function startServer(): void {
     config.days,
     () => {
       notifier.wake();
+      titles.wake();
       live.changed();
     },
   );
@@ -129,12 +134,14 @@ function startServer(): void {
   });
   const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
     log({ actor: 'system', action: 'start', result: 'ok' });
+    titles.wake();
   });
   const stop = (): void => {
     const lastCopy = backup.stop();
     watcher.stop();
     github.stop();
     notifier.stop();
+    titles.stop();
     live.stop();
     server.close(() => {
       void lastCopy.then(() => {

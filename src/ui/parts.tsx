@@ -11,6 +11,7 @@ import type {
   Question,
   Reasoned,
   Task,
+  IdeaLink,
   TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
@@ -719,17 +720,27 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
   );
 }
 
-/** The links of a task or of an item of the Dump. */
-export function Links({ links }: { links: TaskLink[] }): JSX.Element {
+/**
+ * The links of a task or of an item of the Dump.
+ * A link of an item can have the title of its page. Its name is the label, else the title, else
+ * the address. With a name, the host of an item link shows where it leads.
+ */
+export function Links({ links }: { links: (TaskLink | IdeaLink)[] }): JSX.Element {
   return (
     <section>
       <h2>Links</h2>
       <ul className="links">
-        {links.map(({ url, label }) => (
-          <li key={`${url} ${label}`}>
-            <OutsideLink href={url}>{label === '' ? url : label}</OutsideLink>
-          </li>
-        ))}
+        {links.map((link) => {
+          const { url, label } = link;
+          const isOfItem = 'title' in link;
+          const name = label === '' && isOfItem ? (link.title ?? '') : label;
+          return (
+            <li key={`${url} ${label}`}>
+              <OutsideLink href={url}>{name === '' ? url : <bdi>{name}</bdi>}</OutsideLink>
+              {isOfItem && name !== '' && <span className="muted"> {new URL(url).host}</span>}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

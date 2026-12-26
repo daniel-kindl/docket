@@ -14,41 +14,44 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - **Keep each browser test short.** A test has 30 seconds, and the machine of CI is slower than yours. Check one theme and one width in each test, not all in a loop. No test may block its own process for seconds.
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
 - An agent has a key and uses MCP. The owner has a session and uses the web API. With `DOCKET_LOGIN=off`, the owner needs no session. Neither works in the place of the other. Agents and the owner move tasks to Ready. The owner completes them, and so does a merge (R-028). An agent completes one only in a project where the owner allows it (R-069).
-- The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name, the ntfy address or the GitHub token.
+- The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name, a linked address or its title, the ntfy address or the GitHub token.
 - **One version.** `package.json`, `compose.yaml` and each skill have the same one. The check fails when they do not. Only the owner pushes the tag `v<version>`, which publishes the image.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.
 
 ## Layout
 
-| Path                                  | What                                                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/main.ts`                  | Commands `serve` and `set-password`                                                                                           |
-| `src/server/rules.ts`                 | Each change of a task, in a transaction                                                                                       |
-| `src/server/projects.ts`              | Workspaces and projects, a part of the rules                                                                                  |
-| `src/server/statuses.ts`              | The statuses of a project, a part of the rules                                                                                |
-| `src/server/views.ts`                 | The saved views, a part of the rules                                                                                          |
-| `src/server/ideas.ts`                 | The Dump, a part of the rules                                                                                                 |
-| `src/server/content.ts`               | What an edit does to a checklist, values as text, cycles of blockers                                                          |
-| `src/server/view.ts`                  | What a page shows about a task                                                                                                |
-| `src/server/board.ts`                 | A board: its columns, its cards in their order and where each card can go                                                     |
-| `src/server/order.ts`                 | The order of work and the open blockers, as SQL                                                                               |
-| `src/server/find.ts`                  | The filter, the text search and the sort of tasks, as SQL                                                                     |
-| `src/server/mcp.ts`, `web.ts`         | The two interfaces. No rules for tasks                                                                                        |
-| `src/server/images.ts`                | The files of task images and of Dump items: receive, check, preview, delete                                                   |
-| `src/server/live.ts`                  | Tells the open pages that something changed                                                                                   |
-| `src/server/notifier.ts`              | The ntfy messages, with their state in the database                                                                           |
-| `src/server/github.ts`                | Reads pull requests from GitHub, with one query for many                                                                      |
-| `src/server/time.ts`, `days.ts`       | The time of a task, stored when it has passed, and the days of the one time zone                                              |
-| `src/server/backup.ts`                | The daily copy, and its state from the names in the folder                                                                    |
-| `src/server/watcher.ts`               | Reads the linked pull requests each minute                                                                                    |
-| `src/server/access.ts`                | Password, sessions, keys                                                                                                      |
-| `src/server/database.ts`              | SQLite and its migrations. Never change a migration that is on `main`                                                         |
-| `skills/`                             | The skills for agents, in the version of the app                                                                              |
-| `scripts/skills.ts`, `tool-errors.ts` | Compares the skills with the tools, and the codes that each tool can return. The tests fail on a code that is not in the list |
-| `Dockerfile`, `compose.yaml`          | The image, and an example for a home server                                                                                   |
-| `src/ui/`                             | React pages                                                                                                                   |
-| `src/ui/nav.tsx`, `pages/board.tsx`   | The sidebar and the bar on the phone; the board with its dragging                                                             |
-| `test/support/docket.ts`              | Starts the built server on a free port with an empty data folder and a clock that the test moves                              |
+| Path                                     | What                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/server/main.ts`                     | Commands `serve` and `set-password`                                                                                           |
+| `src/server/rules.ts`                    | Each change of a task, in a transaction                                                                                       |
+| `src/server/projects.ts`                 | Workspaces and projects, a part of the rules                                                                                  |
+| `src/server/statuses.ts`                 | The statuses of a project, a part of the rules                                                                                |
+| `src/server/views.ts`                    | The saved views, a part of the rules                                                                                          |
+| `src/server/ideas.ts`                    | The Dump, a part of the rules                                                                                                 |
+| `src/server/content.ts`                  | What an edit does to a checklist, values as text, cycles of blockers                                                          |
+| `src/server/view.ts`                     | What a page shows about a task                                                                                                |
+| `src/server/board.ts`                    | A board: its columns, its cards in their order and where each card can go                                                     |
+| `src/server/order.ts`                    | The order of work and the open blockers, as SQL                                                                               |
+| `src/server/find.ts`                     | The filter, the text search and the sort of tasks, as SQL                                                                     |
+| `src/server/mcp.ts`, `web.ts`            | The two interfaces. No rules for tasks                                                                                        |
+| `src/server/images.ts`                   | The files of task images and of Dump items: receive, check, preview, delete                                                   |
+| `src/server/titles.ts`                   | The titles of linked pages: what waits, and the one reader in the background                                                  |
+| `src/server/page-read.ts`                | Reads one linked page. The only connection to an address that somebody else chose                                             |
+| `network.ts`, `addresses.ts`, `title.ts` | The lookup and the connection, the public addresses, and the scan of a page                                                   |
+| `src/server/live.ts`                     | Tells the open pages that something changed                                                                                   |
+| `src/server/notifier.ts`                 | The ntfy messages, with their state in the database                                                                           |
+| `src/server/github.ts`                   | Reads pull requests from GitHub, with one query for many                                                                      |
+| `src/server/time.ts`, `days.ts`          | The time of a task, stored when it has passed, and the days of the one time zone                                              |
+| `src/server/backup.ts`                   | The daily copy, and its state from the names in the folder                                                                    |
+| `src/server/watcher.ts`                  | Reads the linked pull requests each minute                                                                                    |
+| `src/server/access.ts`                   | Password, sessions, keys                                                                                                      |
+| `src/server/database.ts`                 | SQLite and its migrations. Never change a migration that is on `main`                                                         |
+| `skills/`                                | The skills for agents, in the version of the app                                                                              |
+| `scripts/skills.ts`, `tool-errors.ts`    | Compares the skills with the tools, and the codes that each tool can return. The tests fail on a code that is not in the list |
+| `Dockerfile`, `compose.yaml`             | The image, and an example for a home server                                                                                   |
+| `src/ui/`                                | React pages                                                                                                                   |
+| `src/ui/nav.tsx`, `pages/board.tsx`      | The sidebar and the bar on the phone; the board with its dragging                                                             |
+| `test/support/docket.ts`                 | Starts the built server on a free port with an empty data folder, a clock that the test moves and an empty pretended internet |
 
 ## Verification
 

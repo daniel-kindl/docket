@@ -30,6 +30,17 @@ const IMAGE = process.env['DOCKET_TEST_IMAGE'];
 export const CONTAINER_CLI = process.env['DOCKET_TEST_CONTAINER_CLI'] ?? 'podman';
 const START = Date.parse('2027-01-04T09:00:00Z');
 
+/**
+ * The pretended internet of a server (DOCKET_TEST_NET). No lookup and no connection leave it.
+ * test/support/pages.ts makes one with pages. Without it, the internet has nothing in it.
+ */
+export interface Net {
+  /** The addresses of a name. A list of lists gives the answers of the lookups, one by one. */
+  names: Record<string, string[] | string[][]>;
+  /** The local port that serves `<address> <port>`. `*` serves each other one. */
+  ports: Record<string, number>;
+}
+
 /** The folder shows the other test processes that a port is taken, also before its server runs. */
 function portFolder(port: number): string {
   return join(tmpdir(), `docket-test-port-${port}`);
@@ -104,6 +115,7 @@ export class Docket {
       containerArgs?: string[];
       /** With a folder for the daily copies. */
       backup?: boolean;
+      net?: Net;
     } = {},
   ): Promise<Docket> {
     const docket = new Docket(await takePort(), { ...options.env }, options.containerArgs ?? []);
@@ -113,6 +125,7 @@ export class Docket {
     }
     docket.time = options.time?.getTime() ?? START;
     docket.writeClock();
+    docket.setNet(options.net ?? { names: {}, ports: {} });
     if (options.restore !== undefined) {
       cpSync(options.restore, docket.data, { recursive: true });
     }
@@ -148,6 +161,7 @@ export class Docket {
       DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
       DOCKET_TIME_ZONE: 'Europe/Prague',
       DOCKET_TEST_CLOCK: join(this.folder, 'clock'),
+      DOCKET_TEST_NET: join(this.folder, 'net'),
       ...this.extra,
     };
   }
@@ -157,6 +171,13 @@ export class Docket {
     const next = join(this.folder, 'clock-next');
     writeFileSync(next, new Date(this.time).toISOString());
     renameSync(next, join(this.folder, 'clock'));
+  }
+
+  /** Changes the pretended internet, also of a server that runs. */
+  setNet(net: Net): void {
+    const next = join(this.folder, 'net-next');
+    writeFileSync(next, JSON.stringify(net));
+    renameSync(next, join(this.folder, 'net'));
   }
 
   /** Puts a database of an earlier version into the data folder, before the first start. */
