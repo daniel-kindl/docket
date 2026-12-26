@@ -522,7 +522,7 @@ describe('R-012, R-015 and R-019: agents get the linked items', () => {
       expect(result.ok).toBe(true);
       expect(JSON.stringify(result.data).length).toBeLessThanOrEqual(20_000);
       const data = result.data as unknown as AgentContext;
-      parts.push(...(data.ideas ?? []));
+      parts.push(...data.ideas);
       cursor = data.cursor;
       isFirst = false;
       expect(++calls).toBeLessThan(10);
