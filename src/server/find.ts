@@ -51,7 +51,7 @@ export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition
 
 /** The rows of each index that have a word. */
 const TASKS_WITH_WORD = 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)';
-const IDEAS_WITH_WORD = 'ideas.number IN (SELECT rowid FROM idea_search WHERE idea_search MATCH ?)';
+const IDEAS_WITH_WORD = 'ideas.number IN (SELECT idea FROM idea_search WHERE idea_search MATCH ?)';
 
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {

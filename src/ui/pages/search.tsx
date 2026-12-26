@@ -59,8 +59,7 @@ function Results({ query }: { query: string }): JSX.Element | null {
             {items === 1 ? '1 item' : `${items} items`}
           </p>
           <IdeaRows ideas={data.ideas} />
-          {/* While tasks are left, the button of their list brings more of both. */}
-          {data.tasks.length === data.total && data.ideas.length < items && limit < MOST_TASKS && (
+          {data.ideas.length < items && limit < MOST_TASKS && (
             <div className="total">
               <button
                 type="button"

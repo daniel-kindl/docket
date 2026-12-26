@@ -1141,7 +1141,7 @@ export interface FindPage {
   opens: string | null;
   /** The sort that the request asked for. */
   sort: ViewSort | null;
-  /** The found items of the Dump, the newest first, as many as the limit leaves after the tasks. */
+  /** The found items of the Dump, the newest first, at most as many as the limit. */
   ideas: IdeaRow[];
   /** All found items that are not archived, and all archived ones. */
   ideas_total: number;

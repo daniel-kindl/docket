@@ -477,8 +477,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       total: ids.length,
       opens,
       sort: sort ?? null,
-      // The limit is for both, and the tasks come first.
-      ideas: rules.ideas.rows(ideas.slice(0, Math.max(0, limit - ids.length))),
+      ideas: rules.ideas.rows(ideas.slice(0, limit)),
       ideas_total: ideas.length - archived,
       archived_ideas_total: archived,
     });
