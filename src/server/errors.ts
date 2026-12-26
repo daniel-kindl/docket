@@ -1,5 +1,3 @@
-import type { CurrentIdea, CurrentText } from '../shared/schemas.ts';
-
 /** The error codes of SPEC.md, Table 4, that this version can return. */
 export type ErrorCode =
   | 'invalid_input'
@@ -27,8 +25,8 @@ export class Refusal extends Error {
     /** The task that the request is about, for the log. */
     readonly task?: string,
     readonly claim?: number,
-    /** What the caller needs to try again, for `version_conflict`. */
-    readonly current?: CurrentText | CurrentIdea,
+    /** What the caller needs to try again, for `version_conflict`, in the form of its interface. */
+    readonly current?: object,
   ) {
     super(message);
   }

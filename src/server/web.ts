@@ -440,15 +440,24 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/ideas', async (c) => {
     const { content } = await readBody(c, webInputs.idea);
-    const number = rules.ideas.create(content.text, content.links);
+    const number = rules.ideas.create(content.text, content.links, { kind: 'owner' });
     ok('create_idea', String(number));
     return c.json({ number }, 201);
   });
   app.get('/api/ideas/:number', (c) => c.json(rules.ideas.page(pathNumber(c))));
   app.patch('/api/ideas/:number', async (c) => {
     const number = pathNumber(c);
-    const version = rules.ideas.edit(number, await readBody(c, webInputs.ideaEdit));
+    const edit = await readBody(c, webInputs.ideaEdit);
+    const version = rules.ideas.edit(number, edit, { kind: 'owner' });
     ok('update_idea', String(number));
+    return c.json({ version });
+  });
+  app.post('/api/ideas/:number/versions/:version/restore', async (c) => {
+    const number = pathNumber(c);
+    const earlier = readInput(z.coerce.number().int().positive(), c.req.param('version'));
+    const read = await readBody(c, webInputs.ideaRestore);
+    const version = rules.ideas.restoreVersion(number, earlier, read.version);
+    ok('update_idea', String(number), `version-${earlier}`);
     return c.json({ version });
   });
   app.post('/api/ideas/:number/archive', (c) => {

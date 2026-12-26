@@ -93,6 +93,15 @@ const valid: Record<string, Record<string, unknown>> = {
     claim_id: 'c',
     request_id: 'q',
   },
+  get_idea: { idea: 1, cursor: 'c' },
+  save_idea: {
+    idea: 1,
+    version: 1,
+    text: 't',
+    links: [{ url: 'https://example.com/' }],
+    archived: false,
+    request_id: 'q',
+  },
 };
 const required: Record<string, string[]> = {
   next_task: [],
@@ -118,6 +127,8 @@ const required: Record<string, string[]> = {
   save_workspace: [],
   save_status: ['project'],
   save_view: [],
+  get_idea: ['idea'],
+  save_idea: [],
 };
 
 describe('AC-009 in part: the tools of this version', () => {

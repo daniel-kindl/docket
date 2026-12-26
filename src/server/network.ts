@@ -27,6 +27,8 @@ function none(error: unknown): string[] {
  * a name server does not answer. The files need the same threads.
  */
 async function resolve(name: string, signal: AbortSignal): Promise<string[]> {
+  // An ended signal sends no event any more.
+  signal.throwIfAborted();
   const resolver = new Resolver();
   const end = (): void => {
     resolver.cancel();
@@ -40,6 +42,8 @@ async function resolve(name: string, signal: AbortSignal): Promise<string[]> {
     return answers.flat();
   } finally {
     signal.removeEventListener('abort', end);
+    // When one lookup fails, the other one ends too.
+    end();
   }
 }
 
