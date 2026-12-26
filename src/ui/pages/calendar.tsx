@@ -115,6 +115,10 @@ const keyOf = (entry: Movable): string =>
 
 const nameOf = (entry: Movable): string => (entry.kind === 'target' ? entry.name : entry.task);
 
+/** Milestones can have the same name, also in one project and on one day. */
+const numberOf = ({ project, milestone }: { project: string; milestone: number }): string =>
+  `${project} #${milestone}`;
+
 interface Move {
   entry: Movable;
   date: string;
@@ -203,7 +207,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
       <span id={kindId} className="cal-kind muted">
         {KIND_NAMES[entry.kind]}
         {/* The ID of a task has the project already. */}
-        {entry.kind === 'target' && ` ${entry.project}`}
+        {entry.kind === 'target' && ` ${numberOf(entry)}`}
       </span>
       {/* The card is what the owner drags, not the link. */}
       <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
@@ -332,7 +336,7 @@ function DateDialog({
   return (
     <MoveDialog
       name={nameOf(entry)}
-      {...(entry.kind === 'target' ? { about: entry.project } : {})}
+      {...(entry.kind === 'target' ? { about: numberOf(entry) } : {})}
       isUnchanged={date === day}
       onMove={async () => onMove(date)}
       onClose={onClose}
