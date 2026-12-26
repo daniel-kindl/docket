@@ -1313,13 +1313,12 @@ export class Rules {
       ...(due === undefined ? {} : { due }),
     };
     return this.change(() => {
-      let isCommented = false;
       const done = ids.map((id) => {
         const before = this.findRow(id);
+        let isSentBack = false;
         try {
           if (column !== undefined) {
-            const isSentBack = needsComment(before.category, this.categoryAt(before, column));
-            isCommented ||= isSentBack;
+            isSentBack = needsComment(before.category, this.categoryAt(before, column));
             this.moveToColumn(id, column, isSentBack ? comment : undefined);
           }
           const moved = this.findRow(id);
@@ -1329,6 +1328,7 @@ export class Rules {
           const after = this.findRow(id);
           return {
             id,
+            isSentBack,
             isMoved: moved.category !== before.category || moved.status !== before.status,
             isEdited: after.priority !== moved.priority || after.due !== moved.due,
           };
@@ -1340,7 +1340,7 @@ export class Rules {
           throw error;
         }
       });
-      if (comment !== undefined && !isCommented) {
+      if (comment !== undefined && !done.some(({ isSentBack }) => isSentBack)) {
         const problem = 'comment: only a move from Done back to Ready takes one.';
         throw new Refusal('invalid_input', problem, '');
       }
