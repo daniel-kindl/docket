@@ -34,7 +34,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/order.ts`                 | The order of work and the open blockers, as SQL                                                                               |
 | `src/server/find.ts`                  | The filter, the text search and the sort of tasks, as SQL                                                                     |
 | `src/server/mcp.ts`, `web.ts`         | The two interfaces. No rules for tasks                                                                                        |
-| `src/server/images.ts`                | The image files: receive, check, preview, delete                                                                              |
+| `src/server/images.ts`                | The files of task images and of Dump items: receive, check, preview, delete                                                   |
 | `src/server/live.ts`                  | Tells the open pages that something changed                                                                                   |
 | `src/server/notifier.ts`              | The ntfy messages, with their state in the database                                                                           |
 | `src/server/github.ts`                | Reads pull requests from GitHub, with one query for many                                                                      |
