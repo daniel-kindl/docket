@@ -140,11 +140,13 @@ function completedCondition(
   const { from, to } = typeof completed === 'string' ? periodOf(completed, moment) : completed;
   const { days } = moment;
   const start = (day: string): string => new Date(days.startOf(day)).toISOString();
+  // After the last date, the text of a moment has another form, and nothing is stored there.
+  const end = to === undefined || to === '9999-12-31' ? undefined : start(days.add(to, 1));
   return join(
     [
       { where: `tasks.category = 'completed'`, values: [] },
       ...(from === undefined ? [] : [{ where: 'tasks.since >= ?', values: [start(from)] }]),
-      ...(to === undefined ? [] : [{ where: 'tasks.since < ?', values: [start(days.add(to, 1))] }]),
+      ...(end === undefined ? [] : [{ where: 'tasks.since < ?', values: [end] }]),
     ],
     'AND',
   );

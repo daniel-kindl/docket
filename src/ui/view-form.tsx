@@ -643,7 +643,7 @@ export function ViewForm({
       <Select
         label="Layout"
         value={state.layout}
-        options={{ board: 'Board', list: 'List', roadmap: 'Roadmap' }}
+        options={{ board: 'Board', list: 'List', calendar: 'Calendar', roadmap: 'Roadmap' }}
         onChange={(layout) => {
           set({ layout });
         }}

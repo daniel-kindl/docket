@@ -1,0 +1,213 @@
+/* The calendar scrolls inside its own area, sideways on a narrow screen. */
+.calendar {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.calendar:focus-visible {
+  outline-offset: -2px;
+}
+
+.cal-grid {
+  position: relative;
+  min-width: 980px;
+}
+
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-weekdays {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--background);
+  font-size: 12px;
+}
+
+.cal-weekdays span {
+  padding: 4px 6px;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 112px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-grid.week .cal-day {
+  min-height: 320px;
+}
+
+.cal-day.outside {
+  background: var(--hover);
+}
+
+.cal-day.over {
+  background: var(--selected);
+}
+
+.cal-date {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.today .cal-date {
+  border-top: 2px solid var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* A day with many entries scrolls by itself, so that the other days stay near. */
+.cal-entries,
+.cal-time {
+  margin: 0;
+  padding: 0 4px 4px;
+  list-style: none;
+}
+
+.cal-entries {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 40px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.cal-grid.week .cal-entries {
+  max-height: 60vh;
+}
+
+.cal-entry {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  padding: 2px 4px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.cal-entry.movable {
+  /* A long press must drag the card, not select its text. */
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.cal-entry:hover {
+  border-color: var(--control-border);
+}
+
+.cal-entry.dragged {
+  opacity: 0.4;
+}
+
+.cal-kind {
+  font-size: 12px;
+}
+
+.cal-name {
+  grid-column: 1 / -1;
+  text-decoration: none;
+}
+
+.cal-entry .cal-move {
+  display: inline-grid;
+  grid-row: 1;
+  grid-column: 2;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+
+.cal-entry .cal-move:hover {
+  background: var(--hover);
+}
+
+.cal-entry .cal-move svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+
+.cal-time {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cal-time li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding: 0 2px;
+}
+
+.cal-problem,
+.cal-empty {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-title {
+  font-size: 13px;
+}
+
+.cal-links {
+  display: flex;
+  gap: 4px;
+}
+
+.cal-links [aria-current] {
+  border-color: var(--control-border);
+  background: var(--selected);
+}
+
+@media (max-width: 800px) {
+  .cal-entry .cal-move {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cal-name {
+    display: flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .cal-links .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* As on the board: Android opens its menu for a link that is held, and then there is no drag. The
+   card opens what it is on a tap. */
+@media (pointer: coarse) {
+  .movable .cal-name {
+    pointer-events: none;
+  }
+}

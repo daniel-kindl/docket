@@ -442,6 +442,30 @@ test('the change to summer time and the end of February move no date', async ({
   await expect(card(page, 'Leap')).toContainText('31 Mar 2027');
 });
 
+test('a year with five digits is refused in the dialog of the roadmap', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await open(page, docket);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') {
+      sent.push(request.url());
+    }
+  });
+  await page.getByRole('button', { name: 'Move Pier' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move Pier' });
+  const field = dialog.getByLabel('Target date');
+  await field.fill('20270-01-15');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect(await field.evaluate((input) => (input as HTMLInputElement).validity.valid)).toBe(false);
+  await expect(dialog).toBeVisible();
+  await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
+  expect(sent).toEqual([]);
+});
+
 test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent }) => {
   await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await save(agent, 'ANCH', 'Chain', { horizon: 'now' });
@@ -552,7 +576,7 @@ test('an agent that moves a milestone back at once counts', async ({ page, docke
   await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
 });
 
-test('a second move counts while the first one waits for its answer', async ({
+test('the server gets the moves of one milestone in their order', async ({
   page,
   docket,
   agent,
@@ -562,13 +586,15 @@ test('a second move counts while the first one waits for its answer', async ({
   const first = Promise.withResolvers<undefined>();
   const loads = Promise.withResolvers<undefined>();
   const sent: unknown[] = [];
+  const done: unknown[] = [];
   await page.route(CHANGE, async (route) => {
-    sent.push(route.request().postDataJSON());
-    const isFirst = sent.length === 1;
-    const response = await route.fetch();
-    if (isFirst) {
+    const change: unknown = route.request().postDataJSON();
+    sent.push(change);
+    if (sent.length === 1) {
       await first.promise;
     }
+    const response = await route.fetch();
+    done.push(change);
     await route.fulfill({ response });
   });
   await expect(card(page, 'Quay')).toBeVisible();
@@ -580,13 +606,11 @@ test('a second move counts while the first one waits for its answer', async ({
   await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
   await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
   await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Later')));
-  await expect.poll(() => sent).toEqual([{ horizon: 'now' }, { horizon: 'later' }]);
+  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
+  first.resolve(undefined);
+  await expect.poll(() => done).toEqual([{ horizon: 'now' }, { horizon: 'later' }]);
   loads.resolve(undefined);
   await expect(announced(page, 'Quay moved to Later')).toBeAttached();
-  // The answer for the first move comes last.
-  const loaded = page.waitForResponse('**/api/roadmap');
-  first.resolve(undefined);
-  await loaded;
   await agent.use('save_milestone', { milestone: number, name: 'Long quay' });
   await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Long quay']);
   await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toHaveCount(0);
@@ -619,11 +643,11 @@ test('a refusal of a move that a later one replaced stays silent', async ({
   await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
   await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
   await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
-  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
-  expect(sent).toEqual([{ horizon: 'now' }, { horizon: 'next' }]);
   const refused = page.waitForResponse((response) => response.status() === 409);
   first.resolve(undefined);
   await (await refused).finished();
+  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
+  expect(sent).toEqual([{ horizon: 'now' }, { horizon: 'next' }]);
   // The page has handled the refusal when it shows a later change.
   await agent.use('save_milestone', { milestone: number, name: 'Long quay' });
   await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Long quay']);

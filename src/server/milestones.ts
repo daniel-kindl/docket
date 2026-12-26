@@ -72,6 +72,15 @@ export interface MilestoneEdit {
   horizon?: Horizon | null | undefined;
 }
 
+/** A milestone as a day of the calendar needs it. */
+export interface TargetRow {
+  milestone: number;
+  project: string;
+  name: string;
+  state: MilestoneState;
+  target: string;
+}
+
 /** With its text, as `list_projects` gives it. */
 export type DescribedMilestone = ListedMilestone & { description: string };
 
@@ -129,6 +138,34 @@ export class Milestones {
     return this.select('project', projects, options).map((stored) => {
       const { created_by: _, ...listed } = toListed(stored);
       return { ...listed, actions: ['move'] };
+    });
+  }
+
+  /** The milestones of these projects with a target date in these days. */
+  targets(projects: string[], { from, to }: Period): TargetRow[] {
+    return this.db
+      .prepare<[string, string, string], TargetRow>(
+        `SELECT number AS milestone, project, name, state, target FROM milestones
+         WHERE project IN (SELECT value FROM json_each(?)) AND target >= ? AND target <= ?
+         ORDER BY target, number`,
+      )
+      .all(JSON.stringify(projects), from, to);
+  }
+
+  /** A drag in the calendar. A milestone whose target is gone has no entry there to move. */
+  moveTarget(number: number, target: string): string {
+    return this.change(() => {
+      const { project } = this.find(number);
+      const has = this.db
+        .prepare<[number], number>('SELECT target IS NOT NULL FROM milestones WHERE number = ?')
+        .pluck()
+        .get(number);
+      if (has !== 1) {
+        const problem = `Milestone ${number} has no target date any more.`;
+        throw new Refusal('not_allowed', problem, 'Load the page again.');
+      }
+      this.edit(number, { target });
+      return project;
     });
   }
 

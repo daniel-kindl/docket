@@ -24,12 +24,17 @@ export function formatTime(at: string): string {
   return TIME.format(new Date(at));
 }
 
-const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
-
-/** A calendar day has no time zone. */
-export function formatDay(day: string): string {
-  return DAY.format(new Date(day));
+/** A format for calendar days, which have no time zone. The year 0000 is the year 1 BC. */
+export function dayFormat(
+  options: Intl.DateTimeFormatOptions,
+): (from: string, to?: string) => string {
+  const inYears = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
+  const before = new Intl.DateTimeFormat('en-GB', { ...options, era: 'short', timeZone: 'UTC' });
+  return (from, to = from) =>
+    (from.startsWith('0000') ? before : inYears).formatRange(new Date(from), new Date(to));
 }
+
+export const formatDay = dayFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Tracked time: all of it, in hours and minutes. */
 export function formatWork(minutes: number): string {
