@@ -71,6 +71,11 @@
   text-decoration: underline;
 }
 
+/* A long name of a milestone would else take one line for each word. */
+.tasks td.goal {
+  min-width: 160px;
+}
+
 .tasks .short {
   white-space: nowrap;
 }

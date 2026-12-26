@@ -185,7 +185,7 @@ function Table({
             </td>
             <td className="short">{PRIORITY_NAMES[task.priority]}</td>
             <td className="short">{task.due !== null && formatDay(task.due)}</td>
-            <td className="muted">{task.milestone?.name}</td>
+            <td className="muted goal">{task.milestone?.name}</td>
             <td className="muted">{task.status.name}</td>
             <td>{task.holder !== null && <ActorIcon actor={task.holder} />}</td>
           </tr>
