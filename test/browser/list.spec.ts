@@ -284,6 +284,31 @@ test('Done to Ready asks for the comment, and a refusal changes nothing', async 
   });
 });
 
+test('a live update keeps the comment that the owner writes', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Handed over');
+  await owner.task('HARB', 'Open one');
+  await handOver(owner, docket, 'HARB-1');
+  await addView(owner);
+  await open(page, docket, '/views/1?sort=priority');
+  await expect(rows(page).first()).toContainText('Open one');
+  await all(page).check();
+  await act(page, 'Status').click();
+  const dialog = dialogOf(page, 'Status');
+  await dialog.getByRole('button', { name: 'Ready' }).click();
+  await dialog.getByLabel('Comment').fill('Please fix it');
+  // The list gets another order, and with it the selection.
+  const change = { tasks: ['HARB-2'], changes: { priority: 'low' } };
+  expect((await owner.post('/api/tasks/changes', change)).status).toBe(200);
+  await expect(rows(page).first()).toContainText('Handed over');
+  await expect(dialog.getByLabel('Comment')).toHaveValue('Please fix it');
+  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await stored(owner, 'HARB-1')).toMatchObject({
+    category: 'ready',
+    owner_reply: { text: 'Please fix it' },
+  });
+});
+
 test('the selection stays over live updates and Show more, and drops what leaves', async ({
   page,
   docket,
