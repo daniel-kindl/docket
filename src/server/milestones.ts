@@ -114,7 +114,13 @@ export class Milestones {
       .all(project);
   }
 
-  private find(number: number, field = 'milestone'): { project: string } {
+  /** `task` and `claim` are those of the call, for the log. */
+  private find(
+    number: number,
+    field = 'milestone',
+    task?: string,
+    claim?: number,
+  ): { project: string } {
     const found = this.db
       .prepare<[number], { project: string }>('SELECT project FROM milestones WHERE number = ?')
       .get(number);
@@ -123,20 +129,23 @@ export class Milestones {
         'not_found',
         `${field}: there is no milestone ${number}.`,
         'Call list_projects to see the milestones.',
+        task,
+        claim,
       );
     }
     return found;
   }
 
   /** Refuses a milestone that a task of this project cannot have. */
-  checkFor(project: string, number: number, field: string, task?: string): void {
-    const own = this.find(number, field).project;
+  checkFor(project: string, number: number, field: string, task?: string, claim?: number): void {
+    const own = this.find(number, field, task, claim).project;
     if (own !== project) {
       throw new Refusal(
         'invalid_input',
         `${field}: milestone ${number} belongs to ${own}, not to ${project}.`,
         `Call list_projects to see the milestones of ${project}.`,
         task,
+        claim,
       );
     }
   }

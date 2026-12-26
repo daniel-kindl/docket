@@ -853,7 +853,8 @@ export class Rules {
     at: string,
   ): void {
     if (number !== null) {
-      this.projects.milestones.checkFor(row.project, number, 'changes.milestone', row.id);
+      const field = 'changes.milestone';
+      this.projects.milestones.checkFor(row.project, number, field, row.id, claim ?? undefined);
     }
     if (number === row.milestone) {
       return;
