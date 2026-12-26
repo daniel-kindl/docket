@@ -804,12 +804,19 @@ describe('R-067, R-068 and live updates', () => {
   it('changes no board, home page or list', async () => {
     const number = await add('One');
     const task = await owner.task('HARB', 'A task');
-    const paths = ['/api/board', '/api/home', '/api/ideas', '/api/projects/HARB'];
+    const paths = ['/api/board', '/api/home', '/api/ideas'];
     const shown = async (): Promise<unknown[]> =>
       Promise.all(paths.map(async (path) => (await owner.get(path)).json()));
+    const project = async (): Promise<object> => ok<object>(owner.get('/api/projects/HARB'));
     const before = await shown();
+    const projectBefore = await project();
     await annotate({ idea: number, tags: ['t'], note: 'N', projects: ['HARB'] });
     expect(await shown()).toEqual(before);
+    // The page of the project shows the relation (R-050), and nothing else changes there.
+    expect(await project()).toEqual({
+      ...projectBefore,
+      ideas: [expect.objectContaining({ number, title: 'One' })],
+    });
     expect(await ok(owner.get(`/api/tasks/${task}`))).toMatchObject({ ideas: [] });
   });
 });
