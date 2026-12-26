@@ -176,6 +176,28 @@ describe('AC-009 in part: the tools of this version', () => {
     expect(task).toMatchObject({ category: 'ready' });
   });
 
+  it.each(Object.keys(valid))('%s keeps the refusal of a huge input short', async (name) => {
+    const input = valid[name] ?? {};
+    for (const huge of [
+      { ['x'.repeat(21_000)]: 1 },
+      { ['\u0001'.repeat(21_000)]: 1 },
+      Object.fromEntries(Array.from({ length: 5_000 }, (_, index) => [`surprise${index}`, 1])),
+      // A list of a tool gives one problem for each entry.
+      { tasks: Array.from({ length: 5_000 }, () => ({ surprise: 1 })) },
+    ]) {
+      const { data } = await agent.use(name, { ...input, ...huge });
+      expect(data.error).toMatchObject({ code: 'invalid_input' });
+      expect(JSON.stringify(data).length).toBeLessThanOrEqual(20_000);
+    }
+  });
+
+  it('counts the problems that it does not name', async () => {
+    const tasks = Array.from({ length: 30 }, () => ({ project: 'HARB', title: 1 }));
+    const { data } = await agent.use('create_tasks', { tasks });
+    expect(data.error.message).toContain('tasks.0.title');
+    expect(data.error.message).toMatch(/and 20 more$/);
+  });
+
   it('gives a code, a message and a next step with each error', async () => {
     const error = (await agent.use('get_task', { task: 'HARB-999' })).data.error;
     expect(error.code).toBe('not_found');
