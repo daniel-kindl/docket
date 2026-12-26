@@ -42,6 +42,9 @@ export interface MilestoneEdit {
   horizon?: Horizon | null | undefined;
 }
 
+/** With its text, as `list_projects` gives it. */
+export type DescribedMilestone = ListedMilestone & { description: string };
+
 function toListed(stored: Stored): ListedMilestone {
   const { project, milestone, name, state, target, horizon, completed, total } = stored;
   return {
@@ -82,8 +85,11 @@ export class Milestones {
   }
 
   /** Of these projects, in the order of the lists. */
-  list(projects: string[]): ListedMilestone[] {
-    const all = this.select('project', projects).map(toListed);
+  list(projects: string[]): DescribedMilestone[] {
+    const all = this.select('project', projects).map((stored) => ({
+      ...toListed(stored),
+      description: stored.description,
+    }));
     return projects.flatMap((key) => all.filter(({ project }) => project === key));
   }
 

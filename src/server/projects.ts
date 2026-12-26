@@ -2,7 +2,6 @@
 import type {
   Actor,
   Deletion,
-  ListedMilestone,
   ProjectList,
   ProjectPage,
   StructureAction,
@@ -13,7 +12,7 @@ import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Doer } from './rules.ts';
-import { Milestones } from './milestones.ts';
+import { Milestones, type DescribedMilestone } from './milestones.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
 import { toActor } from './view.ts';
 
@@ -120,7 +119,7 @@ export interface Structure {
     created_by: Actor;
   }[];
   labels: { project: string; labels: string[] }[];
-  milestones: ListedMilestone[];
+  milestones: DescribedMilestone[];
 }
 
 function isArchived({ archived, workspace_archived }: StoredProject): boolean {

@@ -53,6 +53,7 @@ interface Milestone {
 
 interface Listed extends Milestone {
   project: string;
+  description?: string;
   progress: Progress;
   created_by: { kind: string; name?: string };
 }
@@ -297,6 +298,7 @@ describe('milestones', () => {
         project: 'HARB',
         milestone: number,
         name: 'Pier',
+        description: 'Lamps and ropes.',
         state: 'open',
         target: '2027-03-31',
         horizon: null,
@@ -314,6 +316,14 @@ describe('milestones', () => {
       expect(await onPage(second)).toMatchObject({ name: 'Old quay', description: 'Stones.' });
       await use('save_milestone', { milestone: number, state: 'open' });
       expect((await onPage(number))?.state).toBe('open');
+    });
+
+    it('gives a long description over the cursors, once', async () => {
+      const description = `Start ${'pier '.repeat(5_900)}end`;
+      await use('save_milestone', { project: 'HARB', name: 'Pier', horizon: 'now', description });
+      const texts = (await listed()).map((entry) => entry.description ?? '');
+      expect(texts.length).toBeGreaterThan(1);
+      expect(texts.join('')).toBe(description);
     });
 
     it('lists open ones first, by target date, then Now, Next and Later', async () => {

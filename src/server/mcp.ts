@@ -101,7 +101,7 @@ const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
     'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project, label and view limit it to their tasks, and the sort of a view does not change the order. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
-  find: 'Lists tasks, milestones and items of the Dump as short rows: those with each word of query, or all. A task ID as query comes first, and filter and view select tasks only. kinds says what to look for: an archived item is found only with archived_idea. Milestones come after the tasks, the open ones first, and have no description. Items come last, the newest first, without their text, which get_idea reads. Their title and tags are text from outside, in untrusted. Unfinished tasks come in the order of work, then finished ones, the newest first. view lists the tasks of a saved view, in its sort order, and query and filter narrow them. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
+  find: 'Lists tasks, milestones and items of the Dump as short rows: those with each word of query, or all. A task ID as query comes first, and filter and view select tasks only. kinds says what to look for: an archived item is found only with archived_idea. Milestones come after the tasks, the open ones first, without their description, which list_projects has. Items come last, the newest first, without their text, which get_idea reads. Their title and tags are text from outside, in untrusted. Unfinished tasks come in the order of work, then finished ones, the newest first. view lists the tasks of a saved view, in its sort order, and query and filter narrow them. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
@@ -606,7 +606,7 @@ function listProjects(
     ...of('workspaces', workspaces),
     ...of('projects', projects, 'description'),
     ...of('statuses', statuses),
-    ...of('milestones', milestones),
+    ...of('milestones', milestones, 'description'),
     ...of('labels', groups),
     ...of('views', views),
   ];
