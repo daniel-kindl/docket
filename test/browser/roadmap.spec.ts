@@ -537,6 +537,55 @@ test('a change of an agent counts after a move of the owner', async ({ page, doc
   await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
 });
 
+const CHANGE = '**/api/projects/HARB/milestones/*';
+
+test('an agent that moves a milestone back at once counts', async ({ page, docket, agent }) => {
+  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await page.route(CHANGE, async (route) => {
+    const response = await route.fetch();
+    await agent.use('save_milestone', { milestone: number, horizon: 'later' });
+    await route.fulfill({ response });
+  });
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
+  await expect(announced(page, 'Quay moved to Now')).toBeAttached();
+  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
+});
+
+test('a second move counts while the first one waits for its answer', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  await page.route(CHANGE, async (route) => {
+    sent.push(route.request().postDataJSON());
+    const isFirst = sent.length === 1;
+    const response = await route.fetch();
+    if (isFirst) {
+      await held;
+    }
+    await route.fulfill({ response });
+  });
+  await expect(card(page, 'Quay')).toBeVisible();
+  // No answer of the server comes between the moves.
+  await page.route('**/api/roadmap', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
+  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Later')));
+  await expect.poll(() => sent).toEqual([{ horizon: 'now' }, { horizon: 'later' }]);
+  release(undefined);
+  await expect(announced(page, 'Quay moved to')).toBeAttached();
+  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
+  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toHaveCount(0);
+});
+
 // The styles of the board are loaded on a view, and after a board was open.
 for (const from of ['view', 'board'] as const) {
   test(`on a phone, each move button is on its card, coming from a ${from}`, async ({

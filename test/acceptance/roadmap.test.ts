@@ -181,6 +181,7 @@ describe('the roadmap', () => {
     await create('HARB', 'First', { target: '0001-01-01' });
     await create('HARB', 'Last', { target: '9999-12-31' });
     expectCovered(await roadmap());
+    expect((await roadmap()).range).toEqual({ from: '0001-01-01', to: '9999-12-31' });
   });
 
   it('has 200 milestones, many on one day', async () => {
