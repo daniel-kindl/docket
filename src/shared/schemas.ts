@@ -578,14 +578,25 @@ const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
     .array(milestoneChoice)
     .max(50)
     .optional()
-    .describe('Numbers of milestones, and none for tasks without one. An empty list selects nothing'),
+    .describe(
+      'Numbers of milestones, and none for tasks without one. An empty list selects nothing',
+    ),
 });
 export type ViewFilter = z.output<typeof viewFilter>;
 
 const VIEW_LAYOUTS = ['board', 'list'] as const;
 type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
-const SORT_KEYS = ['priority', 'due', 'created', 'since', 'title', 'status', 'project', 'milestone'] as const;
+const SORT_KEYS = [
+  'priority',
+  'due',
+  'created',
+  'since',
+  'title',
+  'status',
+  'project',
+  'milestone',
+] as const;
 const viewSort = z.strictObject({
   by: z
     .enum(SORT_KEYS)
@@ -1818,7 +1829,7 @@ export interface Board {
 }
 
 /** A milestone that several tasks can all get. The number null takes it away. */
-export interface MilestoneTarget {
+interface MilestoneTarget {
   milestone: number | null;
   name: string;
 }
