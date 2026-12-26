@@ -156,6 +156,15 @@ function DueForm(props: Changing): JSX.Element {
   );
 }
 
+/** A dialog keeps the tasks it opened with, so a live update takes no text from the owner. */
+function KeptForm({
+  form: Form,
+  ...props
+}: Changing & { form: (props: Changing) => JSX.Element }): JSX.Element {
+  const [tasks] = useState(props.tasks);
+  return <Form {...props} tasks={tasks} />;
+}
+
 const FORMS = { Status: StatusForm, Priority: PriorityForm, Due: DueForm };
 
 /** The bar of the selection, in the head of the list or below it on the phone. */
@@ -173,9 +182,9 @@ export function SelectionBar({
   return (
     <div className={className} role="group" aria-label="Selection">
       <span className="strong chosen">{tasks.length} selected</span>
-      {Object.entries(FORMS).map(([name, Form]) => (
+      {Object.entries(FORMS).map(([name, form]) => (
         <DialogButton key={name} label={name} title={name}>
-          {(close) => <Form tasks={tasks} onChange={onChange} close={close} />}
+          {(close) => <KeptForm form={form} tasks={tasks} onChange={onChange} close={close} />}
         </DialogButton>
       ))}
       <button type="button" className="button" onClick={onClear}>
