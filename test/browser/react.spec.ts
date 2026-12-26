@@ -121,6 +121,13 @@ test('React has no warning on any page', async ({ page }) => {
       .click();
     await page.getByRole('dialog').getByRole('button', { name: 'three' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'moved to three' })).toBeVisible();
+    // The roadmap and the dialog of a move.
+    await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
+    await page.goto(`${docket.origin}/roadmap`);
+    await page.getByRole('button', { name: 'Move same' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     // The Dump with an item, its dialogs, and the task that was made from it.
     await owner.post('/api/ideas', { content: 'same\nhttps://example.com/a' });
     await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'changed' });

@@ -4,25 +4,50 @@ import type {
   Horizon,
   ListedMilestone,
   MilestoneState,
+  Period,
   ProjectMilestone,
+  RoadmapMilestone,
   TaskMilestone,
   ToolInput,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import type { Condition } from './find.ts';
 import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { toActor } from './view.ts';
 
 /** The open ones first, by target date, then Now, Next and Later. */
-export const MILESTONE_KEYS = [
-  `milestones.state = 'reached'`,
+const TIME_KEYS = [
   'milestones.target IS NULL',
   'milestones.target',
   `CASE milestones.horizon WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END`,
   'milestones.number',
 ];
+export const MILESTONE_KEYS = [`milestones.state = 'reached'`, ...TIME_KEYS];
 export const MILESTONE_ORDER = MILESTONE_KEYS.join(', ');
+
+const QUARTER_ENDS = ['03-31', '06-30', '09-30', '12-31'];
+const FIRST_QUARTER = 1 * 4;
+const LAST_QUARTER = 9999 * 4 + 3;
+
+/**
+ * Whole quarters around these days, with room to drag a milestone to an earlier or a later one.
+ * The years stay those that a date can have.
+ */
+export function rangeOf(days: string[]): Period {
+  const quarters = days.map(
+    (day) => Number(day.slice(0, 4)) * 4 + Math.floor((Number(day.slice(5, 7)) - 1) / 3),
+  );
+  const first = Math.max(Math.min(...quarters) - 1, FIRST_QUARTER);
+  const last = Math.min(Math.max(...quarters) + 3, LAST_QUARTER);
+  const year = (quarter: number): string => String(Math.floor(quarter / 4)).padStart(4, '0');
+  const month = String((first % 4) * 3 + 1).padStart(2, '0');
+  return {
+    from: `${year(first)}-${month}-01`,
+    to: `${year(last)}-${QUARTER_ENDS[last % 4] ?? ''}`,
+  };
+}
 
 interface Stored {
   milestone: number;
@@ -72,21 +97,39 @@ export class Milestones {
     private readonly checkProject: (key: string) => unknown,
   ) {}
 
-  /** One query for all of them, with their progress. */
-  private select(column: 'project' | 'number', values: (string | number)[]): Stored[] {
+  /** One query for all of them, with their progress, which can count only some tasks. */
+  private select(
+    column: 'project' | 'number',
+    values: (string | number)[],
+    { order = MILESTONE_ORDER, counted }: { order?: string; counted?: Condition } = {},
+  ): Stored[] {
+    // The plain table, when all count: SQLite then reads only the tasks of these milestones.
+    const tasks =
+      counted === undefined
+        ? 'tasks'
+        : `(SELECT row, milestone, category FROM tasks WHERE ${counted.where}) AS tasks`;
     return this.db
-      .prepare<[string], Stored>(
+      .prepare<(string | number)[], Stored>(
         `SELECT milestones.number AS milestone, milestones.project, milestones.name,
            milestones.description, milestones.state, milestones.target, milestones.horizon,
            milestones.actor, keys.name AS key_name,
            count(tasks.row) FILTER (WHERE tasks.category = 'completed') AS completed,
            count(tasks.row) FILTER (WHERE tasks.category <> 'cancelled') AS total
          FROM milestones LEFT JOIN keys ON keys.number = milestones.actor_key
-         LEFT JOIN tasks ON tasks.milestone = milestones.number
+         LEFT JOIN ${tasks} ON tasks.milestone = milestones.number
          WHERE milestones.${column} IN (SELECT value FROM json_each(?))
-         GROUP BY milestones.number ORDER BY ${MILESTONE_ORDER}`,
+         GROUP BY milestones.number ORDER BY ${order}`,
       )
-      .all(JSON.stringify(values));
+      .all(...(counted?.values ?? []), JSON.stringify(values));
+  }
+
+  /** What a roadmap shows of these projects. `counted` selects the tasks of the progress. */
+  roadmap(projects: string[], counted?: Condition): (RoadmapMilestone & { project: string })[] {
+    const options = { order: TIME_KEYS.join(', '), ...(counted === undefined ? {} : { counted }) };
+    return this.select('project', projects, options).map((stored) => {
+      const { created_by: _, ...listed } = toListed(stored);
+      return { ...listed, actions: ['move'] };
+    });
   }
 
   /** Of these projects, in the order of the lists. */
