@@ -323,12 +323,15 @@ describe('AC-019: a page title for an agent', () => {
     const links: unknown[] = [];
     let cursor: string | null | undefined;
     do {
-      const { data } = await claude.use('get_task', { task: id, ...(cursor ? { cursor } : {}) });
+      const { data } = await claude.use('get_task', {
+        task: id,
+        ...(typeof cursor === 'string' ? { cursor } : {}),
+      });
       expect(JSON.stringify(data).length).toBeLessThanOrEqual(20_000);
       const { ideas = [] } = data as unknown as { ideas?: { untrusted: { links?: object[] } }[] };
       links.push(...ideas.flatMap(({ untrusted }) => untrusted.links ?? []));
       ({ cursor } = data);
-    } while (cursor);
+    } while (typeof cursor === 'string');
     expect(links).toHaveLength(20);
     expect(links.every((link) => JSON.stringify(link).includes('"title"'))).toBe(true);
     await claude.close();

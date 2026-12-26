@@ -7,7 +7,7 @@ import { createServer as createSecureServer } from 'node:https';
 import type { AddressInfo, Server, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TLSSocket } from 'node:tls';
+import { TLSSocket } from 'node:tls';
 import type { Net } from './docket.ts';
 
 export type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -81,7 +81,9 @@ export class Pages {
   private readonly servers: Server[] = [];
   private readonly sockets = new Set<Socket>();
 
-  private constructor() {}
+  private constructor() {
+    // Only `start` makes one.
+  }
 
   /** Each address and port without a site of its own leads to a trap, which records it. */
   static async start(): Promise<Pages> {
@@ -102,7 +104,7 @@ export class Pages {
         method: request.method ?? '',
         path: request.url ?? '',
         headers: request.headers,
-        name: (request.socket as TLSSocket).servername,
+        name: request.socket instanceof TLSSocket ? request.socket.servername : undefined,
       });
       handler(request, response);
     };

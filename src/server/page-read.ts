@@ -31,11 +31,9 @@ async function unless<Result>(signal: AbortSignal, work: Promise<Result>): Promi
     if (signal.aborted) {
       end();
     }
-    void work
-      .then(resolve, reject)
-      .finally(() => {
-        signal.removeEventListener('abort', end);
-      });
+    void work.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', end);
+    });
   });
 }
 

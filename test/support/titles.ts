@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { Docket, type Answer, type Owner } from './docket.ts';
 import { Pages } from './pages.ts';
 
-export interface Link {
+interface Link {
   url: string;
   label: string;
   title: string | null;
@@ -32,7 +32,9 @@ export class World {
 
   /** The pages are set up first, because a server reads an old database at its start. */
   static async start(
-    setUp: (pages: Pages) => Promise<void> = async () => {},
+    setUp: (pages: Pages) => Promise<void> = async () => {
+      // Nothing to set up.
+    },
     options: Parameters<typeof Docket.start>[0] | ((pages: Pages) => object) = {},
   ): Promise<World> {
     const pages = await Pages.start();

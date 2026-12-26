@@ -2,7 +2,7 @@
 // through it once and never goes back (SPEC.md, R-051).
 
 /** The most characters of a title. */
-export const TITLE_LENGTH = 200;
+const TITLE_LENGTH = 200;
 
 /** Their content is text, also where it looks like a tag. */
 const TEXT_ELEMENTS = new Set([

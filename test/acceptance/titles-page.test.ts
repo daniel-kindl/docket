@@ -45,7 +45,9 @@ function send(
 describe('R-051: the limits of a read', () => {
   it('stops after 5 seconds for a head or a body that does not come', async () => {
     await serve({
-      '/head': () => {},
+      '/head': () => {
+        // Never answers.
+      },
       // One byte at a time, so no pause is long.
       '/body': (_request, response) => {
         response.writeHead(200, { 'content-type': 'text/html' });
