@@ -47,6 +47,8 @@ const SHOWN: Record<IdeaState | 'open', string> = {
 };
 
 const TITLE_LENGTH = 200;
+/** What is read of a line for a title. The patterns below are slow on a very long one. */
+const READ_LENGTH = 1_000;
 
 /** A line of Markdown as the reader sees it, without its signs. */
 function plain(line: string): string {
@@ -76,7 +78,7 @@ function plain(line: string): string {
 function firstLine(text: string, links: TaskLink[]): string {
   let line = '';
   for (const part of text.split('\n')) {
-    line = plain(part);
+    line = plain(part.slice(0, READ_LENGTH));
     if (line !== '') {
       break;
     }
