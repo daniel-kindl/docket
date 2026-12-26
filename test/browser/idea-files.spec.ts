@@ -464,3 +464,19 @@ test('R-044: the download of a file is large enough for a finger', async ({
   const place = await link.boundingBox();
   expect(place?.height).toBeGreaterThanOrEqual(44);
 });
+
+test('R-044: the link of a small picture and of one without a preview is large enough for a finger', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await attach(docket, owner, undefined, 'dot.png', await picture(4, 4));
+  await attach(docket, owner, 1, 'wide.png', await picture(8_000, 7_000));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket, '/dump/1');
+  for (const name of ['dot.png', 'wide.png']) {
+    const link = images(page).getByRole('link', { name });
+    const place = await link.boundingBox();
+    expect(place?.height, name).toBeGreaterThanOrEqual(44);
+  }
+});

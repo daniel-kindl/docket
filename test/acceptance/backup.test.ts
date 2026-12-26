@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { pictureOf } from '../support/pictures.ts';
+import { picture, pictureOf } from '../support/pictures.ts';
 
 interface Backup {
   /** The time of the last good copy. */
@@ -208,6 +208,31 @@ it('AC-061: a failure keeps the old copy, is visible, and is tried again', async
   docket.advance(60);
   await copyAt(owner, '2027-01-05T03:00:00.000Z');
   onlyCopy();
+});
+
+it('AC-061: a copy without the preview of a picture is not complete', async () => {
+  const docket = await open();
+  const owner = await docket.login();
+  await copyAt(owner, FIRST);
+  const first = onlyCopy();
+  await owner.post('/api/ideas', { content: 'Harbor' });
+  const path = `${docket.origin}/api/ideas/1/files?name=harbor.png`;
+  const headers = { cookie: owner.cookie, origin: docket.origin };
+  const { file } = (await docket.bytes('POST', path, await picture(20, 10), headers)).json() as {
+    file: number;
+  };
+  const preview = join('idea-files', `${file}.webp`);
+  const away = join(docket.data, 'away.webp');
+  renameSync(join(docket.data, preview), away);
+  docket.advance(17 * 60);
+  await expect
+    .poll(async () => status(owner), { timeout: 10_000 })
+    .toEqual({ at: FIRST, failed: true });
+  expect(onlyCopy()).toBe(first);
+  renameSync(away, join(docket.data, preview));
+  docket.advance(60);
+  await copyAt(owner, '2027-01-05T03:00:00.000Z');
+  expect(existsSync(join(onlyCopy(), preview))).toBe(true);
 });
 
 it('removes only its own old copies, and what a crash left', async () => {
