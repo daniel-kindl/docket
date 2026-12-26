@@ -67,6 +67,7 @@ import { Refusal } from './errors.ts';
 import {
   filterCondition,
   findIdeas,
+  findMilestones,
   findTasks,
   fold,
   join,
@@ -133,6 +134,7 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   checklist: string;
   last_item: number;
   labels: string;
+  milestone: number | null;
   links: string;
   /** Whether an unfinished task must be finished first. */
   blocked: 0 | 1;
@@ -149,7 +151,7 @@ const TASKS = `
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
-    version, checklist, last_item, labels, links, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
+    version, checklist, last_item, labels, links, milestone, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
   FROM tasks
   JOIN projects ON projects.key = tasks.project
   LEFT JOIN keys AS creator ON creator.number = tasks.key
@@ -526,12 +528,15 @@ export class Rules {
           .get(task.project);
         const id = `${task.project}-${number ?? 0}`;
         const checklist = editChecklist(id, { items: [], lastItem: 0 }, task.checklist ?? []);
+        if (task.milestone !== undefined) {
+          this.projects.milestones.checkFor(task.project, task.milestone, 'milestone');
+        }
         this.db
           .prepare(
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
-                actor, key, checklist, last_item, labels, links, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')})`,
+                actor, key, checklist, last_item, labels, links, milestone, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')})`,
           )
           .run(
             id,
@@ -549,6 +554,7 @@ export class Rules {
             checklist.lastItem,
             JSON.stringify(this.spellLabels(task.project, task.labels ?? [])),
             JSON.stringify(uniqueLinks(task.links ?? [])),
+            task.milestone ?? null,
             task.project,
             category,
           );
@@ -761,7 +767,7 @@ export class Rules {
     const save = (
       field: Exclude<
         FieldChange['field'],
-        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests'
+        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests' | 'milestone'
       >,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
@@ -784,6 +790,9 @@ export class Rules {
     }
     if (changes.status !== undefined) {
       this.setStatus(row, changes.status, doer, claim, at);
+    }
+    if (changes.milestone !== undefined) {
+      this.setMilestone(row, changes.milestone, doer, claim, at);
     }
     if (title !== undefined) {
       save('title', title);
@@ -833,6 +842,55 @@ export class Rules {
       }
     }
     return this.findRow(id).version;
+  }
+
+  /** The history keeps the number only, so that a name can change and be deleted. */
+  private setMilestone(
+    row: TaskColumns,
+    number: number | null,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): void {
+    if (number !== null) {
+      const field = 'changes.milestone';
+      this.projects.milestones.checkFor(row.project, number, field, row.id, claim ?? undefined);
+    }
+    if (number === row.milestone) {
+      return;
+    }
+    this.db.prepare('UPDATE tasks SET milestone = ? WHERE id = ?').run(number, row.id);
+    const change = {
+      field: 'milestone' as const,
+      old: String(row.milestone ?? ''),
+      new: String(number ?? ''),
+    };
+    this.recordChange(row.id, change, doer, claim, at);
+  }
+
+  /** Only the owner deletes a milestone. Its tasks stay, and have none after it (R-006). */
+  deleteMilestone(project: string, number: number): boolean {
+    let isGone = false;
+    const remove = (at: string): void => {
+      this.projects.milestones.require(project, number);
+      const tasks = this.db
+        .prepare<[number], string>('SELECT id FROM tasks WHERE milestone = ? ORDER BY row')
+        .pluck()
+        .all(number);
+      for (const id of tasks) {
+        this.saveChanges(this.findRow(id), { milestone: null }, { kind: 'owner' }, null, at);
+      }
+      this.projects.milestones.delete(number);
+      this.db
+        .prepare(
+          `INSERT INTO deletions (kind, project, actor, at) VALUES ('milestone', ?, 'owner', ?)`,
+        )
+        .run(project, at);
+    };
+    this.change(remove, () => {
+      isGone = clearLog(this.db);
+    });
+    return isGone;
   }
 
   /** Changes the status inside the category, which is no move (SPEC.md, R-003). */
@@ -1038,6 +1096,13 @@ export class Rules {
     const questions = this.listQuestions(id);
     const open = questions.find((question) => question.ended_at === null);
     const now = this.now().toISOString();
+    const milestones = this.projects.milestones.choices(row.project);
+    /** By number and the name of now. A deleted one has its number only. */
+    const nameMilestone = (number: string): string => {
+      const found = milestones.find((other) => String(other.milestone) === number);
+      const name = found === undefined ? '' : ` ${found.name}`;
+      return number === '' ? '' : `#${number}${name}`;
+    };
     const changes = this.db
       .prepare<[string], ActorColumns & Omit<StoredChange, 'by'>>(
         `SELECT field, old, new, actor, claim, at, keys.name AS key_name
@@ -1046,8 +1111,8 @@ export class Rules {
       .all(id)
       .map((change) => ({
         field: change.field,
-        old: change.old,
-        new: change.new,
+        old: change.field === 'milestone' ? nameMilestone(change.old) : change.old,
+        new: change.field === 'milestone' ? nameMilestone(change.new) : change.new,
         by: toActor(change),
         at: change.at,
       }));
@@ -1078,6 +1143,12 @@ export class Rules {
       status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
       description: row.description,
+      milestone: milestones.find((other) => other.milestone === row.milestone) ?? null,
+      milestone_choices: milestones.map(({ milestone, name, state }) => ({
+        milestone,
+        name,
+        state,
+      })),
       checklist,
       checked: { done: checklist.filter((item) => item.done).length, total: checklist.length },
       labels: JSON.parse(row.labels) as string[],
@@ -1725,9 +1796,9 @@ export class Rules {
     filter?: Filter | undefined;
     view?: number | undefined;
     sort?: ViewSort | undefined;
-  }): Found & FoundIdeas {
+  }): Found & FoundIdeas & { milestones: number[] } {
     const isLimited = view !== undefined || input.filter !== undefined;
-    const wanted: FindKind[] = kinds ?? (isLimited ? ['task'] : ['task', 'idea']);
+    const wanted: FindKind[] = kinds ?? (isLimited ? ['task'] : ['task', 'milestone', 'idea']);
     const tasks = wanted.includes('task')
       ? findTasks(
           this.db,
@@ -1735,7 +1806,11 @@ export class Rules {
           { now: this.now().toISOString(), days: this.days },
         )
       : { ids: [], opens: null };
-    return { ...tasks, ...findIdeas(this.db, input.query, wanted) };
+    return {
+      ...tasks,
+      milestones: findMilestones(this.db, input.query, wanted),
+      ...findIdeas(this.db, input.query, wanted),
+    };
   }
 
   /** The rows of these tasks, in their order. */

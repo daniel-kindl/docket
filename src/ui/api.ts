@@ -205,7 +205,7 @@ export const queries = {
       queryKey: ['find', query, limit, sort, isArchived],
       queryFn: async () => {
         const kinds: Record<string, string> = isArchived
-          ? { kinds: 'task,idea,archived_idea' }
+          ? { kinds: 'task,milestone,idea,archived_idea' }
           : {};
         const search = new URLSearchParams({ query, limit: String(limit), ...kinds, ...sort });
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;

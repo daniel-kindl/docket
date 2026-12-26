@@ -1105,6 +1105,29 @@ summary .entry {
   outline-offset: -2px;
 }
 
+/* The milestones of a project, each with its progress */
+
+.goal {
+  flex-wrap: wrap;
+}
+
+.goal .progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.goal progress {
+  width: 96px;
+  accent-color: var(--muted);
+}
+
+.about-goal {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* What a project is */
 
 .about {
@@ -1368,6 +1391,7 @@ th {
   }
 
   /* A link is a line of text, which takes no height of its own. */
+  .goal-link,
   .address a {
     display: inline-flex;
     align-items: center;

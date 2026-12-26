@@ -20,10 +20,10 @@ afterAll(async () => {
 
 const valid: Record<string, Record<string, unknown>> = {
   next_task: { project: 'HARB', label: 'l', view: 1 },
-  find: { query: 'q', kinds: ['task'], filter: {}, view: 1, limit: 1, cursor: 'c' },
+  find: { query: 'q', kinds: ['task', 'milestone'], filter: {}, view: 1, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: {
-    tasks: [{ project: 'HARB', title: 'T', description: 'D', idea: 1 }],
+    tasks: [{ project: 'HARB', title: 'T', description: 'D', milestone: 1, idea: 1 }],
     request_id: 'q',
   },
   annotate_idea: {
@@ -100,12 +100,22 @@ const valid: Record<string, Record<string, unknown>> = {
   },
   update_task: {
     task: 'HARB-1',
-    changes: { priority: 'low', ideas: [1] },
+    changes: { priority: 'low', milestone: 1, ideas: [1] },
     version: 1,
     claim_id: 'c',
     request_id: 'q',
   },
   get_idea: { idea: 1, cursor: 'c' },
+  save_milestone: {
+    milestone: 1,
+    project: 'HARB',
+    name: 'N',
+    description: 'D',
+    state: 'reached',
+    target: '2027-01-31',
+    horizon: 'now',
+    request_id: 'q',
+  },
   save_idea: {
     idea: 1,
     version: 1,
@@ -142,6 +152,7 @@ const required: Record<string, string[]> = {
   get_idea: ['idea'],
   annotate_idea: ['idea'],
   save_idea: [],
+  save_milestone: [],
 };
 
 describe('AC-009 in part: the tools of this version', () => {

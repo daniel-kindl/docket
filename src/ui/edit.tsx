@@ -10,6 +10,7 @@ interface Fields {
   description: string;
   priority: string;
   due: string;
+  milestone: string;
   labels: string;
   blocked_by: string;
   pull_requests: string;
@@ -34,6 +35,7 @@ function toFields(task: Task): Fields {
     description: task.description,
     priority: task.priority,
     due: task.due ?? '',
+    milestone: String(task.milestone?.milestone ?? ''),
     labels: task.labels.join(', '),
     blocked_by: task.blocked_by.map(({ id }) => id).join(', '),
     pull_requests: task.pull_requests
@@ -373,6 +375,18 @@ function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Eleme
         </Field>
         <Field label="Due date" type="date" required={false} {...field('due')} />
       </div>
+      {task.milestone_choices.length > 0 && (
+        <Field label="Milestone" name="milestone">
+          <select {...field('milestone')}>
+            <option value="">None</option>
+            {task.milestone_choices.map(({ milestone, name }) => (
+              <option key={milestone} value={milestone}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Labels" required={false} placeholder="map, night" {...field('labels')} />
       <Field
         label="Blocked by"

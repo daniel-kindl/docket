@@ -115,6 +115,13 @@ const BLOCKERS = 50;
 const MOST_RELATED = 50;
 const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
 
+/** When a milestone without a target date is meant to be reached. */
+const HORIZONS = ['now', 'next', 'later'] as const;
+export type Horizon = (typeof HORIZONS)[number];
+const MILESTONE_STATES = ['open', 'reached'] as const;
+export type MilestoneState = (typeof MILESTONE_STATES)[number];
+const milestoneNumber = z.int().positive().describe('Number of a milestone, from list_projects');
+const horizon = z.enum(HORIZONS);
 const workspaceNumber = z.int().positive().describe('Number of the workspace');
 const projectName = name(100);
 const position = z
@@ -186,6 +193,59 @@ function checkWorkspace(
   }
 }
 
+/** A milestone has one of a target date and a horizon, and the one that is given wins. */
+function checkWhen(
+  { target, horizon: group }: { target?: unknown; horizon?: unknown },
+  context: z.RefinementCtx,
+): void {
+  const add = (path: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [path], message });
+  };
+  if (typeof target === 'string' && typeof group === 'string') {
+    add('horizon', 'cannot come with a target date. A milestone has one of them');
+  } else if (target === null && typeof group !== 'string') {
+    add('target', 'can only be null with a horizon, which replaces it');
+  } else if (group === null && typeof target !== 'string') {
+    add('horizon', 'can only be null with a target date, which replaces it');
+  }
+}
+
+interface MilestoneInput {
+  milestone?: unknown;
+  project?: unknown;
+  name?: unknown;
+  description?: unknown;
+  state?: unknown;
+  target?: unknown;
+  horizon?: unknown;
+}
+
+/** A new milestone needs a project, a name and a time. Its project never changes. */
+function checkMilestone(input: MilestoneInput, context: z.RefinementCtx): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  checkWhen(input, context);
+  const { milestone, project, name, description, state, target, horizon: group } = input;
+  if (milestone === undefined) {
+    for (const [field, value] of Object.entries({ project, name })) {
+      if (value === undefined) {
+        add(field, 'is required for a new milestone');
+      }
+    }
+    if ((target ?? group) === undefined) {
+      add('target', 'or horizon is required for a new milestone');
+    }
+    return;
+  }
+  if (project !== undefined) {
+    add('project', 'never changes, so leave it out of an edit');
+  }
+  if ([name, description, state, target, group].every((value) => value === undefined)) {
+    add('milestone', 'must come with at least one field to change');
+  }
+}
+
 const statusNumber = z.int().positive().describe('Number of the status');
 const statusName = name(50);
 const category = z.enum(CATEGORIES);
@@ -222,6 +282,7 @@ const newTask = z.strictObject({
   priority: z.enum(PRIORITIES).optional().describe('Default: normal'),
   labels: labels.optional(),
   due: dueDate.optional(),
+  milestone: milestoneNumber.optional().describe('A milestone of the same project'),
   blocked_by: z.array(taskId).max(BLOCKERS).optional(),
   links: links.optional(),
 });
@@ -276,6 +337,7 @@ const changes = z.strictObject({
   priority: z.enum(PRIORITIES).nullable().optional(),
   labels: labels.nullable().optional().describe('The whole list'),
   due: dueDate.nullable().optional(),
+  milestone: milestoneNumber.nullable().optional().describe('A milestone of the same project'),
   blocked_by: z.array(taskId).max(BLOCKERS).nullable().optional().describe('The whole list of IDs'),
   links: links.nullable().optional().describe('The whole list'),
   ideas: z
@@ -583,7 +645,7 @@ function checkView(input: ViewInput, context: z.RefinementCtx): void {
 }
 
 /** What `find` can look for. An archived item is found only on request (SPEC.md, R-048). */
-const FIND_KINDS = ['task', 'idea', 'archived_idea'] as const;
+const FIND_KINDS = ['task', 'milestone', 'idea', 'archived_idea'] as const;
 export type FindKind = (typeof FIND_KINDS)[number];
 const kinds = z.array(z.enum(FIND_KINDS)).min(1).max(10);
 
@@ -598,7 +660,7 @@ function checkKinds(
       code: 'custom',
       path: ['kinds'],
       message:
-        'can only be task with filter or view. Leave out idea and archived_idea, or leave out filter and view',
+        'can only be task with filter or view. Leave out milestone, idea and archived_idea, or leave out filter and view',
     });
   }
 }
@@ -611,11 +673,13 @@ export const toolInputs = {
   }),
   find: z
     .strictObject({
-      query: query.optional().describe('Words of tasks or of items of the Dump, or a task ID'),
+      query: query
+        .optional()
+        .describe('Words of tasks, milestones or items of the Dump, or a task ID'),
       kinds: kinds
         .optional()
         .describe(
-          'What to find. Default: task and idea, with filter or view task. archived_idea finds archived items',
+          'What to find. Default: task, milestone and idea, with filter or view task. archived_idea finds archived items',
         ),
       filter: filter.optional(),
       view: viewNumber
@@ -798,6 +862,21 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkView),
+  save_milestone: z
+    .strictObject({
+      milestone: milestoneNumber.optional().describe('To edit it. Without it, a new one'),
+      project: projectKey.optional().describe('Only for a new milestone. It never changes'),
+      name: projectName.optional(),
+      description: projectDescription.nullable().optional().describe('Markdown. null clears it'),
+      state: z.enum(MILESTONE_STATES).optional().describe('Default: open'),
+      target: dueDate.nullable().optional().describe('The target date. It replaces the horizon'),
+      horizon: horizon
+        .nullable()
+        .optional()
+        .describe('When it has no target date. It replaces one'),
+      request_id: requestId,
+    })
+    .superRefine(checkMilestone),
   get_idea: z.strictObject({ idea: ideaNumber, cursor: listCursor }),
   annotate_idea: z
     .strictObject({
@@ -1042,10 +1121,34 @@ export const webInputs = {
       path: ['name'],
       error: 'or position is required',
     }),
+  // A form sends an empty text for a time that it does not have.
+  newMilestone: z
+    .strictObject({
+      name: projectName,
+      description: projectDescription.optional(),
+      target: z.preprocess(emptyAs(undefined), dueDate.optional()),
+      horizon: z.preprocess(emptyAs(undefined), horizon.optional()),
+    })
+    .superRefine((input, context) => {
+      checkMilestone({ ...input, project: true }, context);
+    }),
+  milestoneEdit: z
+    .strictObject({
+      name: projectName.optional(),
+      description: projectDescription.optional(),
+      state: z.enum(MILESTONE_STATES).optional(),
+      target: z.preprocess(emptyAs(undefined), dueDate.optional()),
+      horizon: z.preprocess(emptyAs(undefined), horizon.optional()),
+    })
+    .superRefine(checkWhen)
+    .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
+      error: 'must name at least one field',
+    }),
   /** Where the tasks of a removed status go. */
   statusRemoval: z.strictObject({ target: z.preprocess(fromForm, statusNumber.optional()) }),
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
+    milestone: z.preprocess(fromForm, milestoneNumber.optional()),
   }),
   edit: z
     .strictObject({
@@ -1057,6 +1160,10 @@ export const webInputs = {
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
         pull_requests: z.preprocess(splitList, changes.shape.pull_requests),
         status: z.preprocess(fromForm, changes.shape.status),
+        milestone: z.preprocess(
+          (value) => (value === '' ? null : fromForm(value)),
+          changes.shape.milestone,
+        ),
       }),
     })
     .refine(hasChange, NO_CHANGE)
@@ -1142,6 +1249,9 @@ export interface FindPage {
   opens: string | null;
   /** The sort that the request asked for. */
   sort: ViewSort | null;
+  /** The found milestones, at most as many as the limit, and all of them. */
+  milestones: ListedMilestone[];
+  milestones_total: number;
   /** The found items of the Dump, the newest first, at most as many as the limit. */
   ideas: IdeaRow[];
   /** All found items that are not archived, and all archived ones. */
@@ -1339,6 +1449,7 @@ export interface FieldChange {
     | 'priority'
     | 'labels'
     | 'due'
+    | 'milestone'
     | 'blocked_by'
     | 'links'
     | 'ideas'
@@ -1470,6 +1581,30 @@ export interface LinkedIdea extends IdeaContent {
   state: IdeaState;
 }
 
+/** A milestone as a task of it shows it. */
+export interface TaskMilestone {
+  milestone: number;
+  name: string;
+  state: MilestoneState;
+  /** One of the two is null. */
+  target: string | null;
+  horizon: Horizon | null;
+}
+
+/** A milestone as the list of the projects and the search show it. */
+export interface ListedMilestone extends TaskMilestone {
+  project: string;
+  /** The Completed tasks, out of all that are not Cancelled. */
+  progress: { completed: number; total: number };
+  created_by: Actor;
+}
+
+/** A milestone on the page of its project. */
+export interface ProjectMilestone extends ListedMilestone {
+  description: string;
+  actions: 'delete'[];
+}
+
 /** Another task that this one waits for, or that waits for this one. */
 export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
@@ -1484,6 +1619,9 @@ export interface Task extends TaskRow {
   checked: { done: number; total: number };
   labels: string[];
   links: TaskLink[];
+  milestone: TaskMilestone | null;
+  /** The milestones that it can have. */
+  milestone_choices: Pick<TaskMilestone, 'milestone' | 'name' | 'state'>[];
   /** The items of the Dump that are linked with it. */
   ideas: LinkedIdea[];
   pull_requests: PullRequest[];
@@ -1704,7 +1842,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
-  kind: 'task' | 'project' | 'workspace' | 'view' | 'idea' | 'idea_file';
+  kind: 'task' | 'milestone' | 'project' | 'workspace' | 'view' | 'idea' | 'idea_file';
   by: Actor;
   at: string;
 }
@@ -1723,6 +1861,8 @@ export interface ProjectPage {
   actions: StructureAction[];
   /** In the order of the categories. */
   statuses: ProjectStatus[];
+  /** The open ones first, by target date, then Now, Next and Later. */
+  milestones: ProjectMilestone[];
   tasks: TaskRow[];
   /** The items of the Dump that agents related to it (R-050). */
   ideas: RelatedIdea[];

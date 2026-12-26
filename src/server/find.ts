@@ -13,6 +13,7 @@ import {
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
+import { MILESTONE_ORDER } from './milestones.ts';
 import { WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
@@ -52,6 +53,8 @@ export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition
 /** The rows of each index that have a word. */
 const TASKS_WITH_WORD = 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)';
 const IDEAS_WITH_WORD = 'ideas.number IN (SELECT idea FROM idea_search WHERE idea_search MATCH ?)';
+const MILESTONES_WITH_WORD = `milestones.number IN (
+  SELECT rowid FROM milestone_search WHERE milestone_search MATCH ?)`;
 
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
@@ -381,6 +384,33 @@ export function findTasks(
     .pluck()
     .all(...values, ...(sorted === null ? [named] : []));
   return { ids, opens: ids.includes(named) ? named : null };
+}
+
+/**
+ * The numbers of the milestones that have each word of the query, or of all, in the order of the
+ * lists. One of an archived project is left out, as its tasks are.
+ */
+export function findMilestones(
+  db: Db,
+  query: string | undefined,
+  kinds: readonly FindKind[],
+): number[] {
+  if (!kinds.includes('milestone')) {
+    return [];
+  }
+  const { where, values } = join(
+    [
+      ...(query === undefined ? [] : [textCondition(query, MILESTONES_WITH_WORD)]),
+      { where: `milestones.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] },
+    ],
+    'AND',
+  );
+  return db
+    .prepare<(string | number)[], number>(
+      `SELECT number FROM milestones WHERE ${where} ORDER BY ${MILESTONE_ORDER}`,
+    )
+    .pluck()
+    .all(...values);
 }
 
 export interface FoundIdeas {
