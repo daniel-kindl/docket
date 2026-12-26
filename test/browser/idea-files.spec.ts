@@ -563,3 +563,64 @@ test('a refusal is visible also when the owner closed the dialog during the save
   await alert.getByRole('button', { name: 'Close' }).click();
   await expect(alert).toBeHidden();
 });
+
+test('a refusal from before the owner closed the dialog is visible too', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route(/\/files\?name=good/, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('Papers');
+  await give(dialog.getByLabel('Idea'), 'drop', [
+    paper('empty.pdf', Buffer.alloc(0)),
+    paper('good.pdf'),
+  ]);
+  // The second upload starts only after the page knows the refusal of the first one.
+  const second = page.waitForRequest(/\/files\?name=good/);
+  await save(page);
+  await second;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  resolve(undefined);
+  const alert = main(page).getByRole('alert');
+  await expect(alert).toContainText('empty.pdf: The file is empty.');
+  await expect(alert).not.toContainText('good.pdf');
+});
+
+test('an idea that is not saved after the owner closed the dialog says so', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    await promise;
+    await route.abort();
+  });
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('Papers');
+  await give(dialog.getByLabel('Idea'), 'drop', [paper('good.pdf')]);
+  const sent = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/ideas'),
+  );
+  await save(page);
+  await sent;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  resolve(undefined);
+  await expect(main(page).getByRole('alert')).toContainText(
+    'The idea was not saved. Docket does not answer.',
+  );
+  // Its text waits for the next try.
+  await openDialog(page);
+  await expect(dialog.getByLabel('Idea')).toHaveValue('Papers');
+});
