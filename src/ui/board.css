@@ -169,25 +169,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-.hidden-text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.choices {
-  display: grid;
-  gap: 8px;
-}
-
-.choices .button {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
 @media (max-width: 800px) {
   .board-column {
     flex: 0 0 min(328px, 100% - 80px);

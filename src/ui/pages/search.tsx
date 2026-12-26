@@ -2,20 +2,28 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useLocation, useSearch } from 'wouter';
-import { client, queries } from '../api.ts';
-import { FIRST_TASKS, Pending, TaskResults } from '../parts.tsx';
+import { client, queries, sortIn } from '../api.ts';
+import { FIRST_TASKS, Pending } from '../parts.tsx';
+import { TaskResults } from '../results.tsx';
 
 /** A search starts after this pause in the typing. */
 const PAUSE = 200;
 
-const pathOf = (query: string): string =>
-  query.trim() === '' ? '/search' : `/search?${new URLSearchParams({ q: query }).toString()}`;
+/** The query first, then the sort, which stays while the owner types. */
+function pathOf(query: string, search: string): string {
+  const params = new URLSearchParams({
+    ...(query.trim() === '' ? {} : { q: query }),
+    ...sortIn(search),
+  }).toString();
+  return params === '' ? '/search' : `/search?${params}`;
+}
 
 function Results({ query }: { query: string }): JSX.Element | null {
   const [more, setMore] = useState({ query, limit: FIRST_TASKS });
   const limit = more.query === query ? more.limit : FIRST_TASKS;
+  const sort = sortIn(useSearch());
   const { data, error } = useQuery({
-    ...queries.find(query, limit),
+    ...queries.find(query, limit, sort),
     enabled: query !== '',
     // The list of the text before stays until the new one is there.
     placeholderData: keepPreviousData,
@@ -31,6 +39,7 @@ function Results({ query }: { query: string }): JSX.Element | null {
           tasks={data.tasks}
           total={data.total}
           limit={limit}
+          sort={data.sort}
           onMore={(next) => {
             setMore({ query, limit: next });
           }}
@@ -42,7 +51,8 @@ function Results({ query }: { query: string }): JSX.Element | null {
 
 export function SearchPage(): JSX.Element {
   const [, navigate] = useLocation();
-  const query = new URLSearchParams(useSearch()).get('q') ?? '';
+  const search = useSearch();
+  const query = new URLSearchParams(search).get('q') ?? '';
   const [text, setText] = useState(query);
   const [written, setWritten] = useState(query);
   // Another link or the history changed the address.
@@ -68,14 +78,14 @@ export function SearchPage(): JSX.Element {
       return undefined;
     }
     const timer = window.setTimeout(() => {
-      const path = pathOf(text);
+      const path = pathOf(text, search);
       setWritten(new URLSearchParams(path.split('?')[1]).get('q') ?? '');
       navigate(path, { replace: true });
     }, PAUSE);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [text, query, navigate]);
+  }, [text, query, search, navigate]);
 
   /** Opens the task that the text names by its ID, without a wait for the pause. */
   const open = async (): Promise<void> => {
@@ -85,7 +95,7 @@ export function SearchPage(): JSX.Element {
     // A refusal shows in the list, which asks for the same text.
     const found = await client.query(queries.find(text.trim(), 1)).catch(() => null);
     if (latestRef.current === text && found !== null && found.opens !== null) {
-      navigate(pathOf(text), { replace: true });
+      navigate(pathOf(text, search), { replace: true });
       navigate(`/tasks/${found.opens}`);
     }
   };
