@@ -16,6 +16,8 @@ import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { FileStore, NewFile } from './images.ts';
 import type { Change } from './projects.ts';
+import { cutTitle } from './title.ts';
+import { syncTitles, withTitles } from './titles.ts';
 import { toActor } from './view.ts';
 
 interface Row {
@@ -30,6 +32,8 @@ interface Row {
   claim: number | null;
   files: number;
   first_file: string | null;
+  /** The title of the page of the first link. */
+  first_title: string | null;
 }
 
 interface FileRow extends Omit<IdeaFile, 'by' | 'preview'> {
@@ -49,7 +53,9 @@ const IDEAS = `
     keys.name AS key_name, claim,
     (SELECT count(*) FROM idea_files WHERE idea = ideas.number) AS files,
     (SELECT name FROM idea_files WHERE idea = ideas.number ORDER BY idea_files.number LIMIT 1)
-      AS first_file
+      AS first_file,
+    (SELECT title FROM idea_titles
+      WHERE idea = ideas.number AND url = ideas.links ->> '$[0].url') AS first_title
   FROM ideas LEFT JOIN keys ON keys.number = ideas.key`;
 
 /** The items that each choice of the list shows. */
@@ -67,7 +73,6 @@ const FILES = `
 
 /** The most files that an item has (SPEC.md, R-047). */
 const MOST_FILES = 20;
-const TITLE_LENGTH = 200;
 /** What is read of a line for a title. The patterns below are slow on a very long one. */
 const READ_LENGTH = 1_000;
 
@@ -95,16 +100,11 @@ function plain(line: string): string {
   );
 }
 
-/** No character is cut in two. */
-function cut(title: string): string {
-  return title
-    .slice(0, TITLE_LENGTH)
-    .replace(/[\uD800-\uDBFF]$/, '')
-    .trim();
-}
-
-/** The first line with text, else the address of the first link without its scheme. */
-function firstLine(text: string, links: TaskLink[]): string {
+/**
+ * The first line with text, else the title of the first link, else its address without its
+ * scheme.
+ */
+function firstLine(text: string, links: TaskLink[], firstTitle: string | null): string {
   let line = '';
   for (const part of text.split('\n')) {
     line = plain(part.slice(0, READ_LENGTH));
@@ -113,17 +113,17 @@ function firstLine(text: string, links: TaskLink[]): string {
     }
   }
   if (line === '') {
-    line = links[0]?.url.replace(/^https?:\/\//i, '') ?? '';
+    line = firstTitle ?? links[0]?.url.replace(/^https?:\/\//i, '') ?? '';
   }
-  return cut(line);
+  return cutTitle(line);
 }
 
 const readLinks = (links: string): TaskLink[] => JSON.parse(links) as TaskLink[];
 
 /** An item with files only has the name of its first file as its title. */
 function titleOf(row: Row): string {
-  const line = firstLine(row.text, readLinks(row.links));
-  return line === '' ? cut(row.first_file ?? '') : line;
+  const line = firstLine(row.text, readLinks(row.links), row.first_title);
+  return line === '' ? cutTitle(row.first_file ?? '') : line;
 }
 
 const toFile = ({ actor, key_name, claim, preview, ...file }: FileRow): IdeaFile => ({
@@ -219,7 +219,7 @@ export class Ideas {
 
   page(number: number): IdeaPage {
     const row = this.find(number);
-    const links = readLinks(row.links);
+    const links = withTitles(this.db, number, readLinks(row.links));
     return {
       number,
       state: row.state,
@@ -244,7 +244,12 @@ export class Ideas {
          ORDER BY ideas.number`,
       )
       .all(task)
-      .map(({ number, state, text, links }) => ({ number, state, text, links: readLinks(links) }));
+      .map(({ number, state, text, links }) => ({
+        number,
+        state,
+        text,
+        links: withTitles(this.db, number, readLinks(links)),
+      }));
   }
 
   create(text: string, links: TaskLink[]): number {
@@ -360,7 +365,9 @@ export class Ideas {
          VALUES (?, ?, 1, 'owner', ?)`,
       )
       .run(text, links, at);
-    return Number(lastInsertRowid);
+    const number = Number(lastInsertRowid);
+    syncTitles(this.db, number, links);
+    return number;
   }
 
   /** Keeps what was before. The same value changes nothing. Returns the version. */
@@ -406,6 +413,7 @@ export class Ideas {
       this.db
         .prepare('UPDATE ideas SET text = ?, links = ?, version = ? WHERE number = ?')
         .run(text, links, row.version + 1, number);
+      syncTitles(this.db, number, links);
       return row.version + 1;
     });
   }
@@ -452,6 +460,7 @@ export class Ideas {
         this.db.prepare('DELETE FROM idea_tasks WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_versions WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_files WHERE idea = ?').run(number);
+        this.db.prepare('DELETE FROM idea_titles WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM ideas WHERE number = ?').run(number);
         this.recordDeletion('idea', at);
       },

@@ -1212,6 +1212,9 @@ interface IdeaContent {
 /** What a refused edit of an item answers. */
 export type CurrentIdea = IdeaContent & { version: number };
 
+/** A link of an item with the title of its page, which comes from anywhere. */
+export type IdeaLink = TaskLink & { title: string | null };
+
 interface IdeaRow {
   number: number;
   /** The first line with text, or else the first address. */
@@ -1253,6 +1256,7 @@ export interface IdeaFile {
 }
 
 export interface IdeaPage extends CurrentIdea {
+  links: IdeaLink[];
   number: number;
   state: IdeaState;
   created_by: Actor;
@@ -1272,6 +1276,7 @@ export interface IdeaPage extends CurrentIdea {
 
 /** An item as a task that is linked with it has it. */
 export interface LinkedIdea extends IdeaContent {
+  links: IdeaLink[];
   number: number;
   state: IdeaState;
 }

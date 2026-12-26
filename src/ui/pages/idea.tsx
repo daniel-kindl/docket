@@ -26,8 +26,9 @@ import { QuickTaskForm } from '../quick.tsx';
 const toRows = (idea: CurrentIdea): LinkRow[] =>
   idea.links.map((link, index) => ({ ...link, row: `link-${index}` }));
 
-const toLinks = (rows: LinkRow[]): CurrentIdea['links'] =>
-  rows.map(({ url, label }) => ({ url, label }));
+/** Only what an edit sends. */
+const toLinks = (links: CurrentIdea['links']): CurrentIdea['links'] =>
+  links.map(({ url, label }) => ({ url, label }));
 
 const isSame = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
@@ -46,7 +47,7 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
   const newRow = (): string => `new-${++rowRef.current}`;
 
   const hasText = text !== base.text;
-  const hasLinks = !isSame(toLinks(links), base.links);
+  const hasLinks = !isSame(toLinks(links), toLinks(base.links));
 
   /** Takes over what the owner did not change, and shows the rest next to it. */
   const merge = (now: CurrentIdea): void => {
