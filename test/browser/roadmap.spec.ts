@@ -536,3 +536,63 @@ test('a change of an agent counts after a move of the owner', async ({ page, doc
   await agent.use('save_milestone', { milestone: number, horizon: 'next' });
   await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
 });
+
+// The styles of the board are loaded on a view, and after a board was open.
+for (const from of ['view', 'board'] as const) {
+  test(`on a phone, each move button is on its card, coming from a ${from}`, async ({
+    browser,
+    docket,
+    owner,
+    agent,
+  }) => {
+    await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+    await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+    await owner.post('/api/views', { name: 'Plan', scope: 'all', layout: 'roadmap' });
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 800 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    if (from === 'view') {
+      await open(page, docket, '/views/1');
+    } else {
+      await open(page, docket, '/board');
+      await expect(page.getByRole('region', { name: 'Ready', exact: true })).toBeVisible();
+      await page.getByRole('navigation').getByRole('button', { name: 'More' }).tap();
+      await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Roadmap' }).tap();
+    }
+    for (const name of ['Pier', 'Quay']) {
+      const own = await card(page, name).boundingBox();
+      const move = await page.getByRole('button', { name: `Move ${name}` }).boundingBox();
+      expect(move?.x).toBeGreaterThanOrEqual(own?.x ?? 0);
+      expect(move?.y).toBeGreaterThanOrEqual(own?.y ?? 0);
+      expect((move?.x ?? 0) + (move?.width ?? 0)).toBeLessThanOrEqual(
+        (own?.x ?? 0) + (own?.width ?? 0),
+      );
+      expect((move?.y ?? 0) + (move?.height ?? 0)).toBeLessThanOrEqual(
+        (own?.y ?? 0) + (own?.height ?? 0),
+      );
+    }
+    const overflow = await page.evaluate(() =>
+      [...document.querySelectorAll('html, main')].map(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    );
+    expect(overflow).toEqual([0, 0]);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const controls = [
+      ...(await page.getByRole('main').getByRole('button').all()),
+      ...(await page.getByRole('main').getByRole('link').all()),
+    ];
+    for (const control of controls) {
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole('button', { name: 'Move Quay' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Move Quay' });
+    await dialog.getByLabel('When').selectOption({ label: 'Now' });
+    await dialog.getByRole('button', { name: 'Save' }).tap();
+    await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
+    await context.close();
+  });
+}

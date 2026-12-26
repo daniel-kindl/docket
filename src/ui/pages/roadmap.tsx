@@ -166,7 +166,7 @@ function Milestone({
       {canMove && (
         <button
           type="button"
-          className="move"
+          className="goal-move"
           data-move={number}
           aria-label={`Move ${name}`}
           onClick={onMove}
@@ -426,7 +426,7 @@ export function RoadmapView({ roadmap }: { roadmap: Roadmap }): JSX.Element {
     };
     area.addEventListener('scroll', measure, { passive: true });
     window.addEventListener('resize', measure);
-    return combine(followEdge(area), () => {
+    return combine(followEdge(area, { vertical: true }), () => {
       area.removeEventListener('scroll', measure);
       window.removeEventListener('resize', measure);
     });

@@ -8,7 +8,7 @@ const EDGE = 40;
 const SCROLL_SPEED = 450;
 
 /** Scrolls an area while a card is held at its edge. For a mouse, the browser does this. */
-export function followEdge(area: HTMLElement): () => void {
+export function followEdge(area: HTMLElement, { vertical = false } = {}): () => void {
   let point: { x: number; y: number } | undefined;
   let frame = 0;
   let last = 0;
@@ -24,7 +24,7 @@ export function followEdge(area: HTMLElement): () => void {
       return value < start + EDGE ? -distance : 0;
     };
     if (point !== undefined) {
-      area.scrollBy(toward(point.x, left, right), toward(point.y, top, bottom));
+      area.scrollBy(toward(point.x, left, right), vertical ? toward(point.y, top, bottom) : 0);
     }
     frame = requestAnimationFrame(step);
   };

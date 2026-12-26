@@ -165,7 +165,7 @@
   font-size: 12px;
 }
 
-.goal-card .move {
+.goal-card .goal-move {
   display: inline-grid;
   grid-row: 1;
   grid-column: 2;
@@ -179,11 +179,11 @@
   color: var(--muted);
 }
 
-.goal-card .move:hover {
+.goal-card .goal-move:hover {
   background: var(--hover);
 }
 
-.goal-card .move svg {
+.goal-card .goal-move svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -211,7 +211,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .goal-card .move {
+  .goal-card .goal-move {
     width: 44px;
     height: 44px;
   }
