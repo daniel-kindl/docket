@@ -380,6 +380,40 @@ test('a second move counts while the first one waits for its answer', async ({
   await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
 });
 
+test('a refusal of a move that a later one replaced says nothing', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await open(page, docket);
+  const first = Promise.withResolvers<undefined>();
+  let sent = 0;
+  await page.route(MOVE, async (route) => {
+    sent += 1;
+    if (sent > 1) {
+      await route.continue();
+      return;
+    }
+    await first.promise;
+    await route.fulfill({
+      status: 403,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'not_allowed', message: 'The tide is out.' } }),
+    });
+  });
+  await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
+  await drag(page, 'HARB-1 Open', day(page, '21 Jan 2027'));
+  await expect(announced(page, 'HARB-1 moved to 21 Jan 2027')).toBeAttached();
+  const refused = page.waitForResponse((response) => response.status() === 403);
+  first.resolve(undefined);
+  await refused;
+  await owner.task('HARB', 'Later', '', { due: '2027-01-22' });
+  await expect(day(page, '22 Jan 2027').getByRole('listitem')).toHaveCount(1);
+  await expect(day(page, '21 Jan 2027').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('an error of the server is shown', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'A task');
   await page.route('**/api/calendar', async (route) => {
