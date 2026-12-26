@@ -82,3 +82,21 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Hold a card at the side to reach the other columns     | Did not scroll at first. Works after Docket scrolls the board                                |
 | Drop on Done                                           | The card goes back, and the page says why                                                    |
 | Swipe scrolls the column, a tap opens the task         | Works                                                                                        |
+
+## 2026-12-26: AC-062, the speed on the home server
+
+- Docket: commit `9302431`, as a second container next to the real one, with its own data. The server has 2 CPU cores and a hard disk.
+- Data: 5,000 tasks, 50,000 comments and 1,000 Dump items, made with `npm run real:speed -- fill` on a desktop and copied. The database has 78 MB.
+- The calls and the browser (Chromium of Playwright 1.66.1) ran on a desktop on the LAN, through an SSH tunnel.
+
+| Tool            | Calls under 300 ms | Median | 190th of 200 | Slowest |
+| --------------- | ------------------ | ------ | ------------ | ------- |
+| `get_task`      | 200 of 200         | 7 ms   | 12 ms        | 29 ms   |
+| `find`          | 200 of 200         | 6 ms   | 7 ms         | 12 ms   |
+| `list_projects` | 200 of 200         | 11 ms  | 15 ms        | 21 ms   |
+| `next_task`     | 200 of 200         | 42 ms  | 67 ms        | 149 ms  |
+
+- The board with 200 cards, five times, each without a cache: all cards after 0.87 to 0.90 s, and one card dragged to another column after 1.04 to 1.07 s. The limit is 2 s.
+- Memory: 254 MB at most (`VmHWM` of 247,560 KiB) during these calls. The limit is 512 MB.
+- With an earlier filling, one agent had cancelled 2,500 tasks. `/api/home` lists the tasks that agents cancelled in the last 7 days, all of them and complete, so it took 4.7 s, and the board 9.6 s. The filling cancels them as the owner now.
+- The first filling in the container failed with "disk I/O error", which #40 repaired.
