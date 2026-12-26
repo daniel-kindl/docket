@@ -9,15 +9,16 @@ import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
 import {
   ActorLabel,
+  AddedList,
   DeletePart,
   DialogButton,
   Field,
   FormEnd,
   Images,
-  LinkedTasks,
   Links,
   Markdown,
   Pending,
+  RelatedIdeas,
   SendForm,
   Time,
 } from '../parts.tsx';
@@ -393,6 +394,40 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
   );
 }
 
+/** What agents added, apart from the original (SPEC.md, R-050). */
+function Additions({ idea }: { idea: Idea }): JSX.Element {
+  return (
+    <>
+      <AddedList title="Tags" items={idea.tags} itemKey={({ tag }) => tag}>
+        {({ tag }) => <span className="tag">{tag}</span>}
+      </AddedList>
+      <AddedList title="Notes" items={idea.notes} itemKey={({ text }) => text}>
+        {({ text }) => <Markdown text={text} />}
+      </AddedList>
+      <AddedList title="Tasks" items={idea.tasks} itemKey={({ id }) => id}>
+        {({ id, title, status }) => (
+          <span className="related">
+            <Link href={`/tasks/${id}`}>
+              {id} {title}
+            </Link>
+            <span className="muted">{status.name}</span>
+          </span>
+        )}
+      </AddedList>
+      <AddedList title="Projects" items={idea.projects} itemKey={({ key }) => key}>
+        {({ key, name }) => (
+          <span className="related">
+            <Link href={`/projects/${key}`}>
+              {key} {name}
+            </Link>
+          </span>
+        )}
+      </AddedList>
+      <RelatedIdeas ideas={idea.ideas} />
+    </>
+  );
+}
+
 export function IdeaPage({ number }: { number: string }): JSX.Element {
   const { data: idea, error } = useQuery(queries.idea(number));
   // An item that was deleted a moment ago is still in the memory of the page.
@@ -413,7 +448,7 @@ export function IdeaPage({ number }: { number: string }): JSX.Element {
         {idea.text !== '' && <Markdown text={idea.text} />}
         {idea.links.length > 0 && <Links links={idea.links} />}
         <Files idea={idea} />
-        <LinkedTasks title="Tasks" tasks={idea.tasks} />
+        <Additions idea={idea} />
         {idea.versions.length > 0 && <Versions idea={idea} />}
         <span className="fact muted">
           Created by <ActorLabel actor={idea.created_by} /> <Time at={idea.created_at} />

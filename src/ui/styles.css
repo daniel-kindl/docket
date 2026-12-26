@@ -758,6 +758,42 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 
+/* What agents added to an item of the Dump. */
+.added {
+  display: grid;
+  gap: 8px;
+  max-width: 68ch;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.added li {
+  min-width: 0;
+}
+
+.tag {
+  padding: 0 4px;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+@media (pointer: coarse) {
+  .related a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .pulls {
   display: grid;
   gap: 8px;

@@ -15,6 +15,7 @@ import {
   type Handover,
   type Home,
   type IdeaFile,
+  type IdeaState,
   type Image,
   type LinkedTask,
   type OwnerAction,
@@ -403,6 +404,9 @@ export class Rules {
       (work, finish) => this.change(work, finish),
       () => this.now().toISOString(),
       ideaFiles,
+      (id, change, doer, claim, at) => {
+        this.recordChange(id, change, doer, claim, at);
+      },
     );
   }
 
@@ -493,7 +497,11 @@ export class Rules {
       .prepare<[string], TaskColumns>(`${TASKS} WHERE tasks.project = ? ORDER BY tasks.row DESC`)
       .all(key);
     const now = this.now().toISOString();
-    return { ...page, tasks: tasks.map((task) => toRow(task, now)) };
+    return {
+      ...page,
+      tasks: tasks.map((task) => toRow(task, now)),
+      ideas: this.ideas.ofProject(key),
+    };
   }
 
   // Tasks
@@ -542,6 +550,11 @@ export class Rules {
             category,
           );
         this.recordMove(id, category, doer, null, at);
+        // A new task has its items from the start, as each other field.
+        if (task.idea !== undefined) {
+          this.ideas.requireAll([task.idea]);
+          this.ideas.relateTask(task.idea, id, doer, null, at);
+        }
         return { id, ...(task.ref === undefined ? {} : { ref: task.ref }), category };
       });
       const refs = new Map(created.map(({ id, ref }) => [`ref:${ref ?? ''}`, id]));
@@ -572,12 +585,36 @@ export class Rules {
           'Restore the project first.',
         );
       }
-      const [task] = this.createTasks({ tasks: [{ project, title }] }, { kind: 'owner' });
+      this.ideas.require(number);
+      const [task] = this.createTasks(
+        { tasks: [{ project, title, idea: number }] },
+        { kind: 'owner' },
+      );
       if (task === undefined) {
         throw new Error('No task was created.');
       }
-      this.ideas.relate(number, task.id);
       return task;
+    });
+  }
+
+  /**
+   * Adds tags, a note and relations to an item of the Dump, all or nothing (SPEC.md, R-050). The
+   * text, the links, the files and the version of the item stay.
+   */
+  annotateIdea(
+    input: Omit<ToolInput<'annotate_idea'>, 'request_id'>,
+    doer: Doer,
+  ): { number: number; version: number; state: IdeaState } {
+    return this.change((at) => {
+      this.ideas.requireAll([input.idea]);
+      for (const task of input.tasks ?? []) {
+        this.findRow(task);
+      }
+      for (const project of input.projects ?? []) {
+        this.projects.find(project);
+      }
+      this.ideas.requireAll(input.ideas ?? []);
+      return this.ideas.annotate(input, doer, at);
     });
   }
 
@@ -719,7 +756,10 @@ export class Rules {
   ): number {
     const { id } = row;
     const save = (
-      field: Exclude<FieldChange['field'], 'category' | 'status' | 'blocked_by' | 'pull_requests'>,
+      field: Exclude<
+        FieldChange['field'],
+        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests'
+      >,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
     ): void => {
@@ -734,6 +774,11 @@ export class Rules {
       this.recordChange(id, change, doer, claim, at);
     };
     const { title, description, checklist, priority, due, labels, links, blocked_by } = changes;
+    if (changes.ideas !== undefined) {
+      const ideas = changes.ideas ?? [];
+      this.ideas.requireAll(ideas, id, claim ?? undefined);
+      this.ideas.setOfTask(id, ideas, doer, claim, at);
+    }
     if (changes.status !== undefined) {
       this.setStatus(row, changes.status, doer, claim, at);
     }

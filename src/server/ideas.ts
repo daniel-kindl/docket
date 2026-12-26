@@ -3,6 +3,7 @@
 import {
   ideaFileId,
   type Actor,
+  type FieldChange,
   type CurrentIdea,
   type IdeaFile,
   type IdeaList,
@@ -10,6 +11,7 @@ import {
   type IdeaState,
   type LinkedIdea,
   type LinkedTask,
+  type RelatedIdea,
   type TaskLink,
   type ToolInput,
 } from '../shared/schemas.ts';
@@ -17,6 +19,7 @@ import { requireWorkingKey } from './access.ts';
 import { uniqueLinks } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import { fold } from './find.ts';
 import type { FileStore, NewFile } from './images.ts';
 import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
@@ -70,6 +73,40 @@ const SHOWN: Record<IdeaState | 'open', string> = {
   archived: 'ideas.archived_at IS NOT NULL',
 };
 
+/** The most tags that an item has. */
+const MOST_TAGS = 20;
+
+interface AddedRow {
+  actor: Actor['kind'];
+  key_name: string | null;
+  claim: number | null;
+  at: string;
+}
+
+/** Who added a row of one of the tables of what is related to an item. */
+const addedBy = (table: string): string =>
+  `${table}.actor, keys.name AS key_name, ${table === 'idea_tasks' ? 'claim' : 'NULL'} AS claim,
+    ${table}.at FROM ${table} LEFT JOIN keys ON keys.number = ${table}.key`;
+
+const toAdded = <Row extends AddedRow>({
+  actor,
+  key_name,
+  claim,
+  ...row
+}: Row): Omit<Row, 'actor' | 'key_name' | 'claim'> & { by: Actor } => ({
+  ...row,
+  by: toActor({ actor, key_name, claim }),
+});
+
+/** Writes one field of a task into its history. */
+export type RecordChange = (
+  task: string,
+  change: FieldChange,
+  doer: Doer,
+  claim: number | null,
+  at: string,
+) => void;
+
 const FILES = `
   SELECT idea_files.number AS file, idea_files.name, type, size, width, height, preview, actor,
     keys.name AS key_name, claim, at
@@ -77,6 +114,7 @@ const FILES = `
 
 /** The most files that an item has (SPEC.md, R-047). */
 const MOST_FILES = 20;
+type Annotation = Omit<ToolInput<'annotate_idea'>, 'request_id'>;
 /** What is read of a line for a title. The patterns below are slow on a very long one. */
 const READ_LENGTH = 1_000;
 
@@ -155,6 +193,7 @@ export class Ideas {
     private readonly change: Change,
     private readonly now: () => string,
     private readonly files: FileStore,
+    private readonly record: RecordChange,
   ) {}
 
   private find(number: number): Row {
@@ -218,20 +257,77 @@ export class Ideas {
     return { changed_by: written.by, changed_at: written.at, versions: versions.reverse() };
   }
 
-  private listTasks(number: number): LinkedTask[] {
+  private listTasks(number: number): IdeaPage['tasks'] {
     return this.db
-      .prepare<[number], Omit<LinkedTask, 'status'> & { status: number; status_name: string }>(
-        `SELECT tasks.id, tasks.title, tasks.category, tasks.status, statuses.name AS status_name
-         FROM idea_tasks
+      .prepare<
+        [number],
+        Omit<LinkedTask, 'status'> & AddedRow & { status: number; status_name: string }
+      >(
+        `SELECT tasks.id, tasks.title, tasks.category, tasks.status, statuses.name AS status_name,
+           ${addedBy('idea_tasks')}
          JOIN tasks ON tasks.id = idea_tasks.task
          JOIN statuses ON statuses.number = tasks.status
          WHERE idea = ? ORDER BY tasks.row`,
       )
       .all(number)
       .map(({ status, status_name, ...task }) => ({
-        ...task,
+        ...toAdded(task),
         status: { status, name: status_name },
       }));
+  }
+
+  private listTags(number: number): IdeaPage['tags'] {
+    return this.db
+      .prepare<[number], AddedRow & { tag: string }>(
+        `SELECT tag, ${addedBy('idea_tags')} WHERE idea = ? ORDER BY idea_tags.rowid`,
+      )
+      .all(number)
+      .map(toAdded);
+  }
+
+  private listNotes(number: number): IdeaPage['notes'] {
+    return this.db
+      .prepare<[number], AddedRow & { text: string }>(
+        `SELECT text, ${addedBy('idea_notes')} WHERE idea = ? ORDER BY idea_notes.number`,
+      )
+      .all(number)
+      .map(toAdded);
+  }
+
+  private listProjects(number: number): IdeaPage['projects'] {
+    return this.db
+      .prepare<[number], AddedRow & { key: string; name: string }>(
+        `SELECT projects.key, projects.name, ${addedBy('idea_projects')}
+         JOIN projects ON projects.key = idea_projects.project
+         WHERE idea = ? ORDER BY projects.key`,
+      )
+      .all(number)
+      .map(({ key, name, ...added }) => ({ key, name, ...toAdded(added) }));
+  }
+
+  private listIdeas(number: number): RelatedIdea[] {
+    return this.db
+      .prepare<{ number: number }, AddedRow & { other: number }>(
+        `SELECT iif(first = @number, second, first) AS other, ${addedBy('idea_ideas')}
+         WHERE first = @number OR second = @number ORDER BY other`,
+      )
+      .all({ number })
+      .map((row) => this.toRelated(row));
+  }
+
+  /** The items that are related to a project. */
+  ofProject(key: string): RelatedIdea[] {
+    return this.db
+      .prepare<[string], AddedRow & { other: number }>(
+        `SELECT idea AS other, ${addedBy('idea_projects')} WHERE project = ? ORDER BY idea`,
+      )
+      .all(key)
+      .map((row) => this.toRelated(row));
+  }
+
+  private toRelated({ other, ...added }: AddedRow & { other: number }): RelatedIdea {
+    const row = this.find(other);
+    return { number: other, title: titleOf(row), state: row.state, ...toAdded(added) };
   }
 
   page(number: number): IdeaPage {
@@ -247,7 +343,11 @@ export class Ideas {
       created_at: row.created_at,
       ...this.history(row),
       files: this.listFiles(number),
+      tags: this.listTags(number),
+      notes: this.listNotes(number),
       tasks: this.listTasks(number),
+      projects: this.listProjects(number),
+      ideas: this.listIdeas(number),
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
       suggested_title: titleOf(row),
     };
@@ -533,14 +633,130 @@ export class Ideas {
     });
   }
 
-  /** Links an item with a task that the owner made from it. */
-  relate(number: number, task: string): void {
-    this.change((at) => {
-      this.find(number);
-      this.db
-        .prepare(`INSERT INTO idea_tasks (idea, task, actor, at) VALUES (?, ?, 'owner', ?)`)
-        .run(number, task, at);
+  /** Refuses the call when the owner has no such item. */
+  require(number: number): void {
+    this.find(number);
+  }
+
+  /** The same for an agent that names items, with the task of its call for the log. */
+  requireAll(numbers: number[], task?: string, claim?: number): void {
+    const has = this.db.prepare<[number], number>('SELECT 1 FROM ideas WHERE number = ?').pluck();
+    for (const number of numbers) {
+      if (has.get(number) === undefined) {
+        throw new Refusal(
+          'not_found',
+          `There is no item ${number}.`,
+          'Check the number of the item. ideas of a task names its items.',
+          task,
+          claim,
+        );
+      }
+    }
+  }
+
+  /** A relation that is there keeps its actor and time. */
+  relateTask(number: number, task: string, doer: Doer, claim: number | null, at: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO idea_tasks (idea, task, actor, key, claim, at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO NOTHING`,
+      )
+      .run(number, task, doer.kind, keyOf(doer), claim, at);
+  }
+
+  private numbersOfTask(task: string): number[] {
+    return this.db
+      .prepare<[string], number>('SELECT idea FROM idea_tasks WHERE task = ? ORDER BY idea')
+      .pluck()
+      .all(task);
+  }
+
+  /** The history of a task has its items by number only. */
+  private changeTask(
+    task: string,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+    work: () => void,
+  ): void {
+    const old = this.numbersOfTask(task).join(', ');
+    work();
+    const now = this.numbersOfTask(task).join(', ');
+    if (now !== old) {
+      this.record(task, { field: 'ideas', old, new: now }, doer, claim, at);
+    }
+  }
+
+  private unrelateTask(number: number, task: string): void {
+    this.db.prepare('DELETE FROM idea_tasks WHERE idea = ? AND task = ?').run(number, task);
+  }
+
+  /** These become all the items of a task. They exist already. */
+  setOfTask(task: string, numbers: number[], doer: Doer, claim: number | null, at: string): void {
+    this.changeTask(task, doer, claim, at, () => {
+      for (const number of this.numbersOfTask(task).filter((old) => !numbers.includes(old))) {
+        this.unrelateTask(number, task);
+      }
+      for (const number of numbers) {
+        this.relateTask(number, task, doer, claim, at);
+      }
     });
+  }
+
+  /**
+   * Adds to an item and removes nothing. What is there already stays as it is. All that the call
+   * names exists, and the caller holds the transaction.
+   */
+  annotate(
+    { idea, tags = [], note, tasks = [], projects = [], ideas = [] }: Annotation,
+    doer: Doer,
+    at: string,
+  ): { number: number; version: number; state: IdeaState } {
+    const by = [doer.kind, keyOf(doer), at] as const;
+    const addTag = this.db.prepare(
+      `INSERT INTO idea_tags (idea, tag, folded, actor, key, at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO NOTHING`,
+    );
+    for (const tag of tags) {
+      addTag.run(idea, tag, fold(tag), ...by);
+    }
+    if (this.listTags(idea).length > MOST_TAGS) {
+      throw new Refusal(
+        'invalid_input',
+        `tags: an item has at most ${MOST_TAGS} tags.`,
+        'Add fewer tags. get_idea shows the tags of the item.',
+      );
+    }
+    if (note !== undefined) {
+      this.db
+        .prepare(
+          `INSERT INTO idea_notes (idea, text, actor, key, at)
+           SELECT @idea, @note, @actor, @key, @at
+           WHERE NOT EXISTS (SELECT 1 FROM idea_notes WHERE idea = @idea AND text = @note)`,
+        )
+        .run({ idea, note, actor: doer.kind, key: keyOf(doer), at });
+    }
+    const addProject = this.db.prepare(
+      `INSERT INTO idea_projects (idea, project, actor, key, at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT DO NOTHING`,
+    );
+    for (const project of projects) {
+      addProject.run(idea, project, ...by);
+    }
+    const addIdea = this.db.prepare(
+      `INSERT INTO idea_ideas (first, second, actor, key, at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT DO NOTHING`,
+    );
+    for (const other of ideas) {
+      addIdea.run(Math.min(idea, other), Math.max(idea, other), ...by);
+    }
+    for (const task of new Set(tasks)) {
+      this.changeTask(task, doer, null, at, () => {
+        this.relateTask(idea, task, doer, null, at);
+      });
+    }
+    const { version, state } = this.find(idea);
+    return { number: idea, version, state };
   }
 
   /**
@@ -560,7 +776,21 @@ export class Ideas {
              WHERE idea = ? OR idea_file IN (SELECT number FROM idea_files WHERE idea = ?)`,
           )
           .run(number, number);
-        this.db.prepare('DELETE FROM idea_tasks WHERE idea = ?').run(number);
+        const tasks = this.db
+          .prepare<[number], string>('SELECT task FROM idea_tasks WHERE idea = ?')
+          .pluck()
+          .all(number);
+        for (const task of tasks) {
+          this.changeTask(task, { kind: 'owner' }, null, at, () => {
+            this.unrelateTask(number, task);
+          });
+        }
+        this.db.prepare('DELETE FROM idea_tags WHERE idea = ?').run(number);
+        this.db.prepare('DELETE FROM idea_notes WHERE idea = ?').run(number);
+        this.db.prepare('DELETE FROM idea_projects WHERE idea = ?').run(number);
+        this.db
+          .prepare('DELETE FROM idea_ideas WHERE first = @number OR second = @number')
+          .run({ number });
         this.db.prepare('DELETE FROM idea_versions WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_files WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_titles WHERE idea = ?').run(number);

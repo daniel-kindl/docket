@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } fr
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
+  Added,
+  RelatedIdea,
   Actor,
   LinkedTask,
   OwnerAction,
@@ -25,6 +27,7 @@ import {
   PULL_CHECKS,
   PULL_STATES,
   PULL_WARNINGS,
+  IDEA_STATE_NAMES,
 } from './format.ts';
 
 // Actors: round for the owner, square for an agent, a gear for Docket.
@@ -767,5 +770,59 @@ export function LinkedTasks({
         ))}
       </ul>
     </section>
+  );
+}
+
+function AddedBy({ by, at }: Added): JSX.Element {
+  return (
+    <span className="entry">
+      <ActorLabel actor={by} />
+      <span className="muted">
+        <Time at={at} />
+      </span>
+    </span>
+  );
+}
+
+/** A list of what agents added. An empty one is not on the page. */
+export function AddedList<Item extends Added>({
+  title,
+  items,
+  itemKey,
+  children,
+}: {
+  title: string;
+  items: Item[];
+  itemKey: (item: Item) => string | number;
+  children: (item: Item) => ReactNode;
+}): JSX.Element | null {
+  return items.length === 0 ? null : (
+    <section>
+      <h2>{title}</h2>
+      <ul className="added">
+        {items.map((item) => (
+          <li key={itemKey(item)}>
+            {children(item)}
+            <AddedBy by={item.by} at={item.at} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The items of the Dump on the other side of a relation. */
+export function RelatedIdeas({ ideas }: { ideas: RelatedIdea[] }): JSX.Element {
+  return (
+    <AddedList title="Ideas" items={ideas} itemKey={({ number }) => number}>
+      {({ number, title, state }) => (
+        <span className="related">
+          <Link href={`/dump/${number}`}>
+            Idea {number} {title}
+          </Link>
+          <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+        </span>
+      )}
+    </AddedList>
   );
 }

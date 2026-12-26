@@ -22,7 +22,19 @@ const valid: Record<string, Record<string, unknown>> = {
   next_task: { project: 'HARB', label: 'l', view: 1 },
   find: { query: 'q', filter: {}, view: 1, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
-  create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
+  create_tasks: {
+    tasks: [{ project: 'HARB', title: 'T', description: 'D', idea: 1 }],
+    request_id: 'q',
+  },
+  annotate_idea: {
+    idea: 1,
+    tags: ['t'],
+    note: 'n',
+    tasks: ['HARB-1'],
+    projects: ['HARB'],
+    ideas: [2],
+    request_id: 'q',
+  },
   start_task: { task: 'HARB-1', take_over: true },
   move_task: { task: 'HARB-1', to: 'backlog', reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
@@ -88,7 +100,7 @@ const valid: Record<string, Record<string, unknown>> = {
   },
   update_task: {
     task: 'HARB-1',
-    changes: { priority: 'low' },
+    changes: { priority: 'low', ideas: [1] },
     version: 1,
     claim_id: 'c',
     request_id: 'q',
@@ -128,6 +140,7 @@ const required: Record<string, string[]> = {
   save_status: ['project'],
   save_view: [],
   get_idea: ['idea'],
+  annotate_idea: ['idea'],
   save_idea: [],
 };
 
@@ -161,6 +174,28 @@ describe('AC-009 in part: the tools of this version', () => {
     }
     const task = (await owner.get(`/api/tasks/${id}`)).json();
     expect(task).toMatchObject({ category: 'ready' });
+  });
+
+  it.each(Object.keys(valid))('%s keeps the refusal of a huge input short', async (name) => {
+    const input = valid[name] ?? {};
+    for (const huge of [
+      { ['x'.repeat(21_000)]: 1 },
+      { ['\u0001'.repeat(21_000)]: 1 },
+      Object.fromEntries(Array.from({ length: 5_000 }, (_, index) => [`surprise${index}`, 1])),
+      // A list of a tool gives one problem for each entry.
+      { tasks: Array.from({ length: 5_000 }, () => ({ surprise: 1 })) },
+    ]) {
+      const { data } = await agent.use(name, { ...input, ...huge });
+      expect(data.error).toMatchObject({ code: 'invalid_input' });
+      expect(JSON.stringify(data).length).toBeLessThanOrEqual(20_000);
+    }
+  });
+
+  it('counts the problems that it does not name', async () => {
+    const tasks = Array.from({ length: 30 }, () => ({ project: 'HARB', title: 1 }));
+    const { data } = await agent.use('create_tasks', { tasks });
+    expect(data.error.message).toContain('tasks.0.title');
+    expect(data.error.message).toMatch(/and 20 more$/);
   });
 
   it('gives a code, a message and a next step with each error', async () => {

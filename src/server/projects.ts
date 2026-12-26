@@ -226,8 +226,8 @@ export class Projects {
     };
   }
 
-  /** What the page of one project shows, without its tasks. */
-  page(key: string): Omit<ProjectPage, 'tasks'> {
+  /** What the page of one project shows, without its tasks and ideas. */
+  page(key: string): Omit<ProjectPage, 'tasks' | 'ideas'> {
     const project = this.find(key);
     const { name, workspace, workspace_name, repository, description } = project;
     const siblings = this.listStored().filter((other) => other.workspace === workspace);
@@ -500,6 +500,7 @@ export class Projects {
         )
         .run(hashSecret(key), key);
       this.db.prepare('DELETE FROM statuses WHERE project = ?').run(key);
+      this.db.prepare('DELETE FROM idea_projects WHERE project = ?').run(key);
       // The key leaves the scopes of the views. A scope without a project selects nothing.
       this.db
         .prepare(

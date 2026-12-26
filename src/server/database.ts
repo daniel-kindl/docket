@@ -611,6 +611,48 @@ const MIGRATIONS = [
   DROP TABLE addresses;
   ALTER TABLE new_addresses RENAME TO addresses;
   `,
+  `
+  -- What agents add to the items of the Dump (SPEC.md, R-050). The relations to tasks stay in
+  -- idea_tasks. A tag is the same without its capital letters.
+  CREATE TABLE idea_tags (
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    tag TEXT NOT NULL,
+    folded TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    at TEXT NOT NULL,
+    PRIMARY KEY (idea, folded)
+  ) STRICT;
+  CREATE TABLE idea_notes (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    text TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX idea_notes_by_idea ON idea_notes (idea, number);
+  CREATE TABLE idea_projects (
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    project TEXT NOT NULL REFERENCES projects (key),
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    at TEXT NOT NULL,
+    PRIMARY KEY (idea, project)
+  ) STRICT;
+  CREATE INDEX idea_projects_by_project ON idea_projects (project);
+  -- One row for two items, so that the relation is the same from both sides.
+  CREATE TABLE idea_ideas (
+    first INTEGER NOT NULL REFERENCES ideas (number),
+    second INTEGER NOT NULL REFERENCES ideas (number),
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    at TEXT NOT NULL,
+    PRIMARY KEY (first, second),
+    CHECK (first < second)
+  ) STRICT;
+  CREATE INDEX idea_ideas_by_second ON idea_ideas (second);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;
