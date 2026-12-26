@@ -427,8 +427,8 @@ describe('AC-035: the board by milestone', () => {
     await docket.restart();
     expect(await of(a)).toBeNull();
     expect((await changes(a)).slice(-2)).toEqual([
-      ['owner', 'Pier', 'Dock'],
-      ['owner', 'Dock', ''],
+      ['owner', `#${pier} Pier`, `#${dock} Dock`],
+      ['owner', `#${dock} Dock`, ''],
     ]);
     expect(pier).not.toBe(dock);
   });
@@ -484,7 +484,7 @@ describe('AC-036: the milestone of several tasks', () => {
     expect(await change(ids, dock)).toEqual(ids);
     for (const id of ids) {
       expect(await of(id), id).toBe(dock);
-      expect((await changes(id)).at(-1)?.[2], id).toBe('Dock');
+      expect((await changes(id)).at(-1)?.[2], id).toBe(`#${dock} Dock`);
     }
     expect(await change([a], dock)).toEqual([]);
     const logged = docket.log.split('\n').filter((line) => line.includes('"update_task"'));
