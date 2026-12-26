@@ -199,7 +199,7 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
       <header className="top">
         <h1>Waiting for you</h1>
         {timer !== null && (
-          <Link href={`/tasks/${timer.task}`} aria-label={`Timer ${timer.task}`}>
+          <Link href={`/tasks/${timer.task}`}>
             Timer {timer.task} {formatMinutes(timer.minutes)}
           </Link>
         )}
