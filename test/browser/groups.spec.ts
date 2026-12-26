@@ -99,6 +99,7 @@ test('the owner makes a grouped view in the form and changes its group', async (
     'Status',
     'Priority',
     'Label',
+    'Milestone',
     'Project',
   ]);
   await dialog.getByLabel('Group by').selectOption({ label: 'Priority' });

@@ -203,7 +203,7 @@ describe('R-034: a view stores its group', () => {
 
   it('refuses an unknown group, and changes nothing', async () => {
     const view = await save({ group: 'priority' });
-    for (const group of ['milestone', 'status', '1']) {
+    for (const group of ['calendar', 'status', '1']) {
       const result = await claude.use('save_view', { view, group });
       expect(code(result)).toBe('invalid_input');
       expect(result.data.error.message).toContain('group');

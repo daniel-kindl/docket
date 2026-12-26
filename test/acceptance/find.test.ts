@@ -357,7 +357,7 @@ describe('AC-034 in part: the filter', () => {
     const { tasks, total, entries_left_out, cursor } = await found(codex);
     expect([total, entries_left_out, cursor]).toEqual([7, 0, null]);
     expect(Object.keys(tasks[0] ?? {}).sort()).toEqual(
-      'blocked category created_by due holder id needs_you priority since stale status title'
+      'blocked category created_by due holder id milestone needs_you priority since stale status title'
         .split(' ')
         .sort(),
     );
