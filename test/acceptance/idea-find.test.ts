@@ -201,9 +201,17 @@ describe('AC-043: a word of an item is found', () => {
     expect(await both({ query: 'needle' })).toEqual({ tasks: ['HARB-1'], ideas: [2, 1] });
     const answer = await find({ query: 'needle' });
     expect([answer.total, answer.ideas_total, answer.archived_ideas_total]).toEqual([1, 2, 0]);
-    expect(Object.keys(answer).sort()).toEqual(
-      'archived_ideas_total cursor entries_left_out ideas ideas_total tasks total'.split(' '),
-    );
+    expect(Object.keys(answer).sort()).toEqual([
+      'archived_ideas_total',
+      'cursor',
+      'entries_left_out',
+      'ideas',
+      'ideas_total',
+      'milestones',
+      'milestones_total',
+      'tasks',
+      'total',
+    ]);
     expect(answer.ideas[0]).toEqual({
       number: 2,
       state: 'new',
