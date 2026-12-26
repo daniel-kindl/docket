@@ -150,7 +150,7 @@ describe('a comment', () => {
     const count = (): number => live.text().split('changed').length;
     const before = count();
     await claude.use('comment', { task: id, text: 'x' });
-    await expect.poll(count).toBeGreaterThan(before);
+    await expect.poll(count, { timeout: 2_000 }).toBeGreaterThan(before);
     live.close();
   });
 });

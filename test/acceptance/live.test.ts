@@ -53,7 +53,7 @@ describe('AC-042 in part: live updates', () => {
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     await owner.project('Harbor', 'HARB');
     const id = await owner.task('HARB', 'A task');
-    await expect.poll(() => messages(live)).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => messages(live), { timeout: 2_000 }).toBeGreaterThanOrEqual(3);
     const before = messages(live);
     await agent.use('get_task', { task: id });
     await agent.use('cancel_task', { task: id, reason: '' });

@@ -707,7 +707,7 @@ describe('R-067: a view for a key keeps its tasks', () => {
     const messages = (): number => live.text().split('data:').length;
     let count = messages();
     const grew = async (): Promise<void> => {
-      await expect.poll(messages).toBeGreaterThan(count);
+      await expect.poll(messages, { timeout: 2_000 }).toBeGreaterThan(count);
       count = messages();
     };
     const view = await save({});

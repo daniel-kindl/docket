@@ -497,7 +497,7 @@ it('tells the open pages about a new and a deleted file', async () => {
   const changes = async (work: () => Promise<unknown>): Promise<void> => {
     const before = updates.text().length;
     await work();
-    await expect.poll(() => updates.text().length).toBeGreaterThan(before);
+    await expect.poll(() => updates.text().length, { timeout: 2_000 }).toBeGreaterThan(before);
   };
   let file = 0;
   await changes(async () => (file = await attach(number, 'a.pdf', PDF)));

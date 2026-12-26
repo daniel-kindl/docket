@@ -687,7 +687,7 @@ describe('R-068 and live updates', () => {
     const changes = async (work: () => Promise<unknown>): Promise<void> => {
       const before = updates.text().length;
       await work();
-      await expect.poll(() => updates.text().length).toBeGreaterThan(before);
+      await expect.poll(() => updates.text().length, { timeout: 2_000 }).toBeGreaterThan(before);
     };
     let number = 0;
     await changes(async () => (number = await add('Live')));
