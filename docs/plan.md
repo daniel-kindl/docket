@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.10, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.11, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
