@@ -27,11 +27,11 @@ function List({ state }: { state: string | null }): JSX.Element {
           <ul>
             {data.ideas.map(({ number, line, state: shown, created_by, minutes }) => (
               <li key={number}>
-                <Link href={`/dump/${number}`} className="row" data-idea={number}>
+                <Link href={`/dump/${number}`} className="row status" data-idea={number}>
                   <span className="wide">{line === '' ? `Idea ${number}` : line}</span>
                   <span className="state muted">{IDEA_STATE_NAMES[shown]}</span>
                   <ActorLabel actor={created_by} />
-                  <span className="muted">{formatMinutes(minutes)}</span>
+                  <span className="muted age">{formatMinutes(minutes)}</span>
                 </Link>
               </li>
             ))}
