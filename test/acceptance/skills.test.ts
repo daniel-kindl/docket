@@ -79,6 +79,16 @@ it.each([
   ['another version', (text: string) => text.replaceAll(version, '9.9.9'), '9.9.9'],
   ['an unknown tool', (text: string) => `${text}\nCall \`sail_ship\`.\n`, 'sail_ship'],
   ['an unknown input field', (text: string) => `${text}\nSend \`harbor\`.\n`, 'harbor'],
+  [
+    'an unknown input field in an example',
+    (text: string) => text.replaceAll('"kinds":', '"harbor":'),
+    'harbor',
+  ],
+  [
+    'an unknown value in an example',
+    (text: string) => text.replaceAll('["idea"]', '["vessel"]'),
+    'vessel',
+  ],
   ['an unknown error code', (text: string) => `${text}\nOn \`ship_lost\`, stop.\n`, 'ship_lost'],
   [
     'a missing error code of a tool that it uses',
