@@ -480,6 +480,20 @@ describe('update_task with ideas', () => {
     ]);
   });
 
+  it('shows the claim that the agent acted with, on both sides', async () => {
+    const [first, second] = [await add('One'), await add('Two')];
+    const id = await owner.task('HARB', 'T');
+    const { claim_id: claim } = await use<{ claim_id: string }>('start_task', {
+      task: id,
+    });
+    await use('update_task', { task: id, claim_id: claim, changes: { ideas: [first] } });
+    await use('update_task', { task: id, changes: { ideas: [first, second] } });
+    const acting = { ...CLAUDE, claim: 1 };
+    expect((await page(first)).tasks[0]?.by).toEqual(acting);
+    expect((await read(first)).tasks?.[0]?.by).toEqual(acting);
+    expect((await page(second)).tasks[0]?.by).toEqual(CLAUDE);
+  });
+
   it('leaves an archived item Archived, and Used after a restore of the owner', async () => {
     const number = await add('Old');
     const id = await owner.task('HARB', 'T');

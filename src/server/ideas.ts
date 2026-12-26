@@ -655,13 +655,13 @@ export class Ideas {
   }
 
   /** A relation that is there keeps its actor and time. */
-  relateTask(number: number, task: string, doer: Doer, at: string): void {
+  relateTask(number: number, task: string, doer: Doer, claim: number | null, at: string): void {
     this.db
       .prepare(
-        `INSERT INTO idea_tasks (idea, task, actor, key, at) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO idea_tasks (idea, task, actor, key, claim, at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT DO NOTHING`,
       )
-      .run(number, task, doer.kind, keyOf(doer), at);
+      .run(number, task, doer.kind, keyOf(doer), claim, at);
   }
 
   private numbersOfTask(task: string): number[] {
@@ -698,7 +698,7 @@ export class Ideas {
         this.unrelateTask(number, task);
       }
       for (const number of numbers) {
-        this.relateTask(number, task, doer, at);
+        this.relateTask(number, task, doer, claim, at);
       }
     });
   }
@@ -752,7 +752,7 @@ export class Ideas {
     }
     for (const task of new Set(tasks)) {
       this.changeTask(task, doer, null, at, () => {
-        this.relateTask(idea, task, doer, at);
+        this.relateTask(idea, task, doer, null, at);
       });
     }
     const { version, state } = this.find(idea);

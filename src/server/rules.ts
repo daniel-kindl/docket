@@ -553,7 +553,7 @@ export class Rules {
         // A new task has its items from the start, as each other field.
         if (task.idea !== undefined) {
           this.ideas.requireAll([task.idea]);
-          this.ideas.relateTask(task.idea, id, doer, at);
+          this.ideas.relateTask(task.idea, id, doer, null, at);
         }
         return { id, ...(task.ref === undefined ? {} : { ref: task.ref }), category };
       });
