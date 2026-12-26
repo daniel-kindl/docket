@@ -6,7 +6,15 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+} from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type {
   Calendar,
@@ -17,7 +25,7 @@ import type {
 } from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
-import { formatDay, formatWork, TIME_KINDS } from '../format.ts';
+import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
 import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
 import { Field, Pending } from '../parts.tsx';
 import { KINDS } from '../time.tsx';
@@ -31,8 +39,7 @@ const KIND_NAMES: Record<CalendarEntry['kind'], string> = {
   completed: 'Completed',
 };
 
-const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const DAYS = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+const formatMonth = dayFormat({ month: 'long', year: 'numeric' });
 const FIRST_OF_MONTH = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
@@ -65,9 +72,7 @@ export function CalendarLinks({ calendar }: { calendar: Calendar }): JSX.Element
   return (
     <>
       <h2 className="cal-title">
-        {span === 'month'
-          ? MONTH.format(new Date(period.from))
-          : DAYS.formatRange(new Date(period.from), new Date(period.to))}
+        {span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to)}
       </h2>
       <div className="cal-links" role="group" aria-label="Period">
         {previous !== null && (
@@ -155,6 +160,7 @@ function place(calendar: Calendar, moves: Map<string, Move>): Calendar {
 
 function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }): JSX.Element {
   const [, navigate] = useLocation();
+  const kindId = useId();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
   const movable = isMovable(entry) ? entry : undefined;
@@ -194,9 +200,13 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
         }
       }}
     >
-      <span className="cal-kind muted">{KIND_NAMES[entry.kind]}</span>
+      <span id={kindId} className="cal-kind muted">
+        {KIND_NAMES[entry.kind]}
+        {/* The ID of a task has the project already. */}
+        {entry.kind === 'target' && ` ${entry.project}`}
+      </span>
       {/* The card is what the owner drags, not the link. */}
-      <Link href={href} className="cal-name" draggable={false}>
+      <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
         {entry.kind === 'target' ? entry.name : `${entry.task} ${entry.title}`}
       </Link>
       {movable !== undefined && (
@@ -205,6 +215,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
           className="cal-move"
           data-move={key}
           aria-label={`Move ${nameOf(movable)}`}
+          aria-describedby={kindId}
           onClick={onMove}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -319,6 +330,7 @@ function DateDialog({
   return (
     <MoveDialog
       name={nameOf(entry)}
+      {...(entry.kind === 'target' ? { about: entry.project } : {})}
       isUnchanged={date === day}
       onMove={async () => onMove(date)}
       onClose={onClose}

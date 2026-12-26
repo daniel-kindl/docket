@@ -66,10 +66,13 @@ export function useMoves<Key, Move>(
     return { error: isLast ? error : null, isDone: isLast && error === null };
   };
 
+  // For good: the page can show an older answer again, such as that of another month.
+  const isOver = ({ until }: Placed<Move>): boolean => until !== undefined && updatedAt > until;
+  if ([...placed.values()].some(isOver)) {
+    setPlaced(new Map([...placed].filter(([, one]) => !isOver(one))));
+  }
   const moves = new Map(
-    [...placed]
-      .filter(([, { until }]) => until === undefined || updatedAt <= until)
-      .map(([key, { move }]) => [key, move]),
+    [...placed].filter(([, one]) => !isOver(one)).map(([key, { move }]) => [key, move]),
   );
   return { moves, send };
 }
@@ -100,12 +103,15 @@ export function useMoveFocus(
 /** A move in a dialog, the way without dragging. */
 export function MoveDialog({
   name,
+  about,
   isUnchanged,
   onMove,
   onClose,
   children,
 }: {
   name: string;
+  /** What tells it from another thing with the same name. */
+  about?: string;
   isUnchanged: boolean;
   /** The answer says what went wrong. */
   onMove: () => Promise<Error | null>;
@@ -140,6 +146,7 @@ export function MoveDialog({
   return (
     <dialog ref={ref} aria-label={title} onClose={onClose}>
       <h2>{title}</h2>
+      {about !== undefined && <p className="muted">{about}</p>}
       <form
         onSubmit={(event) => {
           event.preventDefault();
