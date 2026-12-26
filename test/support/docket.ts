@@ -240,7 +240,8 @@ export class Docket {
         `--volume=${this.folder}:${this.folder}`,
         // The folder of the test belongs to the user who runs it, and the image has another one.
         `--user=${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
-        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id'] : []),
+        // Podman alone gives a read-only container a folder for temporary files.
+        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id', '--read-only-tmpfs=false'] : []),
         ...containerArgs,
         // The image refuses the clock of the tests in production.
         ...Object.entries({ ...env, NODE_ENV: 'test' }).map((pair) => `--env=${pair.join('=')}`),
@@ -664,6 +665,13 @@ export class Agent {
     const known = Object.entries(TOOL_ERRORS).find(([tool]) => tool === name)?.[1];
     if (result.isError === true && known?.every((code) => code !== data.error.code) === true) {
       throw new Error(`${name} returned ${data.error.code}, which TOOL_ERRORS does not have.`);
+    }
+    // AC-013: each error of the whole suite has its three parts.
+    const { message, next } =
+      (data as { error?: { message?: unknown; next?: unknown } }).error ?? {};
+    const isText = (part: unknown): boolean => typeof part === 'string' && /\w/.test(part);
+    if (result.isError === true && !(isText(message) && isText(next))) {
+      throw new Error(`${name} returned an error without a message or a next step.`);
     }
     return {
       ok: result.isError !== true,
