@@ -79,7 +79,10 @@ function findProblems(name: string, version: string): string[] {
 const { version } = z
   .object({ version: z.string() })
   .parse(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')));
-const problems = readdirSync(join(root, 'skills')).flatMap((name) =>
+// The skills of SPEC.md, R-065, that exist must stay. `docket-plan` comes later.
+const REQUIRED = ['docket-work', 'docket-ideas'];
+const names = new Set([...REQUIRED, ...readdirSync(join(root, 'skills'))]);
+const problems = [...names].flatMap((name) =>
   findProblems(name, version).map((problem) => `${name}: ${problem}`),
 );
 if (!readFileSync(join(root, 'compose.yaml'), 'utf8').includes(`/docket:${version}\n`)) {
