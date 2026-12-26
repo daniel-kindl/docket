@@ -11,7 +11,7 @@ import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
-import type { ImageFiles } from './images.ts';
+import type { FileStore } from './images.ts';
 import type { Live } from './live.ts';
 import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
@@ -42,7 +42,8 @@ export interface Parts {
   login: boolean;
   access: Access;
   rules: Rules;
-  files: ImageFiles;
+  files: FileStore;
+  ideaFiles: FileStore;
   github: GitHub;
   backup: Backup;
   live: Live;
@@ -80,10 +81,25 @@ function pathNumber(c: Context): number {
   return readInput(z.coerce.number().int().positive(), c.req.param('number'));
 }
 
-const IMAGES_PATH = /^\/api\/tasks\/[^/]+\/images$/;
+/** The addresses that take a file. */
+const UPLOAD_PATH = /^\/api\/(?:tasks\/[^/]+\/images|ideas(?:\/[^/]+)?\/files)$/;
+
+/**
+ * A download under the name of the file. A header takes only ASCII, so the true name is in the
+ * second, encoded field (RFC 6266). A name is never a path.
+ */
+function attachment(name: string): string {
+  const safe = name.toWellFormed().replace(/[/\\]/g, '_');
+  const plain = safe.replace(/[^ -~]|["%]/g, '_');
+  const encoded = encodeURIComponent(safe).replace(
+    /['()*]/g,
+    (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
+}
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, files, github, backup, live, log, ui, origins, login } = parts;
+  const { access, rules, files, ideaFiles, github, backup, live, log, ui, origins, login } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok', item });
@@ -98,20 +114,41 @@ export function createWeb(parts: Parts): Hono<Env> {
           'conflict',
           'This is deleted, but another program reads the database and still finds the old text. Docket removes it when that program stops.',
         );
-  /** An original with its true type. The name in the header is not the one of the uploader. */
-  const sendImage = (c: Context, number: number, isPage: boolean): Response => {
-    const { type, size, preview } = rules.getImage(number);
-    // An image that is too large for a preview is too large for a page too (SPEC.md, R-047).
-    const how = isPage && preview ? 'inline' : 'attachment';
-    if (!files.has(number)) {
+  /** An original, with the headers that say what the browser does with it. */
+  const sendOriginal = (
+    c: Context,
+    store: FileStore,
+    number: number,
+    { type, size }: { type: string; size: number },
+    disposition: string,
+  ): Response => {
+    if (!store.has(number)) {
       return refuse(c, 404, 'not_found', 'The file is lost.');
     }
-
-    const ending = type.replace('image/', '');
     c.header('content-type', type);
     c.header('content-length', String(size));
-    c.header('content-disposition', `${how}; filename="image-${number}.${ending}"`);
-    return c.req.method === 'HEAD' ? c.body(null) : c.body(files.read(number));
+    c.header('content-disposition', disposition);
+    return c.req.method === 'HEAD' ? c.body(null) : c.body(store.read(number));
+  };
+  /** An image with its true type. The name in the header is not the one of the uploader. */
+  const imageName = (number: number, type: string, isPage: boolean): string =>
+    `${isPage ? 'inline' : 'attachment'}; filename="image-${number}.${type.replace('image/', '')}"`;
+  const sendImage = (c: Context, number: number, isPage: boolean): Response => {
+    const image = rules.getImage(number);
+    // An image that is too large for a preview is too large for a page too (SPEC.md, R-047).
+    const disposition = imageName(number, image.type, isPage && image.preview);
+    return sendOriginal(c, files, number, image, disposition);
+  };
+  const sendPreview = (
+    c: Context,
+    store: FileStore,
+    number: number,
+    hasPreview: boolean,
+  ): Response => {
+    const preview = hasPreview ? store.readPreview(number) : undefined;
+    return preview === undefined
+      ? refuse(c, 404, 'not_found', 'There is no such file.')
+      : c.body(preview, 200, { 'content-type': 'image/webp' });
   };
   const okKey = (action: string, number: number): void => {
     ok(action, String(number));
@@ -190,9 +227,9 @@ export function createWeb(parts: Parts): Hono<Env> {
       return refuse(c, 413, 'too_large', 'The request is too large.');
     },
   });
-  // An image has its own limit, which counts only after the login.
+  // A file has its own limit, which counts only after the login.
   app.use(async (c, next) =>
-    c.req.method === 'POST' && IMAGES_PATH.test(c.req.path) ? next() : limitBody(c, next),
+    c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path) ? next() : limitBody(c, next),
   );
 
   app.onError((error, c) => {
@@ -438,6 +475,40 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('create_task', task.id, `idea-${number}`);
     return c.json(task, 201);
   });
+  /** The files of the items. A new item from a file alone exists only when the file does. */
+  const addFile = async (c: Context, idea: number | undefined): Promise<Response> => {
+    const { name } = readInput(webInputs.image, c.req.query());
+    const { number, file } = await ideaFiles.receiveAny(c.req.raw.body, FILE_LIMIT, (upload) =>
+      rules.ideas.addFile(idea, name, upload),
+    );
+    if (idea === undefined) {
+      ok('create_idea', String(number));
+    }
+    ok('upload', String(number), `file-${file}`);
+    return c.json(idea === undefined ? { number, file } : { file }, 201);
+  };
+  app.post('/api/ideas/files', async (c) => addFile(c, undefined));
+  app.post('/api/ideas/:number/files', async (c) => addFile(c, pathNumber(c)));
+  app.get('/api/ideas/files/:number', (c) => {
+    const number = pathNumber(c);
+    const file = rules.ideas.getFile(number);
+    if (file.width === null) {
+      // Each other file is only a download, whatever it says about itself (SPEC.md, R-057).
+      return sendOriginal(c, ideaFiles, number, file, attachment(file.name));
+    }
+    return sendOriginal(c, ideaFiles, number, file, imageName(number, file.type, file.preview));
+  });
+  app.get('/api/ideas/files/:number/preview', (c) => {
+    const number = pathNumber(c);
+    return sendPreview(c, ideaFiles, number, rules.ideas.getFile(number).preview);
+  });
+  app.delete('/api/ideas/files/:number', (c) => {
+    const file = pathNumber(c);
+    const { number, isGone } = rules.ideas.removeFile(file);
+    ok('delete_idea_file', String(number), `file-${file}`);
+    return gone(c, isGone);
+  });
+
   app.post('/api/workspaces', async (c) => {
     const { name } = await readBody(c, webInputs.workspace);
     const workspace = rules.projects.createWorkspace(name, { kind: 'owner' });
@@ -585,12 +656,8 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.get('/api/files/:number', (c) => sendImage(c, pathNumber(c), true));
   app.get('/api/files/:number/preview', (c) => {
-    const { file, preview: hasPreview } = rules.getImage(pathNumber(c));
-    const preview = hasPreview ? files.readPreview(file) : undefined;
-
-    return preview === undefined
-      ? refuse(c, 404, 'not_found', 'There is no such file.')
-      : c.body(preview, 200, { 'content-type': 'image/webp' });
+    const { file, preview } = rules.getImage(pathNumber(c));
+    return sendPreview(c, files, file, preview);
   });
   app.delete('/api/files/:number', (c) => {
     const number = pathNumber(c);

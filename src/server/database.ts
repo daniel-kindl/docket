@@ -546,6 +546,25 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX idea_tasks_by_task ON idea_tasks (task, idea);
   `,
+  `
+  -- The files of the items of the Dump (SPEC.md, R-047). The number is never used again. Only an
+  -- image has a width and a height.
+  CREATE TABLE idea_files (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    preview INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX idea_files_by_idea ON idea_files (idea, number);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

@@ -3,6 +3,7 @@
 import type {
   Actor,
   CurrentIdea,
+  IdeaFile,
   IdeaList,
   IdeaPage,
   IdeaState,
@@ -13,6 +14,7 @@ import type {
 import { uniqueLinks } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import type { FileStore, NewFile } from './images.ts';
 import type { Change } from './projects.ts';
 import { toActor } from './view.ts';
 
@@ -26,6 +28,15 @@ interface Row {
   actor: Actor['kind'];
   key_name: string | null;
   claim: number | null;
+  files: number;
+  first_file: string | null;
+}
+
+interface FileRow extends Omit<IdeaFile, 'by' | 'preview'> {
+  preview: 0 | 1;
+  actor: Actor['kind'];
+  key_name: string | null;
+  claim: number | null;
 }
 
 const STATE = `CASE
@@ -35,7 +46,10 @@ const STATE = `CASE
 
 const IDEAS = `
   SELECT ideas.number, text, links, version, ideas.created_at, ${STATE} AS state, actor,
-    keys.name AS key_name, claim
+    keys.name AS key_name, claim,
+    (SELECT count(*) FROM idea_files WHERE idea = ideas.number) AS files,
+    (SELECT name FROM idea_files WHERE idea = ideas.number ORDER BY idea_files.number LIMIT 1)
+      AS first_file
   FROM ideas LEFT JOIN keys ON keys.number = ideas.key`;
 
 /** The items that each choice of the list shows. */
@@ -46,6 +60,13 @@ const SHOWN: Record<IdeaState | 'open', string> = {
   archived: 'ideas.archived_at IS NOT NULL',
 };
 
+const FILES = `
+  SELECT idea_files.number AS file, idea_files.name, type, size, width, height, preview, actor,
+    keys.name AS key_name, claim, at
+  FROM idea_files LEFT JOIN keys ON keys.number = idea_files.key`;
+
+/** The most files that an item has (SPEC.md, R-047). */
+const MOST_FILES = 20;
 const TITLE_LENGTH = 200;
 /** What is read of a line for a title. The patterns below are slow on a very long one. */
 const READ_LENGTH = 1_000;
@@ -74,6 +95,14 @@ function plain(line: string): string {
   );
 }
 
+/** No character is cut in two. */
+function cut(title: string): string {
+  return title
+    .slice(0, TITLE_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trim();
+}
+
 /** The first line with text, else the address of the first link without its scheme. */
 function firstLine(text: string, links: TaskLink[]): string {
   let line = '';
@@ -86,20 +115,29 @@ function firstLine(text: string, links: TaskLink[]): string {
   if (line === '') {
     line = links[0]?.url.replace(/^https?:\/\//i, '') ?? '';
   }
-  // No character is cut in two.
-  return line
-    .slice(0, TITLE_LENGTH)
-    .replace(/[\uD800-\uDBFF]$/, '')
-    .trim();
+  return cut(line);
 }
 
 const readLinks = (links: string): TaskLink[] => JSON.parse(links) as TaskLink[];
+
+/** An item with files only has the name of its first file as its title. */
+function titleOf(row: Row): string {
+  const line = firstLine(row.text, readLinks(row.links));
+  return line === '' ? cut(row.first_file ?? '') : line;
+}
+
+const toFile = ({ actor, key_name, claim, preview, ...file }: FileRow): IdeaFile => ({
+  ...file,
+  preview: preview === 1,
+  by: toActor({ actor, key_name, claim }),
+});
 
 export class Ideas {
   constructor(
     private readonly db: Db,
     private readonly change: Change,
     private readonly now: () => string,
+    private readonly files: FileStore,
   ) {}
 
   private find(number: number): Row {
@@ -119,11 +157,12 @@ export class Ideas {
       .all(limit)
       .map((row) => ({
         number: row.number,
-        line: firstLine(row.text, readLinks(row.links)),
+        line: titleOf(row),
         state: row.state,
         created_by: toActor(row),
         created_at: row.created_at,
         minutes: Math.floor((now - Date.parse(row.created_at)) / 60_000),
+        files: row.files,
       }));
     const total = this.db
       .prepare<[], number>(`SELECT count(*) FROM ideas WHERE ${where}`)
@@ -190,9 +229,10 @@ export class Ideas {
       created_by: toActor(row),
       created_at: row.created_at,
       ...this.history(row),
+      files: this.listFiles(number),
       tasks: this.listTasks(number),
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
-      suggested_title: firstLine(row.text, links),
+      suggested_title: titleOf(row),
     };
   }
 
@@ -208,15 +248,119 @@ export class Ideas {
   }
 
   create(text: string, links: TaskLink[]): number {
-    return this.change((at) => {
+    return this.change((at) => this.insert(text, JSON.stringify(uniqueLinks(links)), at));
+  }
+
+  private listFiles(idea: number): IdeaFile[] {
+    return this.db
+      .prepare<[number], FileRow>(`${FILES} WHERE idea = ? ORDER BY idea_files.number`)
+      .all(idea)
+      .map(toFile);
+  }
+
+  getFile(file: number): IdeaFile {
+    const row = this.db
+      .prepare<[number], FileRow>(`${FILES} WHERE idea_files.number = ?`)
+      .get(file);
+    if (row === undefined) {
+      throw new Refusal('not_found', `There is no file ${file}.`, 'Open the item again.');
+    }
+    return toFile(row);
+  }
+
+  /** The numbers of all files, to find files on the disk that belong to none. */
+  listFileNumbers(): number[] {
+    return this.db.prepare<[], number>('SELECT number FROM idea_files').pluck().all();
+  }
+
+  /**
+   * Stores a received file of the owner with its item. Without a number, the item is new, and it
+   * exists only when its file does. Files are no part of the version of an item.
+   */
+  addFile(
+    number: number | undefined,
+    name: string,
+    upload: NewFile,
+  ): { number: number; file: number } {
+    const store = (at: string, keep: (file: number) => void): { number: number; file: number } => {
+      if (number !== undefined && this.find(number).files >= MOST_FILES) {
+        throw new Refusal(
+          'conflict',
+          `Item ${number} has ${MOST_FILES} files, which is the most.`,
+          'Delete a file, or make another item.',
+        );
+      }
+      const idea = number ?? this.insert('', '[]', at);
       const { lastInsertRowid } = this.db
         .prepare(
-          `INSERT INTO ideas (text, links, version, actor, created_at)
-           VALUES (?, ?, 1, 'owner', ?)`,
+          `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'owner', ?)`,
         )
-        .run(text, JSON.stringify(uniqueLinks(links)), at);
-      return Number(lastInsertRowid);
-    });
+        .run(
+          idea,
+          name,
+          upload.type,
+          upload.size,
+          upload.width,
+          upload.height,
+          upload.preview === undefined ? 0 : 1,
+          at,
+        );
+      const file = Number(lastInsertRowid);
+      keep(file);
+      return { number: idea, file };
+    };
+    return this.files.store(
+      upload,
+      (keep) => this.change((at) => store(at, keep)),
+      () => this.listFileNumbers(),
+    );
+  }
+
+  /** The last content of an item stays. The answer is as the one of `remove`. */
+  removeFile(file: number): { number: number; isGone: boolean } {
+    let number = 0;
+    let isGone = false;
+    this.change(
+      (at) => {
+        const idea = this.db
+          .prepare<[number], number>('DELETE FROM idea_files WHERE number = ? RETURNING idea')
+          .pluck()
+          .get(file);
+        if (idea === undefined) {
+          throw new Refusal('not_found', `There is no file ${file}.`, 'Open the item again.');
+        }
+        const { text, links, files } = this.find(idea);
+        if (text === '' && links === '[]' && files === 0) {
+          throw new Refusal(
+            'conflict',
+            `This is the only content of item ${idea}. An item needs a text, a link or a file.`,
+            'Write a text first, or delete the item.',
+          );
+        }
+        number = idea;
+        this.recordDeletion('idea_file', at);
+      },
+      () => {
+        this.files.removeDeleted([file]);
+        isGone = clearLog(this.db);
+      },
+    );
+    return { number, isGone };
+  }
+
+  private recordDeletion(kind: 'idea' | 'idea_file', at: string): void {
+    this.db.prepare(`INSERT INTO deletions (kind, actor, at) VALUES (?, 'owner', ?)`).run(kind, at);
+  }
+
+  private insert(text: string, links: string, at: string): number {
+    const { lastInsertRowid } = this.db
+      .prepare(
+        `INSERT INTO ideas (text, links, version, actor, created_at)
+         VALUES (?, ?, 1, 'owner', ?)`,
+      )
+      .run(text, links, at);
+    return Number(lastInsertRowid);
   }
 
   /** Keeps what was before. The same value changes nothing. Returns the version. */
@@ -246,10 +390,10 @@ export class Ideas {
       if (text === row.text && links === row.links) {
         return row.version;
       }
-      if (text === '' && links === '[]') {
+      if (text === '' && links === '[]' && row.files === 0) {
         throw new Refusal(
           'invalid_input',
-          'text: an item needs a text or a link.',
+          'text: an item needs a text, a link or a file.',
           'Write a text, or add a link.',
         );
       }
@@ -300,17 +444,19 @@ export class Ideas {
    */
   remove(number: number): boolean {
     let isGone = false;
+    let files: number[] = [];
     this.change(
       (at) => {
         this.find(number);
+        files = this.listFiles(number).map(({ file }) => file);
         this.db.prepare('DELETE FROM idea_tasks WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_versions WHERE idea = ?').run(number);
+        this.db.prepare('DELETE FROM idea_files WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM ideas WHERE number = ?').run(number);
-        this.db
-          .prepare(`INSERT INTO deletions (kind, actor, at) VALUES ('idea', 'owner', ?)`)
-          .run(at);
+        this.recordDeletion('idea', at);
       },
       () => {
+        this.files.removeDeleted(files);
         isGone = clearLog(this.db);
       },
     );

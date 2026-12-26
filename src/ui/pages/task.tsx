@@ -25,6 +25,7 @@ import {
   Ask,
   DialogButton,
   Field,
+  DeletePart,
   Images,
   LinkedTasks,
   Links,
@@ -119,33 +120,6 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Asks first, and then deletes a part of the task. */
-function DeletePart({
-  path,
-  label,
-  name,
-}: {
-  path: string;
-  label: string;
-  name: string;
-}): JSX.Element {
-  return (
-    <DialogButton label="Delete" name={`${label} ${name}`} title={`${label} ${name}`}>
-      {(close) => (
-        <SendForm
-          method="DELETE"
-          path={path}
-          label={label}
-          tone="danger"
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={close}
-        />
-      )}
-    </DialogButton>
   );
 }
 

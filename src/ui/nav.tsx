@@ -217,6 +217,8 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   if (saved !== undefined && saved.path !== path) {
     setSaved(undefined);
   }
+  /** What a save of an idea did not store, when the owner closed the dialog during it. */
+  const [refused, setRefused] = useState<{ key: number; text: string }[]>([]);
   const withLogout = data?.login === true;
   return (
     <div className="shell">
@@ -272,14 +274,34 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         {(close) => (
           <IdeaForm
             close={close}
-            onDone={(number) => {
+            onSaved={(number) => {
               setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
-              close();
+            }}
+            onRefused={(text) => {
+              setRefused((before) => [...before, { key: (before.at(-1)?.key ?? 0) + 1, text }]);
             }}
           />
         )}
       </Dialog>
       <main>
+        {refused.length > 0 && (
+          <div className="top" role="alert">
+            <div className="wide danger">
+              {refused.map(({ key, text }) => (
+                <p key={key}>{text}</p>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setRefused([]);
+              }}
+            >
+              Close
+            </button>
+          </div>
+        )}
         <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
       </main>
     </div>

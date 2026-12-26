@@ -71,7 +71,7 @@ import {
   type Found,
 } from './find.ts';
 import type { Reads } from './github.ts';
-import type { ImageFiles, NewImage } from './images.ts';
+import type { FileStore, NewImage } from './images.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
@@ -330,7 +330,8 @@ export class Rules {
   constructor(
     private readonly db: Db,
     private readonly now: Clock,
-    private readonly files: ImageFiles,
+    private readonly files: FileStore,
+    ideaFiles: FileStore,
     private readonly time: TimeLog,
     private readonly days: Days,
 
@@ -347,6 +348,7 @@ export class Rules {
       db,
       (work, finish) => this.change(work, finish),
       () => this.now().toISOString(),
+      ideaFiles,
     );
   }
 
@@ -2066,8 +2068,7 @@ export class Rules {
     doer: Doer,
     claim: number | null = null,
   ): number {
-    let number: number | undefined;
-    const store = (at: string): number => {
+    const store = (at: string, keep: (number: number) => void): number => {
       this.findRow(task);
       if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
         throw new Refusal('not_found', 'This address does not work any more.', '', task);
@@ -2091,20 +2092,15 @@ export class Rules {
           claim,
           at,
         );
-      number = Number(lastInsertRowid);
-      this.files.keep(image, number);
+      const number = Number(lastInsertRowid);
+      keep(number);
       return number;
     };
-    try {
-      return this.change(store);
-    } catch (error) {
-      // The next image gets this number, so nothing may stay under it. An error after the change is
-      // stored, such as in `onChange`, does not take the image back.
-      if (number !== undefined && !this.listImageNumbers().includes(number)) {
-        this.files.remove([number]);
-      }
-      throw error;
-    }
+    return this.files.store(
+      image,
+      (keep) => this.change((at) => store(at, keep)),
+      () => this.listImageNumbers(),
+    );
   }
 
   private isRevoked(key: AgentKey): boolean {

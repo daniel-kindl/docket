@@ -178,6 +178,11 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['POST', '/api/ideas/1/archive'],
     ['POST', '/api/ideas/1/restore'],
     ['POST', '/api/ideas/1/task'],
+    ['POST', '/api/ideas/files'],
+    ['POST', '/api/ideas/1/files'],
+    ['GET', '/api/ideas/files/1'],
+    ['GET', '/api/ideas/files/1/preview'],
+    ['DELETE', '/api/ideas/files/1'],
     ['GET', '/api/unknown'],
   ];
 

@@ -23,7 +23,7 @@ import { READY_RULE } from '../shared/ready.ts';
 import { hashSecret, type AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
 import { readPulls, type GitHub, type Reads } from './github.ts';
-import type { ImageFiles } from './images.ts';
+import type { FileStore } from './images.ts';
 
 import { readInput } from './input.ts';
 import type { Log } from './log.ts';
@@ -155,7 +155,7 @@ interface Outcome {
 /** What the tools need for a call. */
 export interface Caller {
   rules: Rules;
-  files: ImageFiles;
+  files: FileStore;
   github: GitHub;
   key: AgentKey;
   /** The address under which the agent called Docket. */

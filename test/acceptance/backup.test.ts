@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { pictureOf } from '../support/pictures.ts';
+import { picture, pictureOf } from '../support/pictures.ts';
 
 interface Backup {
   /** The time of the last good copy. */
@@ -210,6 +210,31 @@ it('AC-061: a failure keeps the old copy, is visible, and is tried again', async
   onlyCopy();
 });
 
+it('AC-061: a copy without the preview of a picture is not complete', async () => {
+  const docket = await open();
+  const owner = await docket.login();
+  await copyAt(owner, FIRST);
+  const first = onlyCopy();
+  await owner.post('/api/ideas', { content: 'Harbor' });
+  const path = `${docket.origin}/api/ideas/1/files?name=harbor.png`;
+  const headers = { cookie: owner.cookie, origin: docket.origin };
+  const { file } = (await docket.bytes('POST', path, await picture(20, 10), headers)).json() as {
+    file: number;
+  };
+  const preview = join('idea-files', `${file}.webp`);
+  const away = join(docket.data, 'away.webp');
+  renameSync(join(docket.data, preview), away);
+  docket.advance(17 * 60);
+  await expect
+    .poll(async () => status(owner), { timeout: 10_000 })
+    .toEqual({ at: FIRST, failed: true });
+  expect(onlyCopy()).toBe(first);
+  renameSync(away, join(docket.data, preview));
+  docket.advance(60);
+  await copyAt(owner, '2027-01-05T03:00:00.000Z');
+  expect(existsSync(join(onlyCopy(), preview))).toBe(true);
+});
+
 it('removes only its own old copies, and what a crash left', async () => {
   const docket = await open();
   const owner = await docket.login();
@@ -231,6 +256,58 @@ it('removes only its own old copies, and what a crash left', async () => {
   expect(names).toEqual(expect.arrayContaining(['photos', 'docket-notes.txt']));
   expect(existsSync(first)).toBe(false);
 });
+
+it('AC-061: a copy keeps the files of items that the owner deletes during it', async () => {
+  const docket = await open();
+  const owner = await docket.login();
+  await copyAt(owner, FIRST);
+  const headers = { cookie: owner.cookie, origin: docket.origin };
+  const bytes = Buffer.alloc(2_000_000, 'tide ');
+  const add = async (idea: number): Promise<number> => {
+    const path = `${docket.origin}/api/ideas/${idea}/files?name=tides.pdf`;
+    const answer = await docket.bytes('POST', path, bytes, headers);
+    expect(answer.status, answer.text).toBe(201);
+    return (answer.json() as { file: number }).file;
+  };
+  const files: { idea: number; file: number }[] = [];
+  for (let idea = 1; idea <= 3; idea++) {
+    await owner.post('/api/ideas', { content: `Papers ${idea}` });
+    for (let count = 0; count < 15; count++) {
+      files.push({ idea, file: await add(idea) });
+    }
+  }
+
+  // The newest file goes first, because the copy starts with the oldest one.
+  let isOver = false;
+  const replace = async (): Promise<void> => {
+    while (!isOver) {
+      const last = files.pop();
+      if (last !== undefined) {
+        await owner.send('DELETE', `/api/ideas/files/${last.file}`);
+        files.unshift({ idea: last.idea, file: await add(last.idea) });
+      }
+    }
+  };
+  const replacing = Promise.all([replace(), replace(), replace()]);
+  docket.advance(17 * 60);
+  await copyAt(owner, '2027-01-05T02:00:00.000Z', 60_000);
+  isOver = true;
+  await replacing;
+
+  const copy = onlyCopy();
+  const db = new Database(join(copy, 'docket.db'), { readonly: true });
+  const numbers = db.prepare<[], number>('SELECT number FROM idea_files').pluck().all();
+  db.close();
+  expect(numbers.length).toBeGreaterThan(30);
+  expect(readdirSync(join(copy, 'idea-files')).sort()).toEqual(numbers.map(String).sort());
+  for (const number of numbers) {
+    expect(readFileSync(join(copy, 'idea-files', String(number))).equals(bytes)).toBe(true);
+  }
+  // What was deleted during the copy is gone from the data folder after it.
+  await expect
+    .poll(() => readdirSync(join(docket.data, 'idea-files')).sort())
+    .toEqual(files.map(({ file }) => String(file)).sort());
+}, 90_000);
 
 it('stops during a copy without an error, and makes it at the next start', async () => {
   const docket = await open();

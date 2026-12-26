@@ -1,16 +1,19 @@
 // One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
 import { Link } from 'wouter';
 import type { CurrentIdea, IdeaPage as Idea, IdeaVersion } from '../../shared/schemas.ts';
-import { ApiError, leave, queries, send } from '../api.ts';
+import { ApiError, leave, queries, send, sendFile } from '../api.ts';
+import { AddFiles, hasFiles, pastedFiles } from '../attach.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
-import { IDEA_STATE_NAMES } from '../format.ts';
+import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
 import {
   ActorLabel,
+  DeletePart,
   DialogButton,
   Field,
   FormEnd,
+  Images,
   LinkedTasks,
   Links,
   Markdown,
@@ -242,6 +245,122 @@ function Versions({ versions }: { versions: IdeaVersion[] }): JSX.Element {
   );
 }
 
+/** A paste or a drop in a dialog is for the dialog. */
+const isForPage = ({ target }: Event): boolean =>
+  !(target instanceof Element && target.closest('dialog') !== null);
+
+/** The files of an item. The page takes chosen, pasted and dropped ones. */
+function Files({ idea }: { idea: Idea }): JSX.Element {
+  const { number, files } = idea;
+  const [problems, setProblems] = useState<{ key: number; text: string }[]>([]);
+  const keyRef = useRef(0);
+  const { mutate, isPending } = useMutation({
+    // Files that come during an upload wait for its end.
+    scope: { id: `files of idea ${number}` },
+    mutationFn: async (added: File[]) => {
+      for (const file of added) {
+        try {
+          await sendFile(`/api/ideas/${number}/files`, file);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'It was not saved.';
+          const problem = { key: ++keyRef.current, text: `${file.name}: ${reason}` };
+          setProblems((before) => [...before, problem]);
+        }
+      }
+    },
+  });
+  const add = (added: File[]): void => {
+    // What was refused stays until all is sent and the owner adds more.
+    if (!isPending) {
+      setProblems([]);
+    }
+    mutate(added);
+  };
+  const take = useEffectEvent(add);
+
+  useEffect(() => {
+    const paste = (event: ClipboardEvent): void => {
+      const added = event.clipboardData === null ? [] : pastedFiles(event.clipboardData);
+      if (added.length > 0 && isForPage(event)) {
+        event.preventDefault();
+        take(added);
+      }
+    };
+    const over = (event: DragEvent): void => {
+      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
+        event.preventDefault();
+      }
+    };
+    const drop = (event: DragEvent): void => {
+      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
+        event.preventDefault();
+        take([...event.dataTransfer.files]);
+      }
+    };
+    window.addEventListener('paste', paste);
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('paste', paste);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+
+  const isImage = ({ type }: Idea['files'][number]): boolean => type.startsWith('image/');
+  const others = files.filter((file) => !isImage(file));
+  const remove = (file: number, name: string): JSX.Element => (
+    <DeletePart path={`/api/ideas/files/${file}`} label="Delete file" name={name} />
+  );
+  return (
+    <section className="stack">
+      <div className="line">
+        <h2>Files</h2>
+        <AddFiles onFiles={add} disabled={isPending} />
+      </div>
+      {problems.length > 0 && (
+        <div className="danger" role="alert">
+          {problems.map(({ key, text }) => (
+            <p key={key}>{text}</p>
+          ))}
+        </div>
+      )}
+      <Images images={files.filter(isImage)} path="/api/ideas/files">
+        {({ file, name, by, at }) => (
+          <>
+            <span className="cut">{name}</span>
+            <span className="line">
+              <ActorLabel actor={by} />
+              {remove(file, name)}
+            </span>
+            <span className="muted">
+              <Time at={at} />
+            </span>
+          </>
+        )}
+      </Images>
+      {others.length > 0 && (
+        <ul className="rows attached" aria-label="Files">
+          {others.map(({ file, name, size, by, at }) => (
+            <li key={file} className="row">
+              <span className="wide">{name}</span>
+              <span className="muted">{formatSize(size)}</span>
+              <ActorLabel actor={by} />
+              <span className="muted">
+                <Time at={at} />
+              </span>
+              <a href={`/api/ideas/files/${file}`} download aria-label={`Download ${name}`}>
+                Download
+              </a>
+              {remove(file, name)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function IdeaPage({ number }: { number: string }): JSX.Element {
   const { data: idea, error } = useQuery(queries.idea(number));
   // An item that was deleted a moment ago is still in the memory of the page.
@@ -261,6 +380,7 @@ export function IdeaPage({ number }: { number: string }): JSX.Element {
       <div className="content page">
         {idea.text !== '' && <Markdown text={idea.text} />}
         {idea.links.length > 0 && <Links links={idea.links} />}
+        <Files idea={idea} />
         <LinkedTasks title="Tasks" tasks={idea.tasks} />
         {idea.versions.length > 0 && <Versions versions={idea.versions} />}
         <span className="fact muted">

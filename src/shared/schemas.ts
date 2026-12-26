@@ -1221,6 +1221,8 @@ interface IdeaRow {
   created_at: string;
   /** The whole minutes since then. */
   minutes: number;
+  /** How many files the item has. */
+  files: number;
 }
 
 export interface IdeaList {
@@ -1231,6 +1233,21 @@ export interface IdeaList {
 
 /** An earlier text and its links, with who wrote them and when. */
 export interface IdeaVersion extends CurrentIdea {
+  by: Actor;
+  at: string;
+}
+
+/** A file of an item. It is an image when its type says so, and only then has a size in pixels. */
+export interface IdeaFile {
+  file: number;
+  name: string;
+  type: string;
+  /** In bytes. */
+  size: number;
+  width: number | null;
+  height: number | null;
+  /** An image with too many pixels has none. */
+  preview: boolean;
   by: Actor;
   at: string;
 }
@@ -1246,6 +1263,8 @@ export interface IdeaPage extends CurrentIdea {
   tasks: LinkedTask[];
   /** The newest first. */
   versions: IdeaVersion[];
+  /** In the order in which they were added. */
+  files: IdeaFile[];
   actions: IdeaAction[];
   /** For a task from this item. */
   suggested_title: string;
@@ -1491,7 +1510,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
-  kind: 'task' | 'project' | 'workspace' | 'view' | 'idea';
+  kind: 'task' | 'project' | 'workspace' | 'view' | 'idea' | 'idea_file';
   by: Actor;
   at: string;
 }

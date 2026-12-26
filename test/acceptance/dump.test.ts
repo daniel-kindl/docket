@@ -259,6 +259,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_by: OWNER,
         created_at: '2027-01-04T09:03:00.000Z',
         minutes: 1,
+        files: 0,
       },
       {
         number: 3,
@@ -267,6 +268,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_by: OWNER,
         created_at: '2027-01-04T09:02:00.000Z',
         minutes: 2,
+        files: 0,
       },
     ]);
     for (const query of ['?state=open', '?limit=0', '?other=1']) {
@@ -745,7 +747,38 @@ describe('a database of version 12', () => {
     expect(number).toBe(1);
     expect(await toTask(number)).toBe('HARB-9');
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
+
+describe('a database of version 13', () => {
+  it('opens with its items, their earlier version and their relation', async () => {
+    await open({ database: 'version-13.sql' });
+    expect(await numbers()).toEqual([2, 1]);
+    expect(await numbers('?state=archived')).toEqual([3]);
+    expect(await idea(1)).toMatchObject({
+      version: 2,
+      text: 'Zvon na přístavní molo',
+      links: [{ url: 'https://example.com/bells' }],
+      versions: [{ version: 1, text: 'Zvon na molo' }],
+    });
+    expect(await idea(2)).toMatchObject({ state: 'used', tasks: [{ id: 'HARB-9' }] });
+    expect(await ok(owner.get('/api/tasks/HARB-9'))).toMatchObject({ ideas: [{ number: 2 }] });
+    expect((await list()).ideas).toMatchObject([{ files: 0 }, { files: 0 }]);
+    expect(await idea(1)).toMatchObject({ files: [] });
+    const uploaded = await docket.bytes(
+      'POST',
+      `${docket.origin}/api/ideas/1/files?name=note.txt`,
+      Buffer.from('note'),
+      { cookie: owner.cookie, origin: docket.origin },
+    );
+    expect(uploaded.status, uploaded.text).toBe(201);
+    expect(await add('After the upgrade')).toBe(4);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

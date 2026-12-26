@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text and links from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
+Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links and files from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
 
 ## Install it on a home server
 
@@ -74,7 +74,7 @@ Docket updates its database at the start, or stops without a change to it. An ol
 Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. **Waiting for you** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
 
 - There is one copy. For older ones and for the loss of the disk, let your own backup program save this folder. Set `DOCKET_BACKUP_TIME` to a time before it starts.
-- A copy has all your texts and images, and the hashes of the password and the keys. Something that you delete stays in it until the next copy.
+- A copy has all your texts, images and files, and the hashes of the password and the keys. Something that you delete stays in it until the next copy.
 - The files in `secrets` and `compose.yaml` are not in it.
 
 To restore a copy:
@@ -112,7 +112,7 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 
 | Setting                    | Default                  | What                                                                                                                                |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `DOCKET_DATA`              | `.data`                  | Folder for the database and the images                                                                                              |
+| `DOCKET_DATA`              | `.data`                  | Folder for the database (`docket.db`), the images of tasks (`files`) and the files of the Dump (`idea-files`)                       |
 | `DOCKET_LISTEN`            | `127.0.0.1:8420`         | Address and port                                                                                                                    |
 | `DOCKET_ORIGINS`           | `http://localhost:8420`  | Each address under which you open Docket, with commas between them. Docket refuses all others                                       |
 | `DOCKET_LOGIN`             | `on`                     | `off` opens the pages [without a password](#without-a-login)                                                                        |

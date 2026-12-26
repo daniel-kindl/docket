@@ -25,10 +25,13 @@ function List({ state }: { state: string | null }): JSX.Element {
         <>
           <p className="total muted">{data.total === 1 ? '1 item' : `${data.total} items`}</p>
           <ul>
-            {data.ideas.map(({ number, line, state: shown, created_by, minutes }) => (
+            {data.ideas.map(({ number, line, state: shown, created_by, minutes, files }) => (
               <li key={number}>
                 <Link href={`/dump/${number}`} className="row status" data-idea={number}>
                   <span className="wide">{line === '' ? `Idea ${number}` : line}</span>
+                  {files > 0 && (
+                    <span className="muted">{files === 1 ? '1 file' : `${files} files`}</span>
+                  )}
                   <span className="state muted">{IDEA_STATE_NAMES[shown]}</span>
                   <ActorLabel actor={created_by} />
                   <span className="muted age">{formatMinutes(minutes)}</span>
