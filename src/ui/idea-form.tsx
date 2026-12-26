@@ -1,7 +1,7 @@
 // The one form of a new item of the Dump (SPEC.md, R-045). What the owner writes stays in the
 // browser until the server has it. Chosen files do not survive a reload.
 import { useMutation } from '@tanstack/react-query';
-import { createContext, useEffect, useRef, useState, type JSX } from 'react';
+import { createContext, useRef, useState, type JSX } from 'react';
 import { send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
@@ -40,13 +40,9 @@ export function IdeaForm({
   const keyRef = useRef(0);
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
-  const isOpenRef = useRef(false);
-  useEffect(() => {
-    isOpenRef.current = true;
-    return () => {
-      isOpenRef.current = false;
-    };
-  }, []);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** The dialog knows first: the browser hides it a moment before the page takes the form out. */
+  const isShown = (): boolean => formRef.current?.closest('dialog')?.open === true;
   const takeOut = (key: number): void => {
     setChosen((before) => before.filter((one) => one.key !== key));
   };
@@ -83,7 +79,7 @@ export function IdeaForm({
         }
       }
       // The form shows the problems only after the save, so what it knows until then can be lost.
-      if (isOpenRef.current) {
+      if (isShown()) {
         setChosen((before) =>
           before.map((one) => ({ ...one, problem: problems.get(one.key) ?? one.problem })),
         );
@@ -98,7 +94,7 @@ export function IdeaForm({
       return problems.size === 0;
     },
     onError: ({ message }) => {
-      if (!isOpenRef.current) {
+      if (!isShown()) {
         onRefused(`The idea was not saved. ${message}`);
       }
     },
@@ -112,6 +108,7 @@ export function IdeaForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={(event) => {
         event.preventDefault();
         isLateRef.current = false;
