@@ -509,3 +509,28 @@ test('the end of a save does not close a dialog that was opened after it', async
   await expect(dialog).toBeHidden();
   expect(await ideas(owner)).toMatchObject({ total: 2, ideas: [{ files: 1 }, { files: 1 }] });
 });
+
+test('R-045: the text of an idea does not change during its save', async ({ page, docket }) => {
+  await open(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas/files?*', async (route) => {
+    await promise;
+    await route.continue();
+  });
+  const dialog = await openDialog(page);
+  const text = dialog.getByLabel('Idea');
+  await give(text, 'drop', [paper('early.pdf')]);
+  const sent = page.waitForRequest(/\/files\?/);
+  await save(page);
+  await sent;
+  await expect(text).not.toBeEditable();
+  resolve(undefined);
+  await expect(dialog).toBeHidden();
+  // After a save that failed, the owner can write again.
+  await page.route('**/api/ideas/files?*', async (route) => route.abort());
+  await openDialog(page);
+  await give(text, 'drop', [paper('late.pdf')]);
+  await save(page);
+  await expect(dialog.getByRole('alert')).toContainText('late.pdf');
+  await expect(text).toBeEditable();
+});
