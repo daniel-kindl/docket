@@ -201,7 +201,7 @@ To update it, run the same command with the new version.
 | `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
 | `save_workspace`    | Creates or edits a workspace                                                            |
 | `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |
-| `save_view`         | Saves a filter, a sort order, a layout and a grouping as a view. Only you delete one   |
+| `save_view`         | Saves a filter, a sort order, a layout and a grouping as a view. Only you delete one    |
 | `report_time`       | Returns the minutes of a period for each project and task                               |
 | `get_file`          | Shows a small version of an image and returns a one-time address for the original       |
 
