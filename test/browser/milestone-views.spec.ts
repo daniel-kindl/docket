@@ -125,6 +125,15 @@ test('AC-034: the owner filters a view by milestone, also after its delete', asy
   ).toBeChecked();
 });
 
+test('a view of the tasks without a milestone shows no deleted one', async ({ page }) => {
+  await addView({ filter: { milestones: ['none'] } });
+  await open(page, '/views/1');
+  await page.getByRole('button', { name: 'Edit view' }).click();
+  const group = dialogOf(page, 'Edit view').getByRole('group', { name: 'Milestone' });
+  await expect(group.getByLabel('No milestone')).toBeChecked();
+  await expect(group.getByLabel('Deleted milestone')).toHaveCount(0);
+});
+
 test('AC-036: the list sorts by milestone and changes it for the selection', async ({ page }) => {
   await add('HARB', 'Alpha', dock);
   await add('HARB', 'Bravo', pier);

@@ -397,6 +397,7 @@ export function TaskRowContent({ task }: { task: TaskRow }): JSX.Element {
       <span className="muted id">{task.id}</span>
       <span className="strong wide">{task.title}</span>
       <TaskMarks task={task} />
+      {task.milestone !== null && <span className="muted goal">{task.milestone.name}</span>}
       {task.holder !== null && <ActorIcon actor={task.holder} />}
       <span className="muted state">{task.status.name}</span>
     </>

@@ -15,6 +15,7 @@ const FIELDS = {
   title: 'Title',
   priority: 'Priority',
   due: 'Due',
+  milestone: 'Milestone',
   status: 'Status',
 };
 type Field = keyof typeof FIELDS;
@@ -184,6 +185,7 @@ function Table({
             </td>
             <td className="short">{PRIORITY_NAMES[task.priority]}</td>
             <td className="short">{task.due !== null && formatDay(task.due)}</td>
+            <td className="muted">{task.milestone?.name}</td>
             <td className="muted">{task.status.name}</td>
             <td>{task.holder !== null && <ActorIcon actor={task.holder} />}</td>
           </tr>

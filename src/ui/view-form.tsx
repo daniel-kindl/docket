@@ -7,6 +7,7 @@ import type {
   Key,
   Priority,
   ProjectList,
+  ProjectMilestone,
   ProjectStatus,
   ViewFilter,
   ViewPage,
@@ -31,7 +32,13 @@ const DUE_WORDS = { overdue: 'Overdue', none: 'No date', ...DAYS };
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
 const CLAIMS = { none: 'No claim', held: 'Held', stale: 'Stale' };
 /** What the columns of a board can be. Empty is by status or category. */
-const GROUPS = { '': 'Status', priority: 'Priority', label: 'Label', project: 'Project' };
+const GROUPS = {
+  '': 'Status',
+  priority: 'Priority',
+  label: 'Label',
+  milestone: 'Milestone',
+  project: 'Project',
+};
 const SORTS = {
   priority: 'Priority',
   due: 'Due date',
@@ -40,6 +47,7 @@ const SORTS = {
   title: 'Title',
   status: 'Status',
   project: 'Project',
+  milestone: 'Milestone',
 };
 const BETWEEN = 'between';
 
@@ -63,6 +71,10 @@ interface State {
   statuses: number[];
   /** The filter names statuses that are all deleted, so it selects nothing. */
   deletedStatus: boolean;
+  milestones: number[];
+  noMilestone: boolean;
+  /** As for the statuses: the filter names milestones that are all deleted. */
+  deletedMilestone: boolean;
   labels: string;
   due: DayChoice;
   completed: DayChoice;
@@ -99,6 +111,9 @@ function toState(view: ViewPage | undefined, preset: ViewScope | undefined): Sta
     priorities: filter.priorities ?? [],
     statuses: filter.statuses ?? [],
     deletedStatus: filter.statuses?.length === 0,
+    milestones: (filter.milestones ?? []).filter((choice) => choice !== 'none'),
+    noMilestone: filter.milestones?.includes('none') === true,
+    deletedMilestone: filter.milestones?.length === 0,
     labels: filter.labels?.join(', ') ?? '',
     due: toChoice(filter.due),
     completed: toChoice(filter.completed),
@@ -134,6 +149,18 @@ function statusesOf({ statuses, deletedStatus }: State): number[] | undefined {
   return deletedStatus ? [] : undefined;
 }
 
+function milestonesOf({
+  milestones,
+  noMilestone,
+  deletedMilestone,
+}: State): (number | 'none')[] | undefined {
+  const choices: (number | 'none')[] = noMilestone ? [...milestones, 'none'] : milestones;
+  if (choices.length > 0) {
+    return choices;
+  }
+  return deletedMilestone ? [] : undefined;
+}
+
 function filterOf(state: State): object {
   const creators = [
     ...(state.owner ? [{ kind: 'owner' }] : []),
@@ -142,11 +169,13 @@ function filterOf(state: State): object {
     ...(state.system ? [{ kind: 'system' }] : []),
   ];
   const statuses = statusesOf(state);
+  const milestones = milestonesOf(state);
   return {
     text: state.text,
     ...list('categories', state.categories),
     ...list('priorities', state.priorities),
     ...(statuses === undefined ? {} : { statuses }),
+    ...(milestones === undefined ? {} : { milestones }),
     labels: state.labels,
     due: dayOf(state.due),
     completed: dayOf(state.completed),
@@ -327,56 +356,79 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
   );
 }
 
+interface Named {
+  number: number;
+  name: string;
+}
+
 /**
- * The statuses of the one project of the scope, and those that the filter has from other places,
- * which the owner can only remove.
+ * The things of the one project of the scope, and those that the filter has from other places,
+ * which the owner can only remove. A deleted one stays as a box, so the view does not widen.
  */
-function StatusFields({
-  state,
-  set,
-  statuses,
+function NamedChecks({
+  title,
+  own,
   projectName,
-  view,
-}: Omit<FieldsProps, 'data'> & {
-  statuses: ProjectStatus[];
+  filtered,
+  before,
+  chosen,
+  deleted,
+  hasDeleted,
+  isDeleted,
+  without,
+  onChange,
+}: {
+  title: string;
+  own: Named[];
   projectName: string;
-  view: ViewPage | undefined;
+  /** The ones of the filter, with their projects. */
+  filtered: (Named & { project: string })[];
+  /** The numbers that the stored filter has. */
+  before: number[] | undefined;
+  chosen: number[];
+  deleted: string;
+  /** The stored filter has only things that are deleted. */
+  hasDeleted: boolean;
+  isDeleted: boolean;
+  /** The box for the tasks without one, when there is such a choice. */
+  without?: { label: string; isChecked: boolean };
+  onChange: (chosen: number[], isDeleted: boolean, isWithout: boolean) => void;
 }): JSX.Element | null {
-  // The names of the statuses that were in the filter or that the owner checked.
+  // The names of the things that were in the filter or that the owner checked.
   const [names, setNames] = useState(
-    () =>
-      new Map(
-        view?.filter_statuses.map(({ status, name, project }) => [status, `${project}: ${name}`]),
-      ),
+    () => new Map(filtered.map(({ number, name, project }) => [number, `${project}: ${name}`])),
   );
-  const own = new Set(statuses.map(({ status }) => status));
-  const others = [...new Set([...(view?.filter.statuses ?? []), ...state.statuses])].filter(
-    (number) => !own.has(number),
+  const owned = new Set(own.map(({ number }) => number));
+  const others = [...new Set([...(before ?? []), ...chosen])].filter(
+    (number) => !owned.has(number),
   );
-  const options: [number | 'deleted', string][] = [
-    ...statuses.map(({ status, name }): [number, string] => [status, name]),
+  const options: [number | string, string][] = [
+    ...own.map(({ number, name }): [number, string] => [number, name]),
     ...others.map((number): [number, string] => [number, names.get(number) ?? '']),
-    ...(view?.filter.statuses?.length === 0
-      ? [['deleted', 'Deleted status'] satisfies ['deleted', string]]
-      : []),
+    ...(without === undefined ? [] : [['without', without.label] satisfies [string, string]]),
+    ...(hasDeleted ? [['deleted', deleted] satisfies [string, string]] : []),
   ];
   if (options.length === 0) {
     return null;
   }
   return (
     <Checks
-      title="Status"
+      title={title}
       options={options}
-      chosen={[...state.statuses, ...(state.deletedStatus ? ['deleted' as const] : [])]}
-      onChange={(chosen) => {
-        const numbers = chosen.filter((value) => value !== 'deleted');
+      chosen={[
+        ...chosen,
+        ...(without?.isChecked === true ? ['without'] : []),
+        ...(isDeleted ? ['deleted'] : []),
+      ]}
+      onChange={(values) => {
+        const numbers = values.filter((value) => typeof value === 'number');
         setNames((old) => {
-          const added = statuses
-            .filter(({ status }) => numbers.includes(status))
-            .map(({ status, name }): [number, string] => [status, `${projectName}: ${name}`]);
+          const added = own
+            .filter(({ number }) => numbers.includes(number))
+            .map(({ number, name }): [number, string] => [number, `${projectName}: ${name}`]);
           return new Map([...old, ...added]);
         });
-        set({ statuses: numbers, deletedStatus: chosen.includes('deleted') });
+        onChange(numbers, values.includes('deleted'), values.includes('without'));
       }}
     />
   );
@@ -386,11 +438,13 @@ function FilterFields({
   state,
   set,
   statuses,
+  milestones,
   projectName,
   keys,
   view,
 }: Omit<FieldsProps, 'data'> & {
   statuses: ProjectStatus[];
+  milestones: ProjectMilestone[];
   projectName: string;
   keys: Key[];
   view: ViewPage | undefined;
@@ -430,12 +484,23 @@ function FilterFields({
           set({ categories });
         }}
       />
-      <StatusFields
-        state={state}
-        set={set}
-        statuses={statuses}
+      <NamedChecks
+        title="Status"
+        own={statuses.map(({ status, name }) => ({ number: status, name }))}
         projectName={projectName}
-        view={view}
+        filtered={(view?.filter_statuses ?? []).map(({ status, name, project }) => ({
+          number: status,
+          name,
+          project,
+        }))}
+        before={view?.filter.statuses}
+        chosen={state.statuses}
+        deleted="Deleted status"
+        hasDeleted={view?.filter.statuses?.length === 0}
+        isDeleted={state.deletedStatus}
+        onChange={(chosen, deletedStatus) => {
+          set({ statuses: chosen, deletedStatus });
+        }}
       />
       <Checks
         title="Priority"
@@ -453,6 +518,25 @@ function FilterFields({
         value={state.labels}
         onChange={({ target }) => {
           set({ labels: target.value });
+        }}
+      />
+      <NamedChecks
+        title="Milestone"
+        own={milestones.map(({ milestone, name }) => ({ number: milestone, name }))}
+        projectName={projectName}
+        filtered={(view?.filter_milestones ?? []).map(({ milestone, name, project }) => ({
+          number: milestone,
+          name,
+          project,
+        }))}
+        before={view?.filter.milestones?.filter((choice) => choice !== 'none')}
+        chosen={state.milestones}
+        deleted="Deleted milestone"
+        hasDeleted={view?.filter.milestones?.length === 0}
+        isDeleted={state.deletedMilestone}
+        without={{ label: 'No milestone', isChecked: state.noMilestone }}
+        onChange={(chosen, deletedMilestone, noMilestone) => {
+          set({ milestones: chosen, deletedMilestone, noMilestone });
         }}
       />
       <DayFields
@@ -579,6 +663,7 @@ export function ViewForm({
         state={state}
         set={set}
         statuses={statuses}
+        milestones={isOne ? (project.data?.milestones ?? []) : []}
         projectName={isOne ? (project.data?.name ?? '') : ''}
         keys={keys.data.keys}
         view={base.view}
