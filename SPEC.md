@@ -5,8 +5,8 @@
 - Specification version: 0.11
 - Status: APPROVED
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
-- Revision date: 2026-12-25
-- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet, and for the one change of version 0.11
+- Revision date: 2026-12-26
+- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet; and in the session of 2026-12-26, for the one change of version 0.11
 - Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`
 - Approved snapshot: commit `1248535`
 - Supersedes: version 0.8
