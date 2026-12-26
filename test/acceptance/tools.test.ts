@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 
 let docket: Docket;
@@ -162,7 +164,48 @@ const required: Record<string, string[]> = {
   save_milestone: [],
 };
 
-describe('AC-009 in part: the tools of this version', () => {
+interface Schema {
+  properties?: Record<string, Schema>;
+  items?: Schema;
+}
+
+/** The path of each field that a tool takes, also in `changes`, `filter`, `sort` and `tasks`. */
+function fieldsOf(schema: Schema, path: string[] = []): string[][] {
+  return Object.entries(schema.properties ?? {}).flatMap(([name, field]) => {
+    const own = [...path, name];
+    const inside =
+      field.items?.properties === undefined
+        ? fieldsOf(field, own)
+        : fieldsOf(field.items, [...own, '0']);
+    return [own, ...inside];
+  });
+}
+
+/** The input with another value at the path. */
+function replaced(input: unknown, [first, ...rest]: string[], value: unknown): unknown {
+  if (first === undefined) {
+    return value;
+  }
+  if (first === '0') {
+    return [replaced(Array.isArray(input) ? input[0] : undefined, rest, value)];
+  }
+  const fields = (input ?? {}) as Record<string, unknown>;
+  return { ...fields, [first]: replaced(fields[first], rest, value) };
+}
+
+/** All that is stored. */
+function stored(): string {
+  const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+  const names = db
+    .prepare<[], string>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+    .pluck()
+    .all();
+  const rows = names.map((name) => db.prepare(`SELECT * FROM "${name}"`).all());
+  db.close();
+  return JSON.stringify(rows);
+}
+
+describe('AC-009: the tools of this version', () => {
   it('lists exactly these tools', async () => {
     const tools = await agent.tools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(valid).sort());
@@ -193,6 +236,27 @@ describe('AC-009 in part: the tools of this version', () => {
     const task = (await owner.get(`/api/tasks/${id}`)).json();
     expect(task).toMatchObject({ category: 'ready' });
   });
+
+  it.each(Object.keys(valid))(
+    '%s names each field of a wrong type and saves nothing',
+    async (name) => {
+      const tool = (await agent.tools()).find((one) => one.name === name);
+      const fields = fieldsOf(tool?.inputSchema as Schema);
+      const before = stored();
+      expect(before).toContain('A task');
+      for (const path of fields) {
+        const input = replaced(valid[name], path, { not: 'this' }) as Record<string, unknown>;
+        const { data } = await agent.use(name, input);
+        const field = path.join('.');
+        expect(data.error, field).toMatchObject({ code: 'invalid_input' });
+        expect(
+          data.error.message.split('; ').some((problem) => problem.startsWith(field)),
+          `${field}: ${data.error.message}`,
+        ).toBe(true);
+      }
+      expect(stored()).toBe(before);
+    },
+  );
 
   it.each(Object.keys(valid))('%s keeps the refusal of a huge input short', async (name) => {
     const input = valid[name] ?? {};

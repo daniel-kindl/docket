@@ -1785,8 +1785,10 @@ export class Rules {
     }
   }
 
-  /** An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2). */
-  /** Returns why nobody can start the task after the move, if there is a reason. */
+  /**
+   * An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2).
+   * Returns why nobody can start the task after the move, if there is a reason.
+   */
   moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): string | undefined {
     return this.change((at) => {
       const row = this.findRow(task);
