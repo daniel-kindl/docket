@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { request } from 'node:http';
+import { type IncomingMessage, request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,12 +92,21 @@ export interface Call {
   body?: unknown;
 }
 
+/** The only answers that may contain a new secret of each kind. */
+const CREATORS = [
+  { kind: /dkt_[\w-]{40,}/g, in: ['POST /api/keys'] },
+  { kind: /clm_[\w-]{40,}/g, in: ['next_task', 'start_task'] },
+  { kind: /(?<=\/once\/)[\w-]{40,}/g, in: ['prepare_upload', 'get_file'] },
+];
+
 export class Docket {
   readonly folder = mkdtempSync(join(tmpdir(), 'docket-test-'));
   log = '';
   private child: ChildProcess | undefined;
   /** What no answer and no log may contain. */
   private readonly secrets = new Set([PASSWORD, TOKEN, TOPIC]);
+  /** What the open pages got as live updates. */
+  private readonly streams: (() => string)[] = [];
   private time = START;
 
   private constructor(
@@ -156,15 +165,18 @@ export class Docket {
         throw new Error(`The answer to ${what} contains the secret ${secret}.`);
       }
     }
-    for (const [secret] of text.matchAll(/(?:dkt_|clm_|(?<=\/once\/))[\w-]{40,}/g)) {
-      this.secrets.add(secret);
+    for (const { kind, in: creators } of CREATORS) {
+      for (const [secret] of text.matchAll(kind)) {
+        if (!creators.includes(what)) {
+          throw new Error(`The answer to ${what} contains the new secret ${secret}.`);
+        }
+        this.secrets.add(secret);
+      }
     }
   }
 
-  keepSecret(secret: string): void {
-    if (secret !== '') {
-      this.secrets.add(secret);
-    }
+  checkStream(text: () => string): void {
+    this.streams.push(text);
   }
 
   get origin(): string {
@@ -233,12 +245,16 @@ export class Docket {
     env: Record<string, string> = {},
   ): { status: number | null; stdout: string; stderr: string } {
     const [program, words] = this.program(args, { ...this.env, ...env });
-    return spawnSync(program, words, {
+    const result = spawnSync(program, words, {
       env: { PATH: process.env['PATH'], HOME: process.env['HOME'], ...this.env, ...env },
       input,
       encoding: 'utf8',
       timeout: 15_000,
     });
+    if (args[0] === 'set-password' && result.status === 0) {
+      this.secrets.add(input.trim());
+    }
+    return result;
   }
 
   get container(): string {
@@ -344,48 +360,18 @@ export class Docket {
     if (leaked.length > 0) {
       throw new Error(`The log contains the secrets ${leaked.join(', ')}.`);
     }
+    for (const text of this.streams) {
+      this.checkAnswer(text(), 'GET /api/events');
+    }
   }
 
   /** One raw HTTP request, so that a test controls each header. */
   async call(path: string, call: Call = {}): Promise<Answer> {
     const body = call.body === undefined ? undefined : JSON.stringify(call.body);
-    return new Promise((resolve, reject) => {
-      const outgoing = request(
-        {
-          host: '127.0.0.1',
-          port: this.port,
-          path,
-          method: call.method ?? 'GET',
-          headers: {
-            host: call.host ?? `127.0.0.1:${this.port}`,
-            // Without its length, Node.js sends the body of a DELETE as a request of its own.
-            ...(body === undefined
-              ? {}
-              : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
-            ...call.headers,
-          },
-        },
-        (incoming) => {
-          let text = '';
-          incoming.setEncoding('utf8');
-          incoming.on('data', (chunk: string) => (text += chunk));
-          incoming.on('end', () => {
-            try {
-              this.checkAnswer(text, `${call.method ?? 'GET'} ${path}`);
-            } catch (error) {
-              reject(error instanceof Error ? error : new Error(String(error)));
-            }
-            resolve({
-              status: incoming.statusCode ?? 0,
-              headers: incoming.headers,
-              text,
-              json: () => JSON.parse(text) as unknown,
-            });
-          });
-        },
-      );
-      outgoing.on('error', reject);
-      outgoing.end(body);
+    return this.request(call.method ?? 'GET', path, body, {
+      host: call.host ?? `127.0.0.1:${this.port}`,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...call.headers,
     });
   }
 
@@ -397,37 +383,55 @@ export class Docket {
     headers: Record<string, string> = {},
   ): Promise<Answer & { bytes: Buffer }> {
     const { host, pathname, search } = new URL(address);
-    return new Promise((resolve, reject) => {
+    return this.request(method, pathname + search, body, { host, ...headers });
+  }
+
+  private async request(
+    method: string,
+    path: string,
+    body: Buffer | string | undefined,
+    headers: Record<string, string>,
+  ): Promise<Answer & { bytes: Buffer }> {
+    const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
       const outgoing = request(
         {
           host: '127.0.0.1',
           port: this.port,
-          path: pathname + search,
+          path,
           method,
           headers: {
-            host,
-            ...(body === undefined ? {} : { 'content-length': body.length }),
+            // Without its length, Node.js sends the body of a DELETE as a request of its own.
+            ...(body === undefined ? {} : { 'content-length': Buffer.byteLength(body) }),
             ...headers,
           },
         },
-        (incoming) => {
-          const chunks: Buffer[] = [];
-          incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
-          incoming.on('end', () => {
-            const bytes = Buffer.concat(chunks);
-            resolve({
-              status: incoming.statusCode ?? 0,
-              headers: incoming.headers,
-              text: bytes.toString('utf8'),
-              json: () => JSON.parse(bytes.toString('utf8')) as unknown,
-              bytes,
-            });
-          });
-        },
+        resolve,
       );
       outgoing.on('error', reject);
       outgoing.end(body);
     });
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) {
+      chunks.push(chunk as Buffer);
+    }
+    const bytes = Buffer.concat(chunks);
+    const text = bytes.toString('utf8');
+    const { 'set-cookie': cookies = [], ...others } = incoming.headers;
+    // A session is only in the cookie that creates it.
+    for (const cookie of cookies) {
+      const session = cookie.split(';')[0]?.split('=')[1] ?? '';
+      if (session !== '') {
+        this.secrets.add(session);
+      }
+    }
+    this.checkAnswer(`${JSON.stringify(others)}\n${text}`, `${method} ${path}`);
+    return {
+      status: incoming.statusCode ?? 0,
+      headers: incoming.headers,
+      text,
+      json: () => JSON.parse(text) as unknown,
+      bytes,
+    };
   }
 
   /** Logs in on one of the two addresses and returns a caller with the session. */
@@ -469,7 +473,6 @@ export class Owner {
 
   takeCookie(answer: Answer): void {
     this.cookie = setCookie(answer).split(';')[0] ?? '';
-    this.docket.keepSecret(this.cookie.split('=')[1] ?? '');
   }
 
   private get headers(): Record<string, string> {
@@ -495,6 +498,7 @@ export class Owner {
           let isOpen = true;
           incoming.setEncoding('utf8');
           incoming.on('data', (chunk: string) => (text += chunk));
+          this.docket.checkStream(() => `${JSON.stringify(incoming.headers)}\n${text}`);
           incoming.on('error', () => (isOpen = false));
           incoming.on('close', () => (isOpen = false));
           resolve({
@@ -680,6 +684,7 @@ export class Agent {
     });
     // The SDK's own types do not agree under exactOptionalPropertyTypes.
     await client.connect(transport);
+    docket.checkAnswer(client.getInstructions() ?? '', 'initialize');
     return new Agent(docket, client);
   }
 
@@ -688,7 +693,9 @@ export class Agent {
   }
 
   async tools(): Promise<{ name: string; inputSchema: unknown }[]> {
-    return (await this.client.listTools()).tools;
+    const { tools } = await this.client.listTools();
+    this.docket.checkAnswer(JSON.stringify(tools), 'tools/list');
+    return tools;
   }
 
   async use(name: string, input: Record<string, unknown> = {}): Promise<ToolResult> {

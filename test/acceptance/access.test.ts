@@ -256,6 +256,7 @@ describe('AC-054 and AC-055: the login', () => {
       const answer = await docket.call(path);
       expect(answer.status).toBe(302);
       expect(answer.headers['location']).toBe('/login');
+      expect(answer.text).toBe('');
     }
     expect((await docket.call('/login')).status).toBe(200);
   });
