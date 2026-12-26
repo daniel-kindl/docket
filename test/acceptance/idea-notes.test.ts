@@ -99,7 +99,7 @@ async function refuse(name: string, input: object, agent = claude): Promise<Refu
   const text = JSON.stringify(result.data);
   expect(result.ok, text).toBe(false);
   expect(text.length).toBeLessThanOrEqual(LIMIT);
-  return result.data.error as unknown as Refused;
+  return result.data.error;
 }
 
 const add = async (content: string): Promise<number> =>
@@ -671,7 +671,7 @@ async function readAll(number: number): Promise<{
         all.notes.push(untrusted.text);
       } else {
         expect(all.notes.at(-1)).toHaveLength(from);
-        all.notes[all.notes.length - 1] += untrusted.text;
+        all.notes.push(`${all.notes.pop() ?? ''}${untrusted.text}`);
       }
     }
     all.tags.push(...(answer.tags ?? []).map(({ untrusted }) => untrusted.tag));
