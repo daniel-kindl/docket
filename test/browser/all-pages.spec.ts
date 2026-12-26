@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
 
@@ -31,10 +31,25 @@ const MORE = [
   { path: '/tasks/HARB-3', mark: 'update_task.changes.title' },
   { path: '/tasks/HARB-4', mark: 'cancel_task.reason' },
   { path: '/waiting/HARB-2', mark: 'ask_owner.options' },
+  { path: '/views/2', mark: 'save_view.name' },
 ];
 
-/** Text fields that hold no text to show: secrets, repeats, searches and days. */
-const NOT_SHOWN = /\.(?:claim_id|request_id|cursor|query|from|to)$|\.filter\.|^next_task\./;
+const VISITS = [...Object.values(PAGES), ...MORE];
+
+/** Text fields that keep no text: secrets, repeats, searches, days and the name of a key. */
+const NOT_KEPT = new Set([
+  'next_task.label',
+  'find.query',
+  'find.filter.text',
+  'find.filter.labels',
+  'find.filter.created_by.name',
+  'save_view.filter.created_by.name',
+  'report_time.from',
+  'report_time.to',
+]);
+const NO_TEXT = /\.(?:claim_id|request_id|cursor)$/;
+/** A saved filter, which only the form of its view shows. */
+const IN_FORM = { 'save_view.filter.text': 'Text', 'save_view.filter.labels': 'Labels' };
 
 interface Schema {
   type?: string;
@@ -157,6 +172,17 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
       layout: 'list',
     }),
   );
+  await must(
+    agent.use('save_view', {
+      name: attack.line('save_view.name'),
+      scope: 'all',
+      layout: 'list',
+      filter: {
+        text: attack.short('save_view.filter.text'),
+        labels: [attack.short('save_view.filter.labels')],
+      },
+    }),
+  );
 
   // HARB-1 is handed over after one refused review.
   const claim = await start(agent, 'HARB-1');
@@ -252,90 +278,121 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
   return agent;
 }
 
+/** A Docket with the attack in each field, and a page of its owner. */
+async function open(
+  page: Page,
+  work: (docket: Docket, agent: Agent, attack: Attack) => Promise<void>,
+): Promise<void> {
+  const docket = await Docket.start();
+  try {
+    const attack = new Attack();
+    const agent = await fill(docket, await docket.login(), attack);
+    await page.goto(`${docket.origin}/login`);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+    await work(docket, agent, attack);
+    await agent.close();
+  } finally {
+    await page.goto('about:blank');
+    await docket.stop();
+  }
+}
+
+/** Opens a page and all that is folded on it. */
+async function visit(page: Page, address: string, mark: string | undefined): Promise<Locator> {
+  await page.goto(address);
+  const main = page.getByRole('main');
+  await expect(main, address).toContainText(mark ?? 'no such mark');
+  const folded = page.getByRole('button', { name: /^Unfold / });
+  while ((await folded.count()) > 0) {
+    await folded.first().click();
+  }
+  await main.evaluate((element) => {
+    for (const details of element.querySelectorAll('details')) {
+      details.open = true;
+    }
+  });
+  return main;
+}
+
 test('this list has each page of the UI', () => {
   const main = readFileSync(join(import.meta.dirname, '../../src/ui/main.tsx'), 'utf8');
-  const routes = [...main.matchAll(/<Route path="([^"]+)"/g)].map(([, route]) => route);
-  // The login page has no text of anybody. test/browser/owner.spec.ts checks it.
-  expect(Object.keys(PAGES).sort()).toEqual(routes.filter((route) => route !== '/login').sort());
+  const routes = [...main.matchAll(/<Route\b[^>]*>/g)].map(([tag]) => tag);
+  // The login page has no text of anybody. test/browser/owner.spec.ts checks it. The routes
+  // without a path are the frame of the pages and the answer to an unknown address.
+  const known = ['/login', ...Object.keys(PAGES)].map((path) => `<Route path="${path}">`);
+  expect(routes.sort()).toEqual([...known, '<Route>', '<Route>'].sort());
+});
+
+test('AC-057: attack texts in each field are only text on each page', async ({ page }) => {
+  const outside: string[] = [];
+  let hits = 0;
+  await page.exposeFunction('hit', () => hits++);
+  await open(page, async (docket, agent, attack) => {
+    page.on('request', (request) => {
+      const url = request.url();
+      if (!/^(?:data|blob):/.test(url) && !url.startsWith(docket.origin)) {
+        outside.push(url);
+      }
+    });
+    const fields = (await agent.tools())
+      .flatMap(({ name, inputSchema }) => textFields(inputSchema as Schema, name))
+      .map((field) => field.replace('create_tasks.tasks.', 'create_tasks.'))
+      .filter((field) => !NOT_KEPT.has(field) && !NO_TEXT.test(field));
+    expect(fields.length).toBeGreaterThan(30);
+    expect(fields.filter((field) => !attack.marks.has(field))).toEqual([]);
+
+    let seen = '';
+    for (const { path, mark } of VISITS) {
+      const main = await visit(page, docket.origin + path, attack.marks.get(mark));
+      seen += await main.innerText();
+      const active = main.locator('script, iframe, [onerror], a[href^="javascript"]');
+      expect(await active.count(), path).toBe(0);
+    }
+    await page.goto(`${docket.origin}/views/2`);
+    await page.getByRole('button', { name: 'Edit view' }).click();
+    for (const [field, label] of Object.entries(IN_FORM)) {
+      const input = page.getByRole('dialog').getByLabel(label, { exact: true });
+      await expect(input).toHaveValue(new RegExp(attack.marks.get(field) ?? 'no such mark'));
+      seen += attack.marks.get(field) ?? '';
+    }
+    const hidden = [...attack.marks].filter(([, mark]) => !seen.includes(mark));
+    expect(hidden.map(([field]) => field)).toEqual([]);
+  });
+  expect(outside).toEqual([]);
+  expect(hits).toBe(0);
 });
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [360, 1280]) {
-    test(`AC-044, AC-057: each page with attack texts at ${width} px in ${scheme}`, async ({
-      page,
-    }) => {
-      test.setTimeout(120_000);
-      const outside: string[] = [];
-      let hits = 0;
-      const docket = await Docket.start();
-      try {
-        const owner = await docket.login();
-        const attack = new Attack();
-        const agent = await fill(docket, owner, attack);
-        const wanted = (await agent.tools()).flatMap(({ name, inputSchema }) =>
-          textFields(inputSchema as Schema, name),
-        );
-        const fields = wanted
-          .map((field) => field.replace('create_tasks.tasks.', 'create_tasks.'))
-          .filter((field) => !NOT_SHOWN.test(field));
-        expect(fields.length).toBeGreaterThan(30);
-        expect(fields.filter((field) => !attack.marks.has(field))).toEqual([]);
-
-        await page.exposeFunction('hit', () => hits++);
-        page.on('request', (request) => {
-          const url = request.url();
-          if (!/^(?:data|blob):/.test(url) && !url.startsWith(docket.origin)) {
-            outside.push(url);
-          }
-        });
+    // In parts, so that each test ends in time on a slow machine.
+    for (const part of [0, 1, 2]) {
+      const visits = VISITS.filter((_, index) => index % 3 === part);
+      const names = visits.map(({ path }) => path).join(' ');
+      test(`AC-044: ${names} at ${width} px in ${scheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height: 800 });
-        await page.goto(`${docket.origin}/login`);
-        await page.getByLabel('Password').fill(PASSWORD);
-        await page.getByRole('button', { name: 'Log in' }).click();
-        await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
-
-        const problems: string[] = [];
-        let seen = '';
-        for (const { path, mark } of [...Object.values(PAGES), ...MORE]) {
-          await page.goto(docket.origin + path);
-          const main = page.getByRole('main');
-          await expect(main, path).toContainText(attack.marks.get(mark) ?? 'no such mark');
-          const folded = page.getByRole('button', { name: /^Unfold / });
-          while ((await folded.count()) > 0) {
-            await folded.first().click();
+        await open(page, async (docket, _agent, attack) => {
+          const problems: string[] = [];
+          for (const { path, mark } of visits) {
+            await visit(page, docket.origin + path, attack.marks.get(mark));
+            const sideways = await page.evaluate(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            );
+            if (sideways > 0) {
+              problems.push(`${path} scrolls sideways by ${sideways} px`);
+            }
+            const { violations } = await new AxeBuilder({ page })
+              .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+              .analyze();
+            problems.push(
+              ...violations.map(({ id, nodes }) => `${path} ${id} ${nodes[0]?.html ?? ''}`),
+            );
           }
-          seen += await main.evaluate((element) => element.textContent);
-          const found = await page.evaluate(() => ({
-            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            active: [
-              ...document.querySelectorAll('main script, iframe, [onerror], a[href^="javascript"]'),
-            ].map((element) => element.outerHTML),
-          }));
-          if (found.sideways > 0) {
-            problems.push(`${path} scrolls sideways by ${found.sideways} px`);
-          }
-          problems.push(...found.active.map((html) => `${path} has ${html}`));
-          const { violations } = await new AxeBuilder({ page })
-            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-            .analyze();
-          problems.push(
-            ...violations.map(
-              ({ id, nodes }) => `${path} ${id} ${nodes[0]?.html.slice(0, 300) ?? ''}`,
-            ),
-          );
-        }
-        // Each field is shown somewhere, as text.
-        const hidden = [...attack.marks].filter(([, mark]) => !seen.includes(mark));
-        expect(problems).toEqual([]);
-        expect(hidden.map(([field]) => field)).toEqual([]);
-        expect(outside).toEqual([]);
-        expect(hits).toBe(0);
-        await agent.close();
-      } finally {
-        await page.goto('about:blank');
-        await docket.stop();
-      }
-    });
+          expect(problems).toEqual([]);
+        });
+      });
+    }
   }
 }
