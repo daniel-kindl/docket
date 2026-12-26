@@ -238,7 +238,7 @@ function Rows({ tasks, ...picking }: Picking & { tasks: TaskRow[] }): JSX.Elemen
         <li key={task.id} data-task={task.id} className="pickable">
           <Pick id={task.id} {...picking} />
           <Link href={`/tasks/${task.id}`} className="row">
-            <TaskRowContent task={task} />
+            <TaskRowContent task={task} withMilestone />
           </Link>
         </li>
       ))}

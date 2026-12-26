@@ -146,13 +146,20 @@
 
 /* So that the bar does not cover what has the focus. */
 .shell > main:has(.selection.below) {
-  scroll-padding-bottom: 120px;
+  scroll-padding-bottom: 160px;
 }
 
 @media (max-width: 800px) {
   /* The bar is below the list, so the head needs no room for it. */
   .list-head {
     min-height: 0;
+  }
+
+  /* The milestone has its own line, below the marks. */
+  .pickable .row .goal {
+    order: 1;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
   }
 
   .pick {

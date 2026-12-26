@@ -1022,14 +1022,6 @@ input[type='search']::-webkit-search-cancel-button {
   overflow-wrap: anywhere;
 }
 
-/* The milestone of a task. A long name breaks and leaves the title its room. */
-.row .goal {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 30%;
-  overflow-wrap: anywhere;
-}
-
 .row .state {
   flex: 0 1 auto;
   min-width: 72px;
@@ -1381,14 +1373,9 @@ th {
     min-height: 48px;
   }
 
-  .row .marks,
-  .row .goal {
+  .row .marks {
     order: 1;
     flex-basis: 100%;
-  }
-
-  .row .goal {
-    max-width: none;
   }
 
   .row.status .wide {

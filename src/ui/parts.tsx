@@ -391,13 +391,22 @@ export function TaskMarks({
 }
 
 /** A task in one line, with its marks. */
-export function TaskRowContent({ task }: { task: TaskRow }): JSX.Element {
+export function TaskRowContent({
+  task,
+  withMilestone = false,
+}: {
+  task: TaskRow;
+  /** For a list, which has the milestone as a field. */
+  withMilestone?: boolean;
+}): JSX.Element {
   return (
     <>
       <span className="muted id">{task.id}</span>
       <span className="strong wide">{task.title}</span>
       <TaskMarks task={task} />
-      {task.milestone !== null && <span className="muted goal">{task.milestone.name}</span>}
+      {withMilestone && task.milestone !== null && (
+        <span className="muted goal">{task.milestone.name}</span>
+      )}
       {task.holder !== null && <ActorIcon actor={task.holder} />}
       <span className="muted state">{task.status.name}</span>
     </>
