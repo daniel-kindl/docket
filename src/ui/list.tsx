@@ -176,7 +176,7 @@ function Table({
               <Pick id={task.id} {...picking} />
             </td>
             <td className="muted short">{task.id}</td>
-            <td className="title">
+            <td className="subject">
               <Link href={`/tasks/${task.id}`} className="strong">
                 {task.title}
               </Link>{' '}

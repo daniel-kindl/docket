@@ -52,8 +52,23 @@
   background: var(--selected);
 }
 
-.tasks .title {
+.tasks .subject {
   width: 100%;
+}
+
+/* Only a title breaks inside a word. The column of the title would squeeze the others. */
+.tasks th,
+.tasks td:not(.subject) {
+  overflow-wrap: break-word;
+}
+
+.tasks a {
+  text-decoration: none;
+}
+
+.tasks a:hover,
+.tasks a:focus-visible {
+  text-decoration: underline;
 }
 
 .tasks .short {
@@ -130,6 +145,11 @@
 }
 
 @media (max-width: 800px) {
+  /* The bar is below the list, so the head needs no room for it. */
+  .list-head {
+    min-height: 0;
+  }
+
   .pick {
     align-self: center;
     width: 44px;
