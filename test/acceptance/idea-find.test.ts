@@ -304,6 +304,30 @@ describe('kinds', () => {
   });
 });
 
+describe('a refusal of kinds says what is wrong', () => {
+  it('knows the field, and names filter and view where they are the reason', async () => {
+    const limited = [
+      { kinds: ['idea'], filter: {} },
+      { kinds: ['archived_idea'], filter: {} },
+      { kinds: ['task', 'idea'], filter: {} },
+      { kinds: ['idea'], view: 1 },
+      { kinds: ['task', 'archived_idea'], view: 1 },
+    ];
+    for (const input of [{ kinds: [] }, { kinds: ['milestone'] }, { kinds: 'idea' }, ...limited]) {
+      const { data } = await claude.use('find', input);
+      expect(data.error.message, JSON.stringify(input)).not.toContain('Unrecognized');
+    }
+    for (const input of limited) {
+      const { data } = await claude.use('find', input);
+      expect(data.error.message).toContain('filter');
+      expect(data.error.message).toContain('view');
+    }
+    for (const path of ['kinds=', 'kinds=milestone', 'kinds=idea&filter=%7B%7D']) {
+      expect((await owner.get(`/api/find?${path}`)).text).not.toContain('Unrecognized');
+    }
+  });
+});
+
 describe('AC-048: an archived item is found only on request', () => {
   const ways = ['annotate_idea', 'create_tasks', 'update_task'] as const;
 
