@@ -427,6 +427,40 @@ test('an error of the server is shown', async ({ page, docket, owner }) => {
   await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
 });
 
+test('the focus stays in the calendar when an entry leaves its days', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await open(page, docket);
+  await page.getByRole('button', { name: 'Move HARB-1', exact: true }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  await dialog.getByLabel('Date').fill('2027-05-06');
+  await dialog.getByLabel('Date').press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(entry(page, 'HARB-1 Open')).toHaveCount(0);
+  await expect(calendar(page)).toBeFocused();
+  // The entry does not take the focus when the owner comes to it later.
+  const next = page.getByRole('link', { name: 'Next', exact: true });
+  for (const month of ['February', 'March', 'April', 'May']) {
+    await next.press('Enter');
+    await expect(title(page)).toHaveText(`${month} 2027`);
+  }
+  await expect(entry(page, 'HARB-1 Open')).toBeVisible();
+  await expect(next).toBeFocused();
+});
+
+test('today goes on while the page is open', async ({ page, docket, owner }) => {
+  await due(owner, 'Open', '2027-01-06');
+  await page.clock.install();
+  await open(page, docket);
+  await expect(day(page, '4 Jan 2027')).toHaveAttribute('aria-current', 'date');
+  docket.advance(24 * 60);
+  await page.clock.fastForward(61_000);
+  await expect(day(page, '5 Jan 2027')).toHaveAttribute('aria-current', 'date');
+});
+
 test('a date in the address that does not exist says so, and leads to today', async ({
   page,
   docket,

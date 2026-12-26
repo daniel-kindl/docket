@@ -579,6 +579,29 @@ describe('AC-034: a view with the layout calendar', () => {
     expect(days(anchor).flatMap(({ time }) => time)).toEqual([]);
   });
 
+  it('has the tasks, targets and time of the projects of a workspace', async () => {
+    await prepare();
+    const { workspace } = await use<{ workspace: number }>('save_workspace', { name: 'Sea' });
+    await use('save_project', { workspace, name: 'Buoy', key: 'BUOY' });
+    const id = await task('Light', '2027-01-09', 'BUOY');
+    await milestone('Lamp', { target: '2027-01-10' }, 'BUOY');
+    const read = async (number: number): Promise<Calendar> => {
+      const view = await saveView({ scope: { workspaces: [number] } });
+      return (await ok(owner.get(`/api/views/${view}`))) as Calendar;
+    };
+    const sea = await read(workspace);
+    expect(shown(sea)).toEqual({ '2027-01-09': [`due ${id}`], '2027-01-10': ['target Lamp'] });
+    expect(days(sea).flatMap(({ time }) => time)).toEqual([]);
+    const rest = await read(1);
+    expect(shown(rest)).toMatchObject({
+      '2027-01-07': ['target Pier'],
+      '2027-01-08': ['target Chain'],
+    });
+    expect(shown(rest)['2027-01-09']).toBeUndefined();
+    expect(shown(rest)['2027-01-10']).toBeUndefined();
+    expect(day(rest, '2027-01-04').time.map(({ key }) => key)).toEqual(['HARB']);
+  });
+
   it('keeps the span and the date of the address, and the order of its sort', async () => {
     const { urgent, normal } = await prepare();
     const view = await saveView({ sort: { by: 'title' } });
