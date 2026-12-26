@@ -419,7 +419,8 @@ describe('the index follows each write', () => {
     const sent = await docket.bytes('PUT', address, bytes);
     expect(sent.status, sent.text).toBe(201);
     expect(await items('bowline')).toEqual([number]);
-    const { file } = sent.json() as { file: number };
+    // An agent gets the ID of the file, and the route of the owner takes its number.
+    const file = (sent.json() as { file: string }).file.replace('idea-file-', '');
     await send('DELETE', `/api/ideas/files/${file}`);
     expect(await items('bowline')).toEqual([]);
   });
