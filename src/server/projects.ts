@@ -500,6 +500,7 @@ export class Projects {
         )
         .run(hashSecret(key), key);
       this.db.prepare('DELETE FROM statuses WHERE project = ?').run(key);
+      this.db.prepare('DELETE FROM idea_projects WHERE project = ?').run(key);
       // The key leaves the scopes of the views. A scope without a project selects nothing.
       this.db
         .prepare(

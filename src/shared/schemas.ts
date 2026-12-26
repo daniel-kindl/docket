@@ -111,6 +111,9 @@ const pullRequests = z
 const labels = z.array(label).max(20);
 const links = z.array(link).max(20);
 const BLOCKERS = 50;
+/** The most entries of each list of one call about the Dump. */
+const MOST_RELATED = 50;
+const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
 
 const workspaceNumber = z.int().positive().describe('Number of the workspace');
 const projectName = name(100);
@@ -239,6 +242,7 @@ const linkedTask = newTask.extend({
     .max(BLOCKERS)
     .optional()
     .describe('Tasks that must be finished first: IDs, or ref:<name> for a task of this call'),
+  idea: ideaNumber.optional().describe('An item of the Dump from which the task is made'),
 });
 
 const newTasks = z
@@ -274,6 +278,12 @@ const changes = z.strictObject({
   due: dueDate.nullable().optional(),
   blocked_by: z.array(taskId).max(BLOCKERS).nullable().optional().describe('The whole list of IDs'),
   links: links.nullable().optional().describe('The whole list'),
+  ideas: z
+    .array(ideaNumber)
+    .max(MOST_RELATED)
+    .nullable()
+    .optional()
+    .describe('The whole list of numbers of the items of the Dump'),
   pull_requests: pullRequests
     .nullable()
     .optional()
@@ -326,6 +336,32 @@ export const FILE_LIMIT = 25_000_000;
 const comment = line(30_000);
 const fileName = name(255);
 
+/** One list of what a call adds to an item. */
+const related = <Entry extends z.ZodType>(entry: Entry): z.ZodOptional<z.ZodArray<Entry>> =>
+  z.array(entry).min(1).max(MOST_RELATED).optional();
+
+function checkAnnotation(
+  input: {
+    idea: number;
+    tags?: unknown;
+    note?: unknown;
+    tasks?: unknown;
+    projects?: unknown;
+    ideas?: number[] | undefined;
+  },
+  context: z.RefinementCtx,
+): void {
+  const { idea, tags, note, tasks, projects, ideas } = input;
+  if ([tags, note, tasks, projects, ideas].every((value) => value === undefined)) {
+    const message = 'or note, tasks, projects or ideas is required';
+    context.addIssue({ code: 'custom', path: ['tags'], message });
+  }
+  if (ideas?.includes(idea) === true) {
+    const message = 'an item has no relation to itself';
+    context.addIssue({ code: 'custom', path: ['ideas'], message });
+  }
+}
+
 const requestId = z
   .string()
   .min(1)
@@ -333,7 +369,6 @@ const requestId = z
   .optional()
   .describe('Any text. A repeated call with the same one within 24 hours changes nothing');
 
-const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
 
 /** How an agent names a file of an item. Images of tasks have numbers of their own. */
 const IDEA_FILE = 'idea-file-';
@@ -739,6 +774,20 @@ export const toolInputs = {
     })
     .superRefine(checkView),
   get_idea: z.strictObject({ idea: ideaNumber, cursor: listCursor }),
+  annotate_idea: z
+    .strictObject({
+      idea: ideaNumber,
+      tags: related(label).describe('Short words, as the labels of tasks. An item has up to 20'),
+      note: ideaText
+        .refine((value) => value !== '', 'must not be empty')
+        .optional()
+        .describe('Markdown, at most 30,000 characters'),
+      tasks: related(taskId).describe('IDs of tasks'),
+      projects: related(projectKey).describe('Keys of projects'),
+      ideas: related(ideaNumber).describe('Numbers of other items'),
+      request_id: requestId,
+    })
+    .superRefine(checkAnnotation),
   save_idea: z
     .strictObject({
       idea: ideaNumber.optional().describe('To edit it. Without it, a new one'),
@@ -970,7 +1019,8 @@ export const webInputs = {
   edit: z
     .strictObject({
       version: version.optional(),
-      changes: changes.extend({
+      // The owner makes a task from an item. Only agents name items in an edit (R-050).
+      changes: changes.omit({ ideas: true }).extend({
         due: z.preprocess((due) => (due === '' ? null : due), changes.shape.due),
         labels: z.preprocess(splitList, changes.shape.labels),
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
@@ -1254,6 +1304,7 @@ export interface FieldChange {
     | 'due'
     | 'blocked_by'
     | 'links'
+    | 'ideas'
     | 'pull_requests';
   old: string;
   new: string;
@@ -1342,6 +1393,12 @@ export interface IdeaFile {
   at: string;
 }
 
+/** Who added a tag, a note or a relation, and when. */
+export interface Added {
+  by: Actor;
+  at: string;
+}
+
 export interface IdeaPage extends CurrentIdea {
   links: IdeaLink[];
   number: number;
@@ -1351,7 +1408,13 @@ export interface IdeaPage extends CurrentIdea {
   /** Who wrote the text and the links of now, and when. */
   changed_by: Actor;
   changed_at: string;
-  tasks: LinkedTask[];
+  /** What agents added, apart from the original (R-050). Each with who added it, and when. */
+  tags: (Added & { tag: string })[];
+  notes: (Added & { text: string })[];
+  tasks: (LinkedTask & Added)[];
+  projects: (Added & { key: string; name: string })[];
+  /** The related items. The title is the first line of the item. */
+  ideas: (Added & { number: number; title: string; state: IdeaState })[];
   /** The newest first. */
   versions: IdeaVersion[];
   /** In the order in which they were added. */

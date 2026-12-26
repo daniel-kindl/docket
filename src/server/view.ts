@@ -246,6 +246,7 @@ const CHANGED: Record<FieldChange['field'], string> = {
   due: 'Changed the due date',
   blocked_by: 'Changed the blockers',
   links: 'Changed the links',
+  ideas: 'Changed the ideas',
   pull_requests: 'Changed the pull requests',
 };
 

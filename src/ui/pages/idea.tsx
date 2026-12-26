@@ -1,8 +1,8 @@
 // One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
+import type { Added, CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sendFile } from '../api.ts';
 import { AddFiles, hasFiles, pastedFiles } from '../attach.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
@@ -14,7 +14,6 @@ import {
   Field,
   FormEnd,
   Images,
-  LinkedTasks,
   Links,
   Markdown,
   Pending,
@@ -393,6 +392,87 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
   );
 }
 
+function AddedBy({ by, at }: Added): JSX.Element {
+  return (
+    <span className="entry">
+      <ActorLabel actor={by} />
+      <span className="muted">
+        <Time at={at} />
+      </span>
+    </span>
+  );
+}
+
+/** A list of what agents added. An empty one is not on the page. */
+function AddedList<Item extends Added>({
+  title,
+  items,
+  itemKey,
+  children,
+}: {
+  title: string;
+  items: Item[];
+  itemKey: (item: Item) => string | number;
+  children: (item: Item) => ReactNode;
+}): JSX.Element | null {
+  return items.length === 0 ? null : (
+    <section>
+      <h2>{title}</h2>
+      <ul className="added">
+        {items.map((item) => (
+          <li key={itemKey(item)}>
+            {children(item)}
+            <AddedBy by={item.by} at={item.at} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What agents added, apart from the original (SPEC.md, R-050). */
+function Additions({ idea }: { idea: Idea }): JSX.Element {
+  return (
+    <>
+      <AddedList title="Tags" items={idea.tags} itemKey={({ tag }) => tag}>
+        {({ tag }) => <span className="tag">{tag}</span>}
+      </AddedList>
+      <AddedList title="Notes" items={idea.notes} itemKey={({ text }) => text}>
+        {({ text }) => <Markdown text={text} />}
+      </AddedList>
+      <AddedList title="Tasks" items={idea.tasks} itemKey={({ id }) => id}>
+        {({ id, title, status }) => (
+          <span className="related">
+            <Link href={`/tasks/${id}`}>
+              {id} {title}
+            </Link>
+            <span className="muted">{status.name}</span>
+          </span>
+        )}
+      </AddedList>
+      <AddedList title="Projects" items={idea.projects} itemKey={({ key }) => key}>
+        {({ key, name }) => (
+          <span className="related">
+            <Link href={`/projects/${key}`}>
+              {key} {name}
+            </Link>
+          </span>
+        )}
+      </AddedList>
+      <AddedList title="Ideas" items={idea.ideas} itemKey={({ number }) => number}>
+        {({ number, title, state }) => (
+          <span className="related">
+            <Link href={`/dump/${number}`}>
+              Idea {number} {title}
+            </Link>
+            <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+          </span>
+        )}
+      </AddedList>
+    </>
+  );
+}
+
 export function IdeaPage({ number }: { number: string }): JSX.Element {
   const { data: idea, error } = useQuery(queries.idea(number));
   // An item that was deleted a moment ago is still in the memory of the page.
@@ -413,7 +493,7 @@ export function IdeaPage({ number }: { number: string }): JSX.Element {
         {idea.text !== '' && <Markdown text={idea.text} />}
         {idea.links.length > 0 && <Links links={idea.links} />}
         <Files idea={idea} />
-        <LinkedTasks title="Tasks" tasks={idea.tasks} />
+        <Additions idea={idea} />
         {idea.versions.length > 0 && <Versions idea={idea} />}
         <span className="fact muted">
           Created by <ActorLabel actor={idea.created_by} /> <Time at={idea.created_at} />
