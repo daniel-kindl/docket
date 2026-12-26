@@ -23,6 +23,7 @@ import {
   TaskList,
   Time,
 } from '../parts.tsx';
+import { ProjectMilestones } from '../milestones.tsx';
 import { ProjectStatuses } from '../statuses.tsx';
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
@@ -341,6 +342,23 @@ function ProjectActions({ project }: { project: ProjectData }): JSX.Element {
   );
 }
 
+/** The choice of a milestone in the form for a new task, when the project has one. */
+function MilestoneChoice({ project }: { project: string }): JSX.Element | null {
+  const milestones = useQuery(queries.project(project)).data?.milestones ?? [];
+  return milestones.length === 0 ? null : (
+    <Field label="Milestone" name="milestone">
+      <select name="milestone">
+        <option value="">None</option>
+        {milestones.map(({ milestone, name }) => (
+          <option key={milestone} value={milestone}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 /** The form for a new task in this project. */
 export function NewTask({ project }: { project: string }): JSX.Element {
   return (
@@ -360,6 +378,7 @@ export function NewTask({ project }: { project: string }): JSX.Element {
             </Field>
             <Field label="Due date" name="due" type="date" required={false} />
           </div>
+          <MilestoneChoice project={project} />
         </SendForm>
       )}
     </DialogButton>
@@ -412,6 +431,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
           <RelatedIdeas ideas={data.ideas} />
         </div>
       )}
+      <ProjectMilestones project={data.key} milestones={data.milestones} />
       <ProjectStatuses project={data.key} statuses={data.statuses} />
       <Deleted entries={data.deleted} />
     </>

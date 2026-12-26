@@ -18,6 +18,7 @@ import {
   formatDay,
   formatMinutes,
   IDEA_STATE_NAMES,
+  milestoneWhen,
   PRIORITY_NAMES,
 } from '../format.ts';
 import {
@@ -280,6 +281,19 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
             <h1 className="title">{task.title}</h1>
             <TaskMarks task={task} />
             <TextChange task={task} />
+            {task.milestone !== null && (
+              <div className="fact muted">
+                Milestone{' '}
+                <Link
+                  className="goal-link"
+                  href={`/projects/${task.project.key}#milestone-${task.milestone.milestone}`}
+                >
+                  {task.milestone.name}
+                </Link>
+                <span>{milestoneWhen(task.milestone)}</span>
+                {task.milestone.state === 'reached' && <span>Reached</span>}
+              </div>
+            )}
             {task.labels.length > 0 && (
               <ul className="labels" aria-label="Labels">
                 {task.labels.map((label) => (

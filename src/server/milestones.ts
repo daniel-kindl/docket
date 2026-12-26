@@ -202,10 +202,7 @@ export class Milestones {
   }
 
   /** What `save_milestone` does. Returns the number and the project. */
-  save(
-    input: ToolInput<'save_milestone'>,
-    doer: Doer,
-  ): { milestone: number; project: string } {
+  save(input: ToolInput<'save_milestone'>, doer: Doer): { milestone: number; project: string } {
     const { milestone, project = '', name = '' } = input;
     if (milestone === undefined) {
       // The schema requires the project and the name of a new milestone.

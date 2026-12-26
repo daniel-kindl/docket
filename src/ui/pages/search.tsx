@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import { client, queries, sortIn } from '../api.ts';
 import { IdeaRows } from '../idea-rows.tsx';
+import { MilestoneRows } from '../milestone-rows.tsx';
 import { FIRST_TASKS, MOST_TASKS, Pending } from '../parts.tsx';
 import { TaskResults } from '../results.tsx';
 
@@ -38,13 +39,27 @@ function Results({ query }: { query: string }): JSX.Element | null {
     return null;
   }
   const items = data === undefined ? 0 : data.ideas_total + data.archived_ideas_total;
+  const goals = data?.milestones_total ?? 0;
   const onMore = (next: number): void => {
     setMore({ query, limit: next });
   };
+  const showMore = (
+    <div className="total">
+      <button
+        type="button"
+        className="button"
+        onClick={() => {
+          onMore(limit + FIRST_TASKS);
+        }}
+      >
+        Show more
+      </button>
+    </div>
+  );
   return (
     <>
       {(data === undefined || error !== null) && <Pending error={error} />}
-      {data !== undefined && (data.total > 0 || items === 0) && (
+      {data !== undefined && (data.total > 0 || (goals === 0 && items === 0)) && (
         <TaskResults
           tasks={data.tasks}
           total={data.total}
@@ -53,25 +68,22 @@ function Results({ query }: { query: string }): JSX.Element | null {
           onMore={onMore}
         />
       )}
+      {goals > 0 && data !== undefined && (
+        <>
+          <p className="total muted" role="status">
+            {goals === 1 ? '1 milestone' : `${goals} milestones`}
+          </p>
+          <MilestoneRows milestones={data.milestones} />
+          {data.milestones.length < goals && limit < MOST_TASKS && showMore}
+        </>
+      )}
       {items > 0 && data !== undefined && (
         <>
           <p className="total muted" role="status">
             {items === 1 ? '1 item' : `${items} items`}
           </p>
           <IdeaRows ideas={data.ideas} />
-          {data.ideas.length < items && limit < MOST_TASKS && (
-            <div className="total">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  onMore(limit + FIRST_TASKS);
-                }}
-              >
-                Show more
-              </button>
-            </div>
-          )}
+          {data.ideas.length < items && limit < MOST_TASKS && showMore}
         </>
       )}
     </>

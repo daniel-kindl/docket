@@ -591,8 +591,7 @@ function listProjects(
   { workspace, cursor }: ToolInput<'list_projects'>,
   rules: Rules,
 ): Record<string, unknown> {
-  const { workspaces, projects, statuses, labels, milestones } =
-    rules.projects.describe(workspace);
+  const { workspaces, projects, statuses, labels, milestones } = rules.projects.describe(workspace);
   const views = rules.views.list(workspace);
   // A project can use more labels than one answer has space for.
   const groups = labels.flatMap(({ project, labels: all }) =>

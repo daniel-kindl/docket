@@ -869,10 +869,7 @@ export const toolInputs = {
       name: projectName.optional(),
       description: projectDescription.nullable().optional().describe('Markdown. null clears it'),
       state: z.enum(MILESTONE_STATES).optional().describe('Default: open'),
-      target: dueDate
-        .nullable()
-        .optional()
-        .describe('The target date. It replaces the horizon'),
+      target: dueDate.nullable().optional().describe('The target date. It replaces the horizon'),
       horizon: horizon
         .nullable()
         .optional()
@@ -1252,6 +1249,9 @@ export interface FindPage {
   opens: string | null;
   /** The sort that the request asked for. */
   sort: ViewSort | null;
+  /** The found milestones, at most as many as the limit, and all of them. */
+  milestones: ListedMilestone[];
+  milestones_total: number;
   /** The found items of the Dump, the newest first, at most as many as the limit. */
   ideas: IdeaRow[];
   /** All found items that are not archived, and all archived ones. */

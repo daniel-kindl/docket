@@ -2,7 +2,9 @@ import type {
   Actor,
   Category,
   GitHubProblem,
+  Horizon,
   IdeaState,
+  TaskMilestone,
   Notification,
   Priority,
   PullChecks,
@@ -61,6 +63,23 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
+
+export const HORIZON_NAMES: Record<Horizon, string> = {
+  now: 'Now',
+  next: 'Next',
+  later: 'Later',
+};
+
+/** The target date of a milestone, or else its horizon. */
+export function milestoneWhen({
+  target,
+  horizon,
+}: Pick<TaskMilestone, 'target' | 'horizon'>): string {
+  if (target !== null) {
+    return formatDay(target);
+  }
+  return horizon === null ? '' : HORIZON_NAMES[horizon];
+}
 
 export const IDEA_STATE_NAMES: Record<IdeaState, string> = {
   new: 'New',
