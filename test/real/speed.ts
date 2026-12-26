@@ -30,6 +30,7 @@ function say(line: string): void {
 
 interface TaskRow {
   id: string;
+  title: string;
 }
 
 interface Answer {
@@ -137,8 +138,8 @@ function check(isRight: boolean, what: string): void {
 }
 
 async function measure(client: Client): Promise<void> {
-  const all = await use(client, 'find', { filter: { categories: ['backlog'] }, limit: 1 });
-  check(all.total === TASKS - READY - CANCELLED, `${all.total} tasks in Backlog`);
+  const backlog = await use(client, 'find', { filter: { categories: ['backlog'] }, limit: 1 });
+  check(backlog.total === TASKS - READY - CANCELLED, `${backlog.total} tasks in Backlog`);
   const claims = new Set<string>();
   const calls: Record<string, (index: number) => Promise<void>> = {
     get_task: async (index) => {
@@ -148,11 +149,16 @@ async function measure(client: Client): Promise<void> {
     },
     find: async () => {
       const { total, tasks } = await use(client, 'find', { query: WORD, limit: FOUND });
+      // The first page. The rest of the hits would be behind the cursor.
+      const right = new Set(tasks.filter(({ title }) => title.includes(WORD)).map(({ id }) => id));
       check(total === FOUND && tasks.length > 0, `${total} hits`);
+      check(right.size === tasks.length, 'a task without the word, or one twice');
     },
     list_projects: async () => {
       const { projects } = await use(client, 'list_projects', {});
-      check(projects.length === PROJECTS + 1, `${projects.length} projects`);
+      const keys = projects.map(({ key }) => key).sort();
+      const all = Array.from({ length: PROJECTS + 1 }, (_, index) => keyOf(index));
+      check(keys.join() === all.join(), keys.join());
     },
     next_task: async () => {
       const { task, claim_id: claim } = await use(client, 'next_task', {});
@@ -181,7 +187,7 @@ async function measure(client: Client): Promise<void> {
   }
 }
 
-/** In a new browser each time, so that nothing is in its cache. */
+/** In a new browser context each time, so that nothing is in its cache. */
 async function measureBoard(): Promise<void> {
   const browser = await chromium.launch();
   for (let round = 1; round <= 5; round++) {
@@ -195,6 +201,8 @@ async function measureBoard(): Promise<void> {
     const shown = performance.now() - start;
     check((await cards.count()) === CARDS, `${await cards.count()} cards`);
     const card = column('Ready').getByRole('listitem').first();
+    const id = /P\d+-\d+/.exec(await card.innerText())?.[0] ?? '';
+    check(id !== '', 'a card without its ID');
     // Not `dragTo`: it scrolls before the drag begins.
     await card.hover();
     await page.mouse.down();
@@ -205,7 +213,7 @@ async function measureBoard(): Promise<void> {
     await page.mouse.up();
     await column('Active')
       .getByRole('listitem')
-      .nth(round - 1)
+      .filter({ has: page.getByText(id, { exact: true }) })
       .waitFor();
     const dragged = performance.now() - start;
     say(
