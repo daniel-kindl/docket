@@ -53,7 +53,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
 const sidebar = (page: Page): Locator => page.getByRole('navigation');
 const views = (page: Page): Locator => page.getByRole('group', { name: 'Views' });
 const main = (page: Page): Locator => page.getByRole('main');
-const rows = (page: Page): Locator => main(page).getByRole('listitem');
+const rows = (page: Page): Locator => main(page).locator('[data-task]');
 const column = (page: Page, name: string): Locator =>
   page.getByRole('region', { name, exact: true });
 const card = (page: Page, name: string, title: string): Locator =>

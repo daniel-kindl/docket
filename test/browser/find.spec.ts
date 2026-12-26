@@ -47,7 +47,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
 }
 
 const field = (page: Page): Locator => page.getByRole('searchbox', { name: 'Search' });
-const rows = (page: Page): Locator => page.getByRole('main').getByRole('listitem');
+const rows = (page: Page): Locator => page.getByRole('main').locator('[data-task]');
 const main = (page: Page): Locator => page.getByRole('main');
 
 test('AC-043: the owner types, and the address keeps the query', async ({
