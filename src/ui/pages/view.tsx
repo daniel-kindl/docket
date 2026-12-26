@@ -8,6 +8,7 @@ import { ActorLabel, DialogButton, FIRST_TASKS, Pending, SendForm } from '../par
 import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { BoardView } from './board.tsx';
+import { RoadmapView, ScaleLinks } from './roadmap.tsx';
 
 function Head({ view }: { view: ViewData }): JSX.Element {
   const { name, created_by, actions } = view;
@@ -18,6 +19,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
         <h1>{name}</h1>
         <ActorLabel actor={created_by} />
         <span className="space" />
+        {view.layout === 'roadmap' && <ScaleLinks />}
         <ViewButton view={view} />
         {actions.includes('delete') && (
           <DialogButton label="Delete" title={`Delete ${name}`}>
@@ -57,7 +59,7 @@ function ViewBoard({ view }: { view: ViewData }): JSX.Element {
 export function ViewPage({ number }: { number: string }): JSX.Element {
   const [limit, setLimit] = useState(FIRST_TASKS);
   const sort = sortIn(useSearch());
-  const { data, error } = useQuery({
+  const { data, error, dataUpdatedAt } = useQuery({
     ...queries.view(number, limit, sort),
     // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
@@ -68,6 +70,14 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
   }
   if (data.layout === 'board') {
     return <ViewBoard view={data} />;
+  }
+  if (data.layout === 'roadmap') {
+    return (
+      <>
+        <Head view={data} />
+        <RoadmapView roadmap={data} updatedAt={dataUpdatedAt} />
+      </>
+    );
   }
   return (
     <>

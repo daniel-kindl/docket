@@ -584,7 +584,7 @@ const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
 });
 export type ViewFilter = z.output<typeof viewFilter>;
 
-const VIEW_LAYOUTS = ['board', 'list'] as const;
+const VIEW_LAYOUTS = ['board', 'list', 'roadmap'] as const;
 type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
 const SORT_KEYS = [
@@ -1845,6 +1845,26 @@ export interface ChangedTasks {
   changed: string[];
 }
 
+/** A milestone as a roadmap draws it. */
+export interface RoadmapMilestone extends TaskMilestone {
+  /** Of the tasks that the roadmap counts. */
+  progress: ListedMilestone['progress'];
+  actions: 'move'[];
+}
+
+export interface Roadmap {
+  /** In the time zone of Docket. */
+  today: string;
+  /** The days of the time line, which has all target dates and today. */
+  range: Period;
+  /** The projects that are not archived, in the order of the lists. */
+  rows: {
+    project: { key: string; name: string };
+    /** By target date, then Now, Next and Later. */
+    milestones: RoadmapMilestone[];
+  }[];
+}
+
 /** A saved view. It names nothing that was deleted. */
 export interface SavedView {
   view: number;
@@ -1874,6 +1894,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
         total: number;
       }
     | { layout: 'board'; by: BoardBy; columns: BoardColumn[] }
+    | ({ layout: 'roadmap' } & Roadmap)
   );
 
 /** All that stays of a thing that the owner deleted. */

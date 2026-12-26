@@ -78,7 +78,7 @@ Docket measures the time of your claim from your calls, so you report no time. A
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
-A saved view holds a scope, a filter, a sort order and a grouping of its board. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
+A saved view holds a scope, a filter, a sort order, a layout and a grouping of its board. A roadmap view shows the milestones of its scope, and its filter selects the tasks that their progress counts. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
 
 A milestone is a goal of one project, with a target date or one of now, next and later. save_milestone creates and edits one, and create_tasks and update_task put a task into it. list_projects shows each with its progress: the Completed tasks of all that are not Cancelled. Only the owner deletes one.
 

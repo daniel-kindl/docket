@@ -12,6 +12,7 @@ import type {
   Key,
   ProjectList,
   ProjectPage,
+  Roadmap,
   Task,
   TaskChoices,
   TimePage,
@@ -200,6 +201,12 @@ export const queries = {
       // The times of the cards go on.
       refetchInterval: 60_000,
     }),
+  roadmap: queryOptions({
+    queryKey: ['roadmap'],
+    queryFn: async () => (await send('GET', '/api/roadmap')) as Roadmap,
+    // Today goes on.
+    refetchInterval: 60_000,
+  }),
   find: (query: string, limit: number, sort: Record<string, string> = {}, isArchived = false) =>
     queryOptions({
       queryKey: ['find', query, limit, sort, isArchived],

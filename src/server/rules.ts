@@ -1,5 +1,7 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
+  type Roadmap,
+  type ViewScope,
   CATEGORIES,
   type BulkChanges,
   type TaskChoices,
@@ -78,6 +80,7 @@ import {
 } from './find.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
+import { rangeOf } from './milestones.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
@@ -1466,6 +1469,36 @@ export class Rules {
   }
 
   /**
+   * The milestones of the projects of a scope that are not archived (SPEC.md, R-039). `counted`
+   * selects the tasks of their progress.
+   */
+  getRoadmap(scope: ViewScope = 'all', counted?: Condition): Roadmap {
+    const projects = this.projects.list().projects.filter((project) => {
+      if (scope === 'all') {
+        return true;
+      }
+      return 'workspaces' in scope
+        ? scope.workspaces.includes(project.workspace)
+        : scope.projects.includes(project.key);
+    });
+    const milestones = this.projects.milestones.roadmap(
+      projects.map(({ key }) => key),
+      counted,
+    );
+    const today = this.days.toLocal(this.now().toISOString()).slice(0, 10);
+    return {
+      today,
+      range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
+      rows: projects.map(({ key, name }) => ({
+        project: { key, name },
+        milestones: milestones
+          .filter(({ project }) => project === key)
+          .map(({ project: _, ...milestone }) => milestone),
+      })),
+    };
+  }
+
+  /**
    * What the page of a view shows: the first tasks of a list, or the columns of a board. A given
    * sort orders a list in place of the stored one, which stays.
    */
@@ -1484,6 +1517,9 @@ export class Rules {
       return { ...page, sort: sort ?? view.sort, layout, tasks, total: ids.length };
     }
     const { condition, order } = this.views.selection(number);
+    if (layout === 'roadmap') {
+      return { ...page, layout, ...this.getRoadmap(view.scope, condition) };
+    }
     const cards = { ...condition, order };
     const { group, scope } = view;
     if (group !== null) {

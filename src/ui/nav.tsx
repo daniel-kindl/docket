@@ -107,6 +107,9 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
   const [path] = useLocation();
   return (
     <>
+      <NavLink href="/roadmap" onClick={onClick}>
+        Roadmap
+      </NavLink>
       <NavLink href="/search" onClick={onClick}>
         Search
       </NavLink>

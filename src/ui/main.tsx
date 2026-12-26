@@ -25,6 +25,16 @@ const BoardPage = lazy(async () => {
   }
 });
 
+const RoadmapPage = lazy(async () => {
+  try {
+    const roadmap = await import('./pages/roadmap.tsx');
+    return { default: roadmap.RoadmapPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
+
 const ViewPage = lazy(async () => {
   try {
     const view = await import('./pages/view.tsx');
@@ -71,6 +81,11 @@ function App(): JSX.Element {
             <Route path="/board">
               <Suspense fallback={<Pending error={null} />}>
                 <BoardPage key="" />
+              </Suspense>
+            </Route>
+            <Route path="/roadmap">
+              <Suspense fallback={<Pending error={null} />}>
+                <RoadmapPage />
               </Suspense>
             </Route>
             <Route path="/views/:number">
