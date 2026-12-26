@@ -105,9 +105,11 @@ it('a field with several forms names each of them', async () => {
   expect(message).toContain('"none"');
   expect(message).not.toContain('later');
 
-  const zero = await refused('find', { filter: { milestones: [0] } });
-  expect(zero.message).toContain('>0');
-  expect(zero.message).toContain('"none"');
+  for (const wrong of [0, -1, 1.5, 2 ** 53, null, {}]) {
+    const other = await refused('find', { filter: { milestones: [wrong] } });
+    expect(other.message, String(wrong)).toMatch(/number|int/);
+    expect(other.message, String(wrong)).toContain('"none"');
+  }
 });
 
 it('a missing token is a matter for the owner', async () => {
