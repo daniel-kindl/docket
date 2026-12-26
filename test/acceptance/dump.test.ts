@@ -720,6 +720,19 @@ describe('AC-062 in part: many items', () => {
     expect(page.ideas[0]).toMatchObject({ number: 1_000, line: 'Idea number 1000' });
     expect(took).toBeLessThan(300);
   });
+
+  it.each([' *a', '[', ' **a'])('lists items whose first line repeats %j as fast', async (sign) => {
+    await open();
+    for (let count = 0; count < 5; count++) {
+      await add(`Hostile ${sign.repeat(Math.floor(29_000 / sign.length))}`);
+    }
+    const before = performance.now();
+    const { ideas } = await list();
+    const took = performance.now() - before;
+    expect(ideas).toHaveLength(5);
+    expect(ideas[0]?.line).toMatch(/^Hostile /);
+    expect(took).toBeLessThan(300);
+  });
 });
 
 describe('a database of version 12', () => {
