@@ -323,18 +323,18 @@ test('AC-057 in part: text and links of an item run no script and load nothing',
   expect(dialogs).toBe(0);
 });
 
-test('the pages and dialogs of the Dump are clean in both themes and on a phone', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  const long = 'averylongwordwithoutanyspace'.repeat(8);
-  await add(owner, `${long}\n\n\`\`\`\n${long}\n\`\`\`\nhttps://example.com/${long}`);
-  await owner.send('PATCH', '/api/ideas/1', { version: 1, text: `# ${long}\n\n${long}` });
-  await owner.post('/api/ideas/1/task', { title: 'A task', project: 'HARB' });
-  await open(page, docket, '/dump');
-  for (const colorScheme of ['light', 'dark'] as const) {
-    for (const width of [1280, 390]) {
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [1280, 390]) {
+    test(`the pages and dialogs of the Dump are clean at ${width} px in ${colorScheme}`, async ({
+      page,
+      docket,
+      owner,
+    }) => {
+      const long = 'averylongwordwithoutanyspace'.repeat(8);
+      await add(owner, `${long}\n\n\`\`\`\n${long}\n\`\`\`\nhttps://example.com/${long}`);
+      await owner.send('PATCH', '/api/ideas/1', { version: 1, text: `# ${long}\n\n${long}` });
+      await owner.post('/api/ideas/1/task', { title: 'A task', project: 'HARB' });
+      await open(page, docket, '/dump');
       const name = (part: string): string => `${part} ${colorScheme} ${width}`;
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height: 800 });
@@ -366,9 +366,9 @@ test('the pages and dialogs of the Dump are clean in both themes and on a phone'
       await expect(dialogOf(page, 'Add idea')).toBeVisible();
       await expectClean(page, name('add'));
       await page.keyboard.press('Escape');
-    }
+    });
   }
-});
+}
 
 test('on a phone, the Dump and Add idea are under More', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 390, height: 800 });
