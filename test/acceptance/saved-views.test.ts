@@ -543,7 +543,7 @@ describe('the rules of an edit', () => {
     const before = await page(view);
     const wrong: [Record<string, unknown>, string][] = [
       [{ surprise: 1 }, 'surprise'],
-      [{ group: 'priority' }, 'group'],
+      [{ group: 'milestone' }, 'group'],
       [{ name: '' }, 'name'],
       [{ name: 'a\nb' }, 'name'],
       [{ name: 'x'.repeat(101) }, 'name'],
@@ -1002,6 +1002,7 @@ describe('list_projects', () => {
         scope: { projects: ['HARB'] },
         filter: { priorities: ['high'] },
         sort: { by: 'due', descending: false },
+        group: null,
         layout: 'board',
         created_by: { kind: 'agent', name: 'Claude' },
       },
@@ -1153,6 +1154,11 @@ describe('a database of version 11', () => {
       'All tasks',
       'Two boards',
     ]);
+    expect(await ok(owner.get('/api/views/1'))).toMatchObject({ group: null, by: 'category' });
+    expect(await ok(owner.get('/api/views/5'))).toMatchObject({ group: null, by: 'category' });
+    for (const view of await listProjects()) {
+      expect(view).toHaveProperty('group', null);
+    }
     expect(await shown(2)).not.toEqual([]);
     expect(cards((await page(1)).columns)).toEqual(['HARB-1']);
   });
