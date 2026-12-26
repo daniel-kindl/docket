@@ -455,6 +455,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_task', task);
     return gone(c, isGone);
   });
+  app.post('/api/tasks/:id/group', async (c) => {
+    const task = c.req.param('id');
+    rules.moveInGroup(task, await readBody(c, webInputs.group));
+    ok('update_task', task);
+    return c.json({});
+  });
   app.post('/api/tasks/:id/release', (c) => {
     rules.release(c.req.param('id'));
     ok('release_task', c.req.param('id'));

@@ -1,18 +1,26 @@
 // A board: its columns, its cards in their order, and where each card can go (SPEC.md, R-035).
-import type {
-  BoardCard,
-  BoardColumn,
-  BoardMove,
-  Category,
-  ColumnId,
-  Priority,
+import {
+  PRIORITIES,
+  type BoardCard,
+  type BoardColumn,
+  type BoardMove,
+  type Category,
+  type Priority,
+  type ViewGroup,
+  type ViewScope,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
+import { fold, listOrder, PROJECT_ORDER } from './find.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
+import { ARCHIVED_PROJECTS } from './projects.ts';
 import { minutesBetween } from './view.ts';
 
-/** A column without its cards. */
-export type Place = Pick<BoardColumn, 'column' | 'name' | 'category'>;
+/** A column of statuses or categories, without its cards. */
+export interface Place {
+  column: Category | number;
+  name: string;
+  category: Category;
+}
 
 /** Completed and Cancelled tasks stay for ever, so their columns show only the newest ones. */
 const FINISHED_CARDS = 100;
@@ -27,7 +35,10 @@ export function needsComment(from: Category, to: Category): boolean {
   return from === 'done' && to === 'ready';
 }
 
-function movesFrom(places: Place[], column: ColumnId, category: Category): BoardMove[] {
+const isCapped = (category: Category): boolean =>
+  category === 'completed' || category === 'cancelled';
+
+function movesFrom(places: Place[], column: Place['column'], category: Category): BoardMove[] {
   return places
     .filter((place) => place.column !== column && !entersDone(category, place.category))
     .map((place) => ({ column: place.column, comment: needsComment(category, place.category) }));
@@ -67,6 +78,19 @@ export interface Cards {
   order?: string | null;
 }
 
+/** What a card shows, for the tasks that a query joins with `tasks`. */
+const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
+  questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
+  holders.name AS holder, claims.number AS holder_claim,
+  CASE WHEN category = 'done' THEN (
+    SELECT keys.name FROM handovers JOIN keys ON keys.number = handovers.key
+    WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by`;
+
+const CARD_JOINS = `
+  LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
+  LEFT JOIN keys AS holders ON holders.number = claims.key
+  LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
+
 /** One query for all cards. `by` says what a column is. */
 function readRows(db: Db, by: 'category' | 'status', { where, values, order }: Cards): Row[] {
   return db
@@ -76,24 +100,22 @@ function readRows(db: Db, by: 'category' | 'status', { where, values, order }: C
            row_number() OVER (PARTITION BY ${by}
              ORDER BY ${order === undefined || order === null ? '' : `${order},`} ${CARD_ORDER}) AS place
          FROM tasks WHERE ${where})
-       SELECT tasks.id, title, category, status, priority, due, since, total,
-         questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
-         holders.name AS holder, claims.number AS holder_claim,
-         CASE WHEN category = 'done' THEN (
-           SELECT keys.name FROM handovers JOIN keys ON keys.number = handovers.key
-           WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by
+       SELECT ${CARD_FIELDS}, total
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
-       LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
-       LEFT JOIN keys AS holders ON holders.number = claims.key
-       LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL
+       ${CARD_JOINS}
        WHERE place <= ${FINISHED_CARDS} OR category NOT IN ('completed', 'cancelled')
        ORDER BY place`,
     )
     .all(...values);
 }
 
-function toCard(row: Row, now: string, moves: BoardMove[]): BoardCard {
+function toCard(
+  row: Omit<Row, 'total'>,
+  now: string,
+  moves: BoardMove[],
+  status: BoardCard['status'] = null,
+): BoardCard {
   const { category, holder, holder_claim, handed_by } = row;
   const isFinished = category === 'completed' || category === 'cancelled';
   return {
@@ -110,6 +132,7 @@ function toCard(row: Row, now: string, moves: BoardMove[]): BoardCard {
     blocked: row.blocked === 1 && !isFinished,
     needs_you: row.needs_you === 1,
     waiting: row.needs_you === 1 || category === 'done',
+    status,
     moves,
   };
 }
@@ -122,7 +145,7 @@ export function readColumns(
   by: 'category' | 'status',
   cards: Cards,
 ): BoardColumn[] {
-  const columns = new Map<ColumnId, BoardColumn>(
+  const columns = new Map<Place['column'], BoardColumn>(
     places.map((place) => [place.column, { ...place, total: 0, cards: [] }]),
   );
   // Each card of one column can go to the same places.
@@ -138,4 +161,187 @@ export function readColumns(
     }
   }
   return [...columns.values()];
+}
+
+/** A task of a grouped board, before it is known whether it has a card. */
+interface Member {
+  id: string;
+  row: number;
+  category: Category;
+  priority: Priority;
+  project: string;
+  labels: string;
+}
+
+interface Group {
+  column: string;
+  name: string;
+}
+
+/** The projects of the scope, the archived ones only when the scope names them. */
+function projectGroups(db: Db, scope: ViewScope): Group[] {
+  const open = `projects.key NOT IN (${ARCHIVED_PROJECTS})`;
+  const [where, values] =
+    scope === 'all'
+      ? [open, []]
+      : 'workspaces' in scope
+        ? [`${open} AND workspace IN (SELECT value FROM json_each(?))`, scope.workspaces]
+        : ['projects.key IN (SELECT value FROM json_each(?))', scope.projects];
+  return db
+    .prepare<string[], Group>(
+      `SELECT projects.key AS "column", projects.name
+       FROM projects JOIN workspaces ON workspaces.number = projects.workspace
+       WHERE ${where} ORDER BY ${PROJECT_ORDER}`,
+    )
+    .all(...(scope === 'all' ? [] : [JSON.stringify(values)]));
+}
+
+const byLetters = new Intl.Collator('en', { sensitivity: 'accent' });
+
+/**
+ * A column for each label of these tasks, in the spelling of the oldest one, then the column of
+ * the tasks without a label.
+ */
+function labelGroups(tasks: Member[]): Group[] {
+  const names = new Map<string, { name: string; row: number }>();
+  for (const { labels, row } of tasks) {
+    for (const name of JSON.parse(labels) as string[]) {
+      const known = names.get(fold(name));
+      if (known === undefined || row < known.row) {
+        names.set(fold(name), { name, row });
+      }
+    }
+  }
+  const columns = [...names.values()]
+    .map(({ name }) => ({ column: name, name }))
+    .toSorted((one, other) => byLetters.compare(one.name, other.name));
+  return [...columns, { column: '', name: 'No label' }];
+}
+
+function groupsOf(db: Db, by: ViewGroup, scope: ViewScope, tasks: Member[]): Group[] {
+  if (by === 'label') {
+    return labelGroups(tasks);
+  }
+  return by === 'project'
+    ? projectGroups(db, scope)
+    : PRIORITIES.map((priority) => ({
+        column: priority,
+        name: `${priority.charAt(0).toUpperCase()}${priority.slice(1)}`,
+      }));
+}
+
+/** A column as the target of a move, with its name in the form that the keys of a task have. */
+interface Target {
+  key: string;
+  move: BoardMove;
+}
+
+/** The folded labels of a task, or else what stands for its column. */
+function keysOf(by: ViewGroup, task: Member): string[] {
+  if (by !== 'label') {
+    return [task[by]];
+  }
+  const labels = JSON.parse(task.labels) as string[];
+  return labels.length === 0 ? [''] : [...new Set(labels.map(fold))];
+}
+
+/**
+ * The other columns that the rule of a move accepts. A move to another project is refused, and a
+ * label that the task has already is no target.
+ */
+function groupMoves(by: ViewGroup, targets: Target[], column: string, keys: string[]): BoardMove[] {
+  if (by === 'project') {
+    return [];
+  }
+  const has = new Set(by === 'label' ? keys.filter((key) => key !== '') : []);
+  return targets
+    .filter(({ key, move }) => move.column !== column && !has.has(key))
+    .map(({ move }) => move);
+}
+
+/** The statuses of these tasks, by their numbers. */
+function statusNames(db: Db, numbers: number[]): Map<number, string> {
+  return new Map(
+    db
+      .prepare<[string], { number: number; name: string }>(
+        'SELECT number, name FROM statuses WHERE number IN (SELECT value FROM json_each(?))',
+      )
+      .all(JSON.stringify(numbers))
+      .map(({ number, name }) => [number, name]),
+  );
+}
+
+/**
+ * The columns of a grouped board. A column has its tasks in the order of the sort of the view,
+ * else as `find` lists them.
+ */
+export function readGroups(
+  db: Db,
+  now: string,
+  by: ViewGroup,
+  scope: ViewScope,
+  { where, values, order }: Cards,
+): BoardColumn[] {
+  const tasks = db
+    .prepare<(string | number)[], Member>(
+      `SELECT tasks.id, tasks.row, category, priority, project, labels FROM tasks
+       WHERE ${where} ORDER BY ${listOrder(order ?? null)}`,
+    )
+    .all(...values);
+  const groups = groupsOf(db, by, scope, tasks);
+  const targets = groups.map(({ column }) => ({
+    key: fold(column),
+    move: { column, comment: false },
+  }));
+  const columns = new Map(
+    groups.map((group) => [
+      fold(group.column),
+      { ...group, total: 0, finished: 0, members: [] as { id: string; keys: string[] }[] },
+    ]),
+  );
+  for (const task of tasks) {
+    const keys = keysOf(by, task);
+    for (const key of keys) {
+      const column = columns.get(fold(key));
+      if (column === undefined) {
+        continue;
+      }
+      column.total += 1;
+      if (isCapped(task.category)) {
+        column.finished += 1;
+        if (column.finished > FINISHED_CARDS) {
+          continue;
+        }
+      }
+      column.members.push({ id: task.id, keys });
+    }
+  }
+  const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
+  const rows = new Map(
+    db
+      .prepare<[string], Omit<Row, 'total'>>(
+        `SELECT ${CARD_FIELDS} FROM tasks ${CARD_JOINS}
+         WHERE tasks.id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify([...new Set(shown)]))
+      .map((row) => [row.id, row]),
+  );
+  const statuses = statusNames(
+    db,
+    [...rows.values()].map(({ status }) => status),
+  );
+  return [...columns.values()].map(({ column, name, total, members }) => ({
+    column,
+    name,
+    category: null,
+    total,
+    cards: members.flatMap(({ id, keys }) => {
+      const row = rows.get(id);
+      if (row === undefined) {
+        return [];
+      }
+      const status = { name: statuses.get(row.status) ?? '', category: row.category };
+      return [toCard(row, now, groupMoves(by, targets, column, keys), status)];
+    }),
+  }));
 }

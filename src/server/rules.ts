@@ -7,7 +7,6 @@ import {
   changesText,
   type Actor,
   type Board,
-  type ColumnId,
   type Category,
   type ChecklistItem,
   type Comment,
@@ -30,6 +29,7 @@ import {
   type Review,
   type Submission,
   type Task,
+  type GroupMove,
   type TaskChanges,
   type TaskLink,
   type TaskRow,
@@ -41,7 +41,14 @@ import {
   type ViewPage,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
-import { entersDone, needsComment, readColumns, type Cards, type Place } from './board.ts';
+import {
+  entersDone,
+  needsComment,
+  readColumns,
+  readGroups,
+  type Cards,
+  type Place,
+} from './board.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -152,6 +159,23 @@ const CYCLE_LIST = 20;
 /** How long the home page shows what agents cancelled or reopened. */
 const RECENT = 7 * 24 * 60 * 60 * 1000;
 const ADDRESS_AGE = 10 * 60 * 1000;
+/** The labels of a task after a drag from one label column to another. An empty one is none. */
+function relabel({ id, labels }: TaskColumns, from: string, to: string): string[] {
+  const own = JSON.parse(labels) as string[];
+  const has = (label: string): boolean => own.some((other) => fold(other) === fold(label));
+  if (from === '' ? own.length > 0 : !has(from)) {
+    const problem = `${id} is not in that column any more.`;
+    throw new Refusal('conflict', problem, 'Load the board again.', id);
+  }
+  if (fold(from) === fold(to)) {
+    return own;
+  }
+  if (to !== '' && has(to)) {
+    throw new Refusal('not_allowed', `${id} has the label of that column already.`, '', id);
+  }
+  return to === '' ? [] : [...own.filter((label) => fold(label) !== fold(from)), to];
+}
+
 const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
 
 /** What a one-time address is for. */
@@ -1195,19 +1219,20 @@ export class Rules {
   getBoard(key?: string): Board {
     if (key === undefined) {
       const where = `project NOT IN (${ARCHIVED_PROJECTS})`;
-      return { project: null, columns: this.readBoard(undefined, { where, values: [] }) };
+      return { project: null, ...this.readBoard(undefined, { where, values: [] }) };
     }
     const { name, archived } = this.projects.page(key);
     return {
       project: { key, name, archived },
-      columns: this.readBoard(key, { where: 'project = ?', values: [key] }),
+      ...this.readBoard(key, { where: 'project = ?', values: [key] }),
     };
   }
 
   /** The columns of a board: the statuses of one project, or else the categories. */
-  private readBoard(project: string | undefined, cards: Cards): Board['columns'] {
+  private readBoard(project: string | undefined, cards: Cards): Pick<Board, 'by' | 'columns'> {
     const by = project === undefined ? 'category' : 'status';
-    return readColumns(this.db, this.now().toISOString(), this.listPlaces(project), by, cards);
+    const places = this.listPlaces(project);
+    return { by, columns: readColumns(this.db, this.now().toISOString(), places, by, cards) };
   }
 
   private listPlaces(project: string | undefined): Place[] {
@@ -1240,9 +1265,34 @@ export class Rules {
       return { ...page, sort: sort ?? view.sort, layout, tasks, total: ids.length };
     }
     const { condition, order } = this.views.selection(number);
-    const projects = view.scope !== 'all' && 'projects' in view.scope ? view.scope.projects : [];
+    const cards = { ...condition, order };
+    const { group, scope } = view;
+    if (group !== null) {
+      const columns = readGroups(this.db, this.now().toISOString(), group, scope, cards);
+      return { ...page, layout, by: group, columns };
+    }
+    const projects = scope !== 'all' && 'projects' in scope ? scope.projects : [];
     const one = projects.length === 1 ? projects[0] : undefined;
-    return { ...page, layout, columns: this.readBoard(one, { ...condition, order }) };
+    return { ...page, layout, ...this.readBoard(one, cards) };
+  }
+
+  /**
+   * A drag on a grouped board (SPEC.md, R-035). It changes the priority or the labels as an edit
+   * of the owner does. A task stays in its project.
+   */
+  moveInGroup(id: string, move: GroupMove): void {
+    this.change(() => {
+      const row = this.findRow(id);
+      if (move.group === 'project') {
+        const problem = `${id} cannot be moved to another project. A task stays in its project.`;
+        throw new Refusal('not_allowed', problem, '', id);
+      }
+      const changes: TaskChanges =
+        move.group === 'priority'
+          ? { priority: move.to }
+          : { labels: relabel(row, move.from, move.to) };
+      this.updateTask({ task: id, changes }, { kind: 'owner' });
+    });
   }
 
   /**
@@ -1250,7 +1300,7 @@ export class Rules {
    * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
    * changes, which is no move.
    */
-  moveToColumn(id: string, column: ColumnId, comment?: string): void {
+  moveToColumn(id: string, column: Category | number, comment?: string): void {
     this.change((at) => {
       const row = this.findRow(id);
       const from = row.category;
@@ -1348,7 +1398,7 @@ export class Rules {
     });
   }
 
-  private categoryAt({ project }: TaskColumns, column: ColumnId): Category {
+  private categoryAt({ project }: TaskColumns, column: Category | number): Category {
     return typeof column === 'number' ? this.projects.statuses.categoryOf(project, column) : column;
   }
 

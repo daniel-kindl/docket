@@ -30,6 +30,8 @@ const DAYS = {
 const DUE_WORDS = { overdue: 'Overdue', none: 'No date', ...DAYS };
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
 const CLAIMS = { none: 'No claim', held: 'Held', stale: 'Stale' };
+/** What the columns of a board can be. Empty is by status or category. */
+const GROUPS = { '': 'Status', priority: 'Priority', label: 'Label', project: 'Project' };
 const SORTS = {
   priority: 'Priority',
   due: 'Due date',
@@ -51,6 +53,7 @@ interface DayChoice {
 interface State {
   name: string;
   layout: string;
+  group: string;
   scope: 'all' | 'workspaces' | 'projects';
   workspaces: number[];
   projects: string[];
@@ -87,6 +90,7 @@ function toState(view: ViewPage | undefined, preset: ViewScope | undefined): Sta
   return {
     name: view?.name ?? '',
     layout: view?.layout ?? 'board',
+    group: view?.group ?? '',
     scope: scope === 'all' ? 'all' : 'workspaces' in scope ? 'workspaces' : 'projects',
     workspaces: scope !== 'all' && 'workspaces' in scope ? scope.workspaces : [],
     projects: scope !== 'all' && 'projects' in scope ? scope.projects : [],
@@ -162,6 +166,7 @@ function toBody(state: State, initial: State, view: ViewPage | undefined): objec
   const all = (of: State): [string, unknown][] => [
     ['name', of.name],
     ['layout', of.layout],
+    ['group', of.group === '' ? null : of.group],
     ['scope', scopeOf(of)],
     ['filter', filterOf(of)],
     ['sort', sortOf(of)],
@@ -559,6 +564,16 @@ export function ViewForm({
           set({ layout });
         }}
       />
+      {state.layout === 'board' && (
+        <Select
+          label="Group by"
+          value={state.group}
+          options={GROUPS}
+          onChange={(group) => {
+            set({ group });
+          }}
+        />
+      )}
       <ScopeFields state={state} set={set} data={projects.data} />
       <FilterFields
         state={state}

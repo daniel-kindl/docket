@@ -891,7 +891,8 @@ legend {
 .checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  /* A wrapped row must leave each checkbox its room to click (WCAG 2.2, target size). */
+  gap: 8px 16px;
 }
 
 .checks .check {

@@ -44,7 +44,9 @@ function Head({ view }: { view: ViewData }): JSX.Element {
 
 const toBoard = (view: ViewData): Board => ({
   project: null,
-  columns: view.layout === 'board' ? view.columns : [],
+  ...(view.layout === 'board'
+    ? { by: view.by, columns: view.columns }
+    : { by: 'category', columns: [] }),
 });
 
 function ViewBoard({ view }: { view: ViewData }): JSX.Element {

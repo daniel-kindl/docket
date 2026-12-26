@@ -84,6 +84,12 @@
   text-decoration: none;
 }
 
+.card-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .move,
 .fold,
 .unfold {

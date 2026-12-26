@@ -72,7 +72,7 @@ Docket measures the time of your claim from your calls, so you report no time. A
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
-A saved view holds a scope, a filter and a sort order. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
+A saved view holds a scope, a filter, a sort order and a grouping of its board. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
 
 Each project has one or more statuses in each category, and a task has one of its category. A move puts it into the first one. Change it inside the category with update_task and changes.status, with a number from list_projects. save_status adds, renames and orders statuses. Only the owner removes one.
 
@@ -129,7 +129,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   save_status:
     'Adds a status to a category of a project, or renames or orders one. The first status of a category is its default, which each move to the category uses. The category of a status never changes.',
   save_view:
-    'Creates a saved view with a name, a scope, a layout and optionally a filter and a sort, or edits the one that view names. A field that is absent stays as it is.',
+    'Creates a saved view with a name, a scope, a layout and optionally a filter, a sort and a grouping of the board, or edits the one that view names. A field that is absent stays as it is.',
   get_file:
     'Returns a small version of an image and a one-time address for the original, which works with GET for ten minutes.',
 };

@@ -81,6 +81,7 @@ const valid: Record<string, Record<string, unknown>> = {
     name: 'N',
     scope: 'all',
     filter: {},
+    group: 'priority',
     sort: { by: 'due' },
     layout: 'list',
     request_id: 'q',

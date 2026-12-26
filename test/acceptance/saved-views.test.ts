@@ -543,7 +543,7 @@ describe('the rules of an edit', () => {
     const before = await page(view);
     const wrong: [Record<string, unknown>, string][] = [
       [{ surprise: 1 }, 'surprise'],
-      [{ group: 'priority' }, 'group'],
+      [{ group: 'milestone' }, 'group'],
       [{ name: '' }, 'name'],
       [{ name: 'a\nb' }, 'name'],
       [{ name: 'x'.repeat(101) }, 'name'],
@@ -1002,6 +1002,7 @@ describe('list_projects', () => {
         scope: { projects: ['HARB'] },
         filter: { priorities: ['high'] },
         sort: { by: 'due', descending: false },
+        group: null,
         layout: 'board',
         created_by: { kind: 'agent', name: 'Claude' },
       },
@@ -1112,6 +1113,54 @@ describe('a database of version 10', () => {
     const view = await save({ filter: { priorities: ['urgent'] } });
     expect(await shown(view)).toEqual(['HARB-1']);
     expect(code(await claude.use('next_task', { view }))).toBe('ok');
+  });
+});
+
+describe('a database of version 11', () => {
+  it('opens with its data and keeps its views', async () => {
+    await open({ database: 'version-11.sql' });
+    const before = new Database(':memory:');
+    before.pragma('foreign_keys = OFF');
+    before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-11.sql'), 'utf8'));
+    const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    const tables = before
+      .prepare<[], string>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
+      )
+      .pluck()
+      .all();
+    expect(tables).toContain('views');
+    for (const table of tables) {
+      const columns = before
+        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
+        .pluck()
+        .all(table)
+        .map((column) => `"${column}"`)
+        .join(', ');
+      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
+      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
+    }
+    expect(after.pragma('foreign_key_check')).toEqual([]);
+    expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
+    before.close();
+    after.close();
+
+    const listed = await listProjects();
+    expect(listed.map(({ name }) => name)).toEqual([
+      'Urgent everywhere',
+      'Harbor by due',
+      'Údržba',
+      'All tasks',
+      'Two boards',
+    ]);
+    expect(await ok(owner.get('/api/views/1'))).toMatchObject({ group: null, by: 'category' });
+    expect(await ok(owner.get('/api/views/5'))).toMatchObject({ group: null, by: 'category' });
+    for (const view of await listProjects()) {
+      expect(view).toHaveProperty('group', null);
+    }
+    expect(await shown(2)).not.toEqual([]);
+    expect(cards((await page(1)).columns)).toEqual(['HARB-1']);
   });
 });
 
