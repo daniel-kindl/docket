@@ -99,7 +99,11 @@ function attachment(name: string): string {
 }
 
 /** What the log says about who did something with a file. */
-function whoIs(doer: Doer) {
+function whoIs(doer: Doer): {
+  actor: Doer['kind'];
+  key?: number | undefined;
+  name?: string | undefined;
+} {
   return doer.kind === 'agent'
     ? { actor: doer.kind, key: doer.key.number, name: doer.key.name }
     : { actor: doer.kind };
