@@ -534,3 +534,32 @@ test('R-045: the text of an idea does not change during its save', async ({ page
   await expect(dialog.getByRole('alert')).toContainText('late.pdf');
   await expect(text).toBeEditable();
 });
+
+test('a refusal is visible also when the owner closed the dialog during the save', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket);
+  const release = await holdUploads(page);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('Papers');
+  await give(dialog.getByLabel('Idea'), 'drop', [
+    paper('empty.pdf', Buffer.alloc(0)),
+    paper('good.pdf'),
+  ]);
+  const sent = page.waitForRequest(/\/files\?/);
+  await save(page);
+  await sent;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  release();
+  const alert = main(page).getByRole('alert');
+  await expect(alert).toContainText('empty.pdf: The file is empty.');
+  await expect(alert).not.toContainText('good.pdf');
+  // It stays on the next page, until the owner closes it.
+  await page.getByRole('link', { name: 'Idea 1 saved' }).click();
+  await expect(others(page)).toContainText('good.pdf');
+  await expect(alert).toContainText('empty.pdf: The file is empty.');
+  await alert.getByRole('button', { name: 'Close' }).click();
+  await expect(alert).toBeHidden();
+});
