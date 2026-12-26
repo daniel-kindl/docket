@@ -784,3 +784,32 @@ describe('a database of version 13', () => {
     db.close();
   });
 });
+
+describe('a database of version 14', () => {
+  it('opens with its items, their links and their file', async () => {
+    await open({ database: 'version-14.sql' });
+    expect(await numbers()).toEqual([4, 2, 1]);
+    expect(await idea(1)).toMatchObject({
+      version: 3,
+      links: [
+        { url: 'https://example.com/bells', label: '' },
+        { url: 'https://example.com/bells', label: 'Again' },
+        { url: 'https://example.com/foundry', label: 'Foundry' },
+      ],
+    });
+    expect(await idea(3)).toMatchObject({
+      state: 'archived',
+      links: [{ url: 'https://example.com/old-map', label: '' }],
+    });
+    expect(await idea(4)).toMatchObject({
+      text: 'Tide tables',
+      files: [{ file: 1, name: 'tides.txt', size: 12 }],
+    });
+    expect(await add('After the upgrade')).toBe(5);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
