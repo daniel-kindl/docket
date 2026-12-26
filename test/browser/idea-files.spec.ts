@@ -392,3 +392,75 @@ for (const [colorScheme, width] of [
     await expectClean('refused');
   });
 }
+
+/** Holds each upload until the answer is called. */
+async function holdUploads(page: Page): Promise<() => void> {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas/*/files?*', async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return () => {
+    resolve(undefined);
+  };
+}
+
+const paper = (name: string, bytes = PDF): { name: string; type: string; bytes: Buffer } => ({
+  name,
+  type: 'application/pdf',
+  bytes,
+});
+
+test('a file that comes during a save stays in the dialog for the next save', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket);
+  const release = await holdUploads(page);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('Two papers');
+  await give(dialog.getByLabel('Idea'), 'drop', [paper('early.pdf')]);
+  const sent = page.waitForRequest(/\/files\?/);
+  await save(page);
+  await sent;
+  await give(dialog.getByLabel('Idea'), 'drop', [paper('late.pdf')]);
+  await expect(chosen(page)).toHaveCount(2);
+  release();
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(chosen(page)).toContainText('late.pdf');
+  await save(page);
+  await expect(dialog).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 1, ideas: [{ files: 2 }] });
+});
+
+test('a refusal on the page of an item stays when more files come during the upload', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.post('/api/ideas', { content: 'Papers' });
+  await open(page, docket, '/dump/1');
+  const release = await holdUploads(page);
+  const sent = page.waitForRequest(/\/files\?/);
+  await give(page.locator('body'), 'drop', [paper('empty.pdf', Buffer.alloc(0))]);
+  await sent;
+  await give(page.locator('body'), 'drop', [paper('good.pdf')]);
+  release();
+  await expect(others(page)).toHaveCount(1);
+  await expect(others(page)).toContainText('good.pdf');
+  await expect(main(page).getByRole('alert')).toHaveText('empty.pdf: The file is empty.');
+});
+
+test('R-044: the download of a file is large enough for a finger', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await attach(docket, owner, undefined, 'tides.pdf', PDF);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket, '/dump/1');
+  const link = main(page).getByRole('link', { name: 'Download tides.pdf' });
+  const place = await link.boundingBox();
+  expect(place?.height).toBeGreaterThanOrEqual(44);
+});
