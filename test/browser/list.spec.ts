@@ -367,3 +367,22 @@ test('R-044: the list on a phone, with the sort above it', async ({ page, docket
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await stored(owner, 'HARB-1')).priority).toBe('low');
 });
+
+test('a row of the table is compact, and no word breaks in it', async ({ page, docket, owner }) => {
+  await owner.task(
+    'HARB',
+    'A title that is long enough to take all the room of its column '.repeat(3),
+  );
+  await addView(owner);
+  await open(page, docket, '/views/1');
+  await expect(rows(page).getByRole('link')).toHaveCSS('font-size', '13px');
+  const lines = (locator: Locator): Promise<number> =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+    });
+  for (const cell of [header(page, 'Holder'), rows(page).getByRole('cell', { name: 'Ready' })]) {
+    expect(await lines(cell)).toBe(1);
+  }
+});
