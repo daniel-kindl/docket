@@ -16,7 +16,7 @@ interface Chosen {
   key: number;
   file: File;
   /** Why the server refused it. */
-  problem?: string;
+  problem?: string | undefined;
 }
 
 /**
@@ -31,7 +31,7 @@ export function IdeaForm({
   close: () => void;
   /** Runs when the item exists. */
   onSaved: (number: number) => void;
-  /** Runs for a file that is refused after the owner closed the form. */
+  /** Runs for each thing that a save did not store, when the owner closed the form during it. */
   onRefused: (problem: string) => void;
 }): JSX.Element {
   const [content, setContent] = useState(() => localStorage.getItem(DRAFT) ?? '');
@@ -68,7 +68,7 @@ export function IdeaForm({
         const made = (await send('POST', '/api/ideas', { content: text })) as { number: number };
         exists(made.number);
       }
-      let isComplete = true;
+      const problems = new Map<number, string>();
       for (const { key, file } of files) {
         try {
           if (number === undefined) {
@@ -79,18 +79,28 @@ export function IdeaForm({
           }
           takeOut(key);
         } catch (refused) {
-          isComplete = false;
-          const problem = refused instanceof Error ? refused.message : 'It was not saved.';
-          if (isOpenRef.current) {
-            setChosen((before) =>
-              before.map((one) => (one.key === key ? { ...one, problem } : one)),
-            );
-          } else {
+          problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
+        }
+      }
+      // The form shows the problems only after the save, so what it knows until then can be lost.
+      if (isOpenRef.current) {
+        setChosen((before) =>
+          before.map((one) => ({ ...one, problem: problems.get(one.key) ?? one.problem })),
+        );
+      } else {
+        for (const { key, file } of files) {
+          const problem = problems.get(key);
+          if (problem !== undefined) {
             onRefused(`${file.name}: ${problem}`);
           }
         }
       }
-      return isComplete;
+      return problems.size === 0;
+    },
+    onError: ({ message }) => {
+      if (!isOpenRef.current) {
+        onRefused(`The idea was not saved. ${message}`);
+      }
     },
   });
   const addFiles = (files: File[]): void => {

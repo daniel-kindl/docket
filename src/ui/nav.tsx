@@ -217,7 +217,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   if (saved !== undefined && saved.path !== path) {
     setSaved(undefined);
   }
-  /** Files of an idea that the server refused after the owner closed the dialog. */
+  /** What a save of an idea did not store, when the owner closed the dialog during it. */
   const [refused, setRefused] = useState<{ key: number; text: string }[]>([]);
   const withLogout = data?.login === true;
   return (
