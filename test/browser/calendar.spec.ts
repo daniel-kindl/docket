@@ -571,7 +571,12 @@ test('AC-034: the form saves a view as a calendar', async ({ page, docket, owner
   await expect(announced(page, 'HARB-1 moved to 8 Jan 2027')).toBeAttached();
 });
 
-test('targets with one name say their project', async ({ page, docket, owner, agent }) => {
+test('targets with one name say their project and number', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
   // The project of the second one is made with the owner.
   expect(owner).toBeDefined();
   await target(agent, 'Pier', '2027-01-06');
@@ -581,19 +586,17 @@ test('targets with one name say their project', async ({ page, docket, owner, ag
     target: '2027-01-06',
   });
   expect(other.ok).toBe(true);
+  await target(agent, 'Pier', '2027-01-06');
   await open(page, docket);
-  for (const [key, name] of [
-    ['HARB', 'Harbor'],
-    ['ANCH', 'Anchor'],
-  ] as const) {
-    const own = entry(page, 'Pier').filter({ hasText: key });
+  for (const about of ['HARB #1', 'ANCH #2', 'HARB #3']) {
+    const own = entry(page, 'Pier').filter({ hasText: about });
     await expect(own).toHaveCount(1);
-    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${key}`);
+    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${about}`);
     const button = own.getByRole('button', { name: 'Move Pier', exact: true });
-    await expect(button).toHaveAccessibleDescription(`Target ${key}`);
+    await expect(button).toHaveAccessibleDescription(`Target ${about}`);
     await button.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Move Pier' });
-    await expect(dialog, name).toContainText(key);
+    await expect(dialog).toContainText(about);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
   }
