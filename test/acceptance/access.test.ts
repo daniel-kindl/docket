@@ -177,6 +177,7 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['DELETE', '/api/ideas/1'],
     ['POST', '/api/ideas/1/archive'],
     ['POST', '/api/ideas/1/restore'],
+    ['POST', '/api/ideas/1/versions/1/restore'],
     ['POST', '/api/ideas/1/task'],
     ['POST', '/api/ideas/files'],
     ['POST', '/api/ideas/1/files'],
