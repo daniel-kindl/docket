@@ -252,13 +252,22 @@ it.each([
   expect(stderr).toContain(problem);
 });
 
-/** The example of the skill that sets this field, as the input of a tool. */
-function example(field: string): Record<string, unknown> {
+/** The examples of the skill: each is a field with a value. */
+function examples(): string[] {
   const text = readFileSync(join(ROOT, PLAN), 'utf8');
-  const code = [...text.matchAll(/`([^`\n]+)`/g)]
+  return [...text.matchAll(/`([^`\n]+)`/g)]
     .map(([, found = '']) => found)
-    .find((found) => found.startsWith(`"${field}":`));
-  expect(code, `an example with ${field}`).toBeDefined();
+    .filter((found) => found.startsWith('"'));
+}
+
+/** The examples that a test sent to the server. */
+const sent = new Set<string>();
+
+/** The example of the skill that starts like this, as the input of a tool. */
+function example(start: string): Record<string, unknown> {
+  const code = examples().find((found) => found.startsWith(start));
+  expect(code, `an example that starts with ${start}`).toBeDefined();
+  sent.add(code ?? '');
   return JSON.parse(`{${code ?? ''}}`) as Record<string, unknown>;
 }
 
@@ -289,19 +298,19 @@ async function done(
 it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a milestone', async () => {
   await withPlanner(async (agent) => {
     await done(agent, 'list_projects', {});
-    await done(agent, 'find', example('filter'));
+    await done(agent, 'find', example('"filter": {"projects"'));
     await done(agent, 'save_milestone', {
       project: 'HARB',
       name: 'Tide times',
-      ...example('horizon'),
+      ...example('"horizon"'),
       request_id: 'plan-milestone',
     });
-    const call = { ...example('tasks'), request_id: 'plan-tasks' };
+    const call = { ...example('"tasks"'), request_id: 'plan-tasks' };
     const { tasks } = await done(agent, 'create_tasks', call);
     expect(tasks.map(({ category }) => category)).toEqual(['backlog', 'backlog']);
     expect((await done(agent, 'create_tasks', call)).tasks).toEqual(tasks);
 
-    const found = await done(agent, 'find', { filter: { milestones: [1] } });
+    const found = await done(agent, 'find', example('"filter": {"milestones"'));
     expect(found.tasks).toMatchObject([
       { id: 'HARB-2', category: 'backlog', holder: null, blocked: false },
       { id: 'HARB-3', category: 'backlog', holder: null, blocked: true },
@@ -309,13 +318,21 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
     const second = await done(agent, 'get_task', { task: 'HARB-3' });
     expect(second.blocked_by).toMatchObject([{ id: 'HARB-1' }, { id: 'HARB-2' }]);
 
-    await done(agent, 'update_task', { task: 'HARB-3', ...example('changes') });
+    await done(agent, 'update_task', { task: 'HARB-3', ...example('"changes"') });
     const changed = await done(agent, 'get_task', { task: 'HARB-3' });
     expect(changed.blocked_by).toMatchObject([{ id: 'HARB-2' }]);
-    await done(agent, 'save_milestone', { ...example('milestone'), state: 'open' });
-    expect(await done(agent, 'move_task', { task: 'HARB-2', ...example('to') })).toMatchObject({
+    await done(agent, 'save_milestone', { ...example('"milestone":'), state: 'open' });
+    expect(await done(agent, 'move_task', { task: 'HARB-2', ...example('"to"') })).toMatchObject({
       category: 'ready',
     });
+
+    await done(agent, 'update_task', { task: 'HARB-1', changes: { milestone: 1 } });
+    const joined = await done(agent, 'find', example('"filter": {"milestones"'));
+    expect(joined.tasks.map(({ id }) => id)).toEqual(['HARB-1', 'HARB-2', 'HARB-3']);
+    await done(agent, 'move_task', { task: 'HARB-3', ...example('"to"') });
+    const early = await agent.use('start_task', { task: 'HARB-3' });
+    expect(early.data.error.code).toBe('not_startable');
+    expect([...sent].toSorted()).toEqual(examples().toSorted());
   });
 });
 
@@ -323,26 +340,29 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
   await withPlanner(async (agent) => {
     const seen = new Set<string>();
     const refused = async (
+      code: string,
       tool: string,
       input: Record<string, unknown>,
     ): Promise<Awaited<ReturnType<Agent['use']>>['data']['error']> => {
       const { ok, data } = await agent.use(tool, input);
       expect(ok).toBe(false);
-      seen.add(data.error.code);
+      expect(data.error.code, JSON.stringify(data.error)).toBe(code);
+      seen.add(code);
       return data.error;
     };
-    const count = async (): Promise<number> => (await done(agent, 'find', example('filter'))).total;
+    const count = async (): Promise<number> =>
+      (await done(agent, 'find', example('"filter": {"projects"'))).total;
     const task = (more: object = {}): object => ({
       project: 'HARB',
       title: 'Draw the chart',
       ...more,
     });
 
-    const unknownRef = await refused('create_tasks', {
+    const unknownRef = await refused('invalid_input', 'create_tasks', {
       tasks: [task({ blocked_by: ['ref:sea'] })],
     });
     expect(unknownRef.message).toContain('tasks.0.blocked_by');
-    await refused('create_tasks', { tasks: [task({ blocked_by: ['HARB-99'] })] });
+    await refused('not_found', 'create_tasks', { tasks: [task({ blocked_by: ['HARB-99'] })] });
 
     const circle = (first: string[]): Record<string, unknown> => ({
       tasks: [
@@ -352,19 +372,19 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
       request_id: 'chart',
     });
     const before = await count();
-    expect((await refused('create_tasks', circle(['ref:b']))).message).toContain('ref:a');
+    expect((await refused('cycle', 'create_tasks', circle(['ref:b']))).message).toContain('ref:a');
     expect(await count()).toBe(before);
     await done(agent, 'create_tasks', circle([]));
     expect(
       (
-        await refused('update_task', {
+        await refused('cycle', 'update_task', {
           task: 'HARB-2',
           changes: { blocked_by: ['HARB-3'] },
         })
       ).code,
     ).toBe('cycle');
 
-    await refused('create_tasks', { tasks: [task()], request_id: 'chart' });
+    await refused('request_id_reused', 'create_tasks', { tasks: [task()], request_id: 'chart' });
     await done(agent, 'create_tasks', { tasks: [task()], request_id: 'chart-2' });
 
     await done(agent, 'update_task', {
@@ -373,22 +393,29 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
       changes: { title: 'Draw the tide chart' },
     });
     const stale = { task: 'HARB-2', changes: { description: 'For one week.' } };
-    const conflict = await refused('update_task', { ...stale, version: 1 });
+    const conflict = await refused('version_conflict', 'update_task', { ...stale, version: 1 });
     expect(conflict.current).toMatchObject({ version: 2, title: 'Draw the tide chart' });
     await done(agent, 'update_task', { ...stale, version: 2 });
 
     const change = { task: 'HARB-2', changes: { priority: 'high' } };
-    await refused('update_task', { ...change, claim_id: 'gone' });
+    await refused('claim_ended', 'update_task', { ...change, claim_id: 'gone' });
     await done(agent, 'update_task', change);
 
     const pulls = { pull_requests: ['https://github.com/octo/harbor/pull/1'] };
-    await refused('update_task', { ...change, changes: { ...change.changes, ...pulls } });
+    await refused('github_unavailable', 'update_task', {
+      ...change,
+      changes: { ...change.changes, ...pulls },
+    });
     await done(agent, 'update_task', change);
 
     await done(agent, 'cancel_task', { task: 'HARB-4', reason: 'It is there already.' });
-    await refused('update_task', { task: 'HARB-4', changes: pulls });
+    const listed = await done(agent, 'find', example('"filter": {"projects"'));
+    expect(listed.tasks).toContainEqual(
+      expect.objectContaining({ id: 'HARB-4', category: 'cancelled' }),
+    );
+    await refused('not_allowed', 'update_task', { task: 'HARB-4', changes: pulls });
     await done(agent, 'update_task', { task: 'HARB-4', changes: { priority: 'low' } });
-    await refused('move_task', { task: 'HARB-4', to: 'backlog' });
+    await refused('not_allowed', 'move_task', { task: 'HARB-4', to: 'backlog' });
 
     const text = readFileSync(join(ROOT, PLAN), 'utf8');
     const explained = [...text.matchAll(/^\| `([a-z_]+)`/gm)].map(([, code]) => code);
