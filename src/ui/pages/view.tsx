@@ -21,7 +21,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
       <title>{`${name} · Docket`}</title>
       <header className="top">
         <h1>{name}</h1>
-        {created_by.kind === 'agent' && <ActorLabel actor={created_by} />}
+        <ActorLabel actor={created_by} />
         <span className="space" />
         <ViewButton view={view} />
         {actions.includes('delete') && (
