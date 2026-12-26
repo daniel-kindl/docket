@@ -580,6 +580,24 @@ describe('milestones', () => {
       expect(by).toEqual(OWNER);
     });
 
+    it('keeps the task and the claim in the log and the history', async () => {
+      const number = await create('Pier');
+      const other = await save({ project: 'ANCH', name: 'Chain', horizon: 'now' });
+      const id = await owner.task('HARB', 'One');
+      const { claim_id } = await use<{ claim_id: string }>('start_task', { task: id });
+      for (const milestone of [other, 99]) {
+        await refusal('update_task', { task: id, claim_id, changes: { milestone } });
+      }
+      await use('update_task', { task: id, claim_id, changes: { milestone: number } });
+      const entry = (result: string): object =>
+        expect.objectContaining({ action: 'update_task', id, claim: 1, result }) as object;
+      await expect
+        .poll(() => logged().filter(({ action }) => action === 'update_task'))
+        .toEqual([entry('invalid_input'), entry('not_found'), entry('ok')]);
+      const change = (await task(id)).activity.find((other) => other.change?.field === 'milestone');
+      expect(change?.by).toEqual({ kind: 'agent', name: 'Antigravity', claim: 1 });
+    });
+
     it('is in the answer that claims the task', async () => {
       const number = await create('Pier');
       const id = await owner.task('HARB', 'One');

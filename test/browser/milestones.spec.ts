@@ -142,6 +142,10 @@ test('AC-043: a found milestone leads to its place on the project page', async (
   await page.goto(`${docket.origin}/search?q=lantern`);
   const link = page.getByRole('main').getByRole('link', { name: /Lantern/ });
   await expect(link).toContainText('HARB');
+  // The box asks for more kinds of items, and the milestones stay.
+  await page.getByRole('checkbox', { name: 'Archived ideas' }).check();
+  await expect(page).toHaveURL(/archived=true/);
+  await expect(link).toBeVisible();
   await link.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-${last}`);
@@ -162,6 +166,7 @@ test('names from an agent are text, not markup', async ({ page }) => {
 });
 
 for (const [width, scheme] of [
+  [360, 'light'],
   [390, 'light'],
   [390, 'dark'],
   [1280, 'light'],
@@ -183,7 +188,7 @@ for (const [width, scheme] of [
     );
     expect(overflow).toEqual([0, 0]);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    if (width === 390) {
+    if (width < 400) {
       for (const button of await section(page).getByRole('button').all()) {
         expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       }
