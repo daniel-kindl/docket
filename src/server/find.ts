@@ -279,14 +279,25 @@ export const unlessArchived = (named: string[]): Condition =>
 const rankOf = (column: string, values: readonly string[]): string =>
   `CASE ${column} ${values.map((value, rank) => `WHEN '${value}' THEN ${rank}`).join(' ')} END`;
 
+/** The order of the lists of the projects, over `projects` joined with `workspaces`. */
+export const PROJECT_ORDER = `workspaces.archived_at IS NOT NULL, workspaces.position,
+  workspaces.number, projects.archived_at IS NOT NULL, projects.position, projects.key`;
+
 /** The place of the project of a task in the lists of the projects. */
 const PROJECT_PLACE = `(
   SELECT place FROM (
-    SELECT projects.key AS project, row_number() OVER (
-      ORDER BY workspaces.archived_at IS NOT NULL, workspaces.position, workspaces.number,
-        projects.archived_at IS NOT NULL, projects.position, projects.key) AS place
+    SELECT projects.key AS project, row_number() OVER (ORDER BY ${PROJECT_ORDER}) AS place
     FROM projects JOIN workspaces ON workspaces.number = projects.workspace)
   WHERE project = tasks.project)`;
+
+/**
+ * The order of `find` after its first terms: the unfinished in the order of work, then the
+ * finished with the newest first.
+ */
+export const listOrder = (first: string | null): string =>
+  `${first === null ? '' : `${first},`} ${FINISHED},
+     CASE WHEN ${FINISHED} THEN tasks.since END DESC,
+     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`;
 
 /** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
 export function orderOf({ by, descending }: ViewSort): string {
@@ -360,9 +371,7 @@ export function findTasks(
   const ids = db
     .prepare<(string | number)[], string>(
       `SELECT tasks.id FROM tasks WHERE ${where}
-       ORDER BY ${sorted ?? 'tasks.id = ? DESC'}, ${FINISHED},
-         CASE WHEN ${FINISHED} THEN tasks.since END DESC,
-         CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`,
+       ORDER BY ${listOrder(sorted ?? 'tasks.id = ? DESC')}`,
     )
     .pluck()
     .all(...values, ...(sorted === null ? [named] : []));

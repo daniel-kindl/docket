@@ -505,6 +505,10 @@ const MIGRATIONS = [
     actor_key INTEGER REFERENCES keys (number)
   ) STRICT;
   `,
+  `
+  -- What the board of a view is grouped by (SPEC.md, R-035). Null is by status or category.
+  ALTER TABLE views ADD COLUMN grouped_by TEXT;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

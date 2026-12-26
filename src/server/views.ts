@@ -5,6 +5,7 @@ import {
   type SavedView,
   type ToolInput,
   type ViewFilter,
+  type ViewGroup,
   type ViewPage,
   type ViewScope,
   type ViewSort,
@@ -37,12 +38,13 @@ interface Row {
   scope: string;
   filter: string;
   sort: string | null;
+  grouped_by: ViewGroup | null;
   actor: Actor['kind'];
   key_name: string | null;
 }
 
 const VIEWS = `
-  SELECT views.number, views.name, layout, scope, filter, sort, actor, keys.name AS key_name
+  SELECT views.number, views.name, layout, scope, filter, sort, grouped_by, actor, keys.name AS key_name
   FROM views LEFT JOIN keys ON keys.number = views.actor_key`;
 
 /** What exists now of what a view can name. */
@@ -130,13 +132,14 @@ export class Views {
   }
 
   private toView(row: Row, known: Known): SavedView {
-    const { number, name, layout, scope, filter, sort, ...creator } = row;
+    const { number, name, layout, scope, filter, sort, grouped_by, ...creator } = row;
     return {
       view: number,
       name,
       scope: scopeNow(JSON.parse(scope) as ViewScope, known),
       filter: filterNow(JSON.parse(filter) as StoredFilter, known),
       sort: sort === null ? null : (JSON.parse(sort) as ViewSort),
+      group: grouped_by,
       layout,
       created_by: toActor(creator),
     };
@@ -240,7 +243,7 @@ export class Views {
   /** What `save_view` and the forms of the owner do. Returns the number. */
   save(input: Omit<ToolInput<'save_view'>, 'request_id'>, doer: Doer): number {
     return this.change(() => {
-      const { view, name, layout, scope, filter, sort } = input;
+      const { view, name, layout, scope, filter, sort, group } = input;
       if (view !== undefined) {
         this.find(view);
       }
@@ -253,6 +256,7 @@ export class Views {
         scope: scope === undefined ? undefined : JSON.stringify(scope),
         filter: filter === undefined ? undefined : JSON.stringify(this.toStored(filter ?? {})),
         sort: sort === undefined || sort === null ? sort : JSON.stringify(sort),
+        grouped_by: group,
       }).filter(([, value]) => value !== undefined);
       if (view !== undefined) {
         for (const [column, value] of columns) {
@@ -261,11 +265,11 @@ export class Views {
         return view;
       }
       // The schema requires the name, the scope and the layout of a new view.
-      const all = { filter: '{}', sort: null, ...Object.fromEntries(columns) };
+      const all = { filter: '{}', sort: null, grouped_by: null, ...Object.fromEntries(columns) };
       const { lastInsertRowid } = this.db
         .prepare(
-          `INSERT INTO views (name, layout, scope, filter, sort, actor, actor_key)
-           VALUES (@name, @layout, @scope, @filter, @sort, @actor, @actor_key)`,
+          `INSERT INTO views (name, layout, scope, filter, sort, grouped_by, actor, actor_key)
+           VALUES (@name, @layout, @scope, @filter, @sort, @grouped_by, @actor, @actor_key)`,
         )
         .run({
           ...all,

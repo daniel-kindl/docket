@@ -403,6 +403,10 @@ const viewSort = z.strictObject({
 });
 export type ViewSort = z.output<typeof viewSort>;
 
+/** What the board of a view can have as columns in place of the statuses or categories. */
+const GROUPS = ['priority', 'label', 'project'] as const;
+export type ViewGroup = (typeof GROUPS)[number];
+
 const viewNumber = z.int().positive().describe('Number of a saved view, from list_projects');
 
 const viewScope = z.union(
@@ -420,6 +424,11 @@ const viewFields = {
   scope: viewScope.optional().describe('Which projects. Required for a new view'),
   filter: viewFilter.nullable().optional().describe('The whole filter. null clears it'),
   sort: viewSort.nullable().optional().describe('null clears it'),
+  group: z
+    .enum(GROUPS)
+    .nullable()
+    .optional()
+    .describe('The columns of the board in place of statuses or categories. null clears it'),
   layout: z.enum(VIEW_LAYOUTS).optional().describe('Required for a new view'),
 };
 
@@ -429,6 +438,7 @@ interface ViewInput {
   scope?: unknown;
   filter?: unknown;
   sort?: unknown;
+  group?: unknown;
   layout?: unknown;
 }
 
@@ -741,7 +751,11 @@ const viewForm = z.strictObject({
   ...viewFields,
   filter: z.preprocess(fromFilterForm, viewFields.filter),
   sort: z.preprocess(emptyAs(null), viewFields.sort),
+  group: z.preprocess(emptyAs(null), viewFields.group),
 });
+
+/** The column of a label. The empty text is the column of the tasks without one. */
+const labelColumn = z.union([z.literal(''), label]);
 
 export const webInputs = {
   find: z
@@ -855,6 +869,12 @@ export const webInputs = {
     column: z.union([category, statusNumber]),
     comment: reply.optional(),
   }),
+  /** A drag on a grouped board. A move to another project is read, so that it can be refused. */
+  group: z.discriminatedUnion('group', [
+    z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
+    z.strictObject({ group: z.literal('label'), from: labelColumn, to: labelColumn }),
+    z.strictObject({ group: z.literal('project'), from: projectKey.optional(), to: projectKey }),
+  ]),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -1267,8 +1287,17 @@ export interface ProjectList {
   views: Pick<SavedView, 'view' | 'name'>[];
 }
 
-/** A column of a board: a category over all projects, a status on the board of one. */
-export type ColumnId = Category | number;
+/** What a drag on a grouped board sends. */
+export type GroupMove = z.output<typeof webInputs.group>;
+
+/**
+ * A column of a board: a category over all projects, a status on the board of one, and on a
+ * grouped board a priority, a label or a project key.
+ */
+export type ColumnId = string | number;
+
+/** What the columns of a board are. */
+export type BoardBy = 'status' | 'category' | ViewGroup;
 
 /** A column that a card can go to now. */
 export interface BoardMove {
@@ -1294,13 +1323,16 @@ export interface BoardCard {
   needs_you: boolean;
   /** Whether the task waits for the owner: for an answer or for the completion. */
   waiting: boolean;
+  /** Of a grouped board, whose column does not say it. */
+  status: { name: string; category: Category } | null;
   moves: BoardMove[];
 }
 
 export interface BoardColumn {
   column: ColumnId;
   name: string;
-  category: Category;
+  /** Null on a grouped board. */
+  category: Category | null;
   /** All tasks of the column, also those without a card. */
   total: number;
   cards: BoardCard[];
@@ -1309,6 +1341,7 @@ export interface BoardColumn {
 export interface Board {
   /** Null on the board of all projects. */
   project: { key: string; name: string; archived: boolean } | null;
+  by: BoardBy;
   columns: BoardColumn[];
 }
 
@@ -1329,6 +1362,7 @@ export interface SavedView {
   scope: ViewScope;
   filter: ViewFilter;
   sort: ViewSort | null;
+  group: ViewGroup | null;
   layout: ViewLayout;
   created_by: Actor;
 }
@@ -1347,7 +1381,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
         /** All tasks of the view, also the ones that are not in this answer. */
         total: number;
       }
-    | { layout: 'board'; columns: BoardColumn[] }
+    | { layout: 'board'; by: BoardBy; columns: BoardColumn[] }
   );
 
 /** All that stays of a thing that the owner deleted. */
