@@ -89,7 +89,7 @@ test('React has no warning on any page', async ({ page }) => {
       }
     }
     // The selection of the list and each of its dialogs.
-    await page.goto(`${docket.origin}/search?q=same`);
+    await page.goto(`${docket.origin}/search?q=Text`);
     await page.getByRole('checkbox', { name: 'Select all' }).check();
     for (const name of ['Status', 'Priority', 'Due']) {
       await page.getByRole('button', { name, exact: true }).first().click();
