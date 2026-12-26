@@ -119,7 +119,7 @@ async function fill(client: Client): Promise<void> {
       to: 'ready',
     }),
   );
-  // By the owner. The start page shows each task that an agent cancelled in the last day.
+  // By the owner. The start page shows each task that an agent cancelled in the last 7 days.
   await each(CANCELLED, async (index) =>
     post(`/api/tasks/${ids[FOUND + READY + index]}/cancel`, { reason: 'The pier is closed.' }),
   );
