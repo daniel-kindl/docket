@@ -104,7 +104,10 @@ function PickAll({
   );
 }
 
-/** A click sorts, a second one turns it around, and a third goes back to the order of the list. */
+/**
+ * A click sorts, a second one turns it around, and a third goes back to the order of the list. When
+ * that order is by this field already, the first click turns it around, so that each click shows.
+ */
 function SortHeader({
   field,
   sort,
@@ -124,7 +127,7 @@ function SortHeader({
         className="sort"
         onClick={() => {
           if (by !== field) {
-            set(field, false);
+            set(field, isSorted && !sort.descending);
           } else {
             set(descending ? '' : field, !descending);
           }
@@ -146,8 +149,8 @@ function Table({
   const [, navigate] = useLocation();
   const sorting = useSorting();
   const open = (id: string, { target }: MouseEvent): void => {
-    // The whole row opens the task. Its link and its checkbox do their own.
-    if (target instanceof Element && target.closest('a, label') === null) {
+    // The whole row opens the task. Its link and the cell of its checkbox do their own.
+    if (target instanceof Element && target.closest('a, .select') === null) {
       navigate(`/tasks/${id}`);
     }
   };
@@ -172,7 +175,7 @@ function Table({
               open(task.id, event);
             }}
           >
-            <td>
+            <td className="select">
               <Pick id={task.id} {...picking} />
             </td>
             <td className="muted short">{task.id}</td>
