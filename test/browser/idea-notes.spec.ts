@@ -96,7 +96,10 @@ test('AC-050: the item shows them with the key, and its links work', async ({
   await project.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
-  await page.goBack();
+  // The project shows the relation too.
+  await expect(section(page, 'Ideas').getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+  await section(page, 'Ideas').getByRole('link', { name: 'Idea 1 A bell for the pier' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump/1`);
   await section(page, 'Ideas').getByRole('link', { name: 'Idea 2 Foghorn' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump/2`);
   await expect(section(page, 'Ideas').getByRole('link', { name: /Idea 1/ })).toBeVisible();

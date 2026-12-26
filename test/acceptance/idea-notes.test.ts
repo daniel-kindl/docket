@@ -213,6 +213,10 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
       { number, state: 'used', ...related, untrusted: { title: 'A bell for the pier' } },
     ]);
     expect((await page(other)).state).toBe('new');
+    const project = await ok<{ ideas: unknown }>(owner.get('/api/projects/HARB'));
+    expect(project.ideas).toEqual([
+      { number, title: 'A bell for the pier', state: 'used', ...related },
+    ]);
     expect(await taskIdeas(task)).toEqual([number]);
     const got = await use<{ ideas: { number: number }[] }>('get_task', { task });
     expect(got.ideas).toMatchObject([{ number }]);
