@@ -258,12 +258,14 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
     data: problems = [],
   } = useMutation({
     mutationFn: async (added: File[]) => {
-      const refused: string[] = [];
-      for (const file of added) {
+      // Two files can have the same name, so the place in the choice tells them apart.
+      const refused: { place: number; problem: string }[] = [];
+      for (const [place, file] of added.entries()) {
         try {
           await sendFile(`/api/ideas/${number}/files`, file);
         } catch (error) {
-          refused.push(`${file.name}: ${error instanceof Error ? error.message : 'Not saved.'}`);
+          const reason = error instanceof Error ? error.message : 'It was not saved.';
+          refused.push({ place, problem: `${file.name}: ${reason}` });
         }
       }
       return refused;
@@ -312,9 +314,8 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
       </div>
       {problems.length > 0 && (
         <div className="danger" role="alert">
-          {problems.map((problem, index) => (
-            // The list is never reordered, and two files can have the same name.
-            <p key={index}>{problem}</p>
+          {problems.map(({ place, problem }) => (
+            <p key={place}>{problem}</p>
           ))}
         </div>
       )}

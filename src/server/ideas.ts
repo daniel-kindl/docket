@@ -121,8 +121,10 @@ function firstLine(text: string, links: TaskLink[]): string {
 const readLinks = (links: string): TaskLink[] => JSON.parse(links) as TaskLink[];
 
 /** An item with files only has the name of its first file as its title. */
-const titleOf = (row: Row): string =>
-  firstLine(row.text, readLinks(row.links)) || cut(row.first_file ?? '');
+function titleOf(row: Row): string {
+  const line = firstLine(row.text, readLinks(row.links));
+  return line === '' ? cut(row.first_file ?? '') : line;
+}
 
 const toFile = ({ actor, key_name, claim, preview, ...file }: FileRow): IdeaFile => ({
   ...file,
