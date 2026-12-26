@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
 import { Link } from 'wouter';
-import type { CurrentIdea, IdeaPage as Idea, IdeaVersion } from '../../shared/schemas.ts';
+import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sendFile } from '../api.ts';
 import { AddFiles, hasFiles, pastedFiles } from '../attach.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
@@ -211,11 +211,41 @@ function Actions({ idea }: { idea: Idea }): JSX.Element {
   );
 }
 
-function Versions({ versions }: { versions: IdeaVersion[] }): JSX.Element {
+/** Brings an earlier version back. It names the version of now that the page shows. */
+function RestoreVersion({ idea, version }: { idea: Idea; version: number }): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () =>
+      send('POST', `/api/ideas/${idea.number}/versions/${version}/restore`, {
+        version: idea.version,
+      }),
+  });
+  return (
+    <div className="line">
+      <button
+        type="button"
+        className="button"
+        aria-label={`Restore version ${version}`}
+        disabled={isPending}
+        onClick={() => {
+          mutate();
+        }}
+      >
+        Restore
+      </button>
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Versions({ idea }: { idea: Idea }): JSX.Element {
   return (
     <section>
       <h2>Earlier versions</h2>
-      {versions.map(({ version, text, links, by, at }) => (
+      {idea.versions.map(({ version, text, links, by, at }) => (
         <details key={version}>
           <summary>
             <span className="entry">
@@ -240,6 +270,7 @@ function Versions({ versions }: { versions: IdeaVersion[] }): JSX.Element {
               </>
             )}
           </dl>
+          {idea.actions.includes('edit') && <RestoreVersion idea={idea} version={version} />}
         </details>
       ))}
     </section>
@@ -383,7 +414,7 @@ export function IdeaPage({ number }: { number: string }): JSX.Element {
         {idea.links.length > 0 && <Links links={idea.links} />}
         <Files idea={idea} />
         <LinkedTasks title="Tasks" tasks={idea.tasks} />
-        {idea.versions.length > 0 && <Versions versions={idea.versions} />}
+        {idea.versions.length > 0 && <Versions idea={idea} />}
         <span className="fact muted">
           Created by <ActorLabel actor={idea.created_by} /> <Time at={idea.created_at} />
         </span>

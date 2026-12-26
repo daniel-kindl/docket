@@ -10,12 +10,14 @@ import type {
   LinkedIdea,
   LinkedTask,
   TaskLink,
+  ToolInput,
 } from '../shared/schemas.ts';
 import { uniqueLinks } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { FileStore, NewFile } from './images.ts';
 import type { Change } from './projects.ts';
+import type { Doer } from './rules.ts';
 import { cutTitle } from './title.ts';
 import { syncTitles, withTitles } from './titles.ts';
 import { toActor } from './view.ts';
@@ -119,6 +121,19 @@ function firstLine(text: string, links: TaskLink[], firstTitle: string | null): 
 }
 
 const readLinks = (links: string): TaskLink[] => JSON.parse(links) as TaskLink[];
+
+const keyOf = (doer: Doer): number | null => (doer.kind === 'agent' ? doer.key.number : null);
+
+/** The last content of an item stays. `links` is the stored list. */
+function requireContent(text: string, links: string, files: number): void {
+  if (text === '' && links === '[]' && files === 0) {
+    throw new Refusal(
+      'invalid_input',
+      'text: an item needs a text, a link or a file.',
+      'Write a text, or add a link.',
+    );
+  }
+}
 
 /** An item with files only has the name of its first file as its title. */
 function titleOf(row: Row): string {
@@ -252,8 +267,34 @@ export class Ideas {
       }));
   }
 
-  create(text: string, links: TaskLink[]): number {
-    return this.change((at) => this.insert(text, JSON.stringify(uniqueLinks(links)), at));
+  create(text: string, links: TaskLink[], doer: Doer): number {
+    return this.change((at) => {
+      const stored = JSON.stringify(uniqueLinks(links));
+      requireContent(text, stored, 0);
+      return this.insert(text, stored, doer, at);
+    });
+  }
+
+  /**
+   * Adds an item, or edits, archives or restores the one that `idea` names, all or nothing. The
+   * inputs are checked already.
+   */
+  save(
+    { idea, version, text, links, archived }: Omit<ToolInput<'save_idea'>, 'request_id'>,
+    doer: Doer,
+  ): { number: number; version: number; state: IdeaState } {
+    return this.change(() => {
+      const number = idea ?? this.create(text ?? '', links ?? [], doer);
+      if (idea !== undefined && (text !== undefined || links !== undefined)) {
+        // Without a version, the edit is refused.
+        this.edit(idea, { version: version ?? 0, text, links }, doer);
+      }
+      if (archived !== undefined) {
+        this.setArchived(number, archived);
+      }
+      const saved = this.find(number);
+      return { number, version: saved.version, state: saved.state };
+    });
   }
 
   private listFiles(idea: number): IdeaFile[] {
@@ -295,7 +336,7 @@ export class Ideas {
           'Delete a file, or make another item.',
         );
       }
-      const idea = number ?? this.insert('', '[]', at);
+      const idea = number ?? this.insert('', '[]', { kind: 'owner' }, at);
       const { lastInsertRowid } = this.db
         .prepare(
           `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, at)
@@ -358,13 +399,13 @@ export class Ideas {
     this.db.prepare(`INSERT INTO deletions (kind, actor, at) VALUES (?, 'owner', ?)`).run(kind, at);
   }
 
-  private insert(text: string, links: string, at: string): number {
+  private insert(text: string, links: string, doer: Doer, at: string): number {
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO ideas (text, links, version, actor, created_at)
-         VALUES (?, ?, 1, 'owner', ?)`,
+        `INSERT INTO ideas (text, links, version, actor, key, created_at)
+         VALUES (?, ?, 1, ?, ?, ?)`,
       )
-      .run(text, links, at);
+      .run(text, links, doer.kind, keyOf(doer), at);
     const number = Number(lastInsertRowid);
     syncTitles(this.db, number, links);
     return number;
@@ -374,6 +415,7 @@ export class Ideas {
   edit(
     number: number,
     edit: { version: number; text?: string | undefined; links?: TaskLink[] | undefined },
+    doer: Doer,
   ): number {
     return this.change((at) => {
       const row = this.find(number);
@@ -397,24 +439,42 @@ export class Ideas {
       if (text === row.text && links === row.links) {
         return row.version;
       }
-      if (text === '' && links === '[]' && row.files === 0) {
-        throw new Refusal(
-          'invalid_input',
-          'text: an item needs a text, a link or a file.',
-          'Write a text, or add a link.',
-        );
-      }
+      requireContent(text, links, row.files);
       this.db
         .prepare(
-          `INSERT INTO idea_versions (idea, version, text, links, actor, at)
-           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          `INSERT INTO idea_versions (idea, version, text, links, actor, key, at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(number, row.version, row.text, row.links, at);
+        .run(number, row.version, row.text, row.links, doer.kind, keyOf(doer), at);
       this.db
         .prepare('UPDATE ideas SET text = ?, links = ?, version = ? WHERE number = ?')
         .run(text, links, row.version + 1, number);
       syncTitles(this.db, number, links);
       return row.version + 1;
+    });
+  }
+
+  /**
+   * The owner brings the text and the links of an earlier version back, as a new one. `version` is
+   * the one that was read. Returns the version of now.
+   */
+  restoreVersion(number: number, earlier: number, version: number): number {
+    return this.change(() => {
+      this.find(number);
+      const old = this.db
+        .prepare<[number, number], { text: string; links: string }>(
+          'SELECT text, links FROM idea_versions WHERE idea = ? AND version = ?',
+        )
+        .get(number, earlier);
+      if (old === undefined) {
+        throw new Refusal(
+          'not_found',
+          `Item ${number} has no earlier version ${earlier}.`,
+          'Open the item again.',
+        );
+      }
+      const content = { version, text: old.text, links: readLinks(old.links) };
+      return this.edit(number, content, { kind: 'owner' });
     });
   }
 

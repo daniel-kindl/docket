@@ -333,6 +333,41 @@ const requestId = z
   .optional()
   .describe('Any text. A repeated call with the same one within 24 hours changes nothing');
 
+const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
+
+/** A new item has no version and no state to change. An edit of the content names the version. */
+function checkIdea(
+  input: {
+    idea?: unknown;
+    version?: unknown;
+    text?: unknown;
+    links?: unknown;
+    archived?: unknown;
+  },
+  context: z.RefinementCtx,
+): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  const { idea, version: read, text: written, links: listed, archived } = input;
+  if (idea === undefined) {
+    if (read !== undefined) {
+      add('version', 'is only for an edit, so leave it out for a new item');
+    }
+    if (archived !== undefined) {
+      add('archived', 'is only for an item that is there, so leave it out for a new one');
+    }
+    return;
+  }
+  if (written === undefined && listed === undefined) {
+    if (archived === undefined) {
+      add('text', 'or links or archived is required with idea');
+    }
+  } else if (read === undefined) {
+    add('version', 'is required for a new text or new links');
+  }
+}
+
 /** A day of a report. Other centuries are mistakes. */
 const periodDay = z.iso.date().regex(/^2/, 'must be a day from the year 2000 on');
 const isPeriod = ({ from, to }: { from: string; to: string }): boolean => from <= to;
@@ -666,6 +701,19 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkView),
+  get_idea: z.strictObject({ idea: ideaNumber, cursor: listCursor }),
+  save_idea: z
+    .strictObject({
+      idea: ideaNumber.optional().describe('To edit it. Without it, a new one'),
+      version: version
+        .optional()
+        .describe('The version that you read. Required to change the text or the links'),
+      text: ideaText.optional().describe('Markdown, at most 30,000 characters'),
+      links: links.optional().describe('The whole list, at most 20'),
+      archived: z.boolean().optional().describe('True archives the item, false restores it'),
+      request_id: requestId,
+    })
+    .superRefine(checkIdea),
   report_time: z
     .strictObject({
       from: periodDay.describe('First day, such as 2027-01-04'),
@@ -798,6 +846,8 @@ export const webInputs = {
       path: ['text'],
       error: 'or links is required',
     }),
+  /** The version of the item that was read. */
+  ideaRestore: z.strictObject({ version }),
   /** Without a state, the new and the used items. */
   ideas: z.strictObject({ state: z.enum(IDEA_STATES).optional(), limit: pageLimit }),
   ideaTask: z.strictObject({ title: name(200), project: projectKey }),
@@ -1235,7 +1285,7 @@ export interface IdeaList {
 }
 
 /** An earlier text and its links, with who wrote them and when. */
-export interface IdeaVersion extends CurrentIdea {
+interface IdeaVersion extends CurrentIdea {
   by: Actor;
   at: string;
 }

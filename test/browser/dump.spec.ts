@@ -218,7 +218,7 @@ test('the owner edits, archives, restores and deletes an item', async ({ page, d
 
   await main(page).getByRole('button', { name: 'Archive' }).click();
   await expect(main(page)).toContainText('Archived');
-  await main(page).getByRole('button', { name: 'Restore' }).click();
+  await main(page).getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
 
   await main(page).getByRole('button', { name: 'Delete', exact: true }).click();

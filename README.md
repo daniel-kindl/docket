@@ -210,6 +210,8 @@ To update it, run the same command with the new version.
 | `save_view`         | Saves a filter, a sort order, a layout and a grouping as a view. Only you delete one    |
 | `report_time`       | Returns the minutes of a period for each project and task                               |
 | `get_file`          | Shows a small version of an image and returns a one-time address for the original       |
+| `get_idea`          | Reads an item of the Dump with its versions, files and tasks                            |
+| `save_idea`         | Adds an item of the Dump, or edits, archives or restores one. Only you delete one       |
 
 A one-time address works once, for ten minutes, without the key. Whoever has it can use it.
 
