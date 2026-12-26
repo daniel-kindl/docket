@@ -296,14 +296,12 @@ function ideaEntries(page: IdeaPage): Entry[] {
       'tags',
       tags.map(({ tag, by, at }) => ({ by, at, untrusted: { tag } })),
     ),
-    ...notes.map(
-      ({ text: note, by, at }): Entry => ({
-        part: 'notes',
-        isList: true,
-        value: { by, at, untrusted: { text: note } },
-        long: 'untrusted.text',
-      }),
-    ),
+    ...notes.map(({ text: note, by, at }): Entry => ({
+      part: 'notes',
+      isList: true,
+      value: { by, at, untrusted: { text: note } },
+      long: 'untrusted.text',
+    })),
     ...list('projects', projects),
     ...list(
       'ideas',

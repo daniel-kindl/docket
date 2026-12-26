@@ -369,7 +369,6 @@ const requestId = z
   .optional()
   .describe('Any text. A repeated call with the same one within 24 hours changes nothing');
 
-
 /** How an agent names a file of an item. Images of tasks have numbers of their own. */
 const IDEA_FILE = 'idea-file-';
 export const ideaFileId = (number: number): string => `${IDEA_FILE}${number}`;
