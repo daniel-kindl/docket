@@ -688,6 +688,12 @@ export class Rules {
     return this.listLinkedTasks(id, 'blocker');
   }
 
+  private openBlockers(id: string): string[] {
+    return this.listBlockers(id)
+      .filter(({ category }) => category !== 'completed' && category !== 'cancelled')
+      .map((blocker) => blocker.id);
+  }
+
   /** Replaces the whole list. `names` has the names that the caller knows for new tasks. */
   private setBlockers(id: string, blockers: string[], names = new Map<string, string>()): void {
     this.db.prepare('DELETE FROM blockers WHERE task = ?').run(id);
@@ -756,7 +762,9 @@ export class Rules {
       if (changesText(changes) && version !== row.version) {
         throw new Refusal(
           'version_conflict',
-          `${id} changed since you read it. It has version ${row.version} now.`,
+          version !== undefined && version > row.version
+            ? `${id} has version ${row.version}, not ${version}.`
+            : `${id} changed since you read it. It has version ${row.version} now.`,
           'Add your change to the current text, and send it with the current version.',
           id,
           claim,
@@ -1025,7 +1033,7 @@ export class Rules {
       throw new Refusal(
         'not_found',
         `There is no task ${id}.`,
-        'Check the ID. Call next_task to get a task to work on.',
+        'Check the ID. find lists the tasks.',
         id,
       );
     }
@@ -1886,15 +1894,16 @@ export class Rules {
   }
 
   /** An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2). */
-  moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): void {
-    this.change((at) => {
+  /** Returns why nobody can start the task after the move, if there is a reason. */
+  moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): string | undefined {
+    return this.change((at) => {
       const row = this.findRow(task);
       const { category } = row;
       this.refuseOpenQuestion(row);
       if (to === 'completed') {
         this.refuseCompletion(row);
         this.move(task, to, { kind: 'agent', key }, null, at);
-        return;
+        return undefined;
       }
       const isReopening = to === 'ready' && isFinished(category);
       if (!isReopening && category !== (to === 'ready' ? 'backlog' : 'ready')) {
@@ -1914,6 +1923,11 @@ export class Rules {
         );
       }
       this.move(task, to, { kind: 'agent', key }, null, at, { note: reason });
+      if (this.projects.isArchived(row.project)) {
+        return `${task} belongs to an archived project`;
+      }
+      const open = this.openBlockers(task);
+      return open.length === 0 ? undefined : `${task} waits for ${open.join(', ')}`;
     });
   }
 
@@ -2077,9 +2091,7 @@ export class Rules {
         );
       }
       if (category === 'ready' && row.blocked === 1) {
-        const open = this.listBlockers(id)
-          .filter((blocker) => !['completed', 'cancelled'].includes(blocker.category))
-          .map((blocker) => blocker.id);
+        const open = this.openBlockers(id);
         throw new Refusal(
           'not_startable',
           `${id} waits for ${open.join(', ')}, so nobody can start it.`,
@@ -2223,7 +2235,7 @@ export class Rules {
       throw new Refusal(
         'claim_ended',
         'This claim_id does not exist.',
-        'Use the claim_id that next_task or start_task gave you, or call next_task for a new task.',
+        'Use the claim_id that next_task or start_task gave you. If you hold no claim, leave it out where it is optional.',
       );
     }
     if (claim.ended_at !== null) {

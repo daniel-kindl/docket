@@ -134,6 +134,7 @@ export class GitHub {
   async read(addresses: string[]): Promise<Reads> {
     const { reads, isComplete } = await this.readWhatWorks(addresses);
     if (!isComplete) {
+      const problem = this.problem ?? 'unreachable';
       throw new Refusal(
         'github_unavailable',
         {
@@ -141,8 +142,10 @@ export class GitHub {
           invalid: 'GitHub does not accept the token of Docket.',
           quota: 'The GitHub quota of Docket is used up.',
           unreachable: 'GitHub did not answer.',
-        }[this.problem ?? 'unreachable'],
-        'Try again in a few minutes. If it stays like this, tell the owner.',
+        }[problem],
+        problem === 'missing' || problem === 'invalid'
+          ? 'Tell the owner, who can give Docket a token. Try again after that.'
+          : 'Try again in a few minutes. If it stays like this, tell the owner.',
       );
     }
     return reads;

@@ -93,7 +93,7 @@ If you find other work that is worth doing, save it with create_tasks and contin
 Each error has a code, a message and the next useful action.`;
 
 const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
-  ready: 'An agent can take it now. Call start_task to do it yourself.',
+  ready: 'An agent can take it now. To do it yourself, call start_task.',
   backlog: 'It waits in Backlog. Call move_task to make it Ready again.',
   completed: 'The task is finished. Call next_task for another one.',
 };
@@ -879,12 +879,15 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
       return claimed(rules.startTask(readInput(toolInputs.start_task, input), key), rules);
     case 'move_task': {
       const move = readInput(toolInputs.move_task, input);
-      rules.moveTask(move, key);
+      const obstacle = rules.moveTask(move, key);
       return {
         data: {
           task: move.task,
           category: move.to,
-          next: MOVED[move.to],
+          next:
+            move.to === 'ready' && obstacle !== undefined
+              ? `${obstacle}, so nobody can start it now.`
+              : MOVED[move.to],
         },
         changed: { ids: [move.task] },
       };
@@ -939,7 +942,10 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
         key,
       });
       return {
-        data: { tasks, next: 'The tasks wait in Backlog. Call move_task to make one Ready.' },
+        data: {
+          tasks,
+          next: 'The tasks wait in Backlog. When the work on one is wanted, move_task makes it Ready.',
+        },
         changed: { ids: tasks.map((task) => task.id) },
       };
     }

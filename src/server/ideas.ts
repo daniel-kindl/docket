@@ -639,7 +639,9 @@ export class Ideas {
         };
         throw new Refusal(
           'version_conflict',
-          `Item ${number} changed since you read it. It has version ${row.version} now.`,
+          edit.version > row.version
+            ? `Item ${number} has version ${row.version}, not ${edit.version}.`
+            : `Item ${number} changed since you read it. It has version ${row.version} now.`,
           'Add your change to the current text, and send it with the current version.',
           undefined,
           undefined,
