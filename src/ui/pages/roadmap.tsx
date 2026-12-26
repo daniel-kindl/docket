@@ -329,6 +329,7 @@ export function RoadmapView({
     updatedAt,
     async ({ project, milestone, when }) =>
       send('PATCH', `/api/projects/${project}/milestones/${milestone}`, when),
+    (milestone) => `target-${milestone}`,
   );
   const areaRef = useRef<HTMLElement>(null);
   /** The roadmap as it was when the drag began. A card that leaves the page would end the drag. */

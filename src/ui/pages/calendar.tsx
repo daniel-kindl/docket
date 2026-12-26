@@ -26,7 +26,7 @@ import type {
 import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
 import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
-import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
+import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
 import { Field, Pending } from '../parts.tsx';
 import { KINDS } from '../time.tsx';
 import '../calendar.css';
@@ -110,7 +110,7 @@ type Movable = Extract<CalendarEntry, { kind: 'due' | 'target' }>;
 
 const isMovable = (entry: CalendarEntry): entry is Movable => entry.actions.includes('move');
 
-const keyOf = (entry: Movable): string =>
+const keyOf = (entry: Movable): MovedName =>
   entry.kind === 'target' ? `target-${entry.milestone}` : `due-${entry.task}`;
 
 const nameOf = (entry: Movable): string => (entry.kind === 'target' ? entry.name : entry.task);
@@ -363,14 +363,17 @@ export function CalendarView({
   /** When the server gave these days. */
   updatedAt: number;
 }): JSX.Element {
-  const { moves, send: sendMove } = useMoves<string, Move>(updatedAt, async ({ entry, date }) =>
-    send(
-      'POST',
-      '/api/calendar/move',
-      entry.kind === 'target'
-        ? { kind: 'target', milestone: entry.milestone, date }
-        : { kind: 'due', task: entry.task, date },
-    ),
+  const { moves, send: sendMove } = useMoves<MovedName, Move>(
+    updatedAt,
+    async ({ entry, date }) =>
+      send(
+        'POST',
+        '/api/calendar/move',
+        entry.kind === 'target'
+          ? { kind: 'target', milestone: entry.milestone, date }
+          : { kind: 'due', task: entry.task, date },
+      ),
+    (key) => key,
   );
   const areaRef = useRef<HTMLElement>(null);
   /** The days as they were when the drag began. A card that leaves the page would end the drag. */

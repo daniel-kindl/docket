@@ -19,6 +19,29 @@ export interface Sent {
   isDone: boolean;
 }
 
+/** What moves, with one name on each page that can move it. */
+export type MovedName = `target-${number}` | `due-${string}`;
+
+/** The last request for each thing. It outlives the page, which can be left and opened again. */
+const lastRequests = new Map<MovedName, Promise<unknown>>();
+
+/** Sends one request after the other, or an earlier move that arrives late undoes a later one. */
+async function inOrder(name: MovedName, request: () => Promise<unknown>): Promise<void> {
+  const before = lastRequests.get(name);
+  const own = (async () => {
+    await before?.catch(() => undefined);
+    await request();
+  })();
+  lastRequests.set(name, own);
+  try {
+    await own;
+  } finally {
+    if (lastRequests.get(name) === own) {
+      lastRequests.delete(name);
+    }
+  }
+}
+
 /**
  * The moves that the page shows ahead of the server, each under the key of what moved.
  * `updatedAt` is when the server gave what the page shows.
@@ -26,23 +49,15 @@ export interface Sent {
 export function useMoves<Key, Move>(
   updatedAt: number,
   request: (move: Move) => Promise<unknown>,
+  nameOf: (key: Key) => MovedName,
 ): { moves: Map<Key, Move>; send: (key: Key, move: Move) => Promise<Sent> } {
   const updatedRef = useRef(updatedAt);
   useEffect(() => {
     updatedRef.current = updatedAt;
   }, [updatedAt]);
-  /** The last request for each key. */
-  const lastRef = useRef(new Map<Key, Promise<void>>());
   const { mutateAsync } = useMutation({
     mutationFn: async ({ key, move }: { key: Key; move: Move }) => {
-      // One after the other, or an earlier move that arrives late undoes a later one.
-      const before = lastRef.current.get(key);
-      const own = (async () => {
-        await before?.catch(() => undefined);
-        await request(move);
-      })();
-      lastRef.current.set(key, own);
-      await own;
+      await inOrder(nameOf(key), async () => request(move));
       // Before the page loads its data again, which is a part of the mutation.
       return updatedRef.current;
     },
