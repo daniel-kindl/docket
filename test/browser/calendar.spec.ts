@@ -346,6 +346,43 @@ test('an agent that moves an entry back at once counts', async ({ page, docket, 
   await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
 });
 
+for (const [name, link] of [
+  // Never asked for, and asked for before the move.
+  ['a new', 'Week'],
+  ['an old', 'Today'],
+] as const) {
+  test(`a finished move does not come back when ${name} answer is waited for`, async ({
+    page,
+    docket,
+    agent,
+  }) => {
+    const number = await target(agent, 'Pier', '2027-01-06');
+    // The first answer for today stays in the memory of the page, with the old date.
+    await open(page, docket);
+    await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
+    await page.getByRole('link', { name: 'Next', exact: true }).click();
+    await expect(title(page)).toHaveText('February 2027');
+    await page.getByRole('link', { name: 'Previous', exact: true }).click();
+    await expect(title(page)).toHaveText('January 2027');
+    await drag(page, 'Pier', day(page, '14 Jan 2027'));
+    await expect(announced(page, 'Pier moved to 14 Jan 2027')).toBeAttached();
+    await agent.use('save_milestone', { milestone: number, target: '2027-01-06' });
+    await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
+
+    const answer = Promise.withResolvers<undefined>();
+    await page.route('**/api/calendar*', async (route) => {
+      await answer.promise;
+      await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/calendar*');
+    await page.getByRole('link', { name: link, exact: true }).click();
+    await asked;
+    await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
+    await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
+    answer.resolve(undefined);
+  });
+}
+
 test('a second move counts while the first one waits for its answer', async ({
   page,
   docket,
@@ -519,6 +556,45 @@ test('AC-034: the form saves a view as a calendar', async ({ page, docket, owner
   await expect(day(page, '13 Jan 2027')).toHaveCount(0);
   await drag(page, 'HARB-1 Open', day(page, '8 Jan 2027'));
   await expect(announced(page, 'HARB-1 moved to 8 Jan 2027')).toBeAttached();
+});
+
+test('targets with one name say their project', async ({ page, docket, owner, agent }) => {
+  // The project of the second one is made with the owner.
+  expect(owner).toBeDefined();
+  await target(agent, 'Pier', '2027-01-06');
+  const other = await agent.use('save_milestone', {
+    project: 'ANCH',
+    name: 'Pier',
+    target: '2027-01-06',
+  });
+  expect(other.ok).toBe(true);
+  await open(page, docket);
+  for (const [key, name] of [
+    ['HARB', 'Harbor'],
+    ['ANCH', 'Anchor'],
+  ] as const) {
+    const own = entry(page, 'Pier').filter({ hasText: key });
+    await expect(own).toHaveCount(1);
+    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${key}`);
+    const button = own.getByRole('button', { name: 'Move Pier', exact: true });
+    await expect(button).toHaveAccessibleDescription(`Target ${key}`);
+    await button.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Move Pier' });
+    await expect(dialog, name).toContainText(key);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('the year before the year 1 has another name', async ({ page, docket, owner }) => {
+  await due(owner, 'Open', '0000-01-06');
+  await open(page, docket, '/calendar?date=0000-01-01');
+  await expect(title(page)).toHaveText('January 1 BC');
+  await expect(day(page, '6 Jan 1 BC').getByRole('listitem')).toHaveCount(1);
+  await page.goto(`${docket.origin}/calendar?date=0001-01-01`);
+  await expect(title(page)).toHaveText('January 1');
+  await page.goto(`${docket.origin}/calendar?span=week&date=0000-12-31`);
+  await expect(title(page)).toContainText('BC');
 });
 
 test('a title from an agent is text, not markup', async ({ page, docket, agent }) => {

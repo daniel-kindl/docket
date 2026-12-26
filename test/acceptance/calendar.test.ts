@@ -8,7 +8,9 @@ let docket: Docket;
 let owner: Owner;
 let claude: Agent;
 
-async function open(options: { time?: Date; database?: string } = {}): Promise<void> {
+async function open(
+  options: { time?: Date; database?: string; env?: Record<string, string> } = {},
+): Promise<void> {
   docket = await Docket.start(options);
   owner = await docket.login();
   // The fixtures have a key with the name Claude already.
@@ -16,8 +18,8 @@ async function open(options: { time?: Date; database?: string } = {}): Promise<v
   claude = await Agent.connect(docket, (await owner.key(name)).key);
 }
 
-async function openWithProjects(time?: Date): Promise<void> {
-  await open(time === undefined ? {} : { time });
+async function openWithProjects(time?: Date, env: Record<string, string> = {}): Promise<void> {
+  await open(time === undefined ? { env } : { time, env });
   await owner.project('Harbor', 'HARB');
   await owner.project('Anchor', 'ANCH');
 }
@@ -601,6 +603,21 @@ describe('AC-034: a view with the layout calendar', () => {
     expect(shown(rest)['2027-01-10']).toBeUndefined();
     expect(day(rest, '2027-01-04').time.map(({ key }) => key)).toEqual(['HARB']);
   });
+
+  it.each(['UTC', 'America/New_York', 'Europe/Prague'])(
+    'selects completions up to the last date in %s',
+    async (zone) => {
+      await openWithProjects(undefined, { DOCKET_TIME_ZONE: zone });
+      const id = await task('Finished');
+      await complete(id);
+      const completed = { from: '2027-01-01', to: '9999-12-31' };
+      const view = await saveView({ filter: { completed } });
+      const data = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
+      expect(shown(data)).toEqual({ '2027-01-04': [`completed ${id}`] });
+      const found = await use<{ tasks: { id: string }[] }>('find', { view });
+      expect(found.tasks.map((other) => other.id)).toEqual([id]);
+    },
+  );
 
   it('keeps the span and the date of the address, and the order of its sort', async () => {
     const { urgent, normal } = await prepare();
