@@ -510,14 +510,27 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.get('/api/board', (c) => c.json(rules.getBoard()));
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
+  app.get('/api/calendar', (c) =>
+    c.json(rules.getCalendar(readInput(webInputs.calendar, c.req.query()))),
+  );
+  app.post('/api/calendar/move', async (c) => {
+    const move = await readBody(c, webInputs.calendarMove);
+    const project = rules.moveInCalendar(move);
+    if (move.kind === 'due') {
+      ok('update_task', move.task);
+    } else {
+      ok('update_milestone', project, `milestone-${move.milestone}`);
+    }
+    return c.json({});
+  });
   app.post('/api/views', async (c) => {
     const view = rules.views.save(await readBody(c, webInputs.view), { kind: 'owner' });
     ok('create_view', String(view));
     return c.json({ view }, 201);
   });
   app.get('/api/views/:number', (c) => {
-    const { limit, sort } = readInput(webInputs.viewPage, c.req.query());
-    return c.json(rules.getView(pathNumber(c), limit, sort));
+    const { limit, sort, span, date } = readInput(webInputs.viewPage, c.req.query());
+    return c.json(rules.getView(pathNumber(c), limit, sort, { span, date }));
   });
   app.patch('/api/views/:number', async (c) => {
     const view = pathNumber(c);

@@ -584,7 +584,7 @@ const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
 });
 export type ViewFilter = z.output<typeof viewFilter>;
 
-const VIEW_LAYOUTS = ['board', 'list', 'roadmap'] as const;
+const VIEW_LAYOUTS = ['board', 'list', 'calendar', 'roadmap'] as const;
 type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
 const SORT_KEYS = [
@@ -1001,6 +1001,14 @@ function toSort<
   };
 }
 
+/** The layouts of the calendar, and the day that its address names. */
+const CALENDAR_SPANS = ['month', 'week'] as const;
+export type CalendarSpan = (typeof CALENDAR_SPANS)[number];
+const calendarFields = {
+  span: z.enum(CALENDAR_SPANS).optional(),
+  date: dueDate.optional(),
+};
+
 /** The most tasks that one change takes. */
 const MOST_CHANGED = 200;
 const taskList = z
@@ -1102,8 +1110,14 @@ export const webInputs = {
   viewEdit: viewForm.refine((edit) => Object.values(edit).some((value) => value !== undefined), {
     error: 'must name at least one field',
   }),
+  calendar: z.strictObject(calendarFields),
+  /** A drag in the calendar. A completion and tracked time have no kind here: they never move. */
+  calendarMove: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('due'), task: taskId, date: dueDate }),
+    z.strictObject({ kind: z.literal('target'), milestone: milestoneNumber, date: dueDate }),
+  ]),
   viewPage: z
-    .strictObject({ limit: pageLimit, ...sortFields })
+    .strictObject({ limit: pageLimit, ...sortFields, ...calendarFields })
     .refine(hasSort, NO_SORT)
     .transform(toSort),
   login: z.strictObject({ password: z.string().max(1_000) }),
@@ -1865,6 +1879,42 @@ export interface Roadmap {
   }[];
 }
 
+/** What a day of the calendar shows, and what the owner can do with it. */
+export type CalendarEntry = { project: string; actions: 'move'[] } & (
+  | { kind: 'target'; milestone: number; name: string; state: MilestoneState }
+  | { kind: 'due'; task: string; title: string }
+  | { kind: 'completed'; task: string; title: string }
+);
+
+/** The tracked time of one project on one day, as the time page counts it. */
+export interface CalendarTime {
+  key: string;
+  name: string;
+  minutes: TimeMinutes;
+}
+
+export interface CalendarDay {
+  date: string;
+  /** The targets, then the due tasks, then the completed ones. */
+  entries: CalendarEntry[];
+  time: CalendarTime[];
+}
+
+export interface Calendar {
+  /** In the time zone of Docket. */
+  today: string;
+  span: CalendarSpan;
+  /** The day that was asked for, or else today. */
+  date: string;
+  /** The month or the week of that day. */
+  period: Period;
+  /** A day of the month or week before and after. Null where no date is left. */
+  previous: string | null;
+  next: string | null;
+  /** Whole weeks from Monday. Null is a day that no date can have. */
+  weeks: (CalendarDay | null)[][];
+}
+
 /** A saved view. It names nothing that was deleted. */
 export interface SavedView {
   view: number;
@@ -1895,6 +1945,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
       }
     | { layout: 'board'; by: BoardBy; columns: BoardColumn[] }
     | ({ layout: 'roadmap' } & Roadmap)
+    | ({ layout: 'calendar' } & Calendar)
   );
 
 /** All that stays of a thing that the owner deleted. */
