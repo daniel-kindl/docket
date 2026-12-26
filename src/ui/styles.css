@@ -325,6 +325,10 @@ nav > [role='status'] a {
   gap: 8px;
 }
 
+details > .buttons {
+  margin: 8px 0;
+}
+
 form {
   display: grid;
   gap: 16px;

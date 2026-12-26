@@ -220,7 +220,7 @@ function RestoreVersion({ idea, version }: { idea: Idea; version: number }): JSX
       }),
   });
   return (
-    <div className="line">
+    <div className="buttons">
       <button
         type="button"
         className="button"
