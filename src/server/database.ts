@@ -491,6 +491,20 @@ const MIGRATIONS = [
     SELECT images.number * 8 + 2, images.name, tasks.row
     FROM images JOIN tasks ON tasks.id = images.task;
   `,
+  `
+  -- Saved views (SPEC.md, R-034). Scope, filter and sort are JSON. A filter keeps the number of a
+  -- key, not its name. What a view names can be deleted later.
+  CREATE TABLE views (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    layout TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    filter TEXT NOT NULL,
+    sort TEXT,
+    actor TEXT NOT NULL,
+    actor_key INTEGER REFERENCES keys (number)
+  ) STRICT;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;
@@ -534,6 +548,10 @@ export function openDatabase(path: string): Db {
   // Overwrites what is deleted (SPEC.md, R-006).
   db.pragma('secure_delete = ON');
   db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  // For an order by title that ignores diacritics and capital letters, as the search does.
+  db.function('title_key', { deterministic: true }, (title) =>
+    String(title).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(),
+  );
   const old = db.pragma('user_version', { simple: true }) as number;
   if (old > 0 && old < MIGRATIONS.length) {
     // Removes what an earlier version deleted without overwriting it. If this fails, the database

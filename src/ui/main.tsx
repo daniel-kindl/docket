@@ -25,6 +25,16 @@ const BoardPage = lazy(async () => {
   }
 });
 
+const ViewPage = lazy(async () => {
+  try {
+    const view = await import('./pages/view.tsx');
+    return { default: view.ViewPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
+
 function App(): JSX.Element {
   return (
     <Switch>
@@ -42,6 +52,13 @@ function App(): JSX.Element {
               <Suspense fallback={<Pending error={null} />}>
                 <BoardPage key="" />
               </Suspense>
+            </Route>
+            <Route path="/views/:number">
+              {({ number }) => (
+                <Suspense fallback={<Pending error={null} />}>
+                  <ViewPage key={number} number={number} />
+                </Suspense>
+              )}
             </Route>
             <Route path="/search">
               <SearchPage />

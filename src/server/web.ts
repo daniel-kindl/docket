@@ -323,7 +323,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.json({ ...rules.getHome(), login, github: github.problem, backup: backup.state }),
   );
 
-  app.get('/api/projects', (c) => c.json(rules.projects.list()));
+  app.get('/api/projects', (c) => c.json({ ...rules.projects.list(), views: rules.views.names() }));
   app.post('/api/projects', async (c) => {
     const input = await readBody(c, webInputs.project);
     rules.projects.create(input, { kind: 'owner' });
@@ -372,6 +372,28 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.get('/api/board', (c) => c.json(rules.getBoard()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
+  app.post('/api/views', async (c) => {
+    const view = rules.views.save(await readBody(c, webInputs.view), { kind: 'owner' });
+    ok('create_view', String(view));
+    return c.json({ view }, 201);
+  });
+  app.get('/api/views/:number', (c) => {
+    const { limit } = readInput(webInputs.viewPage, c.req.query());
+    return c.json(rules.getView(pathNumber(c), limit));
+  });
+  app.patch('/api/views/:number', async (c) => {
+    const view = pathNumber(c);
+    const edit = await readBody(c, webInputs.viewEdit);
+    rules.views.save({ ...edit, view }, { kind: 'owner' });
+    ok('update_view', String(view));
+    return c.json({});
+  });
+  app.delete('/api/views/:number', (c) => {
+    const view = pathNumber(c);
+    const isGone = rules.views.remove(view);
+    ok('delete_view', String(view));
+    return gone(c, isGone);
+  });
   app.post('/api/workspaces', async (c) => {
     const { name } = await readBody(c, webInputs.workspace);
     const workspace = rules.projects.createWorkspace(name, { kind: 'owner' });

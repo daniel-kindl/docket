@@ -19,8 +19,8 @@ afterAll(async () => {
 });
 
 const valid: Record<string, Record<string, unknown>> = {
-  next_task: { project: 'HARB', label: 'l' },
-  find: { query: 'q', filter: {}, limit: 1, cursor: 'c' },
+  next_task: { project: 'HARB', label: 'l', view: 1 },
+  find: { query: 'q', filter: {}, view: 1, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
   start_task: { task: 'HARB-1', take_over: true },
@@ -76,6 +76,15 @@ const valid: Record<string, Record<string, unknown>> = {
     position: 1,
     request_id: 'q',
   },
+  save_view: {
+    view: 1,
+    name: 'N',
+    scope: 'all',
+    filter: {},
+    sort: { by: 'due' },
+    layout: 'list',
+    request_id: 'q',
+  },
   update_task: {
     task: 'HARB-1',
     changes: { priority: 'low' },
@@ -107,6 +116,7 @@ const required: Record<string, string[]> = {
   save_project: [],
   save_workspace: [],
   save_status: ['project'],
+  save_view: [],
 };
 
 describe('AC-009 in part: the tools of this version', () => {

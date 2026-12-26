@@ -35,9 +35,10 @@ import {
   type TimeReport,
   type ToolInput,
   type ToolName,
+  type ViewPage,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, type AgentKey } from './access.ts';
-import { entersDone, needsComment, readColumns } from './board.ts';
+import { entersDone, needsComment, readColumns, type Cards, type Place } from './board.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -54,6 +55,7 @@ import {
   filterCondition,
   findTasks,
   fold,
+  join,
   STALE_AFTER,
   type Condition,
   type Found,
@@ -81,6 +83,7 @@ import {
   type StoredNote,
   type StoredQuestion,
 } from './view.ts';
+import { Views } from './views.ts';
 
 /** Who does something: the owner, Docket itself, or an agent with its key. */
 export type Doer = { kind: 'owner' | 'system' } | { kind: 'agent'; key: AgentKey };
@@ -286,6 +289,7 @@ export class Rules {
   /** The last read that was saved for each pull request. */
   private readonly newest = new Map<string, number>();
   readonly projects: Projects;
+  readonly views: Views;
 
   constructor(
     private readonly db: Db,
@@ -298,6 +302,11 @@ export class Rules {
     private readonly onChange: () => void,
   ) {
     this.projects = new Projects(db, (work, finish) => this.change(work, finish));
+    this.views = new Views(
+      db,
+      (work, finish) => this.change(work, finish),
+      () => ({ now: this.now().toISOString(), days }),
+    );
   }
 
   /**
@@ -1181,29 +1190,49 @@ export class Rules {
 
   /** The board of one project has its statuses as columns, the board of all has the categories. */
   getBoard(key?: string): Board {
-    const now = this.now().toISOString();
     if (key === undefined) {
-      const places = CATEGORIES.map((category) => ({
-        column: category,
-        name: categoryName(category),
-        category,
-      }));
       const where = `project NOT IN (${ARCHIVED_PROJECTS})`;
-      return {
-        project: null,
-        columns: readColumns(this.db, now, places, 'category', where, []),
-      };
+      return { project: null, columns: this.readBoard(undefined, { where, values: [] }) };
     }
-    const { name, archived, statuses } = this.projects.page(key);
-    const places = statuses.map(({ status, name: column, category }) => ({
-      column: status,
-      name: column,
-      category,
-    }));
+    const { name, archived } = this.projects.page(key);
     return {
       project: { key, name, archived },
-      columns: readColumns(this.db, now, places, 'status', 'project = ?', [key]),
+      columns: this.readBoard(key, { where: 'project = ?', values: [key] }),
     };
+  }
+
+  /** The columns of a board: the statuses of one project, or else the categories. */
+  private readBoard(project: string | undefined, cards: Cards): Board['columns'] {
+    const places: Place[] =
+      project === undefined
+        ? CATEGORIES.map((category) => ({
+            column: category,
+            name: categoryName(category),
+            category,
+          }))
+        : this.projects.statuses
+            .list(project)
+            .map(({ status, name, category }) => ({ column: status, name, category }));
+    const by = project === undefined ? 'category' : 'status';
+    return readColumns(this.db, this.now().toISOString(), places, by, cards);
+  }
+
+  /** What the page of a view shows: the first tasks of a list, or the columns of a board. */
+  getView(number: number, limit: number): ViewPage {
+    const { layout, ...view } = this.views.show(number);
+    const page = {
+      ...view,
+      actions: ['delete' as const],
+      filter_statuses: this.views.statusNames(view.filter.statuses ?? []),
+    };
+    if (layout === 'list') {
+      const { ids } = this.find({ view: number });
+      return { ...page, layout, tasks: this.listRows(ids.slice(0, limit)), total: ids.length };
+    }
+    const { condition, order } = this.views.selection(number);
+    const projects = view.scope !== 'all' && 'projects' in view.scope ? view.scope.projects : [];
+    const one = projects.length === 1 ? projects[0] : undefined;
+    return { ...page, layout, columns: this.readBoard(one, { ...condition, order }) };
   }
 
   /**
@@ -1408,9 +1437,20 @@ export class Rules {
 
   // Claims. One transaction for each call, so only one agent gets a task.
 
-  /** All tasks that a query and a filter select. */
-  find(input: { query?: string | undefined; filter?: Filter | undefined }): Found {
-    return findTasks(this.db, input, { now: this.now().toISOString(), days: this.days });
+  /** All tasks that a query and a filter select, of a view or of all. */
+  find({
+    view,
+    ...input
+  }: {
+    query?: string | undefined;
+    filter?: Filter | undefined;
+    view?: number | undefined;
+  }): Found {
+    return findTasks(
+      this.db,
+      { ...input, view: view === undefined ? undefined : this.views.selection(view) },
+      { now: this.now().toISOString(), days: this.days },
+    );
   }
 
   /** The rows of these tasks, in their order. */
@@ -1427,16 +1467,16 @@ export class Rules {
     return ids.flatMap((id) => rows.get(id) ?? []);
   }
 
-  /** The tasks that `next_task` can take from: all, or those of a project or with a label. */
+  /** The tasks that `next_task` can take from: all, or those of a view, a project or a label. */
   private selection(
-    { project, label }: ToolInput<'next_task'>,
+    { project, label, view }: ToolInput<'next_task'>,
     filter: Filter,
     now: string,
   ): Condition {
     if (project !== undefined) {
       this.projects.find(project);
     }
-    return filterCondition(
+    const limited = filterCondition(
       this.db,
       {
         ...filter,
@@ -1445,6 +1485,9 @@ export class Rules {
       },
       { now, days: this.days },
     );
+    return view === undefined
+      ? limited
+      : join([limited, this.views.selection(view).condition], 'AND');
   }
 
   /** Claims the first startable task: the returned ones first, then in the order of work. */

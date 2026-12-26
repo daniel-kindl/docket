@@ -28,6 +28,7 @@ const DELETED_NAMES: Record<Deletion['kind'], string> = {
   task: 'Task',
   project: 'Project',
   workspace: 'Workspace',
+  view: 'View',
 };
 
 function Deleted({ entries }: { entries: Deletion[] }): JSX.Element | null {

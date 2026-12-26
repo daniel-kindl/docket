@@ -25,6 +25,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/rules.ts`                 | Each change of a task, in a transaction                                                                                       |
 | `src/server/projects.ts`              | Workspaces and projects, a part of the rules                                                                                  |
 | `src/server/statuses.ts`              | The statuses of a project, a part of the rules                                                                                |
+| `src/server/views.ts`                 | The saved views, a part of the rules                                                                                          |
 | `src/server/content.ts`               | What an edit does to a checklist, values as text, cycles of blockers                                                          |
 | `src/server/view.ts`                  | What a page shows about a task                                                                                                |
 | `src/server/board.ts`                 | A board: its columns, its cards in their order and where each card can go                                                     |

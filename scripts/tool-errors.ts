@@ -54,4 +54,5 @@ export const TOOL_ERRORS: Record<ToolName, readonly ErrorCode[]> = {
   save_project: ['invalid_input', 'not_found', 'request_id_reused'],
   save_workspace: ['invalid_input', 'not_found', 'request_id_reused'],
   save_status: ['invalid_input', 'not_found', 'request_id_reused'],
+  save_view: ['invalid_input', 'not_found', 'request_id_reused'],
 };

@@ -60,13 +60,21 @@ const CARD_ORDER = `
   CASE WHEN category IN ('completed', 'cancelled') THEN tasks.row END DESC,
   ${WORK_ORDER}`;
 
-/** One query for all cards. `by` says what a column is, and `where` which tasks the board has. */
-function readRows(db: Db, by: 'category' | 'status', where: string, values: string[]): Row[] {
+/** Which tasks a board has, and the order of the cards before the one of a board. */
+export interface Cards {
+  where: string;
+  values: (string | number)[];
+  order?: string | null;
+}
+
+/** One query for all cards. `by` says what a column is. */
+function readRows(db: Db, by: 'category' | 'status', { where, values, order }: Cards): Row[] {
   return db
-    .prepare<string[], Row>(
+    .prepare<(string | number)[], Row>(
       `WITH ranked AS (
          SELECT tasks.row, count(*) OVER (PARTITION BY ${by}) AS total,
-           row_number() OVER (PARTITION BY ${by} ORDER BY ${CARD_ORDER}) AS place
+           row_number() OVER (PARTITION BY ${by}
+             ORDER BY ${order === undefined || order === null ? '' : `${order},`} ${CARD_ORDER}) AS place
          FROM tasks WHERE ${where})
        SELECT tasks.id, title, category, status, priority, due, since, total,
          questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
@@ -112,8 +120,7 @@ export function readColumns(
   now: string,
   places: Place[],
   by: 'category' | 'status',
-  where: string,
-  values: string[],
+  cards: Cards,
 ): BoardColumn[] {
   const columns = new Map<ColumnId, BoardColumn>(
     places.map((place) => [place.column, { ...place, total: 0, cards: [] }]),
@@ -122,7 +129,7 @@ export function readColumns(
   const moves = new Map(
     places.map(({ column, category }) => [column, movesFrom(places, column, category)]),
   );
-  for (const row of readRows(db, by, where, values)) {
+  for (const row of readRows(db, by, cards)) {
     const id = by === 'category' ? row.category : row.status;
     const column = columns.get(id);
     if (column !== undefined) {
