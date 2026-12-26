@@ -201,7 +201,14 @@ function isAbout(problem: string, path: string[]): boolean {
   return path.some((_, index) => {
     const outer = `${path.slice(0, index + 1).join('.')}: `;
     const inner = path.slice(index + 1).join('.');
-    return problem.startsWith(outer) && problem.slice(outer.length).includes(inner);
+    return (
+      problem.startsWith(outer) &&
+      (inner === '' ||
+        problem
+          .slice(outer.length)
+          .split(/[^\w.]+/)
+          .includes(inner))
+    );
   });
 }
 
