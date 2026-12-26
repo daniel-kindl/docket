@@ -509,6 +509,43 @@ const MIGRATIONS = [
   -- What the board of a view is grouped by (SPEC.md, R-035). Null is by status or category.
   ALTER TABLE views ADD COLUMN grouped_by TEXT;
   `,
+  `
+  -- The Dump (SPEC.md, R-045 to R-049). Links are JSON. Each change of the text or the links keeps
+  -- what was before, with who changed it and when.
+  CREATE TABLE ideas (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    links TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    archived_at TEXT,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  -- The text and the links of this version, and the change that replaced them.
+  CREATE TABLE idea_versions (
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    version INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    links TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL,
+    PRIMARY KEY (idea, version)
+  ) STRICT;
+  CREATE TABLE idea_tasks (
+    idea INTEGER NOT NULL REFERENCES ideas (number),
+    task TEXT NOT NULL REFERENCES tasks (id),
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL,
+    PRIMARY KEY (idea, task)
+  ) STRICT;
+  CREATE INDEX idea_tasks_by_task ON idea_tasks (task, idea);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

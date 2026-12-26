@@ -1,4 +1,4 @@
-import type { CurrentText } from '../shared/schemas.ts';
+import type { CurrentIdea, CurrentText } from '../shared/schemas.ts';
 
 /** The error codes of SPEC.md, Table 4, that this version can return. */
 export type ErrorCode =
@@ -28,7 +28,7 @@ export class Refusal extends Error {
     readonly task?: string,
     readonly claim?: number,
     /** What the caller needs to try again, for `version_conflict`. */
-    readonly current?: CurrentText,
+    readonly current?: CurrentText | CurrentIdea,
   ) {
     super(message);
   }

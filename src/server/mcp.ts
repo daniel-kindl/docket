@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   toolInputs,
   type Image,
+  type LinkedIdea,
   type LinkedTask,
   type PullRequest,
   type Question,
@@ -168,6 +169,8 @@ const ANSWER_LIMIT = 20_000 - 700;
 const LONG_ENTRY = ANSWER_LIMIT - 1_000;
 const LABEL_GROUP = 50;
 const SHORTEST_PART = 1_000;
+// The links of a long item, in groups of this size at most. One link is shorter.
+const LINK_GROUP = 8_000;
 
 /** Without what only the pages of the owner show. The review has the findings. */
 function agentQuestion({ number, by, at, text, options }: Question): object {
@@ -177,6 +180,30 @@ function agentQuestion({ number, by, at, text, options }: Question): object {
 /** A file name comes from outside, so it is marked (SPEC.md, R-019). */
 function agentImage({ name, ...image }: Image): object {
   return { ...image, untrusted: { name } };
+}
+
+/**
+ * The text and the links of an item of the Dump come from anywhere, so they are marked (SPEC.md,
+ * R-019). A long item comes in several entries: its text in parts, and then its links in groups.
+ */
+function agentIdea({ number, state, text, links }: LinkedIdea): object[] {
+  const whole = { number, state, untrusted: { text, links } };
+  if (JSON.stringify(whole).length <= LONG_ENTRY) {
+    return [whole];
+  }
+  const groups: LinkedIdea['links'][] = [];
+  for (const link of links) {
+    const last = groups.at(-1);
+    if (last !== undefined && JSON.stringify([...last, link]).length <= LINK_GROUP) {
+      last.push(link);
+    } else {
+      groups.push([link]);
+    }
+  }
+  return [
+    { number, state, untrusted: { text } },
+    ...groups.map((group) => ({ number, state, untrusted: { links: group } })),
+  ];
 }
 
 /** A blocker needs no status: its category says whether it is finished. */
@@ -197,7 +224,7 @@ interface Entry {
   part: string;
   isList: boolean;
   value: unknown;
-  long?: 'text' | 'description';
+  long?: 'text' | 'description' | 'untrusted.text';
 }
 
 type About = ReturnType<Rules['projects']['about']>;
@@ -218,6 +245,9 @@ function entries(task: Task, { repository, description }: About): Entry[] {
     ...list('blocked_by', task.blocked_by.map(agentLinked)),
     ...list('labels', task.labels),
     ...list('links', task.links),
+    ...task.ideas
+      .flatMap(agentIdea)
+      .map((value): Entry => ({ part: 'ideas', isList: true, value, long: 'untrusted.text' })),
     ...list('images', task.images.map(agentImage)),
     ...single('project_description', description === '' ? null : { text: description }),
     ...list('comments', task.comments.toReversed()),
@@ -251,17 +281,25 @@ function partOf(
   if (field === undefined || typeof value !== 'object' || value === null) {
     return undefined;
   }
-  const { [field]: text, ...rest } = value as Record<string, unknown>;
+  const record = value as Record<string, unknown>;
+  const isMarked = field === 'untrusted.text';
+  const holder = (isMarked ? record['untrusted'] : record) as Record<string, unknown> | undefined;
+  const name = isMarked ? 'text' : field;
+  const text = holder?.[name];
   if (typeof text !== 'string' || (from === 0 && JSON.stringify(value).length <= LONG_ENTRY)) {
     return undefined;
   }
-  const left = space - JSON.stringify({ ...rest, [field]: '', from }).length;
+  const withText = (piece: string): object => {
+    const changed = { ...holder, [name]: piece };
+    return { ...record, ...(isMarked ? { untrusted: changed } : changed), from };
+  };
+  const left = space - JSON.stringify(withText('')).length;
   if (left < SHORTEST_PART) {
     return undefined;
   }
   const piece = startOf(text.slice(from), left);
   const isWhole = from + piece.length >= text.length;
-  return { length: piece.length, isWhole, value: { ...rest, [field]: piece, from } };
+  return { length: piece.length, isWhole, value: withText(piece) };
 }
 
 /** Where a cursor continues: at this entry, and in it at this character of its text. */
@@ -506,6 +544,7 @@ function context(task: Task, about: About): Record<string, unknown> {
     blocked_by: [],
     labels: [],
     links: [],
+    ideas: [],
     images: [],
     comments: [],
     notes: [],

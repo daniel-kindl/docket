@@ -221,7 +221,7 @@ export class Projects {
       workspaces: shown(0),
       projects: rows(false),
       archived: { workspaces: shown(1), projects: rows(true) },
-      deleted: this.listDeleted(`kind IN ('project', 'workspace', 'view')`),
+      deleted: this.listDeleted(`kind IN ('project', 'workspace', 'view', 'idea')`),
       last_used: last ?? null,
     };
   }

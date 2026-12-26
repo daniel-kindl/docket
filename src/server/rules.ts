@@ -93,6 +93,7 @@ import {
   type StoredNote,
   type StoredQuestion,
 } from './view.ts';
+import { Ideas } from './ideas.ts';
 import { Views } from './views.ts';
 
 /** Who does something: the owner, Docket itself, or an agent with its key. */
@@ -317,6 +318,7 @@ export class Rules {
   private readonly newest = new Map<string, number>();
   readonly projects: Projects;
   readonly views: Views;
+  readonly ideas: Ideas;
 
   constructor(
     private readonly db: Db,
@@ -333,6 +335,11 @@ export class Rules {
       db,
       (work, finish) => this.change(work, finish),
       () => ({ now: this.now().toISOString(), days }),
+    );
+    this.ideas = new Ideas(
+      db,
+      (work, finish) => this.change(work, finish),
+      () => this.now().toISOString(),
     );
   }
 
@@ -483,6 +490,31 @@ export class Rules {
         this.setBlockers(created[index]?.id ?? '', blockers, names);
       });
       return created;
+    });
+  }
+
+  /**
+   * A task that the owner makes from an item of the Dump, linked with it. The text stays in the
+   * item (SPEC.md, R-049).
+   */
+  createTaskFromIdea(
+    number: number,
+    { title, project }: { title: string; project: string },
+  ): { id: string; category: Category } {
+    return this.change(() => {
+      if (this.projects.page(project).archived) {
+        throw new Refusal(
+          'conflict',
+          `Project ${project} is archived.`,
+          'Restore the project first.',
+        );
+      }
+      const [task] = this.createTasks({ tasks: [{ project, title }] }, { kind: 'owner' });
+      if (task === undefined) {
+        throw new Error('No task was created.');
+      }
+      this.ideas.relate(number, task.id);
+      return task;
     });
   }
 
@@ -755,6 +787,7 @@ export class Rules {
         'reviews',
         'submissions',
         'claims',
+        'idea_tasks',
       ]) {
         this.db.prepare(`DELETE FROM ${table} WHERE task = ?`).run(id);
       }
@@ -938,6 +971,7 @@ export class Rules {
       checked: { done: checklist.filter((item) => item.done).length, total: checklist.length },
       labels: JSON.parse(row.labels) as string[],
       links: JSON.parse(row.links) as TaskLink[],
+      ideas: this.ideas.ofTask(id),
       pull_requests: this.listPullRequests(row, submissions.at(-1)),
       blocked_by: this.listBlockers(id),
       blocks: this.listLinkedTasks(id, 'task'),

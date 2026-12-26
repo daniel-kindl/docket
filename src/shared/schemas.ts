@@ -285,6 +285,28 @@ const changes = z.strictObject({
 export type TaskChanges = z.output<typeof changes>;
 
 const version = z.int().positive();
+
+/** One stored form of a text of the Dump: its line breaks, and no empty line around it. */
+const tidy = (value: string): string =>
+  value
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .trimEnd();
+const ideaText = z
+  .string()
+  .transform(tidy)
+  .pipe(z.string().max(30_000, 'must have at most 30,000 characters'));
+
+/** In the one field of a new item, a line that is only a web address is a link. */
+function splitContent(content: string): { text: string; links: { url: string }[] } {
+  const isAddress = (line: string): boolean => /^https?:\/\/\S+$/i.test(line) && URL.canParse(line);
+  const lines = content.split(/\r\n?|\n/);
+  const addresses = lines.map((line) => line.trim()).filter(isAddress);
+  return {
+    text: lines.filter((line) => !isAddress(line.trim())).join('\n'),
+    links: [...new Set(addresses)].map((url) => ({ url })),
+  };
+}
 const hasChange = (edit: { changes: object }): boolean =>
   Object.values(edit.changes).some((value) => value !== undefined);
 const NO_CHANGE = { path: ['changes'], error: 'must name at least one field' };
@@ -757,7 +779,28 @@ const viewForm = z.strictObject({
 /** The column of a label. The empty text is the column of the tasks without one. */
 const labelColumn = z.union([z.literal(''), label]);
 
+export const IDEA_STATES = ['new', 'used', 'archived'] as const;
+
 export const webInputs = {
+  idea: z.strictObject({
+    content: z
+      .string()
+      .transform(splitContent)
+      .pipe(
+        z
+          .strictObject({ text: ideaText, links })
+          .refine(({ text, links }) => text !== '' || links.length > 0, 'must not be empty'),
+      ),
+  }),
+  ideaEdit: z
+    .strictObject({ version, text: ideaText.optional(), links: links.optional() })
+    .refine(({ text, links }) => text !== undefined || links !== undefined, {
+      path: ['text'],
+      error: 'or links is required',
+    }),
+  /** Without a state, the new and the used items. */
+  ideas: z.strictObject({ state: z.enum(IDEA_STATES).optional(), limit: pageLimit }),
+  ideaTask: z.strictObject({ title: name(200), project: projectKey }),
   find: z
     .strictObject({
       query: query.optional(),
@@ -1155,6 +1198,65 @@ export interface CurrentText {
 
 export type TaskLink = z.output<typeof link>;
 
+// The Dump (SPEC.md, R-045 to R-049)
+
+export type IdeaState = (typeof IDEA_STATES)[number];
+export type IdeaAction = 'make_task' | 'edit' | 'archive' | 'restore' | 'delete';
+
+export interface IdeaContent {
+  /** Markdown. */
+  text: string;
+  links: TaskLink[];
+}
+
+/** What a refused edit of an item answers. */
+export type CurrentIdea = IdeaContent & { version: number };
+
+export interface IdeaRow {
+  number: number;
+  /** The first line with text, or else the first address. */
+  line: string;
+  state: IdeaState;
+  created_by: Actor;
+  created_at: string;
+  /** The whole minutes since then. */
+  minutes: number;
+}
+
+export interface IdeaList {
+  ideas: IdeaRow[];
+  /** All items of this state, also the ones that are not in this answer. */
+  total: number;
+}
+
+/** An earlier text and its links, with who wrote them and when. */
+export interface IdeaVersion extends CurrentIdea {
+  by: Actor;
+  at: string;
+}
+
+export interface IdeaPage extends CurrentIdea {
+  number: number;
+  state: IdeaState;
+  created_by: Actor;
+  created_at: string;
+  /** Who wrote the text and the links of now, and when. */
+  changed_by: Actor;
+  changed_at: string;
+  tasks: LinkedTask[];
+  /** The newest first. */
+  versions: IdeaVersion[];
+  actions: IdeaAction[];
+  /** For a task from this item. */
+  suggested_title: string;
+}
+
+/** An item as a task that is linked with it has it. */
+export interface LinkedIdea extends IdeaContent {
+  number: number;
+  state: IdeaState;
+}
+
 /** Another task that this one waits for, or that waits for this one. */
 export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
@@ -1169,6 +1271,8 @@ export interface Task extends TaskRow {
   checked: { done: number; total: number };
   labels: string[];
   links: TaskLink[];
+  /** The items of the Dump that are linked with it. */
+  ideas: LinkedIdea[];
   pull_requests: PullRequest[];
   blocked_by: LinkedTask[];
   blocks: LinkedTask[];
@@ -1387,7 +1491,7 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
-  kind: 'task' | 'project' | 'workspace' | 'view';
+  kind: 'task' | 'project' | 'workspace' | 'view' | 'idea';
   by: Actor;
   at: string;
 }
