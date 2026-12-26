@@ -322,14 +322,21 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
 it('AC-065: each error of docket-plan happens, and its advice works', async () => {
   await withPlanner(async (agent) => {
     const seen = new Set<string>();
-    const refused = async (tool: string, input: Record<string, unknown>) => {
+    const refused = async (
+      tool: string,
+      input: Record<string, unknown>,
+    ): Promise<Awaited<ReturnType<Agent['use']>>['data']['error']> => {
       const { ok, data } = await agent.use(tool, input);
       expect(ok).toBe(false);
       seen.add(data.error.code);
       return data.error;
     };
-    const count = async () => (await done(agent, 'find', example('filter'))).total;
-    const task = (more: object = {}) => ({ project: 'HARB', title: 'Draw the chart', ...more });
+    const count = async (): Promise<number> => (await done(agent, 'find', example('filter'))).total;
+    const task = (more: object = {}): object => ({
+      project: 'HARB',
+      title: 'Draw the chart',
+      ...more,
+    });
 
     const unknownRef = await refused('create_tasks', {
       tasks: [task({ blocked_by: ['ref:sea'] })],
@@ -337,7 +344,7 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
     expect(unknownRef.message).toContain('tasks.0.blocked_by');
     await refused('create_tasks', { tasks: [task({ blocked_by: ['HARB-99'] })] });
 
-    const circle = (first: string[]) => ({
+    const circle = (first: string[]): Record<string, unknown> => ({
       tasks: [
         task({ ref: 'a', blocked_by: first }),
         task({ ref: 'b', title: 'Label the chart', blocked_by: ['ref:a'] }),
