@@ -599,6 +599,23 @@ test('targets with one name say their project', async ({ page, docket, owner, ag
   }
 });
 
+test('the time of projects with one name says which is which', async ({ page, docket, owner }) => {
+  await owner.project('Harbor', 'PORT');
+  for (const [project, minutes] of [
+    ['HARB', 30],
+    ['PORT', 45],
+  ] as const) {
+    const id = await owner.task(project, 'A task');
+    const started = await owner.post(`/api/tasks/${id}/start-timer`);
+    expect(started.status, started.text).toBeLessThan(300);
+    docket.advance(minutes);
+  }
+  await open(page, docket);
+  const rows = time(page, '4 Jan 2027').getByRole('listitem');
+  await expect(rows.filter({ hasText: 'HARB' })).toContainText('30\u00a0min');
+  await expect(rows.filter({ hasText: 'PORT' })).toContainText('45\u00a0min');
+});
+
 test('the year before the year 1 has another name', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '0000-01-06');
   await open(page, docket, '/calendar?date=0000-01-01');
