@@ -332,13 +332,13 @@ export class Ideas {
     return { idea, file: this.getFile(number) };
   }
 
-  /** Refuses another file for an item that is not there, or that is full. */
+  /** Refuses an address for a file of an item that is not there, or that is full. */
   requireRoom(number: number): void {
     if (this.find(number).files >= MOST_FILES) {
       throw new Refusal(
-        'conflict',
-        `Item ${number} has ${MOST_FILES} files, which is the most.`,
-        'Make another item, or leave the deletion of a file to the owner.',
+        'invalid_input',
+        `idea: item ${number} has ${MOST_FILES} files, which is the most.`,
+        'Make another item. Only the owner deletes a file.',
       );
     }
   }
@@ -363,8 +363,12 @@ export class Ideas {
       if (doer.kind === 'agent') {
         requireWorkingKey(this.db, doer.key);
       }
-      if (number !== undefined) {
-        this.requireRoom(number);
+      if (number !== undefined && this.find(number).files >= MOST_FILES) {
+        throw new Refusal(
+          'conflict',
+          `Item ${number} has ${MOST_FILES} files, which is the most.`,
+          'Delete a file, or make another item.',
+        );
       }
       const idea = number ?? this.insert('', '[]', doer, at);
       const { lastInsertRowid } = this.db

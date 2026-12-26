@@ -57,4 +57,3 @@ Each error says what to do next. Do that first.
 | `not_ready_to_finish` | Do each thing that the message lists. Then call `finish_task` again                                                                            |
 | `github_unavailable`  | Wait a few minutes and try again. If it still fails, call `release_task` with a note                                                           |
 | `request_id_reused`   | Use a new `request_id` for a new call                                                                                                          |
-| `conflict`            | The item of the Dump has 20 files. Put the file into another item, or tell the person                                                          |

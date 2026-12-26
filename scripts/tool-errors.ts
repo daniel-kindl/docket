@@ -47,7 +47,7 @@ export const TOOL_ERRORS: Record<ToolName, readonly ErrorCode[]> = {
     'request_id_reused',
   ],
   comment: ['invalid_input', 'not_found', 'claim_ended', 'request_id_reused'],
-  prepare_upload: ['invalid_input', 'not_found', 'claim_ended', 'conflict'],
+  prepare_upload: ['invalid_input', 'not_found', 'claim_ended'],
   get_file: ['invalid_input', 'not_found'],
   get_idea: ['invalid_input', 'not_found'],
   save_idea: ['invalid_input', 'not_found', 'version_conflict', 'request_id_reused'],
