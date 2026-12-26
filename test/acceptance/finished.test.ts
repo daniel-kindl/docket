@@ -151,6 +151,16 @@ describe('a reopening', () => {
     });
   });
 
+  it('at the same moment as another one keeps its place after a later move', async () => {
+    const [first, second] = [await finished('done'), await finished('done')];
+    for (const id of [first, second]) {
+      await codex.use('move_task', { task: id, to: 'ready', reason: 'R' });
+    }
+    await codex.use('move_task', { task: first, to: 'backlog' });
+    await codex.use('move_task', { task: first, to: 'ready' });
+    expect(await read('/api/home')).toMatchObject({ reopened: [{ id: first }, { id: second }] });
+  });
+
   it('keeps the reason of a move from Backlog in the history too', async () => {
     const created = await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T' }] });
     const { id } = created.data.tasks[0];
