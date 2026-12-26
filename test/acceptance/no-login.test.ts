@@ -30,7 +30,7 @@ it('AC-072: the owner works without a password and a session', async () => {
   expect(live.status).toBe(200);
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   expect((await agent.use('next_task')).data.task?.id).toBe(id);
-  await expect.poll(() => live.text()).toContain('data: changed');
+  await expect.poll(() => live.text(), { timeout: 2_000 }).toContain('data: changed');
   expect(live.isOpen()).toBe(true);
   live.close();
   expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);

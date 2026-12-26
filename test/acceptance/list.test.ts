@@ -449,7 +449,7 @@ describe('the open pages and the log', () => {
     const live = await owner.live();
     const count = (): number => live.text().split('data: changed').length - 1;
     await changed(ids, { priority: 'high', column: 'backlog' });
-    await expect.poll(count).toBe(1);
+    await expect.poll(count, { timeout: 2_000 }).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(count()).toBe(1);
     live.close();

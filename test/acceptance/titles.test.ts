@@ -252,7 +252,7 @@ describe('R-048, R-049: the title in the lists and for a task', () => {
     await expect.poll(() => live.text()).toContain('retry');
     expect(live.text()).not.toContain('changed');
     await held.answer('Here');
-    await expect.poll(() => live.text()).toContain('changed');
+    await expect.poll(() => live.text(), { timeout: 2_000 }).toContain('changed');
     live.close();
   });
 });

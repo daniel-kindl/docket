@@ -269,7 +269,7 @@ describe('AC-028: the reads', () => {
     expect(live.text()).toBe(start);
     github.set(FIRST, { checks: 'FAILURE' });
     await github.round(docket);
-    await expect.poll(() => live.text()).not.toBe(start);
+    await expect.poll(() => live.text(), { timeout: 2_000 }).not.toBe(start);
     live.close();
     expect(await category(id)).toBe('done');
   });

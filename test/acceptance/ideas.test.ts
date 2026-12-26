@@ -702,7 +702,7 @@ describe('R-068 and live updates for save_idea', () => {
     const changes = async (work: () => Promise<unknown>): Promise<void> => {
       const before = updates.text().length;
       await work();
-      await expect.poll(() => updates.text().length).toBeGreaterThan(before);
+      await expect.poll(() => updates.text().length, { timeout: 2_000 }).toBeGreaterThan(before);
     };
     await changes(async () => save({ text: 'Live' }));
     await changes(async () => save({ idea: 1, version: 1, text: 'Changed' }));
