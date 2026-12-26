@@ -338,6 +338,11 @@ describe('AC-058: a one-time address for a file of an item', () => {
     expect(kept()).toEqual(before);
   });
 
+  it('names the limit when one byte more arrives', async () => {
+    const answer = await put(await prepared({ name: 'large.bin', size: LIMIT }), LARGE);
+    expect((answer.json() as { error: { message: string } }).error.message).toContain('25,000,000');
+  });
+
   it('refuses an upload for a deleted item, and the deletion ends each address', async () => {
     const idea = await add('Deleted');
     const file = await upload(idea, 'a.pdf', PDF);
@@ -610,6 +615,16 @@ describe('an image of a task and a file of an item with the same number', () => 
     expect(result.data.error.message).toContain('idea-file-');
   });
 
+  it('finds no file of an item under the number of an image', async () => {
+    await owner.project('Harbor', 'HARB');
+    const task = await owner.task('HARB', 'A task');
+    expect((await owner.upload(task, 'a.png', await picture(10, 10))).status).toBe(201);
+    expect(code(await gemini.use('get_file', { file: 'idea-file-1' }))).toBe('not_found');
+    await upload(undefined, 'b.pdf', PDF);
+    await upload(undefined, 'c.pdf', PDF);
+    expect(code(await gemini.use('get_file', { file: 2 }))).toBe('not_found');
+  });
+
   it('names an unknown file of an item, and says both forms in the schema', async () => {
     const unknown = await gemini.use('get_file', { file: 'idea-file-99' });
     expect(code(unknown)).toBe('not_found');
@@ -651,6 +666,8 @@ it('the database keeps an address that fits nothing out', async () => {
     [null, null, file, null, 'a', 1, null],
     [null, idea, null, null, 'a', 1, 1],
     [null, null, null, null, 'a', 1, 1],
+    [null, null, null, 1, null, null, null],
+    [task, null, null, 1, 'a', 1, null],
   ]) {
     expect(() => run(...nonsense), JSON.stringify(nonsense)).toThrow(/CHECK/);
   }
