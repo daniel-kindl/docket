@@ -21,25 +21,9 @@ const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
 
 type Answer = { location: string } | { title: string | null };
 
-/** A lookup cannot be ended, so its answer is not awaited after the signal. */
-async function unless<Result>(signal: AbortSignal, work: Promise<Result>): Promise<Result> {
-  return new Promise((resolve, reject) => {
-    const end = (): void => {
-      reject(new Error('The read ended.'));
-    };
-    signal.addEventListener('abort', end, { once: true });
-    if (signal.aborted) {
-      end();
-    }
-    void work.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', end);
-    });
-  });
-}
-
 /** The one address to connect to. A name with an address that is not public has none. */
 async function check(host: string, network: Network, signal: AbortSignal): Promise<string> {
-  const addresses = isIP(host) === 0 ? await unless(signal, network.lookup(host)) : [host];
+  const addresses = isIP(host) === 0 ? await network.lookup(host, signal) : [host];
   const [address] = addresses;
   if (address === undefined || !addresses.every(isPublic)) {
     throw new Error('The address is not public.');

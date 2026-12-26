@@ -1,20 +1,50 @@
 // How Docket reaches the pages of links: a name becomes addresses, and an address a connection.
 // The tests replace only these two with a pretended internet (SPEC.md, C-005). Each check of
 // page-read.ts works on the pretended addresses as on the real ones.
-import { lookup } from 'node:dns/promises';
+import { Resolver } from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { z } from 'zod';
 
 export interface Network {
-  /** All addresses of a name. */
-  lookup: (name: string) => Promise<string[]>;
+  /** All addresses of a name. The signal ends the lookup. */
+  lookup: (name: string, signal: AbortSignal) => Promise<string[]>;
   /** A connection to this address. It must be checked already. */
   connect: (address: string, port: number) => Socket;
 }
 
+/** A name can have addresses of one family only. */
+function none(error: unknown): string[] {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined;
+  if (code === 'ENODATA' || code === 'ENOTFOUND') {
+    return [];
+  }
+  throw error;
+}
+
+/**
+ * Not `lookup`: it cannot be ended, and holds one of the few threads of the process for as long as
+ * a name server does not answer. The files need the same threads.
+ */
+async function resolve(name: string, signal: AbortSignal): Promise<string[]> {
+  const resolver = new Resolver();
+  const end = (): void => {
+    resolver.cancel();
+  };
+  signal.addEventListener('abort', end, { once: true });
+  try {
+    const answers = await Promise.all([
+      resolver.resolve4(name).catch(none),
+      resolver.resolve6(name).catch(none),
+    ]);
+    return answers.flat();
+  } finally {
+    signal.removeEventListener('abort', end);
+  }
+}
+
 const real: Network = {
-  lookup: async (name) => (await lookup(name, { all: true })).map(({ address }) => address),
+  lookup: resolve,
   connect: (address, port) => connect({ host: address, port }),
 };
 

@@ -720,8 +720,8 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
   );
 }
 
-/** The links of a task or of an item of the Dump. */
 /**
+ * The links of a task or of an item of the Dump.
  * A link of an item can have the title of its page. Its name is the label, else the title, else
  * the address. With a name, the host of an item link shows where it leads.
  */
