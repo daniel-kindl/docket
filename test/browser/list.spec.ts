@@ -386,3 +386,34 @@ test('a row of the table is compact, and no word breaks in it', async ({ page, d
     expect(await lines(cell)).toBe(1);
   }
 });
+
+test('the first click on the header of the stored sort turns it around', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await three(owner);
+  await addView(owner, { sort: { by: 'title', descending: false } });
+  await addView(owner, { sort: { by: 'title', descending: true } });
+  await open(page, docket, '/views/1');
+  await titlesInOrder(page, ['Anchor', 'Bay', 'Cove']);
+  await header(page, 'Title').getByRole('button').click();
+  await titlesInOrder(page, ['Cove', 'Bay', 'Anchor']);
+  await header(page, 'Title').getByRole('button').click();
+  await expect(page).toHaveURL(`${docket.origin}/views/1`);
+  await page.goto(`${docket.origin}/views/2`);
+  await titlesInOrder(page, ['Cove', 'Bay', 'Anchor']);
+  await header(page, 'Title').getByRole('button').click();
+  await titlesInOrder(page, ['Anchor', 'Bay', 'Cove']);
+});
+
+test('a click beside a checkbox does not open the task', async ({ page, docket, owner }) => {
+  await three(owner);
+  await addView(owner);
+  await open(page, docket, '/views/1');
+  await box(page, 'HARB-1').check();
+  const cell = box(page, 'HARB-2').locator('xpath=ancestor::td');
+  await cell.click({ position: { x: 3, y: 3 } });
+  await expect(page).toHaveURL(`${docket.origin}/views/1`);
+  await expect(bar(page)).toContainText('1 selected');
+});

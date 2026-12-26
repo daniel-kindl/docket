@@ -301,6 +301,17 @@ describe('all or nothing', () => {
     expect(docket.log).toContain(`"id":"${ready}","result":"not_allowed"`);
   });
 
+  it('changes none of nine Ready tasks when the tenth needs a comment', async () => {
+    const done = await taskIn('done');
+    const ids = [...(await many(9)), done];
+    const before = await snapshot(ids);
+    const problem = await refused(change(ids, { column: 'backlog', comment: 'x' }));
+    expect([problem.status, problem.code]).toEqual([400, 'invalid_input']);
+    const missing = await refused(change(ids, { column: 'ready', priority: 'high' }));
+    expect([missing.status, missing.code, missing.task]).toEqual([400, 'invalid_input', done]);
+    expect(await snapshot(ids)).toEqual(before);
+  });
+
   it('changes nothing when one of ten is unknown', async () => {
     const ids = await many(9);
     const before = await snapshot(ids);
