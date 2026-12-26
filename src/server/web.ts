@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
-import { FILE_LIMIT, webInputs } from '../shared/schemas.ts';
+import { FILE_LIMIT, ideaFileId, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
@@ -57,7 +57,7 @@ interface Env {
 
 function refuse(
   c: Context,
-  status: 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429,
+  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429 | 503,
   code: string,
   message: string,
 ): Response {
@@ -96,6 +96,21 @@ function attachment(name: string): string {
     (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
   );
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
+}
+
+/** What the log says about who did something with a file. */
+function whoIs(doer: Doer) {
+  return doer.kind === 'agent'
+    ? { actor: doer.kind, key: doer.key.number, name: doer.key.name }
+    : { actor: doer.kind };
+}
+
+/** The task or the item of a one-time address, for the log. A new item has no number yet. */
+function idOf(address: OnceAddress): string | undefined {
+  if (address.kind === 'task_upload' || address.kind === 'image') {
+    return address.task;
+  }
+  return address.idea === undefined ? undefined : String(address.idea);
 }
 
 export function createWeb(parts: Parts): Hono<Env> {
@@ -173,32 +188,65 @@ export function createWeb(parts: Parts): Hono<Env> {
     return undefined;
   });
 
+  const sendIdeaFile = (c: Context, number: number, isPage: boolean): Response => {
+    const file = rules.ideas.getFile(number);
+    // Each other file is only a download, whatever it says about itself (SPEC.md, R-057).
+    const disposition =
+      file.width === null
+        ? attachment(file.name)
+        : imageName(number, file.type, isPage && file.preview);
+    return sendOriginal(c, ideaFiles, number, file, disposition);
+  };
+  /**
+   * Receives a file of an item, of the owner or of an agent, and logs it. A new item from a file
+   * alone exists only when the file does.
+   */
+  const addFile = async (
+    body: ReadableStream<Uint8Array> | null,
+    limit: number,
+    idea: number | undefined,
+    name: string,
+    doer: Doer,
+  ): Promise<{ number: number; file: number }> => {
+    const { number, file } = await ideaFiles.receiveAny(body, limit, (upload) =>
+      rules.ideas.addFile(idea, name, upload, doer),
+    );
+    const done = { ...whoIs(doer), id: String(number), result: 'ok' };
+    if (idea === undefined) {
+      log({ ...done, action: 'create_idea' });
+    }
+    log({ ...done, action: 'upload', item: `file-${file}` });
+    return { number, file };
+  };
+
   // One-time addresses: the address itself is the permission (SPEC.md, R-058). Its secret is in no
   // log, because the log has no paths.
 
-  const upload = async (c: Context, address: OnceAddress): Promise<Response> => {
-    const { key, task, name, size } = address;
+  type Upload = Extract<OnceAddress, { kind: 'task_upload' | 'item_upload' }>;
+  const upload = async (c: Context, address: Upload): Promise<Response> => {
+    const { key, name, size } = address;
     const doer: Doer = { kind: 'agent', key };
-    const claim = address.claim ?? undefined;
-    const who = { actor: 'agent', key: key.number, name: key.name, claim } as const;
+    const claim = address.kind === 'task_upload' ? (address.claim ?? undefined) : undefined;
+    const who = { ...whoIs(doer), claim };
+    const id = idOf(address);
     try {
-      const file = await files.receive(c.req.raw.body, size ?? 0, (image) =>
-        rules.addImage(task, name ?? '', image, doer, address.claim),
+      if (address.kind === 'item_upload') {
+        const added = await addFile(c.req.raw.body, size, address.idea, name, doer);
+        return c.json({ idea: added.number, file: ideaFileId(added.file) }, 201);
+      }
+      const { task } = address;
+      const file = await files.receive(c.req.raw.body, size, (image) =>
+        rules.addImage(task, name, image, doer, address.claim),
       );
-      log({ ...who, action: 'upload', id: task, result: 'ok', item: `image-${file}` });
+      log({ ...who, action: 'upload', id, result: 'ok', item: `image-${file}` });
       return c.json({ task, file }, 201);
     } catch (error) {
       if (!(error instanceof Refusal)) {
         throw error;
       }
       const { code, message } = error;
-      log({ ...who, action: 'upload', id: task, result: code });
-      return refuse(
-        c,
-        code === 'too_large' ? 413 : code === 'wrong_type' ? 415 : 404,
-        code,
-        message,
-      );
+      log({ ...who, action: 'upload', id, result: code });
+      return refuse(c, STATUS[code] ?? 409, code, message);
     }
   };
 
@@ -206,9 +254,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.header('cache-control', 'no-store');
     const token = c.req.param('token');
     const known = rules.findAddress(token);
-    const method = known?.image === null ? 'PUT' : 'GET';
+    const method = known?.kind === 'image' || known?.kind === 'item_file' ? 'GET' : 'PUT';
     if (known !== undefined && c.req.method !== method) {
-      log({ actor: 'unknown', action: 'one_time_address', id: known.task, result: 'wrong_method' });
+      log({
+        actor: 'unknown',
+        action: 'one_time_address',
+        id: idOf(known),
+        result: 'wrong_method',
+      });
       c.header('allow', method);
       return refuse(c, 405, 'wrong_method', `This address works with ${method} only.`);
     }
@@ -217,7 +270,15 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor: 'unknown', action: 'one_time_address', result: 'not_found' });
       return refuse(c, 404, 'not_found', 'This address does not work, or not any more.');
     }
-    return address.image === null ? upload(c, address) : sendImage(c, address.image, false);
+    switch (address.kind) {
+      case 'image':
+        return sendImage(c, address.image, false);
+      case 'item_file':
+        return sendIdeaFile(c, address.file, false);
+      case 'task_upload':
+      case 'item_upload':
+        return upload(c, address);
+    }
   });
 
   const limitBody = bodyLimit({
@@ -264,7 +325,8 @@ export function createWeb(parts: Parts): Hono<Env> {
       return c.body(null, 405);
     }
     const { origin } = c.get('origin');
-    return answerMcp(c.req.raw, parts.version, { rules, files, github, key, origin }, log);
+    const caller = { rules, files, ideaFiles, github, key, origin };
+    return answerMcp(c.req.raw, parts.version, caller, log);
   });
 
   // The files of the UI, which the login page needs too.
@@ -484,29 +546,16 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('create_task', task.id, `idea-${number}`);
     return c.json(task, 201);
   });
-  /** The files of the items. A new item from a file alone exists only when the file does. */
-  const addFile = async (c: Context, idea: number | undefined): Promise<Response> => {
+  /** The files of the items. */
+  const addOwnFile = async (c: Context, idea: number | undefined): Promise<Response> => {
     const { name } = readInput(webInputs.image, c.req.query());
-    const { number, file } = await ideaFiles.receiveAny(c.req.raw.body, FILE_LIMIT, (upload) =>
-      rules.ideas.addFile(idea, name, upload),
-    );
-    if (idea === undefined) {
-      ok('create_idea', String(number));
-    }
-    ok('upload', String(number), `file-${file}`);
+    const { body } = c.req.raw;
+    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, { kind: 'owner' });
     return c.json(idea === undefined ? { number, file } : { file }, 201);
   };
-  app.post('/api/ideas/files', async (c) => addFile(c, undefined));
-  app.post('/api/ideas/:number/files', async (c) => addFile(c, pathNumber(c)));
-  app.get('/api/ideas/files/:number', (c) => {
-    const number = pathNumber(c);
-    const file = rules.ideas.getFile(number);
-    if (file.width === null) {
-      // Each other file is only a download, whatever it says about itself (SPEC.md, R-057).
-      return sendOriginal(c, ideaFiles, number, file, attachment(file.name));
-    }
-    return sendOriginal(c, ideaFiles, number, file, imageName(number, file.type, file.preview));
-  });
+  app.post('/api/ideas/files', async (c) => addOwnFile(c, undefined));
+  app.post('/api/ideas/:number/files', async (c) => addOwnFile(c, pathNumber(c)));
+  app.get('/api/ideas/files/:number', (c) => sendIdeaFile(c, pathNumber(c), true));
   app.get('/api/ideas/files/:number/preview', (c) => {
     const number = pathNumber(c);
     return sendPreview(c, ideaFiles, number, rules.ideas.getFile(number).preview);

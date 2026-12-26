@@ -1,17 +1,19 @@
 // The Dump, a part of the rules (SPEC.md, R-045 to R-049). An item is material, and it never gives
 // permission to start work.
-import type {
-  Actor,
-  CurrentIdea,
-  IdeaFile,
-  IdeaList,
-  IdeaPage,
-  IdeaState,
-  LinkedIdea,
-  LinkedTask,
-  TaskLink,
-  ToolInput,
+import {
+  ideaFileId,
+  type Actor,
+  type CurrentIdea,
+  type IdeaFile,
+  type IdeaList,
+  type IdeaPage,
+  type IdeaState,
+  type LinkedIdea,
+  type LinkedTask,
+  type TaskLink,
+  type ToolInput,
 } from '../shared/schemas.ts';
+import { requireWorkingKey } from './access.ts';
 import { uniqueLinks } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
@@ -314,33 +316,61 @@ export class Ideas {
     return toFile(row);
   }
 
+  /** A file and its item, for an agent. */
+  findFile(number: number): { idea: number; file: IdeaFile } {
+    const idea = this.db
+      .prepare<[number], number>('SELECT idea FROM idea_files WHERE number = ?')
+      .pluck()
+      .get(number);
+    if (idea === undefined) {
+      throw new Refusal(
+        'not_found',
+        `There is no file ${ideaFileId(number)}.`,
+        'Call get_idea to see the files of an item.',
+      );
+    }
+    return { idea, file: this.getFile(number) };
+  }
+
+  /** Refuses another file for an item that is not there, or that is full. */
+  requireRoom(number: number): void {
+    if (this.find(number).files >= MOST_FILES) {
+      throw new Refusal(
+        'conflict',
+        `Item ${number} has ${MOST_FILES} files, which is the most.`,
+        'Make another item, or leave the deletion of a file to the owner.',
+      );
+    }
+  }
+
   /** The numbers of all files, to find files on the disk that belong to none. */
   listFileNumbers(): number[] {
     return this.db.prepare<[], number>('SELECT number FROM idea_files').pluck().all();
   }
 
   /**
-   * Stores a received file of the owner with its item. Without a number, the item is new, and it
-   * exists only when its file does. Files are no part of the version of an item.
+   * Stores a received file with its item. Without a number, the item is new, and it exists only
+   * when its file does. Files are no part of the version of an item. The item or the key of an
+   * agent can be gone by now, or the item full.
    */
   addFile(
     number: number | undefined,
     name: string,
     upload: NewFile,
+    doer: Doer,
   ): { number: number; file: number } {
     const store = (at: string, keep: (file: number) => void): { number: number; file: number } => {
-      if (number !== undefined && this.find(number).files >= MOST_FILES) {
-        throw new Refusal(
-          'conflict',
-          `Item ${number} has ${MOST_FILES} files, which is the most.`,
-          'Delete a file, or make another item.',
-        );
+      if (doer.kind === 'agent') {
+        requireWorkingKey(this.db, doer.key);
       }
-      const idea = number ?? this.insert('', '[]', { kind: 'owner' }, at);
+      if (number !== undefined) {
+        this.requireRoom(number);
+      }
+      const idea = number ?? this.insert('', '[]', doer, at);
       const { lastInsertRowid } = this.db
         .prepare(
-          `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'owner', ?)`,
+          `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, key, at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           idea,
@@ -350,6 +380,8 @@ export class Ideas {
           upload.width,
           upload.height,
           upload.preview === undefined ? 0 : 1,
+          doer.kind,
+          keyOf(doer),
           at,
         );
       const file = Number(lastInsertRowid);
@@ -369,6 +401,7 @@ export class Ideas {
     let isGone = false;
     this.change(
       (at) => {
+        this.db.prepare('DELETE FROM addresses WHERE idea_file = ?').run(file);
         const idea = this.db
           .prepare<[number], number>('DELETE FROM idea_files WHERE number = ? RETURNING idea')
           .pluck()
@@ -517,6 +550,12 @@ export class Ideas {
       (at) => {
         this.find(number);
         files = this.listFiles(number).map(({ file }) => file);
+        this.db
+          .prepare(
+            `DELETE FROM addresses
+             WHERE idea = ? OR idea_file IN (SELECT number FROM idea_files WHERE idea = ?)`,
+          )
+          .run(number, number);
         this.db.prepare('DELETE FROM idea_tasks WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_versions WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM idea_files WHERE idea = ?').run(number);
