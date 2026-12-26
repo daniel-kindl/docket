@@ -52,6 +52,12 @@ export interface NewImage extends NewFile {
   height: number;
 }
 
+/** What the database says about a stored file. */
+export interface Stored {
+  number: number;
+  preview: 0 | 1;
+}
+
 type ImageFacts = Pick<NewImage, 'type' | 'width' | 'height' | 'preview'>;
 
 /** What stays of a file that is not a complete image. It is only for download. */
@@ -289,12 +295,9 @@ export class FileStore {
     }
   }
 
-  /** Copies the files of an image, and returns their new paths. */
-  async copy(number: number, folder: string): Promise<string[]> {
-    const names = [String(number)];
-    if (existsSync(this.path(number, true))) {
-      names.push(`${number}.webp`);
-    }
+  /** Copies a file and its preview, and returns their new paths. It fails when one is missing. */
+  async copy({ number, preview }: Stored, folder: string): Promise<string[]> {
+    const names = preview === 1 ? [String(number), `${number}.webp`] : [String(number)];
     const paths = names.map((name) => join(folder, name));
     for (const [index, name] of names.entries()) {
       await copyFile(join(this.folder, name), paths[index] ?? '');

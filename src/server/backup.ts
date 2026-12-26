@@ -10,7 +10,7 @@ import type { BackupState } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import type { Db } from './database.ts';
-import type { FileStore } from './images.ts';
+import type { FileStore, Stored } from './images.ts';
 import type { Log } from './log.ts';
 
 /** How often this looks at the clock, which the tests move. */
@@ -188,15 +188,15 @@ export class Backup {
         return 100;
       },
     });
-    const numbers = this.check(database);
+    const stored = this.check(database);
     await sync(database);
     for (const [table, store] of Object.entries(this.stores)) {
       // The same names as in the data folder, so that a restore is a copy of the folder.
       const files = join(folder, basename(store.folder));
       await mkdir(files, { mode: 0o700 });
-      for (const number of numbers.get(table) ?? []) {
+      for (const file of stored.get(table) ?? []) {
         this.stopped.signal.throwIfAborted();
-        for (const path of await store.copy(number, files)) {
+        for (const path of await store.copy(file, files)) {
           await sync(path);
         }
       }
@@ -205,8 +205,8 @@ export class Backup {
     await sync(folder);
   }
 
-  /** Checks the copy, and returns the numbers of its files by their table. */
-  private check(path: string): Map<string, number[]> {
+  /** Checks the copy, and returns what it says about its files by their table. */
+  private check(path: string): Map<string, Stored[]> {
     const copy = new Database(path);
     try {
       // One file is easier to handle than one with a log beside it.
@@ -217,7 +217,7 @@ export class Backup {
       return new Map(
         Object.keys(this.stores).map((table) => [
           table,
-          copy.prepare<[], number>(`SELECT number FROM ${table}`).pluck().all(),
+          copy.prepare<[], Stored>(`SELECT number, preview FROM ${table}`).all(),
         ]),
       );
     } finally {
