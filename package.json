@@ -60,6 +60,7 @@
     "container": "node scripts/container.ts",
     "container:test": "vitest run --config vitest.container.config.ts",
     "real:github": "vitest run --config vitest.real.config.ts",
+    "real:speed": "node test/real/speed.ts",
     "start": "node dist/server/main.js serve"
   },
   "allowScripts": {
