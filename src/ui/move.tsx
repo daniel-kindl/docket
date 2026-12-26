@@ -76,7 +76,7 @@ export function useMoves<Key, Move>(
 
 /**
  * The focus goes where the moved thing went: to the element with `data-move` and the key that the
- * caller puts into the answer.
+ * caller puts into the answer, or else to the area.
  */
 export function useMoveFocus(
   areaRef: RefObject<HTMLElement | null>,
@@ -89,11 +89,10 @@ export function useMoveFocus(
     if (key === undefined || isAsking) {
       return;
     }
-    const button = areaRef.current?.querySelector<HTMLElement>(`[data-move="${key}"]`);
-    if (button !== null && button !== undefined) {
-      button.focus();
-      focusRef.current = undefined;
-    }
+    const area = areaRef.current;
+    // It can be outside of what the area shows now.
+    (area?.querySelector<HTMLElement>(`[data-move="${key}"]`) ?? area)?.focus();
+    focusRef.current = undefined;
   });
   return focusRef;
 }

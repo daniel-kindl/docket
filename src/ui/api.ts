@@ -207,6 +207,8 @@ export const queries = {
       queryKey: ['calendar', search],
       queryFn: async () =>
         (await send('GET', `/api/calendar${search === '' ? '' : `?${search}`}`)) as Calendar,
+      // Today and the time of an open claim or timer go on.
+      refetchInterval: 60_000,
     }),
   roadmap: queryOptions({
     queryKey: ['roadmap'],
