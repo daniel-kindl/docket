@@ -480,3 +480,32 @@ test('R-044: the link of a small picture and of one without a preview is large e
     expect(place?.height, name).toBeGreaterThanOrEqual(44);
   }
 });
+
+test('the end of a save does not close a dialog that was opened after it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket);
+  const release = await holdUploads(page);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('Two papers');
+  await give(dialog.getByLabel('Idea'), 'drop', [paper('early.pdf')]);
+  const sent = page.waitForRequest(/\/files\?/);
+  await save(page);
+  await sent;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await openDialog(page);
+  await give(dialog.getByLabel('Idea'), 'drop', [paper('late.pdf')]);
+  const saved = page.waitForResponse(/\/files\?/);
+  release();
+  await saved;
+  await expect.poll(async () => (await ideas(owner)).ideas).toMatchObject([{ files: 1 }]);
+  // The page knows about the end of the save after the answer.
+  await page.waitForTimeout(300);
+  await expect(chosen(page)).toHaveText(/late\.pdf/);
+  await save(page);
+  await expect(dialog).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 2, ideas: [{ files: 1 }, { files: 1 }] });
+});
