@@ -85,6 +85,32 @@ it.each([
     'harbor',
   ],
   [
+    'the field ideaKinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"ideaKinds":'),
+    'ideaKinds',
+  ],
+  [
+    'the field kinds2 in an example',
+    (text: string) => text.replaceAll('"kinds":', '"kinds2":'),
+    'kinds2',
+  ],
+  [
+    'the field Kinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"Kinds":'),
+    'Kinds',
+  ],
+  [
+    'the field item-kinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"item-kinds":'),
+    'item-kinds',
+  ],
+  [
+    'the field ideaKinds in the text',
+    (text: string) => `${text}\nSend \`ideaKinds\`.\n`,
+    'ideaKinds',
+  ],
+  ['the field kinds2 in the text', (text: string) => `${text}\nSend \`kinds2\`.\n`, 'kinds2'],
+  [
     'an unknown value in an example',
     (text: string) => text.replaceAll('["idea"]', '["vessel"]'),
     'vessel',

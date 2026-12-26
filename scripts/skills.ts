@@ -58,9 +58,9 @@ function findProblems(name: string, version: string): string[] {
     problems.push('the text of C-010 is missing');
   }
   const words = [
-    ...[...text.matchAll(/`([a-z]+)`/g)].map(([, word]) => word ?? ''),
+    ...[...text.matchAll(/`([A-Za-z]\w*)`/g)].map(([, word]) => word ?? ''),
     // The fields and values of the examples in JSON.
-    ...[...text.matchAll(/"([a-z]+)"/g)].map(([, word]) => word ?? ''),
+    ...[...text.matchAll(/"([^"\s]+)"/g)].map(([, word]) => word ?? ''),
     ...[...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(([word]) => word),
   ];
   for (const word of new Set(words)) {
