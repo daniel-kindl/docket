@@ -406,7 +406,11 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
       ) : (
         <TaskList tasks={data.tasks} />
       )}
-      <RelatedIdeas ideas={data.ideas} />
+      {data.ideas.length > 0 && (
+        <div className="about">
+          <RelatedIdeas ideas={data.ideas} />
+        </div>
+      )}
       <ProjectStatuses project={data.key} statuses={data.statuses} />
       <Deleted entries={data.deleted} />
     </>
