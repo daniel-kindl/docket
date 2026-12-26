@@ -751,3 +751,25 @@ describe('a database of version 12', () => {
     db.close();
   });
 });
+
+describe('a database of version 13', () => {
+  it('opens with its items, their earlier version and their relation', async () => {
+    await open({ database: 'version-13.sql' });
+    expect(await numbers()).toEqual([2, 1]);
+    expect(await numbers('?state=archived')).toEqual([3]);
+    expect(await idea(1)).toMatchObject({
+      version: 2,
+      text: 'Zvon na přístavní molo',
+      links: [{ url: 'https://example.com/bells' }],
+      versions: [{ version: 1, text: 'Zvon na molo' }],
+    });
+    expect(await idea(2)).toMatchObject({ state: 'used', tasks: [{ id: 'HARB-9' }] });
+    expect(await ok(owner.get('/api/tasks/HARB-9'))).toMatchObject({ ideas: [{ number: 2 }] });
+    expect(await add('After the upgrade')).toBe(4);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
