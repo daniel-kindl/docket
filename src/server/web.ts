@@ -508,6 +508,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     });
   });
   app.get('/api/board', (c) => c.json(rules.getBoard()));
+  app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
   app.post('/api/views', async (c) => {
     const view = rules.views.save(await readBody(c, webInputs.view), { kind: 'owner' });
