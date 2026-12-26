@@ -510,6 +510,19 @@ test('a date in the address that does not exist says so, and leads to today', as
   await expect(title(page)).toHaveText('January 2027');
 });
 
+test('a view leads to today only after a wrong date', async ({ page, docket, owner }) => {
+  for (const layout of ['calendar', 'list']) {
+    const made = await owner.post('/api/views', { name: layout, scope: 'all', layout });
+    expect(made.status, made.text).toBe(201);
+  }
+  await open(page, docket, '/views/1?date=2027-02-30');
+  const today = page.getByRole('main').getByRole('link', { name: 'Today' });
+  await expect(today).toBeVisible();
+  await page.goto(`${docket.origin}/views/2?sort=harbor`);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(today).toHaveCount(0);
+});
+
 test('each of 300 entries of one day is in reach', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'First', '', { due: '2027-01-06' });
   await docket.crash();

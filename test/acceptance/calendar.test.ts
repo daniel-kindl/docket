@@ -619,6 +619,19 @@ describe('AC-034: a view with the layout calendar', () => {
     },
   );
 
+  it('shows nothing for a text without a letter or a digit', async () => {
+    await prepare();
+    const view = await saveView({ filter: { text: '---' } });
+    const data = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
+    // The targets follow the scope.
+    expect(shown(data)).toEqual({
+      '2027-01-07': ['target Pier'],
+      '2027-01-08': ['target Chain'],
+    });
+    const found = await use<{ tasks: unknown[] }>('find', { view });
+    expect(found.tasks).toEqual([]);
+  });
+
   it('keeps the span and the date of the address, and the order of its sort', async () => {
     const { urgent, normal } = await prepare();
     const view = await saveView({ sort: { by: 'title' } });
