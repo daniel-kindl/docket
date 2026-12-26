@@ -612,8 +612,8 @@ test('the time of projects with one name says which is which', async ({ page, do
   }
   await open(page, docket);
   const rows = time(page, '4 Jan 2027').getByRole('listitem');
-  await expect(rows.filter({ hasText: 'HARB' })).toContainText('30\u00a0min');
-  await expect(rows.filter({ hasText: 'PORT' })).toContainText('45\u00a0min');
+  await expect(rows.filter({ hasText: /HARB/ })).toContainText('30\u00a0min');
+  await expect(rows.filter({ hasText: /PORT/ })).toContainText('45\u00a0min');
 });
 
 test('the year before the year 1 has another name', async ({ page, docket, owner }) => {
