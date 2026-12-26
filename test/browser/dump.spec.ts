@@ -318,7 +318,7 @@ test('AC-057 in part: text and links of an item run no script and load nothing',
     expect(await link.getAttribute('href')).not.toMatch(/^javascript:/i);
   }
   await expect(main(page).locator('img, script')).toHaveCount(0);
-  await main(page).getByText('press').click();
+  await main(page).getByText('press', { exact: true }).click();
   expect(away).toEqual([]);
   expect(dialogs).toBe(0);
 });
