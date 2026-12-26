@@ -32,11 +32,15 @@ const known = new Set<string>([
   ),
 ]);
 
+/** What is between backticks. Markdown shows it without the spaces around it. */
+const codesIn = (text: string): string[] =>
+  [...text.matchAll(/`([^`\n]+)`/g)].map(([, code = '']) => code.trim());
+
 /** An example, such as `"kinds": ["idea"]`, is input of the tool that the text named last. */
 function checkExamples(text: string): string[] {
   const problems: string[] = [];
   let tool: ToolName | undefined;
-  for (const [, code = ''] of text.matchAll(/`([^`\n]+)`/g)) {
+  for (const code of codesIn(text)) {
     tool = tools.find((name) => name === code) ?? tool;
     if (!/^[{["]/.test(code)) {
       continue;
@@ -62,7 +66,7 @@ function checkExamples(text: string): string[] {
 /** The first column of the table of errors has error codes only. */
 function checkTable(text: string): string[] {
   const codes = new Set<string>(Object.values(TOOL_ERRORS).flat());
-  return [...text.matchAll(/^\| `([^`]+)`/gm)]
+  return [...text.matchAll(/^\| *` *([^`]+?) *`/gm)]
     .map(([, code]) => code ?? '')
     .filter((code) => !codes.has(code))
     .map((code) => `${code} in the table is no error code of a tool`);
@@ -94,7 +98,7 @@ function findProblems(name: string, version: string): string[] {
     problems.push('the text of C-010 is missing');
   }
   const words = [
-    ...[...text.matchAll(/`([\w-]+)`/g)].map(([, word]) => word ?? ''),
+    ...codesIn(text).filter((code) => /^[\w-]+$/.test(code)),
     ...[...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(([word]) => word),
   ];
   for (const word of new Set(words)) {

@@ -111,6 +111,12 @@ it.each([
   ],
   ['the field kinds2 in the text', (text: string) => `${text}\nSend \`kinds2\`.\n`, 'kinds2'],
   [
+    'an unknown field in an example with spaces around it',
+    (text: string) => text.replaceAll('`"kinds": ["idea"]`', '` "harbor": ["idea"] `'),
+    'harbor',
+  ],
+  ['a name with spaces around it', (text: string) => `${text}\nSend \` harbor \`.\n`, 'harbor'],
+  [
     'a field with a space in an example',
     (text: string) => text.replaceAll('"kinds":', '"item kinds":'),
     'item kinds',
@@ -191,6 +197,11 @@ it.each([
   expect(status).toBe(1);
   expect(stderr).toContain('docket-ideas');
   expect(stderr).toContain(problem);
+});
+
+it('AC-066: a word between two pieces of code is no name', () => {
+  edit(IDEAS, (text) => `${text}\nRun \`curl -T file\` and \`curl -I file\`.\n`);
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
 });
 
 it('AC-066: an example can have free text', () => {
