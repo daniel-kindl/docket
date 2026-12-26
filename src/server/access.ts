@@ -21,6 +21,14 @@ export function newSecret(prefix: string): string {
   return prefix + randomBytes(32).toString('base64url');
 }
 
+/** A key can be revoked while its upload runs. Call it in the step that stores the file. */
+export function requireWorkingKey(db: Db, { number }: AgentKey, task?: string): void {
+  const working = db.prepare('SELECT 1 FROM keys WHERE number = ? AND revoked_at IS NULL');
+  if (working.get(number) === undefined) {
+    throw new Refusal('not_found', 'This address does not work any more.', '', task);
+  }
+}
+
 export interface AgentKey {
   number: number;
   name: string;

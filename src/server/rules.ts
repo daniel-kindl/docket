@@ -14,6 +14,7 @@ import {
   type Filter,
   type Handover,
   type Home,
+  type IdeaFile,
   type Image,
   type LinkedTask,
   type OwnerAction,
@@ -40,7 +41,7 @@ import {
   type ToolName,
   type ViewPage,
 } from '../shared/schemas.ts';
-import { hashSecret, newSecret, type AgentKey } from './access.ts';
+import { hashSecret, newSecret, requireWorkingKey, type AgentKey } from './access.ts';
 import {
   entersDone,
   needsComment,
@@ -186,15 +187,68 @@ function relabel({ id, labels }: TaskColumns, from: string, to: string): string[
 
 const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
 
-/** What a one-time address is for. */
-export interface OnceAddress {
-  key: AgentKey;
-  task: string;
+/**
+ * What a one-time address is for. An upload has the name and the size that the agent announced,
+ * and one without an item makes a new one.
+ */
+export type OnceTarget =
+  | { kind: 'task_upload'; task: string; claim: number | null; name: string; size: number }
+  | { kind: 'image'; task: string; image: number }
+  | { kind: 'item_upload'; idea: number | undefined; name: string; size: number }
+  | { kind: 'item_file'; idea: number; file: number };
+
+export type OnceAddress = OnceTarget & { key: AgentKey };
+
+/** The columns of the table. A download of a file has no item of its own there. */
+interface AddressColumns {
+  task: string | null;
   claim: number | null;
-  /** The image to download. An upload has none. */
   image: number | null;
+  idea: number | null;
+  idea_file: number | null;
   name: string | null;
   size: number | null;
+}
+
+/** The CHECK of the table keeps each other combination out. */
+function toTarget(row: AddressColumns): OnceTarget {
+  const { task, claim, image, idea, idea_file: file, name, size } = row;
+  if (file !== null) {
+    return { kind: 'item_file', idea: idea ?? 0, file };
+  }
+  if (task !== null && image !== null) {
+    return { kind: 'image', task, image };
+  }
+  const announced = { name: name ?? '', size: size ?? 0 };
+  return task === null
+    ? { kind: 'item_upload', idea: idea ?? undefined, ...announced }
+    : { kind: 'task_upload', task, claim, ...announced };
+}
+
+function toColumns(target: OnceTarget): AddressColumns {
+  const none = {
+    task: null,
+    claim: null,
+    image: null,
+    idea: null,
+    idea_file: null,
+    name: null,
+    size: null,
+  };
+  switch (target.kind) {
+    case 'task_upload': {
+      const { task, claim, name, size } = target;
+      return { ...none, task, claim, name, size };
+    }
+    case 'image':
+      return { ...none, task: target.task, image: target.image };
+    case 'item_upload': {
+      const { idea, name, size } = target;
+      return { ...none, idea: idea ?? null, name, size };
+    }
+    case 'item_file':
+      return { ...none, idea_file: target.file };
+  }
 }
 
 /** A call of an agent with a `request_id`. */
@@ -1994,34 +2048,43 @@ export class Rules {
     return task;
   }
 
-  /** The secret of a one-time address for one new image. */
+  /** The secret of a one-time address for one new image of a task, or one new file of an item. */
   prepareUpload(
-    { task, name, size, claim_id }: ToolInput<'prepare_upload'>,
+    { task, idea, name, size, claim_id }: ToolInput<'prepare_upload'>,
     key: AgentKey,
   ): { token: string; expiresAt: string; claim: number | undefined } {
     return this.change((at) => {
+      if (task === undefined) {
+        if (idea !== undefined) {
+          this.ideas.requireRoom(idea);
+        }
+        const target = { kind: 'item_upload', idea, name, size } as const;
+        return { ...this.addAddress(target, key, at), claim: undefined };
+      }
       this.findRow(task);
       const claim = this.readClaim(task, claim_id, { kind: 'agent', key });
       if (claim !== undefined) {
         this.touch(task, at);
       }
-      const address = { task, claim: claim ?? null, image: null, name, size, key };
-      return { ...this.addAddress(address, at), claim };
+      const target = { kind: 'task_upload', task, claim: claim ?? null, name, size } as const;
+      return { ...this.addAddress(target, key, at), claim };
     });
   }
 
   private addAddress(
-    { key, task, image, name, size, claim }: OnceAddress,
+    target: OnceTarget,
+    key: AgentKey,
     at: string,
   ): { token: string; expiresAt: string } {
     this.db.prepare('DELETE FROM addresses WHERE at <= ?').run(this.oldestAddress());
     const token = newSecret('');
+    const { task, idea, idea_file, image, name, size, claim } = toColumns(target);
     this.db
       .prepare(
-        `INSERT INTO addresses (token_hash, key, task, image, name, size, claim, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO addresses (token_hash, key, task, idea, idea_file, image, name, size, claim, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(hashSecret(token), key.number, task, image, name, size, claim, at);
+      .run(hashSecret(token), key.number, task, idea, idea_file, image, name, size, claim, at);
     return { token, expiresAt: new Date(Date.parse(at) + ADDRESS_AGE).toISOString() };
   }
 
@@ -2032,12 +2095,10 @@ export class Rules {
   /** An address that still works. It ends with its use, after ten minutes, and with its key. */
   findAddress(token: string): OnceAddress | undefined {
     const row = this.db
-      .prepare<
-        [string, string],
-        Omit<OnceAddress, 'key'> & { key_number: number; key_name: string }
-      >(
-        `SELECT task, claim, image, addresses.name, size, keys.number AS key_number,
-           keys.name AS key_name
+      .prepare<[string, string], AddressColumns & { key_number: number; key_name: string }>(
+        `SELECT task, claim, image, idea_file, addresses.name, addresses.size,
+           coalesce(addresses.idea, (SELECT idea FROM idea_files WHERE number = idea_file)) AS idea,
+           keys.number AS key_number, keys.name AS key_name
          FROM addresses JOIN keys ON keys.number = addresses.key
          WHERE token_hash = ? AND at > ? AND revoked_at IS NULL`,
       )
@@ -2045,8 +2106,8 @@ export class Rules {
     if (row === undefined) {
       return undefined;
     }
-    const { key_number, key_name, ...address } = row;
-    return { ...address, key: { number: key_number, name: key_name } };
+    const { key_number, key_name, ...columns } = row;
+    return { ...toTarget(columns), key: { number: key_number, name: key_name } };
   }
 
   /** Uses an address up. Of two uses at the same moment, one gets it. */
@@ -2070,8 +2131,8 @@ export class Rules {
   ): number {
     const store = (at: string, keep: (number: number) => void): number => {
       this.findRow(task);
-      if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
-        throw new Refusal('not_found', 'This address does not work any more.', '', task);
+      if (doer.kind === 'agent') {
+        requireWorkingKey(this.db, doer.key, task);
       }
       const { lastInsertRowid } = this.db
         .prepare(
@@ -2103,14 +2164,6 @@ export class Rules {
     );
   }
 
-  private isRevoked(key: AgentKey): boolean {
-    return (
-      this.db
-        .prepare('SELECT 1 FROM keys WHERE number = ? AND revoked_at IS NULL')
-        .get(key.number) === undefined
-    );
-  }
-
   getImage(number: number): Image & { task: string } {
     const task = this.db
       .prepare<[number], string>('SELECT task FROM images WHERE number = ?')
@@ -2137,8 +2190,23 @@ export class Rules {
       .transaction(() => {
         const image = this.getImage(number);
         const at = this.now().toISOString();
-        const address = { key, task: image.task, image: number, name: null, size: null };
-        return { image, ...this.addAddress({ ...address, claim: null }, at) };
+        const target = { kind: 'image', task: image.task, image: number } as const;
+        return { image, ...this.addAddress(target, key, at) };
+      })
+      .immediate();
+  }
+
+  /** Like `shareImage`, for a file of an item of the Dump. The two have numbers of their own. */
+  shareIdeaFile(
+    number: number,
+    key: AgentKey,
+  ): { idea: number; file: IdeaFile; token: string; expiresAt: string } {
+    return this.db
+      .transaction(() => {
+        const { idea, file } = this.ideas.findFile(number);
+        const at = this.now().toISOString();
+        const target = { kind: 'item_file', idea, file: number } as const;
+        return { idea, file, ...this.addAddress(target, key, at) };
       })
       .immediate();
   }

@@ -335,6 +335,36 @@ const requestId = z
 
 const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
 
+/** How an agent names a file of an item. Images of tasks have numbers of their own. */
+const IDEA_FILE = 'idea-file-';
+export const ideaFileId = (number: number): string => `${IDEA_FILE}${number}`;
+export const ideaFileNumber = (id: string): number => Number(id.slice(IDEA_FILE.length));
+
+const FILE_HINT = 'must be the number of an image of a task, or a text such as idea-file-7';
+const fileId = z.union(
+  [
+    z.int(FILE_HINT).positive(FILE_HINT),
+    z.string().regex(/^idea-file-[1-9][0-9]{0,14}$/, FILE_HINT),
+  ],
+  { error: FILE_HINT },
+);
+
+/** An upload is for one thing, and only a task has claims. */
+function checkUpload(
+  input: { task?: unknown; idea?: unknown; claim_id?: unknown },
+  context: z.RefinementCtx,
+): void {
+  const add = (field: string, message: string): void => {
+    context.addIssue({ code: 'custom', path: [field], message });
+  };
+  if (input.task !== undefined && input.idea !== undefined) {
+    add('idea', 'cannot come with task, so name one of the two');
+  }
+  if (input.task === undefined && input.claim_id !== undefined) {
+    add('claim_id', 'is only for an upload to a task');
+  }
+}
+
 /** A new item has no version and no state to change. An edit of the content names the version. */
 function checkIdea(
   input: {
@@ -640,18 +670,25 @@ export const toolInputs = {
     claim_id: claimId.optional().describe('When you hold the claim of this task'),
     request_id: requestId,
   }),
-  prepare_upload: z.strictObject({
-    task: taskId,
-    name: fileName.describe('File name, such as board.png'),
-    size: z
-      .int()
-      .positive()
-      .max(FILE_LIMIT, 'must be at most 25,000,000 bytes')
-      .describe('Size of the file in bytes'),
-    claim_id: claimId.optional().describe('When you hold the claim of this task'),
-  }),
+  prepare_upload: z
+    .strictObject({
+      task: taskId.optional().describe('For an image of this task'),
+      idea: ideaNumber
+        .optional()
+        .describe('For a file of this item of the Dump. Without task and idea, a new item'),
+      name: fileName.describe('File name, such as board.png'),
+      size: z
+        .int()
+        .positive()
+        .max(FILE_LIMIT, 'must be at most 25,000,000 bytes')
+        .describe('Size of the file in bytes'),
+      claim_id: claimId.optional().describe('When you hold the claim of this task'),
+    })
+    .superRefine(checkUpload),
   get_file: z.strictObject({
-    file: z.int().positive().describe('Number of the file, from the images of a task'),
+    file: fileId.describe(
+      'A number from the images of a task, or a text such as idea-file-7 from the files of an item',
+    ),
   }),
   list_projects: z.strictObject({
     workspace: workspaceNumber.optional().describe('Only this workspace'),

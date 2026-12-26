@@ -1,10 +1,11 @@
 // Slice 13, part A: the Dump with text and links, and a task from an item (R-006, R-012, R-015,
 // R-019, R-045, R-048, R-049, R-068, R-071, AC-062).
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
+import { picture } from '../support/pictures.ts';
 
 interface Link {
   url: string;
@@ -747,7 +748,7 @@ describe('a database of version 12', () => {
     expect(number).toBe(1);
     expect(await toTask(number)).toBe('HARB-9');
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -778,7 +779,7 @@ describe('a database of version 13', () => {
     expect(uploaded.status, uploaded.text).toBe(201);
     expect(await add('After the upgrade')).toBe(4);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -807,7 +808,35 @@ describe('a database of version 14', () => {
     });
     expect(await add('After the upgrade')).toBe(5);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
+
+describe('a database of version 15', () => {
+  /** The secrets of the two addresses that were open when the database was written. */
+  const PUT = '5ypWaPMvQC13Y0OtBE3SD8GsjbyZnEbYAYUwiosi9m4';
+  const GET = 'dqAoSxcmm7VxA3Y7457qz-F8y_WD9Bv0Ard7sut14uI';
+
+  it('opens with the item of an agent, its title and its open addresses', async () => {
+    await open({ database: 'version-15.sql', time: new Date('2027-01-04T12:05:00.000Z') });
+    const bytes = await picture(20, 20);
+    writeFileSync(join(docket.data, 'files', '1'), bytes);
+    expect(await idea(5)).toMatchObject({
+      text: 'Paint the buoys again',
+      links: [{ url: 'http://a.test/buoys', label: 'Colors', title: 'Buoy colors' }],
+      created_by: { kind: 'agent', name: 'Gemini' },
+    });
+
+    const sent = await docket.bytes('PUT', `${docket.origin}/once/${PUT}`, bytes);
+    expect([sent.status, sent.json()]).toEqual([201, { task: 'HARB-1', file: 2 }]);
+    const got = await docket.bytes('GET', `${docket.origin}/once/${GET}`);
+    expect(got.status).toBe(200);
+    expect(got.bytes.equals(bytes)).toBe(true);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

@@ -585,6 +585,32 @@ const MIGRATIONS = [
     FROM ideas, json_each(ideas.links) AS link
     ORDER BY ideas.number, link.key;
   `,
+  `
+  -- A one-time address is for a task or its image, for an item of the Dump, for a file of an item,
+  -- or, with none of them, for the upload of a new item (SPEC.md, R-058). The open ones stay.
+  CREATE TABLE new_addresses (
+    token_hash TEXT PRIMARY KEY,
+    key INTEGER NOT NULL REFERENCES keys (number),
+    task TEXT REFERENCES tasks (id),
+    idea INTEGER REFERENCES ideas (number),
+    idea_file INTEGER REFERENCES idea_files (number),
+    image INTEGER REFERENCES images (number),
+    name TEXT,
+    size INTEGER,
+    claim INTEGER,
+    at TEXT NOT NULL,
+    CHECK ((task IS NOT NULL) + (idea IS NOT NULL) + (idea_file IS NOT NULL) <= 1),
+    CHECK (image IS NULL OR task IS NOT NULL),
+    CHECK (claim IS NULL OR task IS NOT NULL),
+    -- An upload announces its file, and a download has one already.
+    CHECK (iif(image IS NULL AND idea_file IS NULL,
+      name IS NOT NULL AND size IS NOT NULL, name IS NULL AND size IS NULL))
+  ) STRICT;
+  INSERT INTO new_addresses (token_hash, key, task, image, name, size, claim, at)
+    SELECT token_hash, key, task, image, name, size, claim, at FROM addresses;
+  DROP TABLE addresses;
+  ALTER TABLE new_addresses RENAME TO addresses;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

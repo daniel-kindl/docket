@@ -31,7 +31,7 @@ interface Read {
   };
   text?: { untrusted: { text: string }; from?: number } | null;
   links?: { untrusted: Link }[];
-  files?: { file: number; type: string; size: number; by: Actor; untrusted: { name: string } }[];
+  files?: { file: string; type: string; size: number; by: Actor; untrusted: { name: string } }[];
   tasks?: { id: string; title: string; category: string }[];
   versions?: { version: number; by: Actor; at: string }[];
   entries_left_out: number;
@@ -598,6 +598,9 @@ describe('R-015: a long item comes in parts, and the cursors give all of it once
     );
     expect(all.files.map(({ untrusted }) => untrusted.name)).toEqual(
       before.files.map(({ name }) => name),
+    );
+    expect(all.files.map(({ file }) => file)).toEqual(
+      before.files.map(({ file }) => `idea-file-${file}`),
     );
     expect(all.tasks.map(({ id }) => id)).toEqual(before.tasks.map(({ id }) => id));
     expect(all.tasks).toHaveLength(40);

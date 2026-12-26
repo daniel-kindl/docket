@@ -202,14 +202,14 @@ To update it, run the same command with the new version.
 | `ask_owner`         | Asks you a question. The task waits for your answer                                     |
 | `cancel_task`       | Cancels a task with a reason. You can reopen it                                         |
 | `comment`           | Comments on a task                                                                      |
-| `prepare_upload`    | Returns a one-time address for one image of up to 25 MB                                 |
+| `prepare_upload`    | Returns a one-time address for one image of a task, or one file of the Dump             |
 | `list_projects`     | Returns workspaces, projects, their statuses, the labels of each project and views      |
 | `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
 | `save_workspace`    | Creates or edits a workspace                                                            |
 | `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |
 | `save_view`         | Saves a filter, a sort order, a layout and a grouping as a view. Only you delete one    |
 | `report_time`       | Returns the minutes of a period for each project and task                               |
-| `get_file`          | Shows a small version of an image and returns a one-time address for the original       |
+| `get_file`          | Returns a one-time address for an image or a file, and shows an image small             |
 | `get_idea`          | Reads an item of the Dump with its versions, files and tasks                            |
 | `save_idea`         | Adds an item of the Dump, or edits, archives or restores one. Only you delete one       |
 
