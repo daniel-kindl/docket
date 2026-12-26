@@ -5,12 +5,9 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { TaskRow, ViewSort } from '../shared/schemas.ts';
 import { formatDay, PRIORITY_NAMES } from './format.ts';
 import { useIsPhone } from './nav.tsx';
-import { ActorIcon, FIRST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
+import { ActorIcon, FIRST_TASKS, MOST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
 import { SelectionBar } from './selection.tsx';
 import './list.css';
-
-/** The most that one answer of the server has. */
-const MOST_TASKS = 1_000;
 
 /** The names of the sortable fields, in the order of the columns. */
 const FIELDS = {

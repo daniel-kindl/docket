@@ -65,7 +65,7 @@ The first time, Tailscale asks you to turn on HTTPS for your network. The name o
    docker compose up -d
    ```
 
-3. Install the skill in the same version, as [below](#install-the-skill). When all works, delete `data-before`.
+3. Install the skills in the same version, as [below](#install-the-skills). When all works, delete `data-before`.
 
 Docket updates its database at the start, or stops without a change to it. An older version cannot open the updated database. To go back, put `data-before` in the place of `data` and set the old version again.
 
@@ -173,22 +173,22 @@ Antigravity, in `~/.gemini/config/mcp_config.json`:
 
 Then ask: "Take the next task from Docket and finish it."
 
-### Install the skill
+### Install the skills
 
-Docket explains itself to each agent. The skill `docket-work` adds when to use it and what to do after each error. Install it in the version of your Docket, on each computer with an agent:
+Docket explains itself to each agent. The skills add when to use it and what to do after each error: `docket-work` does a task, and `docket-ideas` sorts the Dump and suggests tasks. Install them in the version of your Docket, on each computer with an agent:
 
 ```sh
-npx skills add daniel-kindl/docket@v<version> --skill docket-work --global
+npx skills add daniel-kindl/docket@v<version> --skill docket-work --skill docket-ideas --global
 ```
 
-To update it, run the same command with the new version.
+To update them, run the same command with the new version.
 
 ### Tools
 
 | Tool                | What                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------- |
 | `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age        |
-| `find`              | Lists tasks by words, a task ID or filters, such as label, due date or claim            |
+| `find`              | Lists tasks and Dump items by words or a task ID, and tasks by filters                  |
 | `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours             |
 | `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim              |
 | `release_task`      | Gives a task back with a note                                                           |

@@ -582,28 +582,54 @@ function checkView(input: ViewInput, context: z.RefinementCtx): void {
   }
 }
 
+/** What `find` can look for. An archived item is found only on request (SPEC.md, R-048). */
+const FIND_KINDS = ['task', 'idea', 'archived_idea'] as const;
+export type FindKind = (typeof FIND_KINDS)[number];
+const kinds = z.array(z.enum(FIND_KINDS)).min(1).max(10);
+
+/** A filter and a view select tasks only. */
+function checkKinds(
+  input: { kinds?: FindKind[] | undefined; filter?: unknown; view?: unknown },
+  context: z.RefinementCtx,
+): void {
+  const isLimited = input.filter !== undefined || input.view !== undefined;
+  if (isLimited && input.kinds?.some((kind) => kind !== 'task') === true) {
+    context.addIssue({
+      code: 'custom',
+      path: ['kinds'],
+      message:
+        'can only be task with filter or view. Leave out idea and archived_idea, or leave out filter and view',
+    });
+  }
+}
+
 export const toolInputs = {
   next_task: z.strictObject({
     project: projectKey.optional().describe('Only tasks of this project'),
     label: label.optional().describe('Only tasks with this label'),
     view: viewNumber.optional().describe('Only tasks of this saved view'),
   }),
-  find: z.strictObject({
-    query: query
-      .optional()
-      .describe('Words of the title, description, comments or file names, or a task ID'),
-    filter: filter.optional(),
-    view: viewNumber
-      .optional()
-      .describe('The tasks of this saved view in its order. query and filter narrow them'),
-    limit: z
-      .int()
-      .positive()
-      .max(200)
-      .optional()
-      .describe('The most tasks of one answer. Default: 50'),
-    cursor: listCursor,
-  }),
+  find: z
+    .strictObject({
+      query: query.optional().describe('Words of tasks or of items of the Dump, or a task ID'),
+      kinds: kinds
+        .optional()
+        .describe(
+          'What to find. Default: task and idea, with filter or view task. archived_idea finds archived items',
+        ),
+      filter: filter.optional(),
+      view: viewNumber
+        .optional()
+        .describe('The tasks of this saved view in its order. query and filter narrow them'),
+      limit: z
+        .int()
+        .positive()
+        .max(200)
+        .optional()
+        .describe('The most tasks and items of one answer. Default: 50'),
+      cursor: listCursor,
+    })
+    .superRefine(checkKinds),
   get_task: z.strictObject({
     task: taskId,
     cursor: z.string().min(1).max(100).optional().describe('From a long answer, to read the rest'),
@@ -939,10 +965,16 @@ export const webInputs = {
   find: z
     .strictObject({
       query: query.optional(),
+      // The address has them with commas between.
+      kinds: z.preprocess(
+        (value) => (typeof value === 'string' ? value.split(',') : value),
+        kinds.optional(),
+      ),
       filter: z.preprocess(fromJson, filter.optional()),
       limit: pageLimit,
       ...sortFields,
     })
+    .superRefine(checkKinds)
     .refine(hasSort, NO_SORT)
     .transform(toSort),
   choices: z.strictObject({ tasks: taskList }),
@@ -1109,6 +1141,11 @@ export interface FindPage {
   opens: string | null;
   /** The sort that the request asked for. */
   sort: ViewSort | null;
+  /** The found items of the Dump, the newest first, at most as many as the limit. */
+  ideas: IdeaRow[];
+  /** All found items that are not archived, and all archived ones. */
+  ideas_total: number;
+  archived_ideas_total: number;
 }
 
 /** What an agent left for the next one. */
@@ -1352,7 +1389,7 @@ export type CurrentIdea = IdeaContent & { version: number };
 /** A link of an item with the title of its page, which comes from anywhere. */
 export type IdeaLink = TaskLink & { title: string | null };
 
-interface IdeaRow {
+export interface IdeaRow {
   number: number;
   /** The first line with text, or else the first address. */
   line: string;

@@ -8,6 +8,7 @@ import {
   type IdeaFile,
   type IdeaList,
   type IdeaPage,
+  type IdeaRow,
   type IdeaState,
   type LinkedIdea,
   type LinkedTask,
@@ -204,27 +205,46 @@ export class Ideas {
     return row;
   }
 
+  private toListed(row: Row): IdeaRow {
+    return {
+      number: row.number,
+      line: titleOf(row),
+      state: row.state,
+      created_by: toActor(row),
+      created_at: row.created_at,
+      minutes: Math.floor((Date.parse(this.now()) - Date.parse(row.created_at)) / 60_000),
+      files: row.files,
+    };
+  }
+
   /** The newest first. */
   list(state: IdeaState | undefined, limit: number): IdeaList {
     const where = SHOWN[state ?? 'open'];
-    const now = Date.parse(this.now());
     const ideas = this.db
       .prepare<[number], Row>(`${IDEAS} WHERE ${where} ORDER BY ideas.number DESC LIMIT ?`)
       .all(limit)
-      .map((row) => ({
-        number: row.number,
-        line: titleOf(row),
-        state: row.state,
-        created_by: toActor(row),
-        created_at: row.created_at,
-        minutes: Math.floor((now - Date.parse(row.created_at)) / 60_000),
-        files: row.files,
-      }));
+      .map((row) => this.toListed(row));
     const total = this.db
       .prepare<[], number>(`SELECT count(*) FROM ideas WHERE ${where}`)
       .pluck()
       .get();
     return { ideas, total: total ?? 0 };
+  }
+
+  /** The rows of these items, the newest first, as the list has them. */
+  rows(numbers: number[]): IdeaRow[] {
+    return this.db
+      .prepare<[string], Row>(
+        `${IDEAS} WHERE ideas.number IN (SELECT value FROM json_each(?))
+         ORDER BY ideas.number DESC`,
+      )
+      .all(JSON.stringify(numbers))
+      .map((row) => this.toListed(row));
+  }
+
+  /** The tags of an item, in the order in which they were added. */
+  tagsOf(number: number): string[] {
+    return this.listTags(number).map(({ tag }) => tag);
   }
 
   /** The earlier versions, the newest first, and who wrote what the item has now. */
@@ -523,6 +543,7 @@ export class Ideas {
         }
         number = idea;
         this.recordDeletion('idea_file', at);
+        this.scrubSearch();
       },
       () => {
         this.files.removeDeleted([file]);
@@ -530,6 +551,14 @@ export class Ideas {
       },
     );
     return { number, isGone };
+  }
+
+  /**
+   * The index of the search keeps parts of deleted words where its pages divide, also with
+   * secure-delete. Only a new index from the stored entries has none (SPEC.md, R-006).
+   */
+  private scrubSearch(): void {
+    this.db.prepare(`INSERT INTO idea_search (idea_search) VALUES ('rebuild')`).run();
   }
 
   private recordDeletion(kind: 'idea' | 'idea_file', at: string): void {
@@ -796,6 +825,7 @@ export class Ideas {
         this.db.prepare('DELETE FROM idea_titles WHERE idea = ?').run(number);
         this.db.prepare('DELETE FROM ideas WHERE number = ?').run(number);
         this.recordDeletion('idea', at);
+        this.scrubSearch();
       },
       () => {
         this.files.removeDeleted(files);

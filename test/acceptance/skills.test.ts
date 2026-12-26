@@ -73,6 +73,149 @@ it.each([
   expect(stderr).toContain(problem);
 });
 
+const IDEAS = 'skills/docket-ideas/SKILL.md';
+
+it.each([
+  ['another version', (text: string) => text.replaceAll(version, '9.9.9'), '9.9.9'],
+  ['an unknown tool', (text: string) => `${text}\nCall \`sail_ship\`.\n`, 'sail_ship'],
+  ['an unknown input field', (text: string) => `${text}\nSend \`harbor\`.\n`, 'harbor'],
+  [
+    'an unknown input field in an example',
+    (text: string) => text.replaceAll('"kinds":', '"harbor":'),
+    'harbor',
+  ],
+  [
+    'the field ideaKinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"ideaKinds":'),
+    'ideaKinds',
+  ],
+  [
+    'the field kinds2 in an example',
+    (text: string) => text.replaceAll('"kinds":', '"kinds2":'),
+    'kinds2',
+  ],
+  [
+    'the field Kinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"Kinds":'),
+    'Kinds',
+  ],
+  [
+    'the field item-kinds in an example',
+    (text: string) => text.replaceAll('"kinds":', '"item-kinds":'),
+    'item-kinds',
+  ],
+  [
+    'the field ideaKinds in the text',
+    (text: string) => `${text}\nSend \`ideaKinds\`.\n`,
+    'ideaKinds',
+  ],
+  ['the field kinds2 in the text', (text: string) => `${text}\nSend \`kinds2\`.\n`, 'kinds2'],
+  [
+    'an unknown field in an example with spaces around it',
+    (text: string) => text.replaceAll('`"kinds": ["idea"]`', '` "harbor": ["idea"] `'),
+    'harbor',
+  ],
+  ['a name with spaces around it', (text: string) => `${text}\nSend \` harbor \`.\n`, 'harbor'],
+  [
+    'a field with a space in an example',
+    (text: string) => text.replaceAll('"kinds":', '"item kinds":'),
+    'item kinds',
+  ],
+  [
+    'a value with a space in an example',
+    (text: string) => text.replaceAll('["idea"]', '["archived idea"]'),
+    'archived idea',
+  ],
+  [
+    'an error code as a field',
+    (text: string) => text.replaceAll('"kinds":', '"invalid_input":'),
+    '"invalid_input"',
+  ],
+  [
+    'the field of another tool in an example',
+    (text: string) => text.replaceAll('"kinds":', '"tags":'),
+    '"tags"',
+  ],
+  [
+    'a field as a value in an example',
+    (text: string) => text.replaceAll('["idea"]', '["tags"]'),
+    '["tags"]',
+  ],
+  [
+    'a value that is no list in an example',
+    (text: string) => text.replaceAll('["idea"]', '"idea"'),
+    '"kinds": "idea"',
+  ],
+  ['an example that is no JSON', (text: string) => text.replaceAll('["idea"]', '[idea]'), '[idea]'],
+  [
+    'a field as an error code',
+    (text: string) => text.replaceAll('| `cycle` ', '| `tags` '),
+    'tags in the table',
+  ],
+  [
+    'a longer version',
+    (text: string) => text.replace(`version: ${version}`, `version: ${version}-beta`),
+    'version',
+  ],
+  [
+    'the name item-kinds in the text',
+    (text: string) => `${text}\nSend \`item-kinds\`.\n`,
+    'item-kinds',
+  ],
+  ['the name _kinds in the text', (text: string) => `${text}\nSend \`_kinds\`.\n`, '_kinds'],
+  [
+    'the name ship-lost in the text',
+    (text: string) => `${text}\nSend \`ship-lost\`.\n`,
+    'ship-lost',
+  ],
+  [
+    'an unknown value in an example',
+    (text: string) => text.replaceAll('["idea"]', '["vessel"]'),
+    'vessel',
+  ],
+  ['an unknown error code', (text: string) => `${text}\nOn \`ship_lost\`, stop.\n`, 'ship_lost'],
+  [
+    'a missing error code of a tool that it uses',
+    (text: string) => text.replaceAll('`version_conflict`', 'a conflict'),
+    'version_conflict',
+  ],
+  [
+    'the code of a tool that it did not use before',
+    (text: string) => `${text}\nCall \`start_task\`.\n`,
+    'not_startable',
+  ],
+  [
+    'a missing C-010',
+    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    'C-010',
+  ],
+  ['another name', (text: string) => text.replace('name: docket-ideas', 'name: ideas'), 'name'],
+  ['no description', (text: string) => text.replace(/^description: .*$/m, ''), 'description'],
+])('AC-065, AC-066: the build fails for docket-ideas with %s', (_, change, problem) => {
+  edit(IDEAS, change);
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain('docket-ideas');
+  expect(stderr).toContain(problem);
+});
+
+it('AC-066: a word between two pieces of code is no name', () => {
+  edit(IDEAS, (text) => `${text}\nRun \`curl -T file\` and \`curl -I file\`.\n`);
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
+});
+
+it('AC-066: an example can have free text', () => {
+  edit(IDEAS, (text) => `${text}\nCall \`find\` with \`"query": "harbor lights"\`.\n`);
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
+});
+
+it.each(['docket-work', 'docket-ideas'])('AC-065: the build fails without %s', (name) => {
+  rmSync(join(folder, 'skills', name), { recursive: true });
+  const { status, stderr } = check();
+  expect(status).toBe(1);
+  expect(stderr).toContain(`${name}: SKILL.md is missing`);
+});
+
 it('AC-066: the build fails when the app has another version than the rest', () => {
   edit('package.json', (text) => text.replace(`"version": "${version}"`, '"version": "9.9.9"'));
   const { status, stderr } = check();

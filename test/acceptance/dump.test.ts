@@ -748,7 +748,7 @@ describe('a database of version 12', () => {
     expect(number).toBe(1);
     expect(await toTask(number)).toBe('HARB-9');
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -779,7 +779,7 @@ describe('a database of version 13', () => {
     expect(uploaded.status, uploaded.text).toBe(201);
     expect(await add('After the upgrade')).toBe(4);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -808,7 +808,7 @@ describe('a database of version 14', () => {
     });
     expect(await add('After the upgrade')).toBe(5);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -836,7 +836,7 @@ describe('a database of version 15', () => {
     expect(got.status).toBe(200);
     expect(got.bytes.equals(bytes)).toBe(true);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -867,7 +867,33 @@ describe('a database of version 16', () => {
     expect(await ok(owner.get('/api/tasks/HARB-10'))).toMatchObject({ ideas: [{ number: 6 }] });
     expect(await add('After the upgrade')).toBe(7);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
+
+describe('a database of version 17', () => {
+  it('opens with the tags, the notes and each kind of relation', async () => {
+    await open({ database: 'version-17.sql' });
+    const by = { kind: 'agent', name: 'Mistral' };
+    expect(await numbers()).toEqual([6, 5, 4, 2, 1]);
+    expect(await idea(6)).toMatchObject({
+      tags: [
+        { tag: 'Akustika', by },
+        { tag: 'fog', by },
+      ],
+      notes: [{ text: 'Ozvěna od skladiště je silná.', by }],
+      tasks: [{ id: 'HARB-9' }, { id: 'HARB-10' }],
+      projects: [{ key: 'HARB', by }],
+      ideas: [{ number: 1, by }],
+    });
+    expect(await idea(3)).toMatchObject({ state: 'archived', tags: [{ tag: 'cartography' }] });
+    expect(await idea(5)).toMatchObject({ ideas: [{ number: 4 }] });
+    expect(await add('After the upgrade')).toBe(7);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

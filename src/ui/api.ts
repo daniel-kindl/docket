@@ -200,11 +200,14 @@ export const queries = {
       // The times of the cards go on.
       refetchInterval: 60_000,
     }),
-  find: (query: string, limit: number, sort: Record<string, string> = {}) =>
+  find: (query: string, limit: number, sort: Record<string, string> = {}, isArchived = false) =>
     queryOptions({
-      queryKey: ['find', query, limit, sort],
+      queryKey: ['find', query, limit, sort, isArchived],
       queryFn: async () => {
-        const search = new URLSearchParams({ query, limit: String(limit), ...sort });
+        const kinds: Record<string, string> = isArchived
+          ? { kinds: 'task,idea,archived_idea' }
+          : {};
+        const search = new URLSearchParams({ query, limit: String(limit), ...kinds, ...sort });
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
       },
     }),

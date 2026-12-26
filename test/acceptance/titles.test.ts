@@ -411,7 +411,7 @@ describe('the upgrade and the settings', () => {
     const first: Idea = await world.idea(1);
     expect(first.version).toBe(3);
     const db = new Database(join(world.docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(17);
+    expect(db.pragma('user_version', { simple: true })).toBe(18);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

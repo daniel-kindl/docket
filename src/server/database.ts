@@ -653,6 +653,91 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX idea_ideas_by_second ON idea_ideas (second);
   `,
+  `
+  -- The words that find searches in the items of the Dump, in an index of its own, so that a search
+  -- of the tasks has no more to read. It has what an item has now, and no earlier version. The rowid
+  -- is a number times 4 plus the kind of the entry: 0 for the text and the addresses of an item, 1
+  -- for its page titles, file names and tags, and 2 for one note. A change then writes a short entry
+  -- only, however many notes the item has.
+  CREATE VIEW idea_words AS
+    SELECT number AS idea, 0 AS kind, concat_ws(char(10), text,
+      (SELECT group_concat(value ->> 'url', char(10)) FROM json_each(links))) AS words
+    FROM ideas
+    UNION ALL
+    SELECT number, 1, concat_ws(char(10),
+      (SELECT group_concat(title, char(10)) FROM idea_titles WHERE idea = ideas.number),
+      (SELECT group_concat(name, char(10)) FROM idea_files WHERE idea = ideas.number),
+      (SELECT group_concat(tag, char(10)) FROM idea_tags WHERE idea = ideas.number))
+    FROM ideas;
+  CREATE VIRTUAL TABLE idea_search USING fts5(
+    text, idea UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
+  );
+  -- secure_delete alone leaves deleted words in the index (SPEC.md, R-006).
+  INSERT INTO idea_search (idea_search, rank) VALUES ('secure-delete', 1);
+
+  CREATE TRIGGER idea_search_new_idea AFTER INSERT ON ideas BEGIN
+    INSERT INTO idea_search (rowid, text, idea)
+      SELECT idea * 4 + kind, words, idea FROM idea_words WHERE idea = new.number;
+  END;
+  CREATE TRIGGER idea_search_idea_text AFTER UPDATE OF text, links ON ideas BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.number AND kind = 0)
+      WHERE rowid = new.number * 4;
+  END;
+  CREATE TRIGGER idea_search_deleted_idea AFTER DELETE ON ideas BEGIN
+    DELETE FROM idea_search WHERE rowid IN (old.number * 4, old.number * 4 + 1);
+  END;
+  CREATE TRIGGER idea_search_new_title AFTER INSERT ON idea_titles
+  WHEN new.title IS NOT NULL BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_title AFTER UPDATE OF title ON idea_titles
+  WHEN old.title IS NOT new.title BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_deleted_title AFTER DELETE ON idea_titles
+  WHEN old.title IS NOT NULL BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = old.idea AND kind = 1)
+      WHERE rowid = old.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_new_file AFTER INSERT ON idea_files BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_file_name AFTER UPDATE OF name ON idea_files BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_deleted_file AFTER DELETE ON idea_files BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = old.idea AND kind = 1)
+      WHERE rowid = old.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_new_tag AFTER INSERT ON idea_tags BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_tag AFTER UPDATE OF tag ON idea_tags BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = new.idea AND kind = 1)
+      WHERE rowid = new.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_deleted_tag AFTER DELETE ON idea_tags BEGIN
+    UPDATE idea_search SET text = (SELECT words FROM idea_words WHERE idea = old.idea AND kind = 1)
+      WHERE rowid = old.idea * 4 + 1;
+  END;
+  CREATE TRIGGER idea_search_new_note AFTER INSERT ON idea_notes BEGIN
+    INSERT INTO idea_search (rowid, text, idea) VALUES (new.number * 4 + 2, new.text, new.idea);
+  END;
+  CREATE TRIGGER idea_search_note_text AFTER UPDATE OF text ON idea_notes BEGIN
+    UPDATE idea_search SET text = new.text WHERE rowid = new.number * 4 + 2;
+  END;
+  CREATE TRIGGER idea_search_deleted_note AFTER DELETE ON idea_notes BEGIN
+    DELETE FROM idea_search WHERE rowid = old.number * 4 + 2;
+  END;
+
+  INSERT INTO idea_search (rowid, text, idea) SELECT idea * 4 + kind, words, idea FROM idea_words;
+  INSERT INTO idea_search (rowid, text, idea) SELECT number * 4 + 2, text, idea FROM idea_notes;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

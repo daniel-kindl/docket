@@ -12,6 +12,7 @@ import {
   type Comment,
   type FieldChange,
   type Filter,
+  type FindKind,
   type Handover,
   type Home,
   type IdeaFile,
@@ -65,12 +66,14 @@ import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
 import {
   filterCondition,
+  findIdeas,
   findTasks,
   fold,
   join,
   STALE_AFTER,
   type Condition,
   type Found,
+  type FoundIdeas,
 } from './find.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
@@ -1708,21 +1711,31 @@ export class Rules {
 
   // Claims. One transaction for each call, so only one agent gets a task.
 
-  /** All tasks that a query and a filter select, of a view or of all. */
+  /**
+   * All tasks that a query and a filter select, of a view or of all. Without a filter and a view,
+   * also the items of the Dump that have the words. `kinds` says what to look for.
+   */
   find({
     view,
+    kinds,
     ...input
   }: {
     query?: string | undefined;
+    kinds?: FindKind[] | undefined;
     filter?: Filter | undefined;
     view?: number | undefined;
     sort?: ViewSort | undefined;
-  }): Found {
-    return findTasks(
-      this.db,
-      { ...input, view: view === undefined ? undefined : this.views.selection(view) },
-      { now: this.now().toISOString(), days: this.days },
-    );
+  }): Found & FoundIdeas {
+    const isLimited = view !== undefined || input.filter !== undefined;
+    const wanted: FindKind[] = kinds ?? (isLimited ? ['task'] : ['task', 'idea']);
+    const tasks = wanted.includes('task')
+      ? findTasks(
+          this.db,
+          { ...input, view: view === undefined ? undefined : this.views.selection(view) },
+          { now: this.now().toISOString(), days: this.days },
+        )
+      : { ids: [], opens: null };
+    return { ...tasks, ...findIdeas(this.db, input.query, wanted) };
   }
 
   /** The rows of these tasks, in their order. */
