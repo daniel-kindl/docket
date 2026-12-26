@@ -2,6 +2,7 @@ import type {
   Actor,
   Category,
   GitHubProblem,
+  IdeaState,
   Notification,
   Priority,
   PullChecks,
@@ -59,6 +60,12 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   done: 'Done',
   completed: 'Completed',
   cancelled: 'Cancelled',
+};
+
+export const IDEA_STATE_NAMES: Record<IdeaState, string> = {
+  new: 'New',
+  used: 'Used',
+  archived: 'Archived',
 };
 
 export const PRIORITY_NAMES: Record<Priority, string> = {

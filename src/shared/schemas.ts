@@ -779,7 +779,7 @@ const viewForm = z.strictObject({
 /** The column of a label. The empty text is the column of the tasks without one. */
 const labelColumn = z.union([z.literal(''), label]);
 
-export const IDEA_STATES = ['new', 'used', 'archived'] as const;
+const IDEA_STATES = ['new', 'used', 'archived'] as const;
 
 export const webInputs = {
   idea: z.strictObject({
@@ -1201,9 +1201,9 @@ export type TaskLink = z.output<typeof link>;
 // The Dump (SPEC.md, R-045 to R-049)
 
 export type IdeaState = (typeof IDEA_STATES)[number];
-export type IdeaAction = 'make_task' | 'edit' | 'archive' | 'restore' | 'delete';
+type IdeaAction = 'make_task' | 'edit' | 'archive' | 'restore' | 'delete';
 
-export interface IdeaContent {
+interface IdeaContent {
   /** Markdown. */
   text: string;
   links: TaskLink[];
@@ -1212,7 +1212,7 @@ export interface IdeaContent {
 /** What a refused edit of an item answers. */
 export type CurrentIdea = IdeaContent & { version: number };
 
-export interface IdeaRow {
+interface IdeaRow {
   number: number;
   /** The first line with text, or else the first address. */
   line: string;

@@ -1,10 +1,18 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { Link, useLocation } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { client, followChanges, queries, send } from './api.ts';
-import { DialogButton } from './parts.tsx';
+import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
+import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { QuickTask } from './quick.tsx';
 import { ViewButton } from './view-button.tsx';
 
@@ -102,6 +110,9 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
       <NavLink href="/search" onClick={onClick}>
         Search
       </NavLink>
+      <NavLink href="/dump" isCurrent={path.startsWith('/dump')} onClick={onClick}>
+        Dump
+      </NavLink>
       <NavLink
         href="/projects"
         isCurrent={path.startsWith('/projects') && !path.endsWith('/board')}
@@ -196,6 +207,16 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
   useSearchKey();
+  const [isAdding, setIsAdding] = useState(false);
+  const addIdea = useCallback(() => {
+    setIsAdding(true);
+  }, []);
+  useShortcut('I', addIdea);
+  const [saved, setSaved] = useState<{ href: string; text: string; path: string }>();
+  // The message is over when the owner opens another page.
+  if (saved !== undefined && saved.path !== path) {
+    setSaved(undefined);
+  }
   const withLogout = data?.login === true;
   return (
     <div className="shell">
@@ -207,11 +228,34 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         </NavLink>
         <NavLink href="/board">Board</NavLink>
         {!isPhone && <Pages />}
-        <QuickTask />
+        <QuickTask
+          onDone={(id) => {
+            setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
+          }}
+        />
+        {!isPhone && (
+          <button type="button" className="add-idea" aria-keyshortcuts="Alt+I" onClick={addIdea}>
+            Add idea
+            <kbd aria-hidden="true">Alt I</kbd>
+          </button>
+        )}
+        <div role="status">
+          {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
+        </div>
         {isPhone ? (
           <DialogButton label="More" title="More" className="more">
             {(close) => (
               <div className="menu">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    close();
+                    addIdea();
+                  }}
+                >
+                  Add idea
+                </button>
                 <Pages onClick={close} />
                 <Below withLogout={withLogout} onClick={close} />
                 <button type="button" className="button" onClick={close}>
@@ -224,7 +268,20 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           <Below withLogout={withLogout} />
         )}
       </nav>
-      <main>{children}</main>
+      <Dialog title="Add idea" isOpen={isAdding} onChange={setIsAdding}>
+        {(close) => (
+          <IdeaForm
+            close={close}
+            onDone={(number) => {
+              setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
+              close();
+            }}
+          />
+        )}
+      </Dialog>
+      <main>
+        <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
+      </main>
     </div>
   );
 }

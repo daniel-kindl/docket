@@ -6,24 +6,29 @@ import type {
   Category,
   Comment,
   FieldChange,
-  LinkedTask,
   Priority,
   StatusName,
   Step,
   Task,
-  TaskLink,
 } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sendFile } from '../api.ts';
 import { Checklist, EditTask } from '../edit.tsx';
-import { CATEGORY_NAMES, formatDay, formatMinutes, PRIORITY_NAMES } from '../format.ts';
+import {
+  CATEGORY_NAMES,
+  formatDay,
+  formatMinutes,
+  IDEA_STATE_NAMES,
+  PRIORITY_NAMES,
+} from '../format.ts';
 import {
   ActorLabel,
   Ask,
   DialogButton,
   Field,
   Images,
+  LinkedTasks,
+  Links,
   Markdown,
-  OutsideLink,
   Pending,
   Proof,
   PullRequests,
@@ -114,39 +119,6 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
         </li>
       ))}
     </ul>
-  );
-}
-
-function LinkedTasks({ title, tasks }: { title: string; tasks: LinkedTask[] }): JSX.Element | null {
-  return tasks.length === 0 ? null : (
-    <section>
-      <h2>{title}</h2>
-      <ul className="links">
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <Link href={`/tasks/${task.id}`}>
-              {task.id} {task.title}
-            </Link>{' '}
-            <span className="muted">{task.status.name}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Links({ links }: { links: TaskLink[] }): JSX.Element {
-  return (
-    <section>
-      <h2>Links</h2>
-      <ul className="links">
-        {links.map(({ url, label }) => (
-          <li key={`${url} ${label}`}>
-            <OutsideLink href={url}>{label === '' ? url : label}</OutsideLink>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -370,6 +342,19 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
           <LinkedTasks title="Blocked by" tasks={task.blocked_by} />
           <LinkedTasks title="Blocks" tasks={task.blocks} />
           {task.links.length > 0 && <Links links={task.links} />}
+          {task.ideas.length > 0 && (
+            <section>
+              <h2>Ideas</h2>
+              <ul className="links">
+                {task.ideas.map(({ number, state }) => (
+                  <li key={number}>
+                    <Link href={`/dump/${number}`}>Idea {number}</Link>{' '}
+                    <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <TaskTime task={task} />
           <TaskImages task={task} />
           <Comments task={task} />

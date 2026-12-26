@@ -22,7 +22,7 @@ interface ItemRow {
   text: string;
 }
 
-interface LinkRow {
+export interface LinkRow {
   row: string;
   url: string;
   label: string;
@@ -148,6 +148,64 @@ function Current({ text }: { text: Partial<CurrentText> }): JSX.Element {
   );
 }
 
+/** The links of a task or of an item, as the owner changes them. */
+export function LinkRows({
+  links,
+  onChange,
+  newRow,
+}: {
+  links: LinkRow[];
+  onChange: (links: LinkRow[]) => void;
+  /** A key for a row that the owner adds. */
+  newRow: () => string;
+}): JSX.Element {
+  return (
+    <RowList
+      title="Links"
+      add="Add link"
+      onAdd={() => {
+        onChange([...links, { row: newRow(), url: '', label: '' }]);
+      }}
+    >
+      {links.map((link, index) => (
+        <div key={link.row} className="edit-row">
+          <input
+            ref={focusNew(link.row)}
+            aria-label={`Address ${index + 1}`}
+            type="url"
+            value={link.url}
+            placeholder="https://"
+            maxLength={2_000}
+            required
+            autoComplete="off"
+            onChange={({ target }) => {
+              onChange(links.with(index, { ...link, url: target.value }));
+            }}
+          />
+          <input
+            aria-label={`Name ${index + 1}`}
+            value={link.label}
+            placeholder="Name"
+            maxLength={100}
+            autoComplete="off"
+            onChange={({ target }) => {
+              onChange(links.with(index, { ...link, label: target.value }));
+            }}
+          />
+          <RowButton
+            label={`Remove link ${index + 1}`}
+            sign="×"
+            onClick={(button) => {
+              focusAdd(button);
+              onChange(links.toSpliced(index, 1));
+            }}
+          />
+        </div>
+      ))}
+    </RowList>
+  );
+}
+
 function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
   // The page can load the task again while the owner writes. The form stays as it is.
   const [base, setBase] = useState(() => ({
@@ -200,7 +258,11 @@ function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Eleme
       send('PATCH', `/api/tasks/${task.id}`, { version: base.version, changes }),
     onSuccess: close,
     onError: (refused) => {
-      if (refused instanceof ApiError && refused.current !== undefined) {
+      if (
+        refused instanceof ApiError &&
+        refused.current !== undefined &&
+        'title' in refused.current
+      ) {
         merge(refused.current);
       }
     },
@@ -324,49 +386,7 @@ function EditForm({ task, close }: { task: Task; close: () => void }): JSX.Eleme
         placeholder="https://github.com/owner/repository/pull/12"
         {...field('pull_requests')}
       />
-      <RowList
-        title="Links"
-        add="Add link"
-        onAdd={() => {
-          setLinks([...links, { row: newRow(), url: '', label: '' }]);
-        }}
-      >
-        {links.map((link, index) => (
-          <div key={link.row} className="edit-row">
-            <input
-              ref={focusNew(link.row)}
-              aria-label={`Address ${index + 1}`}
-              type="url"
-              value={link.url}
-              placeholder="https://"
-              maxLength={2_000}
-              required
-              autoComplete="off"
-              onChange={({ target }) => {
-                setLinks(links.with(index, { ...link, url: target.value }));
-              }}
-            />
-            <input
-              aria-label={`Name ${index + 1}`}
-              value={link.label}
-              placeholder="Name"
-              maxLength={100}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setLinks(links.with(index, { ...link, label: target.value }));
-              }}
-            />
-            <RowButton
-              label={`Remove link ${index + 1}`}
-              sign="×"
-              onClick={(button) => {
-                focusAdd(button);
-                setLinks(links.toSpliced(index, 1));
-              }}
-            />
-          </div>
-        ))}
-      </RowList>
+      <LinkRows links={links} onChange={setLinks} newRow={newRow} />
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close}>
         <Current text={current} />
       </FormEnd>

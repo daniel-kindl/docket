@@ -3,9 +3,12 @@ import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/
 import { navigate } from 'wouter/use-browser-location';
 import type {
   Board,
+  CurrentIdea,
   CurrentText,
   FindPage,
   Home,
+  IdeaList,
+  IdeaPage,
   Key,
   ProjectList,
   ProjectPage,
@@ -19,8 +22,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    /** What the task has now, when an edit was refused because of it. */
-    readonly current?: CurrentText,
+    /** What the task or the item has now, when an edit was refused because of it. */
+    readonly current?: CurrentText | CurrentIdea,
   ) {
     super(message);
   }
@@ -46,7 +49,7 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
-      error?: { message: string; current?: CurrentText };
+      error?: { message: string; current?: CurrentText | CurrentIdea };
     };
     throw new ApiError(
       response.status,
@@ -158,6 +161,25 @@ export const queries = {
     queryOptions({
       queryKey: ['tasks', id],
       queryFn: async () => (await send('GET', `/api/tasks/${encodeURIComponent(id)}`)) as Task,
+    }),
+  ideas: (state: string | null, limit: number) =>
+    queryOptions({
+      queryKey: ['ideas', state, limit],
+      queryFn: async () => {
+        const search = new URLSearchParams({
+          ...(state === null ? {} : { state }),
+          limit: String(limit),
+        });
+        return (await send('GET', `/api/ideas?${search.toString()}`)) as IdeaList;
+      },
+      // The ages go on.
+      refetchInterval: 60_000,
+    }),
+  idea: (number: string) =>
+    queryOptions({
+      queryKey: ['idea', number],
+      queryFn: async () =>
+        (await send('GET', `/api/ideas/${encodeURIComponent(number)}`)) as IdeaPage,
     }),
   time: (search: string) =>
     queryOptions({

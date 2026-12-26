@@ -35,6 +35,26 @@ const ViewPage = lazy(async () => {
   }
 });
 
+const DumpPage = lazy(async () => {
+  try {
+    const dump = await import('./pages/dump.tsx');
+    return { default: dump.DumpPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
+
+const IdeaPage = lazy(async () => {
+  try {
+    const idea = await import('./pages/idea.tsx');
+    return { default: idea.IdeaPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
+
 function App(): JSX.Element {
   return (
     <Switch>
@@ -62,6 +82,18 @@ function App(): JSX.Element {
             </Route>
             <Route path="/search">
               <SearchPage />
+            </Route>
+            <Route path="/dump">
+              <Suspense fallback={<Pending error={null} />}>
+                <DumpPage />
+              </Suspense>
+            </Route>
+            <Route path="/dump/:number">
+              {({ number }) => (
+                <Suspense fallback={<Pending error={null} />}>
+                  <IdeaPage key={number} number={number} />
+                </Suspense>
+              )}
             </Route>
             <Route path="/projects">
               <ProjectsPage />

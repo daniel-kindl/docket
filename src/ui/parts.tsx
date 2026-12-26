@@ -1,16 +1,18 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Actor,
   Image,
+  LinkedTask,
   OwnerAction,
   OwnerForm,
   PullRequest,
   Question,
   Reasoned,
   Task,
+  TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
 import { send } from './api.ts';
@@ -243,7 +245,86 @@ export function SendForm({
   );
 }
 
-/** A button that opens a dialog. The browser keeps the focus inside and returns it later. */
+/** A dialog that is open while the page says so. The browser keeps the focus inside. */
+export function Dialog({
+  title,
+  isOpen,
+  onChange,
+  children,
+}: {
+  title: string;
+  isOpen: boolean;
+  /** Also when the browser closes it, for example with Escape. */
+  onChange: (isOpen: boolean) => void;
+  children: (close: () => void) => ReactNode;
+}): JSX.Element {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (isOpen && dialog?.open === false) {
+      dialog.showModal();
+    } else if (!isOpen) {
+      dialog?.close();
+    }
+  }, [isOpen]);
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label={title}
+      onClose={({ currentTarget }) => {
+        // The event comes late, so the dialog can be open again.
+        onChange(currentTarget.open);
+      }}
+    >
+      {isOpen && (
+        <>
+          <h2>{title}</h2>
+          {children(() => {
+            onChange(false);
+          })}
+        </>
+      )}
+    </dialog>
+  );
+}
+
+/** Alt and this letter open a dialog, when no other one is open. */
+export function useShortcut(letter: string | undefined, onOpen: () => void): void {
+  useEffect(() => {
+    if (letter === undefined) {
+      return undefined;
+    }
+    const open = (event: KeyboardEvent): void => {
+      const { altKey, ctrlKey, metaKey, shiftKey, code, target } = event;
+      // The code, because Alt changes the letter on some keyboards.
+      if (!altKey || ctrlKey || metaKey || shiftKey || code !== `Key${letter}`) {
+        return;
+      }
+      const hasDialog = document.querySelector('dialog[open]') !== null;
+      if (event.repeat) {
+        // The shortcut is still down, and must not write into the field that has the focus now.
+        if (hasDialog) {
+          event.preventDefault();
+        }
+        return;
+      }
+      // In a text field, the same keys can write a letter.
+      if (target instanceof Element && target.matches('input, textarea, select')) {
+        return;
+      }
+      event.preventDefault();
+      if (!hasDialog) {
+        onOpen();
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [letter, onOpen]);
+}
+
+/** A button that opens a dialog. The focus returns to it later. */
 export function DialogButton({
   label,
   name = label,
@@ -261,47 +342,10 @@ export function DialogButton({
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (isOpen && dialog?.open === false) {
-      dialog.showModal();
-    } else if (!isOpen) {
-      dialog?.close();
-    }
-  }, [isOpen]);
-  useEffect(() => {
-    if (shortcut === undefined) {
-      return undefined;
-    }
-    const open = (event: KeyboardEvent): void => {
-      const { altKey, ctrlKey, metaKey, shiftKey, code, target } = event;
-      // The code, because Alt changes the letter on some keyboards.
-      if (!altKey || ctrlKey || metaKey || shiftKey || code !== `Key${shortcut}`) {
-        return;
-      }
-      const hasDialog = document.querySelector('dialog[open]') !== null;
-      if (event.repeat) {
-        // The shortcut is still down, and must not write into the field that has the focus now.
-        if (hasDialog) {
-          event.preventDefault();
-        }
-        return;
-      }
-      // In a text field, the same keys can write a letter.
-      if (target instanceof Element && target.matches('input, textarea, select')) {
-        return;
-      }
-      event.preventDefault();
-      if (!hasDialog) {
-        setIsOpen(true);
-      }
-    };
-    window.addEventListener('keydown', open);
-    return () => {
-      window.removeEventListener('keydown', open);
-    };
-  }, [shortcut]);
+  const open = useCallback(() => {
+    setIsOpen(true);
+  }, []);
+  useShortcut(shortcut, open);
   return (
     <>
       <button
@@ -309,30 +353,14 @@ export function DialogButton({
         className={className}
         aria-label={name === label ? undefined : name}
         aria-keyshortcuts={shortcut === undefined ? undefined : `Alt+${shortcut}`}
-        onClick={() => {
-          setIsOpen(true);
-        }}
+        onClick={open}
       >
         {label}
         {shortcut !== undefined && <kbd aria-hidden="true">Alt {shortcut}</kbd>}
       </button>
-      <dialog
-        ref={dialogRef}
-        aria-label={title}
-        onClose={({ currentTarget }) => {
-          // The event comes late, so the dialog can be open again.
-          setIsOpen(currentTarget.open);
-        }}
-      >
-        {isOpen && (
-          <>
-            <h2>{title}</h2>
-            {children(() => {
-              setIsOpen(false);
-            })}
-          </>
-        )}
-      </dialog>
+      <Dialog title={title} isOpen={isOpen} onChange={setIsOpen}>
+        {children}
+      </Dialog>
     </>
   );
 }
@@ -650,5 +678,45 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
         <Markdown text={how_to_check} />
       </section>
     </>
+  );
+}
+
+/** The links of a task or of an item of the Dump. */
+export function Links({ links }: { links: TaskLink[] }): JSX.Element {
+  return (
+    <section>
+      <h2>Links</h2>
+      <ul className="links">
+        {links.map(({ url, label }) => (
+          <li key={`${url} ${label}`}>
+            <OutsideLink href={url}>{label === '' ? url : label}</OutsideLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function LinkedTasks({
+  title,
+  tasks,
+}: {
+  title: string;
+  tasks: LinkedTask[];
+}): JSX.Element | null {
+  return tasks.length === 0 ? null : (
+    <section>
+      <h2>{title}</h2>
+      <ul className="links">
+        {tasks.map((task) => (
+          <li key={task.id}>
+            <Link href={`/tasks/${task.id}`}>
+              {task.id} {task.title}
+            </Link>{' '}
+            <span className="muted">{task.status.name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
