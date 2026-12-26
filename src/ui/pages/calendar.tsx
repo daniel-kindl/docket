@@ -236,6 +236,8 @@ function TimeList({ date, time }: { date: string; time: CalendarTime[] }): JSX.E
         return (
           <li key={key}>
             <span className="strong">{name}</span>
+            {/* Two projects can have the same name. */}
+            <span>{key}</span>
             {kinds.map((kind) => (
               <span key={kind}>
                 {TIME_KINDS[kind]} {formatWork(minutes[kind])}
