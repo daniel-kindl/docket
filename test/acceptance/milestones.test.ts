@@ -731,7 +731,7 @@ describe('milestones', () => {
       expect((await listed()).map(({ milestone }) => milestone)).toEqual([kept]);
       expect((await find({ query: MARKER })).milestones_total).toBe(0);
       expect((await search(MARKER)).milestones).toEqual([]);
-      expect((await use('save_milestone', input)).milestone).toBe(number);
+      expect(await use('save_milestone', input)).toMatchObject({ milestone: number });
       expect(await listed()).toHaveLength(1);
       expect((await refusal('save_milestone', { milestone: number, name: 'N' }))[0]).toBe(
         'not_found',
