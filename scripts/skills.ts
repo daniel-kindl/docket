@@ -32,6 +32,42 @@ const known = new Set<string>([
   ),
 ]);
 
+/** An example, such as `"kinds": ["idea"]`, is input of the tool that the text named last. */
+function checkExamples(text: string): string[] {
+  const problems: string[] = [];
+  let tool: ToolName | undefined;
+  for (const [, code = ''] of text.matchAll(/`([^`\n]+)`/g)) {
+    tool = tools.find((name) => name === code) ?? tool;
+    if (!/^[{["]/.test(code)) {
+      continue;
+    }
+    let example: unknown;
+    try {
+      example = JSON.parse(code.startsWith('{') ? code : `{${code}}`);
+    } catch {
+      problems.push(`the example ${code} is not a field with a value in JSON`);
+      continue;
+    }
+    const fields: Record<string, z.ZodType> = tool === undefined ? {} : toolInputs[tool].shape;
+    for (const [field, value] of Object.entries(example as object)) {
+      const result = fields[field]?.safeParse(value);
+      if (result?.success !== true) {
+        problems.push(`${tool ?? 'no tool'} does not take the example ${code}`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The first column of the table of errors has error codes only. */
+function checkTable(text: string): string[] {
+  const codes = new Set<string>(Object.values(TOOL_ERRORS).flat());
+  return [...text.matchAll(/^\| `([^`]+)`/gm)]
+    .map(([, code]) => code ?? '')
+    .filter((code) => !codes.has(code))
+    .map((code) => `${code} in the table is no error code of a tool`);
+}
+
 function findProblems(name: string, version: string): string[] {
   const file = join(root, 'skills', name, 'SKILL.md');
   if (!existsSync(file)) {
@@ -46,10 +82,10 @@ function findProblems(name: string, version: string): string[] {
   if (!/^description: \S/m.test(head)) {
     problems.push('the description is missing');
   }
-  if (!head.includes(`\n  version: ${version}`)) {
+  if (/^ {2}version: (.*)$/m.exec(head)?.[1] !== version) {
     problems.push(`the version must be ${version}`);
   }
-  for (const [other] of text.matchAll(/\b\d+\.\d+\.\d+\b/g)) {
+  for (const [other] of text.matchAll(/\b\d+\.\d+\.\d+(?:[-+][\w.-]*\w)?/g)) {
     if (other !== version) {
       problems.push(`it names version ${other}, but the app has ${version}`);
     }
@@ -58,9 +94,7 @@ function findProblems(name: string, version: string): string[] {
     problems.push('the text of C-010 is missing');
   }
   const words = [
-    ...[...text.matchAll(/`([A-Za-z]\w*)`/g)].map(([, word]) => word ?? ''),
-    // The fields and values of the examples in JSON.
-    ...[...text.matchAll(/"([^"\s]+)"/g)].map(([, word]) => word ?? ''),
+    ...[...text.matchAll(/`([\w-]+)`/g)].map(([, word]) => word ?? ''),
     ...[...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(([word]) => word),
   ];
   for (const word of new Set(words)) {
@@ -68,6 +102,7 @@ function findProblems(name: string, version: string): string[] {
       problems.push(`the server has no tool, field or error code ${word}`);
     }
   }
+  problems.push(...checkExamples(text), ...checkTable(text));
   for (const tool of tools.filter((entry) => words.includes(entry))) {
     for (const code of TOOL_ERRORS[tool]) {
       if (!text.includes(`\`${code}\``)) {

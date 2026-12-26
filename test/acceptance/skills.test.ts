@@ -111,6 +111,58 @@ it.each([
   ],
   ['the field kinds2 in the text', (text: string) => `${text}\nSend \`kinds2\`.\n`, 'kinds2'],
   [
+    'a field with a space in an example',
+    (text: string) => text.replaceAll('"kinds":', '"item kinds":'),
+    'item kinds',
+  ],
+  [
+    'a value with a space in an example',
+    (text: string) => text.replaceAll('["idea"]', '["archived idea"]'),
+    'archived idea',
+  ],
+  [
+    'an error code as a field',
+    (text: string) => text.replaceAll('"kinds":', '"invalid_input":'),
+    '"invalid_input"',
+  ],
+  [
+    'the field of another tool in an example',
+    (text: string) => text.replaceAll('"kinds":', '"tags":'),
+    '"tags"',
+  ],
+  [
+    'a field as a value in an example',
+    (text: string) => text.replaceAll('["idea"]', '["tags"]'),
+    '["tags"]',
+  ],
+  [
+    'a value that is no list in an example',
+    (text: string) => text.replaceAll('["idea"]', '"idea"'),
+    '"kinds": "idea"',
+  ],
+  ['an example that is no JSON', (text: string) => text.replaceAll('["idea"]', '[idea]'), '[idea]'],
+  [
+    'a field as an error code',
+    (text: string) => text.replaceAll('| `cycle` ', '| `tags` '),
+    'tags in the table',
+  ],
+  [
+    'a longer version',
+    (text: string) => text.replace(`version: ${version}`, `version: ${version}-beta`),
+    'version',
+  ],
+  [
+    'the name item-kinds in the text',
+    (text: string) => `${text}\nSend \`item-kinds\`.\n`,
+    'item-kinds',
+  ],
+  ['the name _kinds in the text', (text: string) => `${text}\nSend \`_kinds\`.\n`, '_kinds'],
+  [
+    'the name ship-lost in the text',
+    (text: string) => `${text}\nSend \`ship-lost\`.\n`,
+    'ship-lost',
+  ],
+  [
     'an unknown value in an example',
     (text: string) => text.replaceAll('["idea"]', '["vessel"]'),
     'vessel',
@@ -139,6 +191,11 @@ it.each([
   expect(status).toBe(1);
   expect(stderr).toContain('docket-ideas');
   expect(stderr).toContain(problem);
+});
+
+it('AC-066: an example can have free text', () => {
+  edit(IDEAS, (text) => `${text}\nCall \`find\` with \`"query": "harbor lights"\`.\n`);
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
 });
 
 it.each(['docket-work', 'docket-ideas'])('AC-065: the build fails without %s', (name) => {
