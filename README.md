@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views, lists that you can sort and in which you change several tasks at once, and keys. [The plan](docs/plan.md) shows what comes next.
+Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, and keys. [The plan](docs/plan.md) shows what comes next.
 
 ## Install it on a home server
 
@@ -201,7 +201,7 @@ To update it, run the same command with the new version.
 | `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
 | `save_workspace`    | Creates or edits a workspace                                                            |
 | `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |
-| `save_view`         | Saves a filter, a sort order and a layout as a view. Only you delete one                |
+| `save_view`         | Saves a filter, a sort order, a layout and a grouping as a view. Only you delete one   |
 | `report_time`       | Returns the minutes of a period for each project and task                               |
 | `get_file`          | Shows a small version of an image and returns a one-time address for the original       |
 
