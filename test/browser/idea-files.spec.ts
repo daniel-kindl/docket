@@ -1,7 +1,7 @@
 // Slice 13, part B: files in the items of the Dump, in the browser (R-006, R-045, R-047, R-057).
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page, type Request } from '@playwright/test';
 import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
 
@@ -626,3 +626,53 @@ test('an idea that is not saved after the owner closed the dialog says so', asyn
   await openDialog(page);
   await expect(dialog.getByLabel('Idea')).toHaveValue('Papers');
 });
+
+for (const [what, address, text] of [
+  ['file', /\/files\?/, 'good.pdf: Docket does not answer.'],
+  ['text', /\/api\/ideas$/, 'The idea was not saved. Docket does not answer.'],
+] as const) {
+  test(`a failed ${what} is visible when the page does not know yet that the dialog closed`, async ({
+    page,
+    docket,
+  }) => {
+    await open(page, docket);
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    await page.route(address, async (route) => {
+      if (route.request().method() !== 'POST') {
+        await route.continue();
+        return;
+      }
+      await promise;
+      await route.abort();
+    });
+    const dialog = await openDialog(page);
+    await dialog.getByLabel('Idea').fill('Papers');
+    await give(dialog.getByLabel('Idea'), 'drop', [paper('good.pdf')]);
+    const isSave = (request: Request): boolean =>
+      request.method() === 'POST' && address.test(request.url());
+    const sent = page.waitForRequest(isSave);
+    await save(page);
+    await sent;
+    // The browser hides a dialog first and tells the page later. This holds the message.
+    await page.evaluate(() => {
+      window.addEventListener(
+        'close',
+        (event) => {
+          event.stopImmediatePropagation();
+        },
+        { capture: true, once: true },
+      );
+    });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('dialog form')).toHaveCount(1);
+    const failed = page.waitForEvent('requestfailed', isSave);
+    resolve(undefined);
+    await failed;
+    const alert = main(page).getByRole('alert');
+    await expect(alert).toContainText(text);
+    await page.locator('dialog:has(form)').dispatchEvent('close');
+    await expect(page.locator('dialog form')).toHaveCount(0);
+    await expect(alert).toContainText(text);
+  });
+}
