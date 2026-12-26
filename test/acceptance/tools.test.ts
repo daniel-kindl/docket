@@ -22,7 +22,19 @@ const valid: Record<string, Record<string, unknown>> = {
   next_task: { project: 'HARB', label: 'l', view: 1 },
   find: { query: 'q', filter: {}, view: 1, limit: 1, cursor: 'c' },
   get_task: { task: 'HARB-1', cursor: 'c' },
-  create_tasks: { tasks: [{ project: 'HARB', title: 'T', description: 'D' }], request_id: 'q' },
+  create_tasks: {
+    tasks: [{ project: 'HARB', title: 'T', description: 'D', idea: 1 }],
+    request_id: 'q',
+  },
+  annotate_idea: {
+    idea: 1,
+    tags: ['t'],
+    note: 'n',
+    tasks: ['HARB-1'],
+    projects: ['HARB'],
+    ideas: [2],
+    request_id: 'q',
+  },
   start_task: { task: 'HARB-1', take_over: true },
   move_task: { task: 'HARB-1', to: 'backlog', reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
@@ -88,7 +100,7 @@ const valid: Record<string, Record<string, unknown>> = {
   },
   update_task: {
     task: 'HARB-1',
-    changes: { priority: 'low' },
+    changes: { priority: 'low', ideas: [1] },
     version: 1,
     claim_id: 'c',
     request_id: 'q',
@@ -128,6 +140,7 @@ const required: Record<string, string[]> = {
   save_status: ['project'],
   save_view: [],
   get_idea: ['idea'],
+  annotate_idea: ['idea'],
   save_idea: [],
 };
 

@@ -196,8 +196,12 @@ describe('AC-071: agents add and edit items, and the owner restores a version', 
       'entries_left_out',
       'files',
       'idea',
+      'ideas',
       'left_out',
       'links',
+      'notes',
+      'projects',
+      'tags',
       'tasks',
       'text',
       'versions',
@@ -483,7 +487,9 @@ describe('R-019: the text of an item is marked in each answer of both tools', ()
       title: MARKER,
     });
     expect(answer.files?.[0]?.untrusted.name).toBe(`${MARKER}.txt`);
-    expect(answer.tasks).toEqual([{ id: 'HARB-1', title: 'A task', category: 'ready' }]);
+    expect(answer.tasks).toEqual([
+      { id: 'HARB-1', title: 'A task', category: 'ready', by: OWNER, at: START },
+    ]);
 
     const conflict = await refuse('save_idea', { idea: 1, version: 1, text: MARKER });
     expect(conflict.current?.text?.untrusted.text).toBe(`${MARKER} again`);
