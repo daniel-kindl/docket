@@ -44,16 +44,20 @@ const NAMED = new Map([
 
 interface Tag {
   name: string;
-  attributes: Map<string, string>;
+  /** Only a `meta` tag has them, because only the tag for the charset needs them. */
+  attributes: ReadonlyMap<string, string>;
   /** Where the content begins. */
   start: number;
   /** The content of an element with text only. Undefined without its end tag. */
   text: string | undefined;
 }
 
+const NO_ATTRIBUTES: ReadonlyMap<string, string> = new Map();
+
 const isSpace = (sign: string): boolean =>
   sign === ' ' || sign === '\n' || sign === '\t' || sign === '\r' || sign === '\f';
-const isLetter = (sign: string): boolean => /^[a-z]$/i.test(sign);
+const isLetter = (sign: string): boolean =>
+  (sign >= 'a' && sign <= 'z') || (sign >= 'A' && sign <= 'Z');
 const endsName = (sign: string): boolean => isSpace(sign) || sign === '/' || sign === '>';
 
 function skip(page: string, from: number, isSkipped: (sign: string) => boolean): number {
@@ -79,14 +83,14 @@ function readValue(page: string, from: number): [string, number] | undefined {
 function readTag(page: string, from: number): Omit<Tag, 'text'> | undefined {
   let at = skip(page, from, (sign) => !endsName(sign));
   const name = page.slice(from, at).toLowerCase();
-  const attributes = new Map<string, string>();
+  const attributes = name === 'meta' ? new Map<string, string>() : undefined;
   for (;;) {
     at = skip(page, at, (sign) => isSpace(sign) || sign === '/');
     if (at >= page.length) {
       return undefined;
     }
     if (page.charAt(at) === '>') {
-      return { name, attributes, start: at + 1 };
+      return { name, attributes: attributes ?? NO_ATTRIBUTES, start: at + 1 };
     }
     // The first sign belongs to the name, also when it is `=`.
     const end = skip(page, at + 1, (sign) => !endsName(sign) && sign !== '=');
@@ -100,8 +104,7 @@ function readTag(page: string, from: number): Omit<Tag, 'text'> | undefined {
       }
       [value, at] = read;
     }
-    // Only the tag for the charset needs its attributes.
-    if (name === 'meta' && !attributes.has(attribute)) {
+    if (attributes !== undefined && !attributes.has(attribute)) {
       attributes.set(attribute, value);
     }
   }
@@ -135,7 +138,8 @@ function* startTags(page: string): Generator<Tag> {
           text = found === null ? undefined : page.slice(tag.start, found.index);
           after = found?.index ?? -1;
         }
-        yield { ...tag, text };
+        const { name, attributes, start } = tag;
+        yield { name, attributes, start, text };
         // Nothing after this tag is a tag.
         if (tag.name === 'plaintext') {
           return;
