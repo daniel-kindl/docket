@@ -532,9 +532,9 @@ describe('R-012, R-015 and R-019: agents get the linked items', () => {
     const own = parts.filter((part) => part.number === number);
     expect(own.map((part) => part.untrusted.text ?? '').join('') === text).toBe(true);
     expect(own.flatMap((part) => part.untrusted.links ?? [])).toEqual(links);
-    expect(parts.filter((part) => part.number !== number)).toMatchObject([
-      { number: second, untrusted: { links: [{ url: 'https://example.com/short' }] } },
-    ]);
+    // The second item has a task of its own, so this task does not have it.
+    expect(second).not.toBe(number);
+    expect(parts.filter((part) => part.number !== number)).toEqual([]);
     expect(
       parts.every((part) =>
         Object.keys(part).every((key) => ['number', 'state', 'from', 'untrusted'].includes(key)),
