@@ -496,6 +496,8 @@ test('the end of a save does not close a dialog that was opened after it', async
   await sent;
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  // The page hears of the end of the dialog a moment after the browser hid it.
+  await expect(page.locator('dialog form')).toHaveCount(0);
   await openDialog(page);
   await give(dialog.getByLabel('Idea'), 'drop', [paper('late.pdf')]);
   const saved = page.waitForResponse(/\/files\?/);
