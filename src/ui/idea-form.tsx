@@ -125,8 +125,8 @@ export function IdeaForm({
           name="content"
           rows={8}
           value={content}
-          // The text of an item that exists changes on its page.
-          readOnly={item !== undefined}
+          // A save has the text of its start. The text of an item that exists changes on its page.
+          readOnly={isPending || item !== undefined}
           onChange={({ target }) => {
             setContent(target.value);
             localStorage.setItem(DRAFT, target.value);
