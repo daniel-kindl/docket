@@ -326,6 +326,10 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
       category: 'ready',
     });
 
+    // A task that is Ready already takes no second move.
+    const again = await agent.use('move_task', { task: 'HARB-2', ...example('"to"') });
+    expect(again.data.error.code).toBe('not_allowed');
+
     await done(agent, 'update_task', { task: 'HARB-1', changes: { milestone: 1 } });
     const joined = await done(agent, 'find', example('"filter": {"milestones"'));
     expect(joined.tasks.map(({ id }) => id)).toEqual(['HARB-1', 'HARB-2', 'HARB-3']);
@@ -333,6 +337,12 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
     const early = await agent.use('start_task', { task: 'HARB-3' });
     expect(early.data.error.code).toBe('not_startable');
     expect([...sent].toSorted()).toEqual(examples().toSorted());
+
+    // The check of a plan names the project, so it also finds the tasks of an archived one.
+    await done(agent, 'save_project', { project: 'HARB', archived: true });
+    const archived = await done(agent, 'find', example('"filter": {"milestones"'));
+    expect(archived.tasks).toHaveLength(3);
+    expect(archived).toMatchObject({ cursor: null });
   });
 });
 
