@@ -70,7 +70,10 @@ const isSame = (milestone: RoadmapMilestone, when: When): boolean =>
 /** A milestone that is shown in its new place before the server has said it. */
 interface Placed {
   when: When;
-  /** As for the cards of a board: a newer answer of the server says where the milestone is. */
+  /**
+   * Set when the request is done: the time of the roadmap before its answer. A newer one says where
+   * the milestone is.
+   */
   until?: number;
 }
 
@@ -352,11 +355,21 @@ interface Seen {
   width: number;
 }
 
-export function RoadmapView({ roadmap }: { roadmap: Roadmap }): JSX.Element {
+export function RoadmapView({
+  roadmap,
+  updatedAt,
+}: {
+  roadmap: Roadmap;
+  /** When the server gave this roadmap. */
+  updatedAt: number;
+}): JSX.Element {
   const scale = useScale();
   const { mutateAsync } = useMutation({
-    mutationFn: async ({ project, milestone, when }: Move) =>
-      send('PATCH', `/api/projects/${project}/milestones/${milestone}`, when),
+    mutationFn: async ({ project, milestone, when }: Move) => {
+      await send('PATCH', `/api/projects/${project}/milestones/${milestone}`, when);
+      // Before the page loads the roadmap again, which is a part of the mutation.
+      return updatedRef.current;
+    },
   });
   const areaRef = useRef<HTMLElement>(null);
   const [placed, setPlaced] = useState(() => new Map<number, Placed>());
@@ -368,20 +381,13 @@ export function RoadmapView({ roadmap }: { roadmap: Roadmap }): JSX.Element {
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
   const focusRef = useRef<number>(undefined);
-  const updatedRef = useRef(0);
-  const [version, setVersion] = useState(0);
-  const [answer, setAnswer] = useState(roadmap);
-  // Each new answer of the server has a number, to know which moves it has.
-  if (answer !== roadmap) {
-    setAnswer(roadmap);
-    setVersion(version + 1);
-  }
+  const updatedRef = useRef(updatedAt);
   useEffect(() => {
-    updatedRef.current = version;
-  }, [version]);
+    updatedRef.current = updatedAt;
+  }, [updatedAt]);
 
   const moves = new Map(
-    [...placed].filter(([, { until }]) => until === undefined || version <= until),
+    [...placed].filter(([, { until }]) => until === undefined || updatedAt <= until),
   );
   const shown = place(held ?? roadmap, moves);
   const { range, today, rows } = shown;
@@ -454,21 +460,30 @@ export function RoadmapView({ roadmap }: { roadmap: Roadmap }): JSX.Element {
   ): Promise<Error | null> => {
     setProblem('');
     setAnnounced('');
-    setPlaced((old) => new Map(old).set(milestone, { when }));
+    const own: Placed = { when };
+    // A later move of the same milestone has its place, whichever answer comes first.
+    const settle = (next?: Placed): void => {
+      setPlaced((old) => {
+        if (old.get(milestone) !== own) {
+          return old;
+        }
+        const others = [...old].filter(([other]) => other !== milestone);
+        return new Map(next === undefined ? others : [...others, [milestone, next]]);
+      });
+    };
+    setPlaced((old) => new Map(old).set(milestone, own));
     try {
-      await mutateAsync({ project, milestone, when });
+      settle({ when, until: await mutateAsync({ project, milestone, when }) });
     } catch (error) {
-      setPlaced((old) => new Map([...old].filter(([other]) => other !== milestone)));
+      settle();
       return error instanceof Error ? error : new Error('Docket does not answer.');
     }
-    const until = updatedRef.current;
-    setPlaced((old) => new Map(old).set(milestone, { when, until }));
     setAnnounced(`${name} moved to ${nameOf(when)}`);
     return null;
   };
 
   const find = (number: unknown): { project: string; milestone: RoadmapMilestone } | undefined => {
-    for (const { project, milestones } of roadmap.rows) {
+    for (const { project, milestones } of place(roadmap, moves).rows) {
       const milestone = milestones.find((other) => other.milestone === number);
       if (milestone !== undefined) {
         return { project: project.key, milestone };
@@ -665,7 +680,7 @@ interface Move {
 }
 
 export function RoadmapPage(): JSX.Element {
-  const { data, error } = useQuery(queries.roadmap);
+  const { data, error, dataUpdatedAt } = useQuery(queries.roadmap);
   return (
     <>
       <title>Roadmap · Docket</title>
@@ -674,7 +689,11 @@ export function RoadmapPage(): JSX.Element {
         <span className="space" />
         <ScaleLinks />
       </header>
-      {data === undefined ? <Pending error={error} /> : <RoadmapView roadmap={data} />}
+      {data === undefined ? (
+        <Pending error={error} />
+      ) : (
+        <RoadmapView roadmap={data} updatedAt={dataUpdatedAt} />
+      )}
     </>
   );
 }

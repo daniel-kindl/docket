@@ -28,6 +28,7 @@ export const MILESTONE_KEYS = [`milestones.state = 'reached'`, ...TIME_KEYS];
 export const MILESTONE_ORDER = MILESTONE_KEYS.join(', ');
 
 const QUARTER_ENDS = ['03-31', '06-30', '09-30', '12-31'];
+const FIRST_QUARTER = 1 * 4;
 const LAST_QUARTER = 9999 * 4 + 3;
 
 /**
@@ -38,7 +39,7 @@ export function rangeOf(days: string[]): Period {
   const quarters = days.map(
     (day) => Number(day.slice(0, 4)) * 4 + Math.floor((Number(day.slice(5, 7)) - 1) / 3),
   );
-  const first = Math.max(Math.min(...quarters) - 1, 0);
+  const first = Math.max(Math.min(...quarters) - 1, FIRST_QUARTER);
   const last = Math.min(Math.max(...quarters) + 3, LAST_QUARTER);
   const year = (quarter: number): string => String(Math.floor(quarter / 4)).padStart(4, '0');
   const month = String((first % 4) * 3 + 1).padStart(2, '0');

@@ -59,7 +59,7 @@ function ViewBoard({ view }: { view: ViewData }): JSX.Element {
 export function ViewPage({ number }: { number: string }): JSX.Element {
   const [limit, setLimit] = useState(FIRST_TASKS);
   const sort = sortIn(useSearch());
-  const { data, error } = useQuery({
+  const { data, error, dataUpdatedAt } = useQuery({
     ...queries.view(number, limit, sort),
     // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
@@ -75,7 +75,7 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
     return (
       <>
         <Head view={data} />
-        <RoadmapView roadmap={data} />
+        <RoadmapView roadmap={data} updatedAt={dataUpdatedAt} />
       </>
     );
   }
