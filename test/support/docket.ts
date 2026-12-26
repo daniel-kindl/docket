@@ -265,7 +265,8 @@ export class Docket {
         `--volume=${this.folder}:${this.folder}`,
         // The folder of the test belongs to the user who runs it, and the image has another one.
         `--user=${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
-        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id'] : []),
+        // Podman alone gives a read-only container a folder for temporary files.
+        ...(CONTAINER_CLI === 'podman' ? ['--userns=keep-id', '--read-only-tmpfs=false'] : []),
         ...containerArgs,
         // The image refuses the clock of the tests in production.
         ...Object.entries({ ...env, NODE_ENV: 'test' }).map((pair) => `--env=${pair.join('=')}`),

@@ -826,6 +826,8 @@ export function openDatabase(path: string): Db {
   // Overwrites what is deleted (SPEC.md, R-006).
   db.pragma('secure_delete = ON');
   db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
+  // The container has no folder for temporary files, and a large change needs one otherwise.
+  db.pragma('temp_store = MEMORY');
   // For an order by title that ignores diacritics and capital letters, as the search does.
   db.function('title_key', { deterministic: true }, (title) =>
     String(title).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(),
