@@ -110,6 +110,9 @@ function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
       <NavLink href="/roadmap" onClick={onClick}>
         Roadmap
       </NavLink>
+      <NavLink href="/calendar" onClick={onClick}>
+        Calendar
+      </NavLink>
       <NavLink href="/search" onClick={onClick}>
         Search
       </NavLink>
