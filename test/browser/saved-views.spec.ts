@@ -94,6 +94,8 @@ test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, d
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(`${docket.origin}/views/1`);
   await expect(page.getByRole('heading', { name: 'High tasks' })).toBeVisible();
+  // R-067: the creator is shown for each kind.
+  await expect(main(page).locator('header')).toContainText('Owner');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('High one');
   await expect(main(page)).toContainText('1 task');
