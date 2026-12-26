@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { CONTAINER_CLI, Docket, PASSWORD } from '../support/docket.ts';
+import { Agent, CONTAINER_CLI, Docket, PASSWORD } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
 
 const IMAGE = process.env['DOCKET_TEST_IMAGE'] ?? '';
@@ -150,4 +150,17 @@ it('AC-061: a full disk keeps the old copy and shows the failure', async () => {
   await owner.task('HARB', 'After the failure');
   expect(readdirSync(join(docket.data, 'files'))).not.toHaveLength(0);
   expect(readFileSync(join(docket.data, 'docket.db')).length).toBeGreaterThan(0);
+});
+
+it('AC-060: saves a large change without a folder for temporary files', async () => {
+  docket = await Docket.start();
+  const owner = await docket.login();
+  await owner.project('Harbor', 'HARB');
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const tasks = Array.from({ length: 50 }, (_, index) => ({
+    project: 'HARB',
+    title: `Read tide ${index}`,
+    description: 'The harbor master writes down the height of the water. '.repeat(100),
+  }));
+  expect((await agent.use('create_tasks', { tasks })).data.tasks).toHaveLength(50);
 });
