@@ -31,9 +31,18 @@ export function useMoves<Key, Move>(
   useEffect(() => {
     updatedRef.current = updatedAt;
   }, [updatedAt]);
+  /** The last request for each key. */
+  const lastRef = useRef(new Map<Key, Promise<void>>());
   const { mutateAsync } = useMutation({
-    mutationFn: async (move: Move) => {
-      await request(move);
+    mutationFn: async ({ key, move }: { key: Key; move: Move }) => {
+      // One after the other, or an earlier move that arrives late undoes a later one.
+      const before = lastRef.current.get(key);
+      const own = (async () => {
+        await before?.catch(() => undefined);
+        await request(move);
+      })();
+      lastRef.current.set(key, own);
+      await own;
       // Before the page loads its data again, which is a part of the mutation.
       return updatedRef.current;
     },
@@ -57,7 +66,7 @@ export function useMoves<Key, Move>(
     setPlaced((old) => new Map(old).set(key, own));
     let error: Error | null = null;
     try {
-      settle({ move, until: await mutateAsync(move) });
+      settle({ move, until: await mutateAsync({ key, move }) });
     } catch (problem) {
       settle();
       error = problem instanceof Error ? problem : new Error('Docket does not answer.');

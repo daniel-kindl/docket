@@ -383,11 +383,7 @@ for (const [name, link] of [
   });
 }
 
-test('the server gets the moves of one entry in their order', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('the server gets the moves of one entry in their order', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '2027-01-06');
   await open(page, docket);
   const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
