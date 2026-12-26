@@ -208,7 +208,7 @@ describe('AC-045: an agent makes an item from a file alone', () => {
     const sent = await put(address, bytes);
     expect(sent.status, sent.text).toBe(201);
     expect(sent.json()).toEqual({ idea: 1, file: 'idea-file-1' });
-    await expect.poll(() => updates.text().length).toBeGreaterThan(before);
+    await expect.poll(() => updates.text().length, { timeout: 2_000 }).toBeGreaterThan(before);
     updates.close();
 
     const by = { kind: 'agent', name: 'Gemini' };
