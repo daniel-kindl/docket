@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links and files from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
+Docket is in development. This version has workspaces and projects, each with its own statuses, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links with the titles of their pages and files from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
 
 ## Install it on a home server
 
@@ -126,6 +126,12 @@ Open <http://localhost:8420>, log in and create a project. Then create a key for
 The image sets `DOCKET_DATA` to `/data` and `DOCKET_LISTEN` to `0.0.0.0:8420`. Its time zone is UTC until you set one. Put the files for ntfy and GitHub into `secrets`, with read access for `user` only.
 
 A message has only the task ID and a link to the first HTTPS address of `DOCKET_ORIGINS`, which must list one. Anyone who knows the topic can read it, so use a long random one. Docket reads the file when it starts.
+
+## What Docket connects to
+
+Docket makes outgoing connections to GitHub, to the ntfy address and to the pages that you link in the Dump. It reads each linked page once, to show its title.
+
+The reading of a page is limited, because the address can lead anywhere. Docket connects only to public addresses, over `http` or `https` on the standard ports, follows at most 3 redirects and stops after 5 seconds or 1 MB. It sends no cookies and nothing about you, and it uses no proxy. So a link to a computer in your home or Tailscale network gets no title. A device that has a public IPv6 address counts as public. The site of the page sees the public address of your server.
 
 ## Connect GitHub
 
