@@ -83,10 +83,18 @@ function startServer(): void {
   notifier.wake();
   const files = new FileStore(config.files);
   const ideaFiles = new FileStore(config.ideaFiles);
-  const rules = new Rules(db, now, files, ideaFiles, new TimeLog(db, config.days), config.days, () => {
-    notifier.wake();
-    live.changed();
-  });
+  const rules = new Rules(
+    db,
+    now,
+    files,
+    ideaFiles,
+    new TimeLog(db, config.days),
+    config.days,
+    () => {
+      notifier.wake();
+      live.changed();
+    },
+  );
   files.clean(rules.listImageNumbers());
   ideaFiles.clean(rules.ideas.listFileNumbers());
   const github = new GitHub(config.github, now, (problem) => {
@@ -96,7 +104,14 @@ function startServer(): void {
     }
     live.changed();
   });
-  const backup = new Backup(db, { images: files, idea_files: ideaFiles }, config, now, log, live.changed);
+  const backup = new Backup(
+    db,
+    { images: files, idea_files: ideaFiles },
+    config,
+    now,
+    log,
+    live.changed,
+  );
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
     version: readVersion(),

@@ -128,3 +128,12 @@ export function actorName(actor: Actor): string {
       return actor.name ?? '';
   }
 }
+
+/** A size in bytes, with the units of the limits: 1 kB is 1,000 bytes. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1_000) {
+    return `${bytes}\u00a0B`;
+  }
+  const [size, unit] = bytes < 999_950 ? [bytes / 1_000, 'kB'] : [bytes / 1_000_000, 'MB'];
+  return `${Math.round(size * 10) / 10}\u00a0${unit}`;
+}

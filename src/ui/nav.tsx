@@ -272,9 +272,8 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         {(close) => (
           <IdeaForm
             close={close}
-            onDone={(number) => {
+            onSaved={(number) => {
               setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
-              close();
             }}
           />
         )}

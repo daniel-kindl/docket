@@ -2064,7 +2064,8 @@ export class Rules {
     claim: number | null = null,
   ): number {
     const store = (at: string, keep: (number: number) => void): number => {
-      this.findRow(task);      if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
+      this.findRow(task);
+      if (doer.kind === 'agent' && this.isRevoked(doer.key)) {
         throw new Refusal('not_found', 'This address does not work any more.', '', task);
       }
       const { lastInsertRowid } = this.db

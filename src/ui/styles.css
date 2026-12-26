@@ -956,6 +956,23 @@ input[type='search']::-webkit-search-cancel-button {
   min-width: 72px;
 }
 
+.chosen,
+.attached {
+  width: 100%;
+}
+
+.chosen .row,
+.attached .row {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-inline: 0;
+}
+
+.chosen .wide,
+.attached .wide {
+  flex-basis: 160px;
+}
+
 .row .wide {
   flex: 1;
   min-width: 0;

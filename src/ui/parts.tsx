@@ -4,7 +4,6 @@ import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Actor,
-  Image,
   LinkedTask,
   OwnerAction,
   OwnerForm,
@@ -464,26 +463,65 @@ export function PullRequests({ pulls }: { pulls: PullRequest[] }): JSX.Element |
   );
 }
 
-/** The images of a task. A click opens the original. */
-export function Images({
+/** Asks first, and then deletes a part of a task or of an item. */
+export function DeletePart({
+  path,
+  label,
+  name,
+}: {
+  path: string;
+  label: string;
+  name: string;
+}): JSX.Element {
+  return (
+    <DialogButton label="Delete" name={`${label} ${name}`} title={`${label} ${name}`}>
+      {(close) => (
+        <SendForm
+          method="DELETE"
+          path={path}
+          label={label}
+          tone="danger"
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={close}
+        />
+      )}
+    </DialogButton>
+  );
+}
+
+/** An image of a task or of an item. */
+interface Shown {
+  file: number;
+  name: string;
+  preview: boolean;
+  width: number | null;
+  height: number | null;
+}
+
+/** The images of a task or an item. A click opens the original. */
+export function Images<One extends Shown>({
   images,
+  path = '/api/files',
   children,
 }: {
-  images: Image[];
+  images: One[];
+  /** Where their originals and previews are. */
+  path?: string;
   /** What comes below an image. */
-  children?: (image: Image) => ReactNode;
+  children?: (image: One) => ReactNode;
 }): JSX.Element | null {
   return images.length === 0 ? null : (
     <ul className="images" aria-label="Images">
       {images.map((image) => (
         <li key={image.file}>
-          <a href={`/api/files/${image.file}`} target="_blank" rel="noopener noreferrer">
+          <a href={`${path}/${image.file}`} target="_blank" rel="noopener noreferrer">
             {image.preview ? (
               <img
-                src={`/api/files/${image.file}/preview`}
+                src={`${path}/${image.file}/preview`}
                 alt={image.name}
-                width={image.width}
-                height={image.height}
+                width={image.width ?? undefined}
+                height={image.height ?? undefined}
                 loading="lazy"
               />
             ) : (
