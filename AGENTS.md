@@ -26,13 +26,14 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/rules.ts`                    | Each change of a task, in a transaction                                                                                       |
 | `src/server/projects.ts`                 | Workspaces and projects, a part of the rules                                                                                  |
 | `src/server/statuses.ts`                 | The statuses of a project, a part of the rules                                                                                |
+| `src/server/milestones.ts`               | The milestones of a project and their progress, a part of the rules                                                           |
 | `src/server/views.ts`                    | The saved views, a part of the rules                                                                                          |
 | `src/server/ideas.ts`                    | The Dump, a part of the rules                                                                                                 |
 | `src/server/content.ts`                  | What an edit does to a checklist, values as text, cycles of blockers                                                          |
 | `src/server/view.ts`                     | What a page shows about a task                                                                                                |
 | `src/server/board.ts`                    | A board: its columns, its cards in their order and where each card can go                                                     |
 | `src/server/order.ts`                    | The order of work and the open blockers, as SQL                                                                               |
-| `src/server/find.ts`                     | The filter, the sort of tasks, and the text search of tasks and items, as SQL                                                 |
+| `src/server/find.ts`                     | The filter, the sort of tasks, and the text search of tasks, milestones and items, as SQL                                     |
 | `src/server/mcp.ts`, `web.ts`            | The two interfaces. No rules for tasks                                                                                        |
 | `src/server/images.ts`                   | The files of task images and of Dump items: receive, check, preview, delete                                                   |
 | `src/server/titles.ts`                   | The titles of linked pages: what waits, and the one reader in the background                                                  |
