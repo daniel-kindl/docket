@@ -76,11 +76,6 @@ export function IdeaForm({
       }
       return isComplete;
     },
-    onSuccess: (isComplete) => {
-      if (isComplete && !isLateRef.current) {
-        close();
-      }
-    },
   });
   const addFiles = (files: File[]): void => {
     isLateRef.current ||= isPending;
@@ -94,7 +89,17 @@ export function IdeaForm({
       onSubmit={(event) => {
         event.preventDefault();
         isLateRef.current = false;
-        mutate({ text: content, files: chosen });
+        mutate(
+          { text: content, files: chosen },
+          {
+            // This does not run when the owner closed this form, so a form after it stays open.
+            onSuccess: (isComplete) => {
+              if (isComplete && !isLateRef.current) {
+                close();
+              }
+            },
+          },
+        );
       }}
       onPaste={(event) => {
         const files = pastedFiles(event.clipboardData);
