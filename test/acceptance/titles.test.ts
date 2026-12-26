@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent } from '../support/docket.ts';
-import { html, paths, type Handler } from '../support/pages.ts';
+import { certificate, html, paths, type Certificate, type Handler } from '../support/pages.ts';
 import { ok, World, type Idea } from '../support/titles.ts';
 
 const PUBLIC = '11.0.0.1';
@@ -378,16 +378,24 @@ describe('R-059, R-068: the log and the database of the reads', () => {
 
 describe('the upgrade and the settings', () => {
   it('reads the links of a database of version 14, and leaves its items as they were', async () => {
+    // The links of the fixture are HTTPS addresses.
+    let trusted: Certificate | undefined;
     world = await World.start(
       async (pages) => {
-        await pages.name(
-          'example.com',
-          PUBLIC,
+        pages.names['example.com'] = [PUBLIC];
+        trusted = certificate(pages.folder, 'trusted', 'DNS:example.com');
+        await pages.site(
+          `${PUBLIC} 443`,
           paths({ '/bells': html('Bells'), '/tides': html('Tides'), '/old-map': html('Old map') }),
+          trusted,
         );
         // example.org has no answer: its link stays without a title.
       },
-      { database: 'version-14.sql' },
+      (pages) => ({
+        database: 'version-14.sql',
+        env: { NODE_EXTRA_CA_CERTS: trusted?.file ?? '' },
+        containerArgs: [`--volume=${pages.folder}:${pages.folder}`],
+      }),
     );
     await world.read(1, 2);
     await world.read(3, 1);
@@ -408,7 +416,6 @@ describe('the upgrade and the settings', () => {
 
   it('C-005: does not start with a pretended internet in production', async () => {
     world = await World.start();
-    await world.docket.crash();
     const result = spawnSync(
       process.execPath,
       [join(import.meta.dirname, '../../dist/server/main.js'), 'serve'],
