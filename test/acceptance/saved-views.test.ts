@@ -1115,6 +1115,49 @@ describe('a database of version 10', () => {
   });
 });
 
+describe('a database of version 11', () => {
+  it('opens with its data and keeps its views', async () => {
+    await open({ database: 'version-11.sql' });
+    const before = new Database(':memory:');
+    before.pragma('foreign_keys = OFF');
+    before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-11.sql'), 'utf8'));
+    const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    const tables = before
+      .prepare<[], string>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
+      )
+      .pluck()
+      .all();
+    expect(tables).toContain('views');
+    for (const table of tables) {
+      const columns = before
+        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
+        .pluck()
+        .all(table)
+        .map((column) => `"${column}"`)
+        .join(', ');
+      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
+      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
+    }
+    expect(after.pragma('foreign_key_check')).toEqual([]);
+    expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
+    before.close();
+    after.close();
+
+    const listed = await listProjects();
+    expect(listed.map(({ name }) => name)).toEqual([
+      'Urgent everywhere',
+      'Harbor by due',
+      'Údržba',
+      'All tasks',
+      'Two boards',
+    ]);
+    expect(await shown(2)).not.toEqual([]);
+    expect(cards((await page(1)).columns)).toEqual(['HARB-1']);
+  });
+});
+
 describe('R-067: a filter that is sent back keeps its key', () => {
   it('after the key was renamed and another key has its old name', async () => {
     await structure();
