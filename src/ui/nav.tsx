@@ -217,6 +217,8 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   if (saved !== undefined && saved.path !== path) {
     setSaved(undefined);
   }
+  /** Files of an idea that the server refused after the owner closed the dialog. */
+  const [refused, setRefused] = useState<{ key: number; text: string }[]>([]);
   const withLogout = data?.login === true;
   return (
     <div className="shell">
@@ -275,10 +277,31 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             onSaved={(number) => {
               setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
             }}
+            onRefused={(text) => {
+              setRefused((before) => [...before, { key: (before.at(-1)?.key ?? 0) + 1, text }]);
+            }}
           />
         )}
       </Dialog>
       <main>
+        {refused.length > 0 && (
+          <div className="top" role="alert">
+            <div className="wide danger">
+              {refused.map(({ key, text }) => (
+                <p key={key}>{text}</p>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setRefused([]);
+              }}
+            >
+              Close
+            </button>
+          </div>
+        )}
         <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
       </main>
     </div>

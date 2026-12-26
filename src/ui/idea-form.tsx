@@ -1,7 +1,7 @@
 // The one form of a new item of the Dump (SPEC.md, R-045). What the owner writes stays in the
 // browser until the server has it. Chosen files do not survive a reload.
 import { useMutation } from '@tanstack/react-query';
-import { createContext, useRef, useState, type JSX } from 'react';
+import { createContext, useEffect, useRef, useState, type JSX } from 'react';
 import { send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
@@ -26,10 +26,13 @@ interface Chosen {
 export function IdeaForm({
   close,
   onSaved,
+  onRefused,
 }: {
   close: () => void;
   /** Runs when the item exists. */
   onSaved: (number: number) => void;
+  /** Runs for a file that is refused after the owner closed the form. */
+  onRefused: (problem: string) => void;
 }): JSX.Element {
   const [content, setContent] = useState(() => localStorage.getItem(DRAFT) ?? '');
   const [chosen, setChosen] = useState<Chosen[]>([]);
@@ -37,6 +40,13 @@ export function IdeaForm({
   const keyRef = useRef(0);
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
+  const isOpenRef = useRef(false);
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, []);
   const takeOut = (key: number): void => {
     setChosen((before) => before.filter((one) => one.key !== key));
   };
@@ -71,7 +81,13 @@ export function IdeaForm({
         } catch (refused) {
           isComplete = false;
           const problem = refused instanceof Error ? refused.message : 'It was not saved.';
-          setChosen((before) => before.map((one) => (one.key === key ? { ...one, problem } : one)));
+          if (isOpenRef.current) {
+            setChosen((before) =>
+              before.map((one) => (one.key === key ? { ...one, problem } : one)),
+            );
+          } else {
+            onRefused(`${file.name}: ${problem}`);
+          }
         }
       }
       return isComplete;
