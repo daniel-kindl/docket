@@ -618,6 +618,8 @@ interface ToolData {
   left_out: string[];
   stale: { id: string }[];
   stale_total: number;
+  /** The found tasks of `find`. */
+  total: number;
   next: string;
   error: { code: string; message: string; next: string; current?: unknown };
 }
