@@ -75,14 +75,20 @@ function makers(answer: unknown, place = ''): [string, Who][] {
   ];
 }
 
+/** There is at least one such thing, and each names this actor. */
+function expectEach(found: [string, Who][], key: string, actor: Who): void {
+  const own = found.filter(([other]) => other === key).map(([, named]) => named);
+  expect(own.length, key).toBeGreaterThan(0);
+  expect(own, key).toEqual(own.map(() => actor));
+}
+
 /** Each place has a thing of each maker, and names this maker for it. */
 function expectMakers(answer: unknown, places: string[]): void {
   const found = makers(answer);
   for (const place of places) {
-    const own = found.filter(([key]) => key.startsWith(`${place} `));
-    expect(new Map(own), place).toEqual(
-      new Map(NAMES.map((name) => [`${place} ${name}`, who(name)])),
-    );
+    for (const name of NAMES) {
+      expectEach(found, `${place} ${name}`, who(name));
+    }
   }
 }
 
@@ -117,13 +123,13 @@ describe('AC-067: what each kind of actor makes', () => {
 
   it('is right for all that agents and the owner add to an item', async () => {
     for (const answer of [await read('/api/ideas/1'), await call(codex, 'get_idea', { idea: 1 })]) {
-      const found = new Map(makers(answer));
+      const found = makers(answer);
       for (const name of ['Claude', 'Codex'] as const) {
         for (const place of ['files', 'tags', 'notes', 'tasks', 'projects', 'ideas']) {
-          expect(found.get(`${place} ${name}`), `${place} ${name}`).toEqual(who(name));
+          expectEach(found, `${place} ${name}`, who(name));
         }
       }
-      expect(found.get('tasks Owner')).toEqual(who('Owner'));
+      expectEach(found, 'tasks Owner', who('Owner'));
     }
   });
 
@@ -283,10 +289,26 @@ it('AC-067: a comment has the number of the claim that it was made in, or none',
 });
 
 it('AC-067: old actions keep their actor and show the new name of a renamed, revoked key', async () => {
+  const created = { created_by: [{ kind: 'agent', name: 'Codex' }] };
+  const input = { name: 'Of one key', scope: 'all', layout: 'list', filter: created };
+  const { view } = (await call(claude, 'save_view', input)) as { view: number };
+  const { filter } = (await read(`/api/views/${view}`)) as { filter: Record<string, unknown> };
+  const selected = async (): Promise<string[][]> => {
+    const answers = [await read(`/api/views/${view}`), await call(claude, 'find', { filter })];
+    return answers.map((answer) =>
+      (answer as { tasks: { id: string }[] }).tasks.map(({ id }) => id),
+    );
+  };
+  const before = await selected();
+  expect(before[0]?.length).toBeGreaterThan(0);
+  expect(before[1]).toEqual(before[0]);
   await web('PATCH', '/api/keys/2', { name: 'Harbor robot' });
   await web('POST', '/api/keys/2/revoke');
-  // Another key gets the first name.
-  await owner.key('Codex');
+  // Another key gets the first name, and makes a task too.
+  const other = await Agent.connect(docket, (await owner.key('Codex')).key);
+  await call(other, 'create_tasks', { tasks: [{ project: 'HARB', title: 'Of another key' }] });
+  await other.close();
+  expect(await selected()).toEqual(before);
   const now = { kind: 'agent', name: 'Harbor robot' };
   const answers = [
     [await read('/api/projects'), ['workspaces']],
@@ -305,11 +327,11 @@ it('AC-067: old actions keep their actor and show the new name of a renamed, rev
     ],
   ] as const;
   for (const [answer, places] of answers) {
-    const found = new Map(makers(answer));
+    const found = makers(answer);
     for (const place of places) {
-      expect(found.get(`${place} Codex`), place).toEqual(now);
+      expectEach(found, `${place} Codex`, now);
       if (place !== '') {
-        expect(found.get(`${place} Claude`), place).toEqual(who('Claude'));
+        expectEach(found, `${place} Claude`, who('Claude'));
       }
     }
   }
