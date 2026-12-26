@@ -178,6 +178,16 @@ describe('R-047: the size and the number of files', () => {
     expect(stored()).toEqual([]);
   });
 
+  it('takes a file of which the length is not announced', async () => {
+    const [outgoing, status] = begin('/api/ideas/files?name=a.pdf', {
+      'transfer-encoding': 'chunked',
+    });
+    outgoing.write(PDF.subarray(0, 5));
+    outgoing.end(PDF.subarray(5));
+    expect(await status).toBe(201);
+    expect((await download(1)).bytes.equals(PDF)).toBe(true);
+  });
+
   it('keeps nothing of an upload that breaks off', async () => {
     const number = await add('Broken off');
     for (const path of ['/api/ideas/files?name=a.bin', `/api/ideas/${number}/files?name=a.bin`]) {
