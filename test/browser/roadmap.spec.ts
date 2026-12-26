@@ -593,6 +593,44 @@ test('a second move counts while the first one waits for its answer', async ({
   await expect(announced(page, 'Quay moved to Later')).toBeAttached();
 });
 
+test('a refusal of a move that a later one replaced stays silent', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await expect(card(page, 'Quay')).toBeVisible();
+  const first = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  await page.route(CHANGE, async (route) => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length > 1) {
+      await route.continue();
+      return;
+    }
+    await first.promise;
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'conflict', message: 'The first move is refused.' } }),
+    });
+  });
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
+  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
+  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
+  expect(sent).toEqual([{ horizon: 'now' }, { horizon: 'next' }]);
+  const refused = page.waitForResponse((response) => response.status() === 409);
+  first.resolve(undefined);
+  await (await refused).finished();
+  // The page has handled the refusal when it shows a later change.
+  await agent.use('save_milestone', { milestone: number, name: 'Long quay' });
+  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Long quay']);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
+});
+
 test('a project without a milestone has a row with its name', async ({ page, docket, agent }) => {
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
