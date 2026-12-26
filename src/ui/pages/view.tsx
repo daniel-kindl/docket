@@ -63,8 +63,9 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
   const search = useSearch();
   const [path] = useLocation();
   const sort = sortIn(search);
+  const address = calendarIn(search);
   const { data, error, dataUpdatedAt } = useQuery({
-    ...queries.view(number, limit, { ...sort, ...calendarIn(search) }),
+    ...queries.view(number, limit, { ...sort, ...address }),
     // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
   });
@@ -75,7 +76,7 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
       <>
         <Pending error={error} />
         {/* The address can name a date that does not exist. */}
-        {isRefused && error.status === 400 && (
+        {isRefused && error.status === 400 && Object.keys(address).length > 0 && (
           <Link href={path} className="button">
             Today
           </Link>

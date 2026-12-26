@@ -86,7 +86,7 @@ export function readDue(
   return db
     .prepare<(string | number)[], TaskRow>(
       `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day
-       FROM tasks INDEXED BY tasks_by_due
+       FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
@@ -114,7 +114,7 @@ export function readCompleted(
   return db
     .prepare<(string | number)[], TaskRow>(
       `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day
-       FROM tasks INDEXED BY tasks_by_completion
+       FROM tasks
        WHERE tasks.category = 'completed' AND tasks.since >= ? AND tasks.since < ?
          AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
