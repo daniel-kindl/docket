@@ -92,7 +92,11 @@ describe('AC-030: when the token does not work', () => {
     const other = await owner.task('HARB', 'Without a pull request');
     const { claim_id: claim } = (await claude.use('start_task', { task: other })).data;
     const link = { claim_id: claim, pull_requests: [address(FIRST)] };
-    expect(code(await claude.use('submit_for_review', link))).toBe('github_unavailable');
+    const refused = await claude.use('submit_for_review', link);
+    expect(code(refused)).toBe('github_unavailable');
+    // Only the owner can change a token, and the rest passes with time.
+    const isToken = problem === 'missing' || problem === 'invalid';
+    expect(refused.data.error.next).toContain(isToken ? 'who can give Docket a token' : 'minutes');
     const edit = { changes: { pull_requests: [address(SECOND)] } };
     expect((await owner.send('PATCH', `/api/tasks/${other}`, edit)).status).toBe(503);
     expect(code(await submit(claude, claim))).toBe('ok');

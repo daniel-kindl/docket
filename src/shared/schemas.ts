@@ -539,7 +539,14 @@ const creator = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('system') }),
 ]);
 
-const milestoneChoice = z.union([milestoneNumber, z.literal('none')]);
+const milestoneChoice = z.union([
+  // Without `abort`, the error for a wrong number does not name the other form.
+  z
+    .int({ abort: true })
+    .positive({ abort: true })
+    .describe('Number of a milestone, from list_projects'),
+  z.literal('none'),
+]);
 
 /** Which tasks a list has. All given fields hold, and the values of a list are alternatives. */
 const filter = z.strictObject({
