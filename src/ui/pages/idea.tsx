@@ -1,0 +1,277 @@
+// One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef, useState, type JSX } from 'react';
+import { Link } from 'wouter';
+import type { CurrentIdea, IdeaPage as Idea, IdeaVersion } from '../../shared/schemas.ts';
+import { ApiError, leave, queries, send } from '../api.ts';
+import { LinkRows, type LinkRow } from '../edit.tsx';
+import { IDEA_STATE_NAMES } from '../format.ts';
+import {
+  ActorLabel,
+  DialogButton,
+  Field,
+  FormEnd,
+  LinkedTasks,
+  Links,
+  Markdown,
+  Pending,
+  SendForm,
+  Time,
+} from '../parts.tsx';
+import { QuickTaskForm } from '../quick.tsx';
+
+const toRows = (idea: CurrentIdea): LinkRow[] =>
+  idea.links.map((link, index) => ({ ...link, row: `link-${index}` }));
+
+const toLinks = (rows: LinkRow[]): CurrentIdea['links'] =>
+  rows.map(({ url, label }) => ({ url, label }));
+
+const isSame = (one: unknown, other: unknown): boolean =>
+  JSON.stringify(one) === JSON.stringify(other);
+
+const linkLines = (links: CurrentIdea['links']): string =>
+  links.map(({ url, label }) => (label === '' ? url : `${label}: ${url}`)).join('\n');
+
+/** An edit sends what the owner changed. A refused one keeps it and shows what is there now. */
+function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Element {
+  // The page can load the item again while the owner writes. The form stays as it is.
+  const [base, setBase] = useState<CurrentIdea>(() => idea);
+  const [text, setText] = useState(idea.text);
+  const [links, setLinks] = useState(() => toRows(idea));
+  const [current, setCurrent] = useState<Partial<CurrentIdea>>({});
+  const rowRef = useRef(0);
+  const newRow = (): string => `new-${++rowRef.current}`;
+
+  const hasText = text !== base.text;
+  const hasLinks = !isSame(toLinks(links), base.links);
+
+  /** Takes over what the owner did not change, and shows the rest next to it. */
+  const merge = (now: CurrentIdea): void => {
+    setCurrent({
+      ...(hasText ? { text: now.text } : {}),
+      ...(hasLinks ? { links: now.links } : {}),
+    });
+    setBase(now);
+    if (!hasText) {
+      setText(now.text);
+    }
+    if (!hasLinks) {
+      setLinks(toRows(now));
+    }
+  };
+
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (changes: object) =>
+      send('PATCH', `/api/ideas/${idea.number}`, { version: base.version, ...changes }),
+    onSuccess: close,
+    onError: (refused) => {
+      if (
+        refused instanceof ApiError &&
+        refused.current !== undefined &&
+        !('title' in refused.current)
+      ) {
+        merge(refused.current);
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (hasText || hasLinks) {
+          mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
+        } else {
+          close();
+        }
+      }}
+    >
+      <Field label="Text" name="text">
+        <textarea
+          name="text"
+          rows={8}
+          value={text}
+          onChange={({ target }) => {
+            setText(target.value);
+          }}
+        />
+      </Field>
+      <LinkRows links={links} onChange={setLinks} newRow={newRow} />
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close}>
+        <dl className="values">
+          {current.text !== undefined && (
+            <>
+              <dt>Current text</dt>
+              <dd>{current.text}</dd>
+            </>
+          )}
+          {current.links !== undefined && (
+            <>
+              <dt>Current links</dt>
+              <dd>{linkLines(current.links)}</dd>
+            </>
+          )}
+        </dl>
+      </FormEnd>
+    </form>
+  );
+}
+
+function MakeTask({ idea }: { idea: Idea }): JSX.Element {
+  const { data, error } = useQuery(queries.projects);
+  return (
+    <DialogButton label="Make a task" title="Make a task" className="button main">
+      {(close) => (
+        <QuickTaskForm
+          path={`/api/ideas/${idea.number}/task`}
+          title={idea.suggested_title}
+          data={data}
+          error={error}
+          close={close}
+          onDone={close}
+        />
+      )}
+    </DialogButton>
+  );
+}
+
+function ArchiveButton({
+  number,
+  action,
+}: {
+  number: number;
+  action: 'archive' | 'restore';
+}): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => send('POST', `/api/ideas/${number}/${action}`),
+  });
+  return (
+    <>
+      <button
+        type="button"
+        className="button"
+        disabled={isPending}
+        onClick={() => {
+          mutate();
+        }}
+      >
+        {action === 'archive' ? 'Archive' : 'Restore'}
+      </button>
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
+function Actions({ idea }: { idea: Idea }): JSX.Element {
+  const { number, actions } = idea;
+  return (
+    <>
+      {actions.map((action) => {
+        switch (action) {
+          case 'make_task':
+            return <MakeTask key={action} idea={idea} />;
+          case 'edit':
+            return (
+              <DialogButton key={action} label="Edit" title={`Edit Idea ${number}`}>
+                {(close) => <EditForm idea={idea} close={close} />}
+              </DialogButton>
+            );
+          case 'archive':
+          case 'restore':
+            return <ArchiveButton key={action} number={number} action={action} />;
+          case 'delete':
+            return (
+              <DialogButton key={action} label="Delete" title={`Delete Idea ${number}`}>
+                {(close) => (
+                  <SendForm
+                    method="DELETE"
+                    path={`/api/ideas/${number}`}
+                    label="Delete idea"
+                    tone="danger"
+                    cancelLabel="Back"
+                    onCancel={close}
+                    onDone={() => {
+                      leave(`/dump/${number}`, '/dump');
+                    }}
+                  />
+                )}
+              </DialogButton>
+            );
+        }
+      })}
+    </>
+  );
+}
+
+function Versions({ versions }: { versions: IdeaVersion[] }): JSX.Element {
+  return (
+    <section>
+      <h2>Earlier versions</h2>
+      {versions.map(({ version, text, links, by, at }) => (
+        <details key={version}>
+          <summary>
+            <span className="entry">
+              <span>Version {version}</span>
+              <ActorLabel actor={by} />
+              <span className="muted">
+                <Time at={at} />
+              </span>
+            </span>
+          </summary>
+          <dl className="values">
+            {text !== '' && (
+              <>
+                <dt>Text</dt>
+                <dd>{text}</dd>
+              </>
+            )}
+            {links.length > 0 && (
+              <>
+                <dt>Links</dt>
+                <dd>{linkLines(links)}</dd>
+              </>
+            )}
+          </dl>
+        </details>
+      ))}
+    </section>
+  );
+}
+
+export function IdeaPage({ number }: { number: string }): JSX.Element {
+  const { data: idea, error } = useQuery(queries.idea(number));
+  // An item that was deleted a moment ago is still in the memory of the page.
+  if (idea === undefined || (error instanceof ApiError && error.status === 404)) {
+    return <Pending error={error} />;
+  }
+  return (
+    <>
+      <title>{`Idea ${idea.number} · Docket`}</title>
+      <header className="top">
+        <Link href="/dump">Dump</Link>
+        <h1>Idea {idea.number}</h1>
+        <span className="muted">{IDEA_STATE_NAMES[idea.state]}</span>
+        <span className="space" />
+        <Actions idea={idea} />
+      </header>
+      <div className="content page">
+        {idea.text !== '' && <Markdown text={idea.text} />}
+        {idea.links.length > 0 && <Links links={idea.links} />}
+        <LinkedTasks title="Tasks" tasks={idea.tasks} />
+        {idea.versions.length > 0 && <Versions versions={idea.versions} />}
+        <span className="fact muted">
+          Created by <ActorLabel actor={idea.created_by} /> <Time at={idea.created_at} />
+        </span>
+        {idea.versions.length > 0 && (
+          <span className="fact muted">
+            Changed by <ActorLabel actor={idea.changed_by} /> <Time at={idea.changed_at} />
+          </span>
+        )}
+      </div>
+    </>
+  );
+}

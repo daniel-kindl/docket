@@ -170,6 +170,14 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['POST', '/api/keys'],
     ['PATCH', '/api/keys/1'],
     ['POST', '/api/keys/1/revoke'],
+    ['GET', '/api/ideas'],
+    ['POST', '/api/ideas'],
+    ['GET', '/api/ideas/1'],
+    ['PATCH', '/api/ideas/1'],
+    ['DELETE', '/api/ideas/1'],
+    ['POST', '/api/ideas/1/archive'],
+    ['POST', '/api/ideas/1/restore'],
+    ['POST', '/api/ideas/1/task'],
     ['GET', '/api/unknown'],
   ];
 
@@ -183,7 +191,15 @@ describe('AC-054 and AC-055 in part: the login', () => {
   });
 
   it('sends each page to the login without a session', async () => {
-    for (const path of ['/', '/projects/HARB', '/tasks/HARB-1', '/keys', '/unknown']) {
+    for (const path of [
+      '/',
+      '/projects/HARB',
+      '/tasks/HARB-1',
+      '/dump',
+      '/dump/1',
+      '/keys',
+      '/unknown',
+    ]) {
       const answer = await docket.call(path);
       expect(answer.status).toBe(302);
       expect(answer.headers['location']).toBe('/login');

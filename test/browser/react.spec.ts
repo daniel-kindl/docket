@@ -121,6 +121,24 @@ test('React has no warning on any page', async ({ page }) => {
       .click();
     await page.getByRole('dialog').getByRole('button', { name: 'three' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'moved to three' })).toBeVisible();
+    // The Dump with an item, its dialogs, and the task that was made from it.
+    await owner.post('/api/ideas', { content: 'same\nhttps://example.com/a' });
+    await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'changed' });
+    await owner.post('/api/ideas/1/task', { title: 'From it', project: 'HARB' });
+    await page.goto(`${docket.origin}/dump`);
+    await expect(page.locator('[data-idea]')).toHaveCount(1);
+    await page.goto(`${docket.origin}/dump/1`);
+    for (const name of ['Make a task', 'Edit', 'Delete']) {
+      await page.getByRole('main').getByRole('button', { name, exact: true }).click();
+      await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    await page.keyboard.press('Alt+i');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: /HARB-4/ }).click();
+    await expect(page.getByRole('link', { name: 'Idea 1' })).toBeVisible();
     // A page that is open when the server stops loses its live updates, which the browser logs.
     await page.goto('about:blank');
   } finally {

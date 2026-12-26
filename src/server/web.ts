@@ -395,6 +395,49 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_view', String(view));
     return gone(c, isGone);
   });
+  // The Dump. Only the owner has these addresses.
+
+  app.get('/api/ideas', (c) => {
+    const { state, limit } = readInput(webInputs.ideas, c.req.query());
+    return c.json(rules.ideas.list(state, limit));
+  });
+  app.post('/api/ideas', async (c) => {
+    const { content } = await readBody(c, webInputs.idea);
+    const number = rules.ideas.create(content.text, content.links);
+    ok('create_idea', String(number));
+    return c.json({ number }, 201);
+  });
+  app.get('/api/ideas/:number', (c) => c.json(rules.ideas.page(pathNumber(c))));
+  app.patch('/api/ideas/:number', async (c) => {
+    const number = pathNumber(c);
+    const version = rules.ideas.edit(number, await readBody(c, webInputs.ideaEdit));
+    ok('update_idea', String(number));
+    return c.json({ version });
+  });
+  app.post('/api/ideas/:number/archive', (c) => {
+    const number = pathNumber(c);
+    rules.ideas.setArchived(number, true);
+    ok('archive_idea', String(number));
+    return c.json({});
+  });
+  app.post('/api/ideas/:number/restore', (c) => {
+    const number = pathNumber(c);
+    rules.ideas.setArchived(number, false);
+    ok('restore_idea', String(number));
+    return c.json({});
+  });
+  app.delete('/api/ideas/:number', (c) => {
+    const number = pathNumber(c);
+    const isGone = rules.ideas.remove(number);
+    ok('delete_idea', String(number));
+    return gone(c, isGone);
+  });
+  app.post('/api/ideas/:number/task', async (c) => {
+    const number = pathNumber(c);
+    const task = rules.createTaskFromIdea(number, await readBody(c, webInputs.ideaTask));
+    ok('create_task', task.id, `idea-${number}`);
+    return c.json(task, 201);
+  });
   app.post('/api/workspaces', async (c) => {
     const { name } = await readBody(c, webInputs.workspace);
     const workspace = rules.projects.createWorkspace(name, { kind: 'owner' });
