@@ -383,6 +383,40 @@ for (const [name, link] of [
   });
 }
 
+test('a second move counts while the first one waits for its answer', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await open(page, docket);
+  const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  await page.route(MOVE, async (route) => {
+    sent.push((route.request().postDataJSON() as { date: unknown }).date);
+    const isFirst = sent.length === 1;
+    const response = await route.fetch();
+    if (isFirst) {
+      await held;
+    }
+    await route.fulfill({ response });
+  });
+  await expect(entry(page, 'HARB-1 Open')).toBeVisible();
+  // No answer of the server comes between the moves.
+  await page.route('**/api/calendar', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
+  await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(1);
+  await drag(page, 'HARB-1 Open', day(page, '6 Jan 2027'));
+  release(undefined);
+  await expect.poll(() => sent).toEqual(['2027-01-14', '2027-01-06']);
+  await expect(announced(page, 'HARB-1 moved to')).toBeAttached();
+  await expect(day(page, '6 Jan 2027').getByRole('listitem')).toHaveCount(1);
+  await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
+});
+
 test('the server gets the moves of one entry in their order', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '2027-01-06');
   await open(page, docket);
@@ -415,6 +449,41 @@ test('the server gets the moves of one entry in their order', async ({ page, doc
   await page.reload();
   await expect(day(page, '21 Jan 2027').getByRole('listitem')).toHaveCount(1);
   await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
+});
+
+test('a move waits for an earlier one, also after the page was left', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await open(page, docket);
+  const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  const done: unknown[] = [];
+  await page.route(MOVE, async (route) => {
+    const { date } = route.request().postDataJSON() as { date: unknown };
+    sent.push(date);
+    if (sent.length === 1) {
+      await held;
+    }
+    const response = await route.fetch();
+    done.push(date);
+    await route.fulfill({ response });
+  });
+  await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
+  await expect.poll(() => sent).toHaveLength(1);
+  await page.getByRole('link', { name: 'Roadmap', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Roadmap' })).toBeVisible();
+  await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+  await page.getByRole('button', { name: 'Move HARB-1' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  await dialog.getByLabel('Date').fill('2027-01-21');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  release(undefined);
+  await expect.poll(() => done).toEqual(['2027-01-14', '2027-01-21']);
+  await expect(dialog).toHaveCount(0);
+  await expect(day(page, '21 Jan 2027').getByRole('listitem')).toHaveCount(1);
 });
 
 test('a refusal of a move that a later one replaced says nothing', async ({
