@@ -842,3 +842,27 @@ describe('a database of version 15', () => {
     db.close();
   });
 });
+
+describe('a database of version 16', () => {
+  it('opens with the relations, the files and the versions, also of an agent', async () => {
+    await open({ database: 'version-16.sql' });
+    expect(await numbers()).toEqual([6, 5, 4, 2, 1]);
+    expect(await idea(6)).toMatchObject({
+      state: 'used',
+      version: 2,
+      text: 'Fog horn test at noon',
+      created_by: { kind: 'agent', name: 'Grok' },
+      versions: [{ version: 1, text: 'Fog horn test', by: { kind: 'agent', name: 'Grok' } }],
+      files: [{ file: 2, name: 'horn.txt', by: { kind: 'agent', name: 'Grok' } }],
+      tasks: [{ id: 'HARB-10' }],
+    });
+    expect(await idea(2)).toMatchObject({ tasks: [{ id: 'HARB-9' }] });
+    expect(await ok(owner.get('/api/tasks/HARB-10'))).toMatchObject({ ideas: [{ number: 6 }] });
+    expect(await add('After the upgrade')).toBe(7);
+    const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+    db.close();
+  });
+});
