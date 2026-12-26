@@ -294,6 +294,17 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
     expect((await page(number)).tags).toHaveLength(1);
   });
 
+  it('AC-048: keeps an archived item out of the Dump with a relation to a task', async () => {
+    const number = await add('Old');
+    const task = await owner.task('HARB', 'A task');
+    await ok(owner.post(`/api/ideas/${number}/archive`));
+    expect(await annotate({ idea: number, tasks: [task] })).toMatchObject({ state: 'archived' });
+    expect(await taskIdeas(task)).toEqual([number]);
+    expect(await ok(owner.get('/api/ideas'))).toMatchObject({ total: 0 });
+    await use('save_idea', { idea: number, archived: false });
+    expect((await page(number)).state).toBe('used');
+  });
+
   it('takes an archived project', async () => {
     const number = await add('One');
     await use('save_project', { project: 'HARB', archived: true });
@@ -385,9 +396,11 @@ describe('R-016: a repeated annotate_idea', () => {
     const number = await add('One');
     const input = { idea: number, note: 'Once', request_id: 'a-1' };
     const first = await annotate(input);
-    const entries = logged().length;
+    const annotations = (): unknown[] =>
+      logged().filter(({ action }) => action === 'annotate_idea');
+    await expect.poll(annotations, { timeout: 2_000 }).toHaveLength(1);
     expect(await annotate(input)).toEqual(first);
-    expect(logged()).toHaveLength(entries);
+    expect(annotations()).toHaveLength(1);
     const other = await refuse('annotate_idea', { ...input, note: 'Other' });
     expect(other.code).toBe('request_id_reused');
     expect((await page(number)).notes).toHaveLength(1);
@@ -774,7 +787,7 @@ describe('R-067, R-068 and live updates', () => {
       }),
     );
     await refuse('annotate_idea', { idea: number, note: 'marker-late', tasks: ['HARB-9'] });
-    expect(logged()).toContainEqual(
+    await expect.poll(logged, { timeout: 2_000 }).toContainEqual(
       expect.objectContaining({
         action: 'annotate_idea',
         id: String(number),
