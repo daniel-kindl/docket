@@ -1398,6 +1398,9 @@ export interface Added {
   at: string;
 }
 
+/** An item as the other side of a relation has it. The title is its first line. */
+export type RelatedIdea = Added & { number: number; title: string; state: IdeaState };
+
 export interface IdeaPage extends CurrentIdea {
   links: IdeaLink[];
   number: number;
@@ -1412,8 +1415,7 @@ export interface IdeaPage extends CurrentIdea {
   notes: (Added & { text: string })[];
   tasks: (LinkedTask & Added)[];
   projects: (Added & { key: string; name: string })[];
-  /** The related items. The title is the first line of the item. */
-  ideas: (Added & { number: number; title: string; state: IdeaState })[];
+  ideas: RelatedIdea[];
   /** The newest first. */
   versions: IdeaVersion[];
   /** In the order in which they were added. */
@@ -1684,6 +1686,8 @@ export interface ProjectPage {
   /** In the order of the categories. */
   statuses: ProjectStatus[];
   tasks: TaskRow[];
+  /** The items of the Dump that agents related to it (R-050). */
+  ideas: RelatedIdea[];
   /** The newest first. */
   deleted: Deletion[];
 }

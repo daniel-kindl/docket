@@ -18,6 +18,7 @@ import {
   OutsideLink,
   Pending,
   PriorityOptions,
+  RelatedIdeas,
   SendForm,
   TaskList,
   Time,
@@ -405,6 +406,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
       ) : (
         <TaskList tasks={data.tasks} />
       )}
+      <RelatedIdeas ideas={data.ideas} />
       <ProjectStatuses project={data.key} statuses={data.statuses} />
       <Deleted entries={data.deleted} />
     </>

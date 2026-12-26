@@ -11,6 +11,7 @@ import {
   type IdeaState,
   type LinkedIdea,
   type LinkedTask,
+  type RelatedIdea,
   type TaskLink,
   type ToolInput,
 } from '../shared/schemas.ts';
@@ -304,17 +305,29 @@ export class Ideas {
       .map(({ key, name, ...added }) => ({ key, name, ...toAdded(added) }));
   }
 
-  private listIdeas(number: number): IdeaPage['ideas'] {
+  private listIdeas(number: number): RelatedIdea[] {
     return this.db
       .prepare<{ number: number }, AddedRow & { other: number }>(
         `SELECT iif(first = @number, second, first) AS other, ${addedBy('idea_ideas')}
          WHERE first = @number OR second = @number ORDER BY other`,
       )
       .all({ number })
-      .map(({ other, ...added }) => {
-        const row = this.find(other);
-        return { number: other, title: titleOf(row), state: row.state, ...toAdded(added) };
-      });
+      .map((row) => this.toRelated(row));
+  }
+
+  /** The items that are related to a project. */
+  ofProject(key: string): RelatedIdea[] {
+    return this.db
+      .prepare<[string], AddedRow & { other: number }>(
+        `SELECT idea AS other, ${addedBy('idea_projects')} WHERE project = ? ORDER BY idea`,
+      )
+      .all(key)
+      .map((row) => this.toRelated(row));
+  }
+
+  private toRelated({ other, ...added }: AddedRow & { other: number }): RelatedIdea {
+    const row = this.find(other);
+    return { number: other, title: titleOf(row), state: row.state, ...toAdded(added) };
   }
 
   page(number: number): IdeaPage {

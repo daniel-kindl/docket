@@ -1,14 +1,15 @@
 // One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
 import { Link } from 'wouter';
-import type { Added, CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
+import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sendFile } from '../api.ts';
 import { AddFiles, hasFiles, pastedFiles } from '../attach.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
 import {
   ActorLabel,
+  AddedList,
   DeletePart,
   DialogButton,
   Field,
@@ -17,6 +18,7 @@ import {
   Links,
   Markdown,
   Pending,
+  RelatedIdeas,
   SendForm,
   Time,
 } from '../parts.tsx';
@@ -392,44 +394,6 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
   );
 }
 
-function AddedBy({ by, at }: Added): JSX.Element {
-  return (
-    <span className="entry">
-      <ActorLabel actor={by} />
-      <span className="muted">
-        <Time at={at} />
-      </span>
-    </span>
-  );
-}
-
-/** A list of what agents added. An empty one is not on the page. */
-function AddedList<Item extends Added>({
-  title,
-  items,
-  itemKey,
-  children,
-}: {
-  title: string;
-  items: Item[];
-  itemKey: (item: Item) => string | number;
-  children: (item: Item) => ReactNode;
-}): JSX.Element | null {
-  return items.length === 0 ? null : (
-    <section>
-      <h2>{title}</h2>
-      <ul className="added">
-        {items.map((item) => (
-          <li key={itemKey(item)}>
-            {children(item)}
-            <AddedBy by={item.by} at={item.at} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /** What agents added, apart from the original (SPEC.md, R-050). */
 function Additions({ idea }: { idea: Idea }): JSX.Element {
   return (
@@ -459,16 +423,7 @@ function Additions({ idea }: { idea: Idea }): JSX.Element {
           </span>
         )}
       </AddedList>
-      <AddedList title="Ideas" items={idea.ideas} itemKey={({ number }) => number}>
-        {({ number, title, state }) => (
-          <span className="related">
-            <Link href={`/dump/${number}`}>
-              Idea {number} {title}
-            </Link>
-            <span className="muted">{IDEA_STATE_NAMES[state]}</span>
-          </span>
-        )}
-      </AddedList>
+      <RelatedIdeas ideas={idea.ideas} />
     </>
   );
 }

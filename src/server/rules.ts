@@ -497,7 +497,11 @@ export class Rules {
       .prepare<[string], TaskColumns>(`${TASKS} WHERE tasks.project = ? ORDER BY tasks.row DESC`)
       .all(key);
     const now = this.now().toISOString();
-    return { ...page, tasks: tasks.map((task) => toRow(task, now)) };
+    return {
+      ...page,
+      tasks: tasks.map((task) => toRow(task, now)),
+      ideas: this.ideas.ofProject(key),
+    };
   }
 
   // Tasks
