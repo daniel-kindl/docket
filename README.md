@@ -4,7 +4,7 @@ A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket is in development. This version has workspaces and projects, each with its own statuses and milestones, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links with the titles of their pages and files from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
+Docket is in development. This version has workspaces and projects, each with its own statuses and milestones, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, the agent flow for several agents at the same time, questions to you, search and filters, saved views whose board can also be grouped by priority, label, milestone or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links with the titles of their pages and files from which you make tasks, and keys. [The plan](docs/plan.md) shows what comes next.
 
 ## Install it on a home server
 

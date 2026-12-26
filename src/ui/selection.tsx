@@ -123,6 +123,36 @@ function PriorityForm(props: Changing): JSX.Element {
   );
 }
 
+function MilestoneForm(props: Changing): JSX.Element {
+  const { data, error: unknown } = useQuery(queries.choices(props.tasks));
+  const { mutate, isPending, error } = useChange(props);
+  return (
+    <div className="choices">
+      {data === undefined ? (
+        <Pending error={unknown} />
+      ) : (
+        data.milestones.map(({ milestone, name }) => (
+          <button
+            key={milestone}
+            type="button"
+            className="button"
+            disabled={isPending}
+            onClick={() => {
+              mutate({ milestone });
+            }}
+          >
+            {name}
+          </button>
+        ))
+      )}
+      <Problem error={error} />
+      <button type="button" className="button" onClick={props.close}>
+        Back
+      </button>
+    </div>
+  );
+}
+
 function DueForm(props: Changing): JSX.Element {
   const { mutate, isPending, error } = useChange(props);
   return (
@@ -165,7 +195,12 @@ function KeptForm({
   return <Form {...props} tasks={tasks} />;
 }
 
-const FORMS = { Status: StatusForm, Priority: PriorityForm, Due: DueForm };
+const FORMS = {
+  Status: StatusForm,
+  Priority: PriorityForm,
+  Due: DueForm,
+  Milestone: MilestoneForm,
+};
 
 /** The bar of the selection, in the head of the list or below it on the phone. */
 export function SelectionBar({

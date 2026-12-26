@@ -52,6 +52,7 @@ interface Known {
   workspaces: Set<number>;
   projects: Map<string, number>;
   statuses: Set<number>;
+  milestones: Set<number>;
   keys: Map<number, string>;
 }
 
@@ -65,7 +66,10 @@ function scopeNow(scope: ViewScope, { workspaces, projects }: Known): ViewScope 
     : { projects: scope.projects.filter((key) => projects.has(key)) };
 }
 
-function filterNow({ created_by, statuses, ...filter }: StoredFilter, known: Known): ViewFilter {
+function filterNow(
+  { created_by, statuses, milestones, ...filter }: StoredFilter,
+  known: Known,
+): ViewFilter {
   const creators = created_by?.map((creator): Creator => {
     if (creator.kind !== 'agent' || creator.key === undefined) {
       return { kind: creator.kind };
@@ -78,6 +82,13 @@ function filterNow({ created_by, statuses, ...filter }: StoredFilter, known: Kno
     ...(statuses === undefined
       ? {}
       : { statuses: statuses.filter((number) => known.statuses.has(number)) }),
+    ...(milestones === undefined
+      ? {}
+      : {
+          milestones: milestones.filter(
+            (choice) => choice === 'none' || known.milestones.has(choice),
+          ),
+        }),
     ...(creators === undefined ? {} : { created_by: creators }),
   };
 }
@@ -104,6 +115,7 @@ export class Views {
     return {
       workspaces: numbers('SELECT number FROM workspaces'),
       statuses: numbers('SELECT number FROM statuses'),
+      milestones: numbers('SELECT number FROM milestones'),
       projects: new Map(
         this.db
           .prepare<[], { key: string; workspace: number }>('SELECT key, workspace FROM projects')
@@ -159,6 +171,18 @@ export class Views {
          ORDER BY statuses.number`,
       )
       .all(JSON.stringify(numbers));
+  }
+
+  /** The milestones that a filter names, for the page of its view. */
+  milestoneNames(choices: NonNullable<ViewFilter['milestones']>): ViewPage['filter_milestones'] {
+    return this.db
+      .prepare<[string], ViewPage['filter_milestones'][number]>(
+        `SELECT milestones.number AS milestone, milestones.name, projects.name AS project
+         FROM milestones JOIN projects ON projects.key = milestones.project
+         WHERE milestones.number IN (SELECT value FROM json_each(?))
+         ORDER BY milestones.number`,
+      )
+      .all(JSON.stringify(choices.filter((choice) => choice !== 'none')));
   }
 
   /** The views in the order of their numbers, all or those that a workspace has a part in. */

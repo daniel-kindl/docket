@@ -543,7 +543,7 @@ describe('the rules of an edit', () => {
     const before = await page(view);
     const wrong: [Record<string, unknown>, string][] = [
       [{ surprise: 1 }, 'surprise'],
-      [{ group: 'milestone' }, 'group'],
+      [{ group: 'calendar' }, 'group'],
       [{ name: '' }, 'name'],
       [{ name: 'a\nb' }, 'name'],
       [{ name: 'x'.repeat(101) }, 'name'],

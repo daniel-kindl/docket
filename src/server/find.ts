@@ -8,12 +8,13 @@ import {
   type Filter,
   type FindKind,
   type Period,
+  type ViewFilter,
   type ViewSort,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
-import { MILESTONE_ORDER } from './milestones.ts';
+import { MILESTONE_KEYS, MILESTONE_ORDER } from './milestones.ts';
 import { WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
@@ -225,10 +226,21 @@ function labelCondition(db: Db, labels: string[]): Condition {
   };
 }
 
+/** The tasks with one of these milestones, or without one. An empty list selects nothing. */
+function milestoneCondition(db: Db, choices: NonNullable<ViewFilter['milestones']>): Condition {
+  const numbers = choices.filter((choice) => choice !== 'none');
+  const sql = 'SELECT 1 FROM milestones WHERE number = ?';
+  checkNamed(db, 'milestones', 'milestone', sql, numbers);
+  const own = inList('tasks.milestone', numbers);
+  return numbers.length === choices.length
+    ? own
+    : join([own, { where: 'tasks.milestone IS NULL', values: [] }], 'OR');
+}
+
 /** All fields of a filter. It does not leave out the tasks of archived projects. */
 export function filterCondition(db: Db, filter: Filter, moment: Moment): Condition {
   const { workspaces, projects, statuses, text, categories, priorities } = filter;
-  const { labels, due, completed, created_by, claim } = filter;
+  const { labels, milestones, due, completed, created_by, claim } = filter;
   const conditions: Condition[] = [];
   if (workspaces !== undefined) {
     const sql = 'SELECT 1 FROM workspaces WHERE number = ?';
@@ -258,6 +270,9 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
   }
   if (labels !== undefined) {
     conditions.push(labelCondition(db, labels));
+  }
+  if (milestones !== undefined) {
+    conditions.push(milestoneCondition(db, milestones));
   }
   if (due !== undefined) {
     conditions.push(dueCondition(due, moment));
@@ -321,9 +336,13 @@ export function orderOf({ by, descending }: ViewSort): string {
       '(SELECT position FROM statuses WHERE statuses.number = tasks.status)',
     ],
     project: [PROJECT_PLACE],
+    // A lookup by number for each key, so that the cost does not grow with all milestones.
+    milestone: MILESTONE_KEYS.map(
+      (key) => `(SELECT ${key} FROM milestones WHERE number = tasks.milestone)`,
+    ),
   };
-  // A task without a due date is last in both directions.
-  const last = by === 'due' ? ['tasks.due IS NULL'] : [];
+  // A task without the value is last in both directions.
+  const last = by === 'due' || by === 'milestone' ? [`tasks.${by} IS NULL`] : [];
   return [...last, ...terms[by].map((term) => `${term} ${direction}`)].join(', ');
 }
 

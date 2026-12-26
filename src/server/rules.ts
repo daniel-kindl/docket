@@ -135,6 +135,7 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   last_item: number;
   labels: string;
   milestone: number | null;
+  milestone_name: string | null;
   links: string;
   /** Whether an unfinished task must be finished first. */
   blocked: 0 | 1;
@@ -151,7 +152,8 @@ const TASKS = `
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
-    version, checklist, last_item, labels, links, milestone, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
+    version, checklist, last_item, labels, links, milestone,
+    (SELECT name FROM milestones WHERE number = tasks.milestone) AS milestone_name, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
   FROM tasks
   JOIN projects ON projects.key = tasks.project
   LEFT JOIN keys AS creator ON creator.number = tasks.key
@@ -292,6 +294,8 @@ function toRow(row: TaskColumns, now: string): TaskRow {
     status: { status: row.status, name: row.status_name },
     priority: row.priority,
     due: row.due,
+    milestone:
+      row.milestone === null ? null : { milestone: row.milestone, name: row.milestone_name ?? '' },
     created_by: toActor({ ...row, claim: null }),
     holder: row.holder === null ? null : agentActor(row.holder, row.holder_claim),
     needs_you: row.question !== null,
@@ -1472,6 +1476,7 @@ export class Rules {
       saved_sort: view.sort,
       actions: ['delete' as const],
       filter_statuses: this.views.statusNames(view.filter.statuses ?? []),
+      filter_milestones: this.views.milestoneNames(view.filter.milestones ?? []),
     };
     if (layout === 'list') {
       const { ids } = this.find({ view: number, sort });
@@ -1491,20 +1496,30 @@ export class Rules {
   }
 
   /**
-   * A drag on a grouped board (SPEC.md, R-035). It changes the priority or the labels as an edit
-   * of the owner does. A task stays in its project.
+   * A drag on a grouped board (SPEC.md, R-035). It changes the priority, the labels or the
+   * milestone as an edit of the owner does. A task stays in its project.
    */
   moveInGroup(id: string, move: GroupMove): void {
     this.change(() => {
       const row = this.findRow(id);
-      if (move.group === 'project') {
+      const stays = (): Refusal => {
         const problem = `${id} cannot be moved to another project. A task stays in its project.`;
-        throw new Refusal('not_allowed', problem, '', id);
+        return new Refusal('not_allowed', problem, '', id);
+      };
+      let changes: TaskChanges;
+      if (move.group === 'priority') {
+        changes = { priority: move.to };
+      } else if (move.group === 'label') {
+        changes = { labels: relabel(row, move.from, move.to) };
+      } else if (move.group === 'milestone') {
+        const to = move.to === '' ? null : move.to;
+        if (to !== null && this.projects.milestones.projectOf(to) !== row.project) {
+          throw stays();
+        }
+        changes = { milestone: to };
+      } else {
+        throw stays();
       }
-      const changes: TaskChanges =
-        move.group === 'priority'
-          ? { priority: move.to }
-          : { labels: relabel(row, move.from, move.to) };
       this.updateTask({ task: id, changes }, { kind: 'owner' });
     });
   }
@@ -1547,6 +1562,7 @@ export class Rules {
   /**
    * Where the owner can move all these tasks: each of them is there already or can go there, and
    * not all are there. Tasks of one project have its statuses as targets, others the categories.
+   * Only tasks of one project have milestones in common, and all can lose theirs.
    */
   getChoices(ids: string[]): TaskChoices {
     const rows = ids.map((id) => this.findRow(id));
@@ -1561,7 +1577,12 @@ export class Rules {
         ? []
         : [{ ...place, comment: rows.some((row) => needsComment(row.category, place.category)) }];
     });
-    return { columns };
+    const own = one === undefined ? [] : this.projects.milestones.choices(one);
+    const milestones = [
+      ...own.map(({ milestone, name }) => ({ milestone, name })),
+      { milestone: null, name: 'None' },
+    ].filter(({ milestone }) => !rows.every((row) => row.milestone === milestone));
+    return { columns, milestones };
   }
 
   /**
@@ -1570,11 +1591,12 @@ export class Rules {
    */
   changeTasks(
     ids: string[],
-    { column, comment, priority, due }: BulkChanges,
+    { column, comment, priority, due, milestone }: BulkChanges,
   ): { id: string; isMoved: boolean; isEdited: boolean }[] {
     const changes: TaskChanges = {
       ...(priority === undefined ? {} : { priority }),
       ...(due === undefined ? {} : { due }),
+      ...(milestone === undefined ? {} : { milestone }),
     };
     return this.change(() => {
       const done = ids.map((id) => {
@@ -1594,11 +1616,14 @@ export class Rules {
             id,
             isSentBack,
             isMoved: moved.category !== before.category || moved.status !== before.status,
-            isEdited: after.priority !== moved.priority || after.due !== moved.due,
+            isEdited:
+              after.priority !== moved.priority ||
+              after.due !== moved.due ||
+              after.milestone !== moved.milestone,
           };
         } catch (error) {
           // The owner must know which of the tasks refused.
-          if (error instanceof Refusal && error.task === undefined) {
+          if (error instanceof Refusal && !error.message.includes(id)) {
             throw new Refusal(error.code, `${id}: ${error.message}`, error.next, id);
           }
           throw error;

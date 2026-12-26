@@ -20,7 +20,14 @@ afterAll(async () => {
 
 const valid: Record<string, Record<string, unknown>> = {
   next_task: { project: 'HARB', label: 'l', view: 1 },
-  find: { query: 'q', kinds: ['task', 'milestone'], filter: {}, view: 1, limit: 1, cursor: 'c' },
+  find: {
+    query: 'q',
+    kinds: ['task', 'milestone'],
+    filter: { milestones: [1, 'none'] },
+    view: 1,
+    limit: 1,
+    cursor: 'c',
+  },
   get_task: { task: 'HARB-1', cursor: 'c' },
   create_tasks: {
     tasks: [{ project: 'HARB', title: 'T', description: 'D', milestone: 1, idea: 1 }],
@@ -92,8 +99,8 @@ const valid: Record<string, Record<string, unknown>> = {
     view: 1,
     name: 'N',
     scope: 'all',
-    filter: {},
-    group: 'priority',
+    filter: { milestones: [1, 'none'] },
+    group: 'milestone',
     sort: { by: 'due' },
     layout: 'list',
     request_id: 'q',

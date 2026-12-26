@@ -15,9 +15,14 @@ import type { Doer } from './rules.ts';
 import { toActor } from './view.ts';
 
 /** The open ones first, by target date, then Now, Next and Later. */
-export const MILESTONE_ORDER = `milestones.state = 'reached', milestones.target IS NULL,
-  milestones.target,
-  CASE milestones.horizon WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END, milestones.number`;
+export const MILESTONE_KEYS = [
+  `milestones.state = 'reached'`,
+  'milestones.target IS NULL',
+  'milestones.target',
+  `CASE milestones.horizon WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END`,
+  'milestones.number',
+];
+export const MILESTONE_ORDER = MILESTONE_KEYS.join(', ');
 
 interface Stored {
   milestone: number;
@@ -140,6 +145,11 @@ export class Milestones {
       );
     }
     return found;
+  }
+
+  /** The project of a milestone that a move names. */
+  projectOf(number: number): string {
+    return this.find(number, 'to').project;
   }
 
   /** Refuses a milestone that a task of this project cannot have. */

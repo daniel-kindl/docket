@@ -15,6 +15,7 @@ const FIELDS = {
   title: 'Title',
   priority: 'Priority',
   due: 'Due',
+  milestone: 'Milestone',
   status: 'Status',
 };
 type Field = keyof typeof FIELDS;
@@ -184,6 +185,7 @@ function Table({
             </td>
             <td className="short">{PRIORITY_NAMES[task.priority]}</td>
             <td className="short">{task.due !== null && formatDay(task.due)}</td>
+            <td className="muted goal">{task.milestone?.name}</td>
             <td className="muted">{task.status.name}</td>
             <td>{task.holder !== null && <ActorIcon actor={task.holder} />}</td>
           </tr>
@@ -236,7 +238,7 @@ function Rows({ tasks, ...picking }: Picking & { tasks: TaskRow[] }): JSX.Elemen
         <li key={task.id} data-task={task.id} className="pickable">
           <Pick id={task.id} {...picking} />
           <Link href={`/tasks/${task.id}`} className="row">
-            <TaskRowContent task={task} />
+            <TaskRowContent task={task} withMilestone />
           </Link>
         </li>
       ))}
