@@ -541,7 +541,10 @@ const creator = z.discriminatedUnion('kind', [
 
 const milestoneChoice = z.union([
   // Without `abort`, the error for a wrong number does not name the other form.
-  z.int().positive({ abort: true }).describe('Number of a milestone, from list_projects'),
+  z
+    .int({ abort: true })
+    .positive({ abort: true })
+    .describe('Number of a milestone, from list_projects'),
   z.literal('none'),
 ]);
 
