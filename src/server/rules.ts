@@ -1,6 +1,9 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
   CATEGORIES,
+  type BulkChanges,
+  type TaskChoices,
+  type ViewSort,
   changesText,
   type Actor,
   type Board,
@@ -1203,31 +1206,38 @@ export class Rules {
 
   /** The columns of a board: the statuses of one project, or else the categories. */
   private readBoard(project: string | undefined, cards: Cards): Board['columns'] {
-    const places: Place[] =
-      project === undefined
-        ? CATEGORIES.map((category) => ({
-            column: category,
-            name: categoryName(category),
-            category,
-          }))
-        : this.projects.statuses
-            .list(project)
-            .map(({ status, name, category }) => ({ column: status, name, category }));
     const by = project === undefined ? 'category' : 'status';
-    return readColumns(this.db, this.now().toISOString(), places, by, cards);
+    return readColumns(this.db, this.now().toISOString(), this.listPlaces(project), by, cards);
   }
 
-  /** What the page of a view shows: the first tasks of a list, or the columns of a board. */
-  getView(number: number, limit: number): ViewPage {
+  private listPlaces(project: string | undefined): Place[] {
+    return project === undefined
+      ? CATEGORIES.map((category) => ({
+          column: category,
+          name: categoryName(category),
+          category,
+        }))
+      : this.projects.statuses
+          .list(project)
+          .map(({ status, name, category }) => ({ column: status, name, category }));
+  }
+
+  /**
+   * What the page of a view shows: the first tasks of a list, or the columns of a board. A given
+   * sort orders a list in place of the stored one, which stays.
+   */
+  getView(number: number, limit: number, sort?: ViewSort): ViewPage {
     const { layout, ...view } = this.views.show(number);
     const page = {
       ...view,
+      saved_sort: view.sort,
       actions: ['delete' as const],
       filter_statuses: this.views.statusNames(view.filter.statuses ?? []),
     };
     if (layout === 'list') {
-      const { ids } = this.find({ view: number });
-      return { ...page, layout, tasks: this.listRows(ids.slice(0, limit)), total: ids.length };
+      const { ids } = this.find({ view: number, sort });
+      const tasks = this.listRows(ids.slice(0, limit));
+      return { ...page, sort: sort ?? view.sort, layout, tasks, total: ids.length };
     }
     const { condition, order } = this.views.selection(number);
     const projects = view.scope !== 'all' && 'projects' in view.scope ? view.scope.projects : [];
@@ -1244,10 +1254,7 @@ export class Rules {
     this.change((at) => {
       const row = this.findRow(id);
       const from = row.category;
-      const to =
-        typeof column === 'number'
-          ? this.projects.statuses.categoryOf(row.project, column)
-          : column;
+      const to = this.categoryAt(row, column);
       const refuse = (code: 'not_allowed' | 'invalid_input', problem: string): Refusal =>
         new Refusal(code, problem, '', id);
       if (entersDone(from, to)) {
@@ -1269,6 +1276,80 @@ export class Rules {
         this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
       }
     });
+  }
+
+  // Changes of several tasks
+
+  /**
+   * Where the owner can move all these tasks: each of them is there already or can go there, and
+   * not all are there. Tasks of one project have its statuses as targets, others the categories.
+   */
+  getChoices(ids: string[]): TaskChoices {
+    const rows = ids.map((id) => this.findRow(id));
+    const project = rows[0]?.project;
+    const one = rows.every((row) => row.project === project) ? project : undefined;
+    const columns = this.listPlaces(one).flatMap((place) => {
+      const isThere = (row: TaskColumns): boolean =>
+        place.column === (one === undefined ? row.category : row.status);
+      const canGo = (row: TaskColumns): boolean =>
+        isThere(row) || !entersDone(row.category, place.category);
+      return rows.every(isThere) || !rows.every(canGo)
+        ? []
+        : [{ ...place, comment: rows.some((row) => needsComment(row.category, place.category)) }];
+    });
+    return { columns };
+  }
+
+  /**
+   * Changes several tasks, each as the change of one does, completely or not at all. The answer
+   * says which tasks moved and which got another value.
+   */
+  changeTasks(
+    ids: string[],
+    { column, comment, priority, due }: BulkChanges,
+  ): { id: string; isMoved: boolean; isEdited: boolean }[] {
+    const changes: TaskChanges = {
+      ...(priority === undefined ? {} : { priority }),
+      ...(due === undefined ? {} : { due }),
+    };
+    return this.change(() => {
+      let isCommented = false;
+      const done = ids.map((id) => {
+        const before = this.findRow(id);
+        try {
+          if (column !== undefined) {
+            const isSentBack = needsComment(before.category, this.categoryAt(before, column));
+            isCommented ||= isSentBack;
+            this.moveToColumn(id, column, isSentBack ? comment : undefined);
+          }
+          const moved = this.findRow(id);
+          if (Object.keys(changes).length > 0) {
+            this.updateTask({ task: id, changes }, { kind: 'owner' });
+          }
+          const after = this.findRow(id);
+          return {
+            id,
+            isMoved: moved.category !== before.category || moved.status !== before.status,
+            isEdited: after.priority !== moved.priority || after.due !== moved.due,
+          };
+        } catch (error) {
+          // The owner must know which of the tasks refused.
+          if (error instanceof Refusal && error.task === undefined) {
+            throw new Refusal(error.code, `${id}: ${error.message}`, error.next, id);
+          }
+          throw error;
+        }
+      });
+      if (comment !== undefined && !isCommented) {
+        const problem = 'comment: only a move from Done back to Ready takes one.';
+        throw new Refusal('invalid_input', problem, '');
+      }
+      return done;
+    });
+  }
+
+  private categoryAt({ project }: TaskColumns, column: ColumnId): Category {
+    return typeof column === 'number' ? this.projects.statuses.categoryOf(project, column) : column;
   }
 
   // Questions to the owner
@@ -1445,6 +1526,7 @@ export class Rules {
     query?: string | undefined;
     filter?: Filter | undefined;
     view?: number | undefined;
+    sort?: ViewSort | undefined;
   }): Found {
     return findTasks(
       this.db,

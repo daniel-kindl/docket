@@ -1,6 +1,14 @@
 // Which tasks a filter and a search select, as SQL (SPEC.md, R-034, R-043). Each value of a caller
 // is bound, so none of it is read as SQL or as the query syntax of the index.
-import { isTaskId, type DayWord, type Filter, type Period } from '../shared/schemas.ts';
+import {
+  CATEGORIES,
+  isTaskId,
+  PRIORITIES,
+  type DayWord,
+  type Filter,
+  type Period,
+  type ViewSort,
+} from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
@@ -268,6 +276,38 @@ export const unlessArchived = (named: string[]): Condition =>
     'OR',
   );
 
+const rankOf = (column: string, values: readonly string[]): string =>
+  `CASE ${column} ${values.map((value, rank) => `WHEN '${value}' THEN ${rank}`).join(' ')} END`;
+
+/** The place of the project of a task in the lists of the projects. */
+const PROJECT_PLACE = `(
+  SELECT place FROM (
+    SELECT projects.key AS project, row_number() OVER (
+      ORDER BY workspaces.archived_at IS NOT NULL, workspaces.position, workspaces.number,
+        projects.archived_at IS NOT NULL, projects.position, projects.key) AS place
+    FROM projects JOIN workspaces ON workspaces.number = projects.workspace)
+  WHERE project = tasks.project)`;
+
+/** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
+export function orderOf({ by, descending }: ViewSort): string {
+  const direction = descending ? 'DESC' : 'ASC';
+  const terms: Record<ViewSort['by'], string[]> = {
+    priority: [rankOf('tasks.priority', PRIORITIES)],
+    due: ['tasks.due'],
+    created: ['tasks.created_at'],
+    since: ['tasks.since'],
+    title: ['title_key(tasks.title)'],
+    status: [
+      rankOf('tasks.category', CATEGORIES),
+      '(SELECT position FROM statuses WHERE statuses.number = tasks.status)',
+    ],
+    project: [PROJECT_PLACE],
+  };
+  // A task without a due date is last in both directions.
+  const last = by === 'due' ? ['tasks.due IS NULL'] : [];
+  return [...last, ...terms[by].map((term) => `${term} ${direction}`)].join(', ');
+}
+
 /** The tasks of a saved view. */
 export interface Selection {
   /** Its scope and its filter, without the tasks of archived projects. */
@@ -287,7 +327,7 @@ export interface Found {
  * The named task first, then the unfinished ones in the order of work, then the finished ones with
  * the newest first. A task of an archived project is found only when the filter names the project,
  * or the query is its ID. A view with a sort has its own order, and keeps its own rule for
- * archived projects.
+ * archived projects. A given sort counts instead of the one of the view.
  */
 export function findTasks(
   db: Db,
@@ -295,7 +335,13 @@ export function findTasks(
     query,
     filter = {},
     view,
-  }: { query?: string | undefined; filter?: Filter | undefined; view?: Selection | undefined },
+    sort,
+  }: {
+    query?: string | undefined;
+    filter?: Filter | undefined;
+    view?: Selection | undefined;
+    sort?: ViewSort | undefined;
+  },
   moment: Moment,
 ): Found {
   const named = namedBy(query) ?? '';
@@ -310,7 +356,7 @@ export function findTasks(
     ],
     'AND',
   );
-  const sorted = view?.order ?? null;
+  const sorted = sort === undefined ? (view?.order ?? null) : orderOf(sort);
   const ids = db
     .prepare<(string | number)[], string>(
       `SELECT tasks.id FROM tasks WHERE ${where}
@@ -320,5 +366,5 @@ export function findTasks(
     )
     .pluck()
     .all(...values, ...(sorted === null ? [named] : []));
-  return { ids, opens: ids[0] === named ? named : null };
+  return { ids, opens: ids.includes(named) ? named : null };
 }

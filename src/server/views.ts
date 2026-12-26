@@ -1,8 +1,6 @@
 // Saved views, a part of the rules (SPEC.md, R-034). A view selects its tasks through the filter
 // of `find`, so that all places agree.
 import {
-  CATEGORIES,
-  PRIORITIES,
   type Actor,
   type SavedView,
   type ToolInput,
@@ -17,6 +15,7 @@ import {
   filterCondition,
   join,
   keyOf,
+  orderOf,
   unlessArchived,
   type Moment,
   type Selection,
@@ -52,38 +51,6 @@ interface Known {
   projects: Map<string, number>;
   statuses: Set<number>;
   keys: Map<number, string>;
-}
-
-const rankOf = (column: string, values: readonly string[]): string =>
-  `CASE ${column} ${values.map((value, rank) => `WHEN '${value}' THEN ${rank}`).join(' ')} END`;
-
-/** The place of the project of a task in the lists of the projects. */
-const PROJECT_PLACE = `(
-  SELECT place FROM (
-    SELECT projects.key AS project, row_number() OVER (
-      ORDER BY workspaces.archived_at IS NOT NULL, workspaces.position, workspaces.number,
-        projects.archived_at IS NOT NULL, projects.position, projects.key) AS place
-    FROM projects JOIN workspaces ON workspaces.number = projects.workspace)
-  WHERE project = tasks.project)`;
-
-/** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
-function orderOf({ by, descending }: ViewSort): string {
-  const direction = descending ? 'DESC' : 'ASC';
-  const terms: Record<ViewSort['by'], string[]> = {
-    priority: [rankOf('tasks.priority', PRIORITIES)],
-    due: ['tasks.due'],
-    created: ['tasks.created_at'],
-    since: ['tasks.since'],
-    title: ['title_key(tasks.title)'],
-    status: [
-      rankOf('tasks.category', CATEGORIES),
-      '(SELECT position FROM statuses WHERE statuses.number = tasks.status)',
-    ],
-    project: [PROJECT_PLACE],
-  };
-  // A task without a due date is last in both directions.
-  const last = by === 'due' ? ['tasks.due IS NULL'] : [];
-  return [...last, ...terms[by].map((term) => `${term} ${direction}`)].join(', ');
 }
 
 /** A value that is gone selects nothing. An empty list stays, so a view never becomes wider. */
