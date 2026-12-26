@@ -262,7 +262,7 @@ describe('prepare_upload', () => {
     expect(unknown.data.error.message).toContain('7');
     const full = await filled(20);
     const refusal = await gemini.use('prepare_upload', { idea: full, name: 'a.pdf', size: 1 });
-    expect(code(refusal)).toBe('conflict');
+    expect(code(refusal)).toBe('invalid_input');
     expect(refusal.data.error.message).toContain('20');
     expect(query('SELECT * FROM addresses')).toEqual([]);
 
