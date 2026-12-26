@@ -175,10 +175,10 @@ Then ask: "Take the next task from Docket and finish it."
 
 ### Install the skills
 
-Docket explains itself to each agent. The skills add when to use it and what to do after each error: `docket-work` does a task, and `docket-ideas` sorts the Dump and suggests tasks. Install them in the version of your Docket, on each computer with an agent:
+Docket explains itself to each agent. The skills add when to use it and what to do after each error: `docket-work` does a task, `docket-plan` turns a goal into tasks, blockers and a milestone, and `docket-ideas` sorts the Dump and suggests tasks. Install them in the version of your Docket, on each computer with an agent:
 
 ```sh
-npx skills add daniel-kindl/docket@v<version> --skill docket-work --skill docket-ideas --global
+npx skills add daniel-kindl/docket@v<version> --skill docket-work --skill docket-plan --skill docket-ideas --global
 ```
 
 To update them, run the same command with the new version.
