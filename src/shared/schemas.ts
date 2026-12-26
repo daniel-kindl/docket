@@ -116,7 +116,7 @@ const MOST_RELATED = 50;
 const ideaNumber = z.int().positive().describe('Number of the item of the Dump');
 
 /** When a milestone without a target date is meant to be reached. */
-export const HORIZONS = ['now', 'next', 'later'] as const;
+const HORIZONS = ['now', 'next', 'later'] as const;
 export type Horizon = (typeof HORIZONS)[number];
 const MILESTONE_STATES = ['open', 'reached'] as const;
 export type MilestoneState = (typeof MILESTONE_STATES)[number];
