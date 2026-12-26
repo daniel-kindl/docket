@@ -1,4 +1,6 @@
 // Slice 6: agents change and reopen finished tasks, and what was handed over stays.
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { approve, code, finish, submit } from '../support/steps.ts';
@@ -149,6 +151,16 @@ describe('a reopening', () => {
     });
   });
 
+  it('at the same moment as another one keeps its place after a later move', async () => {
+    const [first, second] = [await finished('done'), await finished('done')];
+    for (const id of [first, second]) {
+      await codex.use('move_task', { task: id, to: 'ready', reason: 'R' });
+    }
+    await codex.use('move_task', { task: first, to: 'backlog' });
+    await codex.use('move_task', { task: first, to: 'ready' });
+    expect(await read('/api/home')).toMatchObject({ reopened: [{ id: first }, { id: second }] });
+  });
+
   it('keeps the reason of a move from Backlog in the history too', async () => {
     const created = await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T' }] });
     const { id } = created.data.tasks[0];
@@ -200,6 +212,52 @@ describe('C-009: a finished task shows that an agent changed its text', () => {
     expect((await owner.send('PATCH', `/api/tasks/${id}`, edit)).status).toBe(200);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({ text_changed: null });
   });
+});
+
+it('R-040: the home page stays fast after thousands of tasks that the owner finished', async () => {
+  const own = await owner.task('HARB', 'By the owner');
+  await owner.post(`/api/tasks/${own}/cancel`);
+  const other = await owner.task('HARB', 'By an agent');
+  await codex.use('cancel_task', { task: other, reason: 'R' });
+  const { tasks } = (await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T' }] }))
+    .data;
+  const planned = tasks[0].id;
+  await codex.use('move_task', { task: planned, to: 'ready' });
+
+  await docket.crash();
+  const db = new Database(join(docket.data, 'docket.db'));
+  const copy = (table: string, id: string, from: string): void => {
+    const columns = db
+      .prepare<[string], string>("SELECT name FROM pragma_table_info(?) WHERE name <> 'row'")
+      .pluck()
+      .all(table);
+    const values = columns.map((name) => (name === id ? '?' : name));
+    const insert = db.prepare(
+      `INSERT INTO ${table} (${columns.join()})
+       SELECT ${values.join()} FROM ${table} WHERE ${id} = ?`,
+    );
+    for (let count = 0; count < 1_750; count++) {
+      insert.run(`${from}-${count}`, from);
+    }
+  };
+  db.transaction(() => {
+    for (const from of [own, planned]) {
+      copy('tasks', 'id', from);
+      copy('moves', 'task', from);
+    }
+  })();
+  db.close();
+  await docket.resume();
+  owner = await docket.login();
+
+  const times: number[] = [];
+  for (let count = 0; count < 3; count++) {
+    const start = performance.now();
+    expect(await read('/api/home')).toMatchObject({ cancelled: [{ id: other }], reopened: [] });
+    times.push(performance.now() - start);
+  }
+  // Reading each of them alone took more than 2 seconds.
+  expect(Math.min(...times)).toBeLessThan(1_000);
 });
 
 it('AC-060 in part: updates a database of version 4 and keeps its data', async () => {

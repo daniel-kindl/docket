@@ -152,6 +152,13 @@ const TASKS = `
   LEFT JOIN keys AS holders ON holders.number = claims.key
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
+/**
+ * Whether an agent made the last move of a task. The owner ends many tasks, and Docket completes
+ * them after a merge. The home page does not show those, so it must not read them one by one.
+ */
+const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id
+  ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
+
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
 const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
@@ -1090,7 +1097,7 @@ export class Rules {
     const all = this.db
       .prepare<[string], TaskColumns>(
         `${TASKS} WHERE (category IN ('done', 'active', 'review') OR questions.number IS NOT NULL
-           OR (category IN ('cancelled', 'completed') AND since > ?))
+           OR (category IN ('cancelled', 'completed') AND since > ? AND ${ENDED_BY_AGENT}))
            AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          ORDER BY since, tasks.row`,
       )
@@ -1099,6 +1106,9 @@ export class Rules {
       .prepare<[string], string>(
         `SELECT task FROM moves JOIN tasks ON tasks.id = task
          WHERE moves.category = 'ready' AND moves.actor = 'agent' AND at > ?
+           AND (SELECT category FROM moves AS before
+             WHERE before.task = moves.task AND before.row < moves.row
+             ORDER BY before.row DESC LIMIT 1) IN ('done', 'completed', 'cancelled')
            AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          GROUP BY task ORDER BY max(moves.row)`,
       )
@@ -1118,14 +1128,9 @@ export class Rules {
       working: all
         .filter((row) => row.category === 'active' || row.category === 'review')
         .map((row) => toRow(row, now.toISOString())),
-      cancelled: tasks((row) => row.category === 'cancelled').filter(
-        (task) => task.cancellation?.by.kind === 'agent',
-      ),
+      cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,
-      // Docket completes a task after a merge, so only agents count here.
-      completed: tasks((row) => row.category === 'completed').filter(
-        (task) => task.completion?.by.kind === 'agent',
-      ),
+      completed: tasks((row) => row.category === 'completed'),
       timer: this.time.runningTimer(now.toISOString()),
     };
   }
