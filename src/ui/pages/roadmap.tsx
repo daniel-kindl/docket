@@ -381,6 +381,8 @@ export function RoadmapView({
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
   const focusRef = useRef<number>(undefined);
+  /** The last move of each milestone. Only it says how it ended. */
+  const lastRef = useRef(new Map<number, Placed>());
   const updatedRef = useRef(updatedAt);
   useEffect(() => {
     updatedRef.current = updatedAt;
@@ -471,14 +473,21 @@ export function RoadmapView({
         return new Map(next === undefined ? others : [...others, [milestone, next]]);
       });
     };
+    lastRef.current.set(milestone, own);
+    const isLast = (): boolean => lastRef.current.get(milestone) === own;
     setPlaced((old) => new Map(old).set(milestone, own));
     try {
       settle({ when, until: await mutateAsync({ project, milestone, when }) });
     } catch (error) {
       settle();
+      if (!isLast()) {
+        return null;
+      }
       return error instanceof Error ? error : new Error('Docket does not answer.');
     }
-    setAnnounced(`${name} moved to ${nameOf(when)}`);
+    if (isLast()) {
+      setAnnounced(`${name} moved to ${nameOf(when)}`);
+    }
     return null;
   };
 
@@ -536,7 +545,9 @@ export function RoadmapView({
       }
       void (async () => {
         const error = await move(milestone.project, milestone.milestone, when);
-        setProblem(error?.message ?? '');
+        if (error !== null) {
+          setProblem(error.message);
+        }
       })();
     },
   );
@@ -589,7 +600,7 @@ export function RoadmapView({
         {announced}
       </p>
       {isEmpty ? (
-        <p className="pending muted">No milestones</p>
+        <p className="pending muted">No projects</p>
       ) : (
         <section ref={areaRef} className="roadmap" aria-label="Roadmap" tabIndex={0}>
           <div className="roadmap-canvas" style={{ width }}>
@@ -606,6 +617,14 @@ export function RoadmapView({
               </span>
             </div>
             {rows.map(({ project: { key, name }, milestones }) => {
+              if (milestones.length === 0) {
+                return (
+                  <section key={key} className="road unplanned" aria-label={name}>
+                    <h2>{name}</h2>
+                    <p className="muted">No milestones</p>
+                  </section>
+                );
+              }
               const dated = milestones.filter(({ target }) => target !== null);
               const starts = dated.map(({ target }) => xOf(line, target ?? today));
               const lanes = lanesOf(starts);

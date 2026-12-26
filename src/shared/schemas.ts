@@ -1857,7 +1857,7 @@ export interface Roadmap {
   today: string;
   /** The days of the time line, which has all target dates and today. */
   range: Period;
-  /** The projects that have a milestone, in the order of the lists. */
+  /** The projects that are not archived, in the order of the lists. */
   rows: {
     project: { key: string; name: string };
     /** By target date, then Now, Next and Later. */

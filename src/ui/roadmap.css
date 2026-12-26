@@ -53,6 +53,13 @@
   overflow-wrap: anywhere;
 }
 
+.road.unplanned p {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  padding: 0 16px 12px;
+}
+
 .horizons {
   display: grid;
   position: sticky;

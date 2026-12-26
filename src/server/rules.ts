@@ -1489,12 +1489,12 @@ export class Rules {
     return {
       today,
       range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
-      rows: projects.flatMap(({ key, name }) => {
-        const own = milestones
+      rows: projects.map(({ key, name }) => ({
+        project: { key, name },
+        milestones: milestones
           .filter(({ project }) => project === key)
-          .map(({ project: _, ...milestone }) => milestone);
-        return own.length === 0 ? [] : [{ project: { key, name }, milestones: own }];
-      }),
+          .map(({ project: _, ...milestone }) => milestone),
+      })),
     };
   }
 
