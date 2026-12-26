@@ -6,6 +6,7 @@ import {
   PRIORITIES,
   type DayWord,
   type Filter,
+  type FindKind,
   type Period,
   type ViewSort,
 } from '../shared/schemas.ts';
@@ -48,15 +49,19 @@ export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition
   values: conditions.flatMap(({ values }) => values),
 });
 
-/** Each word of the text must be somewhere in the task, also as the start of a longer word. */
-function textCondition(text: string): Condition {
+/** The rows of each index that have a word. */
+const TASKS_WITH_WORD = 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)';
+const IDEAS_WITH_WORD = 'ideas.number IN (SELECT rowid FROM idea_search WHERE idea_search MATCH ?)';
+
+/** Each word of the text must be somewhere in the row, also as the start of a longer word. */
+function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   const words = text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
   if (words.length === 0) {
     return { where: '0', values: [] };
   }
   return join(
     [...new Set(words)].map((word) => ({
-      where: 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)',
+      where,
       values: [`"${word.replaceAll('"', '""')}"*`],
     })),
     'AND',
@@ -376,4 +381,42 @@ export function findTasks(
     .pluck()
     .all(...values, ...(sorted === null ? [named] : []));
   return { ids, opens: ids.includes(named) ? named : null };
+}
+
+export interface FoundIdeas {
+  /** The numbers of all found items, the newest first. */
+  ideas: number[];
+  /** How many of them are archived. */
+  archived: number;
+}
+
+/** The items of the Dump that have each word of the query, or all, of the kinds that are asked. */
+export function findIdeas(
+  db: Db,
+  query: string | undefined,
+  kinds: readonly FindKind[],
+): FoundIdeas {
+  const isKept = kinds.includes('idea');
+  const isArchived = kinds.includes('archived_idea');
+  if (!isKept && !isArchived) {
+    return { ideas: [], archived: 0 };
+  }
+  const state: Condition[] =
+    isKept && isArchived
+      ? []
+      : [{ where: `ideas.archived_at IS ${isKept ? '' : 'NOT '}NULL`, values: [] }];
+  const { where, values } = join(
+    [...(query === undefined ? [] : [textCondition(query, IDEAS_WITH_WORD)]), ...state],
+    'AND',
+  );
+  const rows = db
+    .prepare<(string | number)[], { number: number; is_archived: 0 | 1 }>(
+      `SELECT number, archived_at IS NOT NULL AS is_archived FROM ideas WHERE ${where}
+       ORDER BY number DESC`,
+    )
+    .all(...values);
+  return {
+    ideas: rows.map(({ number }) => number),
+    archived: rows.filter(({ is_archived }) => is_archived === 1).length,
+  };
 }

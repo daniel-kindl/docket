@@ -469,10 +469,19 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
   app.get('/api/find', (c) => {
-    const { query, filter, limit, sort } = readInput(webInputs.find, c.req.query());
-    const { ids, opens } = rules.find({ query, filter, sort });
+    const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
+    const { ids, opens, ideas, archived } = rules.find({ query, kinds, filter, sort });
     const tasks = rules.listRows(ids.slice(0, limit));
-    return c.json({ tasks, total: ids.length, opens, sort: sort ?? null });
+    return c.json({
+      tasks,
+      total: ids.length,
+      opens,
+      sort: sort ?? null,
+      // The limit is for both, and the tasks come first.
+      ideas: rules.ideas.rows(ideas.slice(0, Math.max(0, limit - ids.length))),
+      ideas_total: ideas.length - archived,
+      archived_ideas_total: archived,
+    });
   });
   app.get('/api/board', (c) => c.json(rules.getBoard()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));

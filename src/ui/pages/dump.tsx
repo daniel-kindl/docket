@@ -1,11 +1,12 @@
 // The list of the Dump (SPEC.md, R-048). The address keeps the state, and the server selects.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { use, useState, type JSX } from 'react';
-import { Link, useLocation, useSearch } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { queries } from '../api.ts';
-import { formatMinutes, IDEA_STATE_NAMES } from '../format.ts';
+import { IDEA_STATE_NAMES } from '../format.ts';
 import { AddIdeaContext } from '../idea-form.tsx';
-import { ActorLabel, Pending } from '../parts.tsx';
+import { IdeaRows } from '../idea-rows.tsx';
+import { Pending } from '../parts.tsx';
 
 /** One page of the list, and as many as the server gives at most. */
 const PAGE = 50;
@@ -24,21 +25,7 @@ function List({ state }: { state: string | null }): JSX.Element {
       {data !== undefined && (
         <>
           <p className="total muted">{data.total === 1 ? '1 item' : `${data.total} items`}</p>
-          <ul>
-            {data.ideas.map(({ number, line, state: shown, created_by, minutes, files }) => (
-              <li key={number}>
-                <Link href={`/dump/${number}`} className="row status" data-idea={number}>
-                  <span className="wide">{line === '' ? `Idea ${number}` : line}</span>
-                  {files > 0 && (
-                    <span className="muted">{files === 1 ? '1 file' : `${files} files`}</span>
-                  )}
-                  <span className="state muted">{IDEA_STATE_NAMES[shown]}</span>
-                  <ActorLabel actor={created_by} />
-                  <span className="muted age">{formatMinutes(minutes)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <IdeaRows ideas={data.ideas} />
           {data.ideas.length < data.total && limit < MOST && (
             <div className="show-more">
               <button

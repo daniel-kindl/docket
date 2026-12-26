@@ -3,16 +3,21 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import { client, queries, sortIn } from '../api.ts';
-import { FIRST_TASKS, Pending } from '../parts.tsx';
+import { IdeaRows } from '../idea-rows.tsx';
+import { FIRST_TASKS, MOST_TASKS, Pending } from '../parts.tsx';
 import { TaskResults } from '../results.tsx';
 
 /** A search starts after this pause in the typing. */
 const PAUSE = 200;
 
-/** The query first, then the sort, which stays while the owner types. */
-function pathOf(query: string, search: string): string {
+const showsArchived = (search: string): boolean =>
+  new URLSearchParams(search).get('archived') === 'true';
+
+/** The query first, then the choice of the archived items and the sort, which stay. */
+function pathOf(query: string, search: string, isArchived = showsArchived(search)): string {
   const params = new URLSearchParams({
     ...(query.trim() === '' ? {} : { q: query }),
+    ...(isArchived ? { archived: 'true' } : {}),
     ...sortIn(search),
   }).toString();
   return params === '' ? '/search' : `/search?${params}`;
@@ -21,9 +26,10 @@ function pathOf(query: string, search: string): string {
 function Results({ query }: { query: string }): JSX.Element | null {
   const [more, setMore] = useState({ query, limit: FIRST_TASKS });
   const limit = more.query === query ? more.limit : FIRST_TASKS;
-  const sort = sortIn(useSearch());
+  const search = useSearch();
+  const sort = sortIn(search);
   const { data, error } = useQuery({
-    ...queries.find(query, limit, sort),
+    ...queries.find(query, limit, sort, showsArchived(search)),
     enabled: query !== '',
     // The list of the text before stays until the new one is there.
     placeholderData: keepPreviousData,
@@ -31,19 +37,43 @@ function Results({ query }: { query: string }): JSX.Element | null {
   if (query === '') {
     return null;
   }
+  const items = data === undefined ? 0 : data.ideas_total + data.archived_ideas_total;
+  const onMore = (next: number): void => {
+    setMore({ query, limit: next });
+  };
   return (
     <>
       {(data === undefined || error !== null) && <Pending error={error} />}
-      {data !== undefined && (
+      {data !== undefined && (data.total > 0 || items === 0) && (
         <TaskResults
           tasks={data.tasks}
           total={data.total}
           limit={limit}
           sort={data.sort}
-          onMore={(next) => {
-            setMore({ query, limit: next });
-          }}
+          onMore={onMore}
         />
+      )}
+      {items > 0 && data !== undefined && (
+        <>
+          <p className="total muted" role="status">
+            {items === 1 ? '1 item' : `${items} items`}
+          </p>
+          <IdeaRows ideas={data.ideas} />
+          {/* While tasks are left, the button of their list brings more of both. */}
+          {data.tasks.length === data.total && data.ideas.length < items && limit < MOST_TASKS && (
+            <div className="total">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  onMore(limit + FIRST_TASKS);
+                }}
+              >
+                Show more
+              </button>
+            </div>
+          )}
+        </>
       )}
     </>
   );
@@ -126,6 +156,17 @@ export function SearchPage(): JSX.Element {
             setText(event.target.value);
           }}
         />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={showsArchived(search)}
+            onChange={({ target }) => {
+              setWritten(text.trim() === '' ? '' : text);
+              navigate(pathOf(text, search, target.checked), { replace: true });
+            }}
+          />
+          Archived ideas
+        </label>
       </form>
       <Results query={query.trim()} />
     </>
