@@ -21,6 +21,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import Database from 'better-sqlite3';
 import { TOOL_ERRORS } from '../../scripts/tool-errors.ts';
+import { TOKEN } from './github.ts';
+import { TOPIC } from './ntfy.ts';
 
 export const PASSWORD = 'correct horse battery staple';
 export const SECURE_ORIGIN = 'https://docket.example';
@@ -94,6 +96,8 @@ export class Docket {
   readonly folder = mkdtempSync(join(tmpdir(), 'docket-test-'));
   log = '';
   private child: ChildProcess | undefined;
+  /** What no answer and no log may contain. */
+  private readonly secrets = new Set([PASSWORD, TOKEN, TOPIC]);
   private time = START;
 
   private constructor(
@@ -140,6 +144,27 @@ export class Docket {
     }
     await docket.run();
     return docket;
+  }
+
+  /**
+   * AC-059 for each test: a key, a `claim_id` or a one-time address is only in the answer that
+   * creates it, and the other secrets are in none.
+   */
+  checkAnswer(text: string, what: string): void {
+    for (const secret of this.secrets) {
+      if (text.includes(secret)) {
+        throw new Error(`The answer to ${what} contains the secret ${secret}.`);
+      }
+    }
+    for (const [secret] of text.matchAll(/(?:dkt_|clm_|(?<=\/once\/))[\w-]{40,}/g)) {
+      this.secrets.add(secret);
+    }
+  }
+
+  keepSecret(secret: string): void {
+    if (secret !== '') {
+      this.secrets.add(secret);
+    }
   }
 
   get origin(): string {
@@ -314,6 +339,10 @@ export class Docket {
     await this.halt('SIGKILL');
     rmSync(this.folder, { recursive: true, force: true });
     rmSync(portFolder(this.port), { recursive: true, force: true });
+    const leaked = [...this.secrets].filter((secret) => this.log.includes(secret));
+    if (leaked.length > 0) {
+      throw new Error(`The log contains the secrets ${leaked.join(', ')}.`);
+    }
   }
 
   /** One raw HTTP request, so that a test controls each header. */
@@ -340,6 +369,11 @@ export class Docket {
           incoming.setEncoding('utf8');
           incoming.on('data', (chunk: string) => (text += chunk));
           incoming.on('end', () => {
+            try {
+              this.checkAnswer(text, `${call.method ?? 'GET'} ${path}`);
+            } catch (error) {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
             resolve({
               status: incoming.statusCode ?? 0,
               headers: incoming.headers,
@@ -434,6 +468,7 @@ export class Owner {
 
   takeCookie(answer: Answer): void {
     this.cookie = setCookie(answer).split(';')[0] ?? '';
+    this.docket.keepSecret(this.cookie.split('=')[1] ?? '');
   }
 
   private get headers(): Record<string, string> {
@@ -632,7 +667,10 @@ export interface ToolResult {
 }
 
 export class Agent {
-  private constructor(private readonly client: Client) {}
+  private constructor(
+    private readonly docket: Docket,
+    private readonly client: Client,
+  ) {}
 
   static async connect(docket: Docket, key: string): Promise<Agent> {
     const client = new Client({ name: 'docket-test', version: '1.0.0' });
@@ -641,7 +679,7 @@ export class Agent {
     });
     // The SDK's own types do not agree under exactOptionalPropertyTypes.
     await client.connect(transport);
-    return new Agent(client);
+    return new Agent(docket, client);
   }
 
   get instructions(): string {
@@ -660,6 +698,8 @@ export class Agent {
       data: string;
       mimeType: string;
     }[];
+    const text = content.map((part) => part.text).join('\n');
+    this.docket.checkAnswer(text, name);
     const data = JSON.parse(content[0]?.text ?? 'null') as ToolData;
     const known = Object.entries(TOOL_ERRORS).find(([tool]) => tool === name)?.[1];
     if (result.isError === true && known?.every((code) => code !== data.error.code) === true) {

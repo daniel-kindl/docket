@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Answer,
@@ -125,8 +126,9 @@ describe('AC-056: addresses, origins and cookies', () => {
   });
 });
 
-describe('AC-054 and AC-055 in part: the login', () => {
+describe('AC-054 and AC-055: the login', () => {
   const routes: [string, string][] = [
+    ['GET', '/api/events'],
     ['GET', '/api/home'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
@@ -136,6 +138,9 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['POST', '/api/projects/HARB/statuses'],
     ['PATCH', '/api/projects/HARB/statuses/1'],
     ['DELETE', '/api/projects/HARB/statuses/1'],
+    ['POST', '/api/projects/HARB/milestones'],
+    ['PATCH', '/api/projects/HARB/milestones/1'],
+    ['DELETE', '/api/projects/HARB/milestones/1'],
     ['POST', '/api/workspaces'],
     ['PATCH', '/api/workspaces/1'],
     ['DELETE', '/api/workspaces/1'],
@@ -143,12 +148,21 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['POST', '/api/tasks/choices'],
     ['POST', '/api/tasks/changes'],
     ['GET', '/api/tasks/HARB-1'],
+    ['PATCH', '/api/tasks/HARB-1'],
+    ['DELETE', '/api/tasks/HARB-1'],
+    ['POST', '/api/tasks/HARB-1/reopen'],
+    ['POST', '/api/tasks/HARB-1/answer'],
+    ['POST', '/api/tasks/HARB-1/send-back'],
+    ['POST', '/api/tasks/HARB-1/cancel'],
     ['POST', '/api/tasks/HARB-1/complete'],
     ['POST', '/api/tasks/HARB-1/release'],
     ['POST', '/api/tasks/HARB-1/move'],
     ['POST', '/api/tasks/HARB-1/column'],
     ['POST', '/api/tasks/HARB-1/group'],
     ['GET', '/api/board'],
+    ['GET', '/api/roadmap'],
+    ['GET', '/api/calendar'],
+    ['POST', '/api/calendar/move'],
     ['GET', '/api/find'],
     ['POST', '/api/views'],
     ['GET', '/api/views/1'],
@@ -186,16 +200,38 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['DELETE', '/api/ideas/files/1'],
     ['DELETE', '/api/ideas/1/tags?tag=one'],
     ['DELETE', '/api/ideas/notes/1'],
+    ['POST', '/api/logout'],
     ['GET', '/api/unknown'],
   ];
+
+  it('the list has each route of the server, except the login', () => {
+    const source = readFileSync(new URL('../../src/server/web.ts', import.meta.url), 'utf8');
+    const served = [...source.matchAll(/\bapp\.(\w+)\(\s*'(\/api\/[^'*]+)'/g)].map(
+      ([, method = '', path = '']) => ({ method: method.toUpperCase(), path }),
+    );
+    expect(served.length).toBeGreaterThan(70);
+    const missing = served.filter(({ method, path }) => {
+      const pattern = new RegExp(`^${path.replaceAll(/:\w+/g, '[^/]+')}(\\?.*)?$`);
+      return !routes.some(([verb, address]) => verb === method && pattern.test(address));
+    });
+    expect(missing).toEqual([
+      { method: 'GET', path: '/api/login' },
+      { method: 'POST', path: '/api/login' },
+    ]);
+  });
 
   it.each(routes)('%s %s needs a session, and a key is no session', async (method, path) => {
     const { key } = await owner.key(`Key for ${method} ${path}`.slice(0, 40));
     const call = { method, ...(method === 'GET' ? {} : { body: {} }) };
     const origin = { origin: docket.origin };
-    expect((await docket.call(path, { ...call, headers: origin })).status).toBe(401);
     const headers = { ...origin, authorization: `Bearer ${key}` };
-    expect((await docket.call(path, { ...call, headers })).status).toBe(401);
+    for (const refused of [origin, headers]) {
+      const answer = await docket.call(path, { ...call, headers: refused });
+      expect(answer.status).toBe(401);
+      expect(answer.json()).toEqual({
+        error: { code: 'unauthorized', message: 'Log in first.' },
+      });
+    }
   });
 
   it('sends each page to the login without a session', async () => {
@@ -203,6 +239,15 @@ describe('AC-054 and AC-055 in part: the login', () => {
       '/',
       '/projects/HARB',
       '/tasks/HARB-1',
+      '/waiting/HARB-1',
+      '/board',
+      '/projects/HARB/board',
+      '/roadmap',
+      '/calendar',
+      '/views/1',
+      '/search',
+      '/time',
+      '/projects',
       '/dump',
       '/dump/1',
       '/keys',
