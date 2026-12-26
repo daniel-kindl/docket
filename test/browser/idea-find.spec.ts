@@ -127,17 +127,18 @@ test('AC-048: archived items show on request, and the address keeps it', async (
   await expect(page).toHaveURL(`${docket.origin}/search?q=needl`);
 });
 
-test('the items come with the tasks, more on request', async ({ page, docket, owner }) => {
-  for (let count = 1; count <= 40; count++) {
+test('the items show while tasks are left, more on request', async ({ page, docket, owner }) => {
+  for (let count = 1; count <= 55; count++) {
     await owner.task('HARB', `needle ${count}`);
     await add(owner, `needle idea ${count}`);
   }
   await open(page, docket, '/search?q=needle');
-  await expect(tasks(page)).toHaveCount(40);
-  await expect(ideas(page)).toHaveCount(10);
-  await expect(main(page)).toContainText('40 items');
-  await page.getByRole('button', { name: 'Show more' }).click();
-  await expect(ideas(page)).toHaveCount(40);
+  await expect(tasks(page)).toHaveCount(50);
+  await expect(ideas(page)).toHaveCount(50);
+  await expect(main(page)).toContainText('55 items');
+  await page.getByRole('button', { name: 'Show more' }).last().click();
+  await expect(ideas(page)).toHaveCount(55);
+  await expect(tasks(page)).toHaveCount(55);
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 });
 

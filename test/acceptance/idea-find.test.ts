@@ -597,16 +597,16 @@ describe('R-015: tasks and items come in parts, each exactly once', () => {
     expect(seenIdeas).toEqual(numbers);
   }
 
-  it('over the cursors of find, and under one limit for the owner', async () => {
+  it('over the cursors of find, and each kind up to the limit for the owner', async () => {
     await prepare();
     await walk(7);
     await walk(undefined);
     await walk(200);
-    const first = await web({ query: 'needle', limit: 40 });
-    expect([first.tasks.length, first.ideas.length]).toEqual([30, 10]);
+    const first = await web({ query: 'needle', limit: 20 });
+    expect([first.tasks.length, first.ideas.length]).toEqual([20, 20]);
     expect([first.total, first.ideas_total]).toEqual([30, 30]);
-    const few = await web({ query: 'needle', limit: 10 });
-    expect([few.tasks.length, few.ideas.length]).toEqual([10, 0]);
+    const all = await web({ query: 'needle', limit: 40 });
+    expect([all.tasks.length, all.ideas.length]).toEqual([30, 30]);
   }, 60_000);
 
   it('and a change of what is found ends the cursor', async () => {
