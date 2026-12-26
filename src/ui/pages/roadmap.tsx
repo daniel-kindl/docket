@@ -25,6 +25,7 @@ const CARD = 208;
 /** Where today is when the roadmap opens, from the left. */
 const BEFORE_TODAY = 40;
 const DAY = 24 * 60 * 60 * 1000;
+const LAST_DAY = Date.parse('9999-12-31');
 const HORIZONS = Object.keys(HORIZON_NAMES) as Horizon[];
 
 const MONTH = new Intl.DateTimeFormat('en-GB', {
@@ -321,7 +322,8 @@ const xOf = ({ from, day }: Line, date: string): number => ((Date.parse(date) - 
 /** The day at a place of the time line. */
 function dayAt({ from, day, width }: Line, x: number): string {
   const inside = Math.min(Math.max(x, 0), width - 1);
-  return new Date(from + Math.floor(inside / day) * DAY).toISOString().slice(0, 10);
+  const at = Math.min(from + Math.floor(inside / day) * DAY, LAST_DAY);
+  return new Date(at).toISOString().slice(0, 10);
 }
 
 /** The first days of the months, or of the quarters, between two places. */
@@ -386,7 +388,9 @@ export function RoadmapView({ roadmap }: { roadmap: Roadmap }): JSX.Element {
   const day = DAY_WIDTH[scale];
   const from = Date.parse(range.from);
   const days = (Date.parse(range.to) - from) / DAY + 1;
-  const line: Line = { from, day, width: days * day };
+  // Also in a wide area, today is at the left, and each place in view is a day.
+  const atToday = ((Date.parse(today) - from) / DAY) * day - BEFORE_TODAY;
+  const line: Line = { from, day, width: Math.max(days * day, atToday + seen.width) };
   // Room for the last card, also at the last day that there is.
   const targets = rows.flatMap(({ milestones }) =>
     milestones.flatMap(({ target }) => target ?? []),

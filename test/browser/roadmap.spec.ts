@@ -508,3 +508,31 @@ for (const [width, scheme] of [
     }
   });
 }
+
+test('a short time line fills the area, and takes a drop at its end', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await open(page, docket, '/roadmap?scale=quarter');
+  const line = part(page, 'Harbor', 'Time line');
+  await expect(line).toBeVisible();
+  const area = await roadmap(page).boundingBox();
+  const box = await line.boundingBox();
+  const end = (area?.x ?? 0) + (area?.width ?? 0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThanOrEqual(end - 1);
+  // The server has no day there, and the drop still sets the one under the pointer.
+  await drag(page, 'Pier', { x: end - 30, y: (box?.y ?? 0) + 10 });
+  await expect(card(page, 'Pier')).toContainText('2029');
+});
+
+test('a change of an agent counts after a move of the owner', async ({ page, docket, agent }) => {
+  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
+  await expect(announced(page, 'Quay moved to Now')).toBeAttached();
+  await agent.use('save_milestone', { milestone: number, horizon: 'next' });
+  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
+});
