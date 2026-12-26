@@ -688,6 +688,36 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const filled = (value: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(value).filter(([, field]) => field !== ''));
 
+/** A sort in an address, which counts instead of the one that is stored. */
+const sortFields = {
+  sort: viewSort.shape.by.optional(),
+  descending: z.enum(['true', 'false']).optional(),
+};
+const hasSort = (input: { sort?: unknown; descending?: unknown }): boolean =>
+  input.sort !== undefined || input.descending === undefined;
+const NO_SORT = { path: ['descending'], error: 'needs a sort' };
+
+function toSort<
+  Input extends { sort?: ViewSort['by'] | undefined; descending?: string | undefined },
+>({
+  sort,
+  descending,
+  ...rest
+}: Input): Omit<Input, 'sort' | 'descending'> & { sort: ViewSort | undefined } {
+  return {
+    ...rest,
+    sort: sort === undefined ? undefined : { by: sort, descending: descending === 'true' },
+  };
+}
+
+/** The most tasks that one change takes. */
+const MOST_CHANGED = 200;
+const taskList = z
+  .array(taskId)
+  .min(1)
+  .max(MOST_CHANGED)
+  .refine((ids) => new Set(ids).size === ids.length, 'must not name a task twice');
+
 /** The filter of a form: an empty field is no value, and the labels are one text with commas. */
 function fromFilterForm(value: unknown): unknown {
   if (!isObject(value)) {
@@ -714,16 +744,40 @@ const viewForm = z.strictObject({
 });
 
 export const webInputs = {
-  find: z.strictObject({
-    query: query.optional(),
-    filter: z.preprocess(fromJson, filter.optional()),
-    limit: pageLimit,
+  find: z
+    .strictObject({
+      query: query.optional(),
+      filter: z.preprocess(fromJson, filter.optional()),
+      limit: pageLimit,
+      ...sortFields,
+    })
+    .refine(hasSort, NO_SORT)
+    .transform(toSort),
+  choices: z.strictObject({ tasks: taskList }),
+  /** The same changes for several tasks. An absent field stays, and an empty date clears it. */
+  changes: z.strictObject({
+    tasks: taskList,
+    changes: z
+      .strictObject({
+        column: z.union([category, statusNumber]).optional(),
+        comment: reply.optional(),
+        priority: z.enum(PRIORITIES).optional(),
+        due: z.preprocess((due) => (due === '' ? null : due), dueDate.nullable().optional()),
+      })
+      .refine(
+        ({ column, priority, due }) =>
+          column !== undefined || priority !== undefined || due !== undefined,
+        'must have column, priority or due',
+      ),
   }),
   view: viewForm.superRefine(checkView),
   viewEdit: viewForm.refine((edit) => Object.values(edit).some((value) => value !== undefined), {
     error: 'must name at least one field',
   }),
-  viewPage: z.strictObject({ limit: pageLimit }),
+  viewPage: z
+    .strictObject({ limit: pageLimit, ...sortFields })
+    .refine(hasSort, NO_SORT)
+    .transform(toSort),
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({
     workspace: z.preprocess(
@@ -808,6 +862,7 @@ export const webInputs = {
 };
 
 export type TimeChange = z.output<typeof webInputs.time>;
+export type BulkChanges = z.output<typeof webInputs.changes>['changes'];
 
 export interface Actor {
   kind: 'owner' | 'agent' | 'system';
@@ -853,6 +908,8 @@ export interface FindPage {
   total: number;
   /** The task that the query names by its ID. */
   opens: string | null;
+  /** The sort that the request asked for. */
+  sort: ViewSort | null;
 }
 
 /** What an agent left for the next one. */
@@ -1255,6 +1312,16 @@ export interface Board {
   columns: BoardColumn[];
 }
 
+/** Where the owner can move several tasks together. */
+export interface TaskChoices {
+  columns: (BoardMove & { name: string; category: Category })[];
+}
+
+/** The tasks that a change of several changed. */
+export interface ChangedTasks {
+  changed: string[];
+}
+
 /** A saved view. It names nothing that was deleted. */
 export interface SavedView {
   view: number;
@@ -1268,6 +1335,8 @@ export interface SavedView {
 
 /** What the page of a view shows. */
 export type ViewPage = Omit<SavedView, 'layout'> & {
+  /** The sort that the view has. `sort` is the one of this answer. */
+  saved_sort: ViewSort | null;
   actions: 'delete'[];
   /** The statuses of the filter, with their projects, for the form of the view. */
   filter_statuses: { status: number; name: string; project: string }[];

@@ -359,17 +359,26 @@ export function TaskMarks({
   );
 }
 
+/** A task in one line, with its marks. */
+export function TaskRowContent({ task }: { task: TaskRow }): JSX.Element {
+  return (
+    <>
+      <span className="muted id">{task.id}</span>
+      <span className="strong wide">{task.title}</span>
+      <TaskMarks task={task} />
+      {task.holder !== null && <ActorIcon actor={task.holder} />}
+      <span className="muted state">{task.status.name}</span>
+    </>
+  );
+}
+
 export function TaskList({ tasks }: { tasks: TaskRow[] }): JSX.Element {
   return (
     <ul className="rows">
       {tasks.map((task) => (
         <li key={task.id}>
           <Link href={`/tasks/${task.id}`} className="row">
-            <span className="muted id">{task.id}</span>
-            <span className="strong wide">{task.title}</span>
-            <TaskMarks task={task} />
-            {task.holder !== null && <ActorIcon actor={task.holder} />}
-            <span className="muted state">{task.status.name}</span>
+            <TaskRowContent task={task} />
           </Link>
         </li>
       ))}
@@ -379,47 +388,6 @@ export function TaskList({ tasks }: { tasks: TaskRow[] }): JSX.Element {
 
 /** How many tasks a long list shows at first, and adds on request. */
 export const FIRST_TASKS = 50;
-/** The most that one answer of the server has. */
-const MOST_TASKS = 1_000;
-
-/** A list of which the server gives the first tasks and the number of all. */
-export function TaskResults({
-  tasks,
-  total,
-  limit,
-  onMore,
-}: {
-  tasks: TaskRow[];
-  total: number;
-  /** How many the page asked for. */
-  limit: number;
-  onMore: (limit: number) => void;
-}): JSX.Element {
-  if (total === 0) {
-    return <p className="pending muted">No task found.</p>;
-  }
-  return (
-    <>
-      <p className="total muted" role="status">
-        {total === 1 ? '1 task' : `${total} tasks`}
-      </p>
-      <TaskList tasks={tasks} />
-      {total > tasks.length && limit < MOST_TASKS && (
-        <div className="total">
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onMore(limit + FIRST_TASKS);
-            }}
-          >
-            Show more
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
 
 const TEXT_CHANGES = {
   before_handover: 'An agent changed the title or the description',

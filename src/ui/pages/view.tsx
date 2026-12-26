@@ -1,16 +1,11 @@
 // The page of a saved view (SPEC.md, R-034). The server says which tasks it has.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
+import { useSearch } from 'wouter';
 import type { Board, ViewPage as ViewData } from '../../shared/schemas.ts';
-import { ApiError, leave, queries } from '../api.ts';
-import {
-  ActorLabel,
-  DialogButton,
-  FIRST_TASKS,
-  Pending,
-  SendForm,
-  TaskResults,
-} from '../parts.tsx';
+import { ApiError, leave, queries, sortIn } from '../api.ts';
+import { ActorLabel, DialogButton, FIRST_TASKS, Pending, SendForm } from '../parts.tsx';
+import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { BoardView } from './board.tsx';
 
@@ -59,9 +54,10 @@ function ViewBoard({ view }: { view: ViewData }): JSX.Element {
 
 export function ViewPage({ number }: { number: string }): JSX.Element {
   const [limit, setLimit] = useState(FIRST_TASKS);
+  const sort = sortIn(useSearch());
   const { data, error } = useQuery({
-    ...queries.view(number, limit),
-    // The list of before stays until the longer one is there.
+    ...queries.view(number, limit, sort),
+    // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
   });
   // A view that was deleted a moment ago is still in the memory of the page.
@@ -74,7 +70,13 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
   return (
     <>
       <Head view={data} />
-      <TaskResults tasks={data.tasks} total={data.total} limit={limit} onMore={setLimit} />
+      <TaskResults
+        tasks={data.tasks}
+        total={data.total}
+        limit={limit}
+        sort={data.sort}
+        onMore={setLimit}
+      />
     </>
   );
 }

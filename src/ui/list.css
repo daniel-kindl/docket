@@ -1,0 +1,158 @@
+.list-head {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  /* As high as with the bar of the selection, so that the bar moves no row. */
+  min-height: calc(var(--control-height) + 17px);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--background);
+}
+
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection .chosen {
+  margin-right: 8px;
+}
+
+.pick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+.tasks thead td,
+.tasks tbody td:first-child {
+  width: 1%;
+  padding-left: 16px;
+}
+
+.tasks tbody tr {
+  cursor: pointer;
+}
+
+.tasks tbody tr:hover {
+  background: var(--hover);
+}
+
+.tasks tbody tr.picked {
+  background: var(--selected);
+}
+
+.tasks .subject {
+  width: 100%;
+}
+
+/* Only a title breaks inside a word. The column of the title would squeeze the others. */
+.tasks th,
+.tasks td:not(.subject) {
+  overflow-wrap: break-word;
+}
+
+.tasks a {
+  text-decoration: none;
+}
+
+.tasks a:hover,
+.tasks a:focus-visible {
+  text-decoration: underline;
+}
+
+.tasks .short {
+  white-space: nowrap;
+}
+
+.tasks th:last-child,
+.tasks td:last-child {
+  padding-right: 16px;
+}
+
+.sort {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
+.phone-sort {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.phone-sort label:not(.pick) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.pickable {
+  display: flex;
+  align-items: stretch;
+  padding-left: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pickable .row {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+  border-bottom: 0;
+}
+
+.selection.below {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.selection.below .chosen {
+  flex-basis: 100%;
+}
+
+.selection.below > .button {
+  flex: 1;
+}
+
+/* So that the bar does not cover what has the focus. */
+.shell > main:has(.selection.below) {
+  scroll-padding-bottom: 120px;
+}
+
+@media (max-width: 800px) {
+  /* The bar is below the list, so the head needs no room for it. */
+  .list-head {
+    min-height: 0;
+  }
+
+  .pick {
+    align-self: center;
+    width: 44px;
+    height: 44px;
+  }
+}

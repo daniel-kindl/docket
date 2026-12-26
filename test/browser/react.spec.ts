@@ -88,6 +88,15 @@ test('React has no warning on any page', async ({ page }) => {
         }
       }
     }
+    // The selection of the list and each of its dialogs.
+    await page.goto(`${docket.origin}/search?q=Text`);
+    await page.getByRole('checkbox', { name: 'Select all' }).check();
+    for (const name of ['Status', 'Priority', 'Due']) {
+      await page.getByRole('button', { name, exact: true }).first().click();
+      await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
     for (const path of ['/board', '/projects/HARB/board']) {
       await page.goto(docket.origin + path);
       await page.getByRole('button', { name: 'Unfold Completed' }).click();

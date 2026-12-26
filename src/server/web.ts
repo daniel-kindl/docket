@@ -200,7 +200,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       const { code, message, task, current } = error;
       const actor = c.get('actor') ?? 'unknown';
       log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
-      return c.json({ error: { code, message, current } }, STATUS[code] ?? 409);
+      return c.json({ error: { code, message, task, current } }, STATUS[code] ?? 409);
     }
     // The text of an unexpected error can contain data, so the log has its place only.
     const place = error.stack?.split('\n').find((line) => line.trimStart().startsWith('at '));
@@ -366,9 +366,10 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
   app.get('/api/find', (c) => {
-    const { query, filter, limit } = readInput(webInputs.find, c.req.query());
-    const { ids, opens } = rules.find({ query, filter });
-    return c.json({ tasks: rules.listRows(ids.slice(0, limit)), total: ids.length, opens });
+    const { query, filter, limit, sort } = readInput(webInputs.find, c.req.query());
+    const { ids, opens } = rules.find({ query, filter, sort });
+    const tasks = rules.listRows(ids.slice(0, limit));
+    return c.json({ tasks, total: ids.length, opens, sort: sort ?? null });
   });
   app.get('/api/board', (c) => c.json(rules.getBoard()));
   app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
@@ -378,8 +379,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ view }, 201);
   });
   app.get('/api/views/:number', (c) => {
-    const { limit } = readInput(webInputs.viewPage, c.req.query());
-    return c.json(rules.getView(pathNumber(c), limit));
+    const { limit, sort } = readInput(webInputs.viewPage, c.req.query());
+    return c.json(rules.getView(pathNumber(c), limit, sort));
   });
   app.patch('/api/views/:number', async (c) => {
     const view = pathNumber(c);
@@ -418,6 +419,25 @@ export function createWeb(parts: Parts): Hono<Env> {
     const [task] = rules.createTasks({ tasks: [input] }, { kind: 'owner' });
     ok('create_task', task?.id);
     return c.json(task, 201);
+  });
+  app.post('/api/tasks/choices', async (c) => {
+    const { tasks } = await readBody(c, webInputs.choices);
+    return c.json(rules.getChoices(tasks));
+  });
+  app.post('/api/tasks/changes', async (c) => {
+    const { tasks, changes } = await readBody(c, webInputs.changes);
+    const done = rules.changeTasks(tasks, changes);
+    // Each task has the lines of the changes of one task.
+    for (const { id, isMoved, isEdited } of done) {
+      if (isMoved) {
+        ok('move_task', id);
+      }
+      if (isEdited) {
+        ok('update_task', id);
+      }
+    }
+    const changed = done.filter(({ isMoved, isEdited }) => isMoved || isEdited);
+    return c.json({ changed: changed.map(({ id }) => id) });
   });
   app.get('/api/tasks/:id', (c) => c.json(rules.getTask(c.req.param('id'))));
   app.patch('/api/tasks/:id', async (c) => {

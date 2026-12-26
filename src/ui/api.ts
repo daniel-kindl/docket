@@ -10,6 +10,7 @@ import type {
   ProjectList,
   ProjectPage,
   Task,
+  TaskChoices,
   TimePage,
   ViewPage,
 } from '../shared/schemas.ts';
@@ -122,6 +123,17 @@ export function followChanges(): () => void {
   };
 }
 
+/** The sort of a list as the address has it, for the server to check. */
+export function sortIn(search: string): Record<string, string> {
+  const params = new URLSearchParams(search);
+  return Object.fromEntries(
+    ['sort', 'descending'].flatMap((name) => {
+      const value = params.get(name);
+      return value === null ? [] : [[name, value]];
+    }),
+  );
+}
+
 export const queries = {
   login: queryOptions({
     queryKey: ['login'],
@@ -166,22 +178,31 @@ export const queries = {
       // The times of the cards go on.
       refetchInterval: 60_000,
     }),
-  find: (query: string, limit: number) =>
+  find: (query: string, limit: number, sort: Record<string, string> = {}) =>
     queryOptions({
-      queryKey: ['find', query, limit],
-      queryFn: async () =>
-        (await send(
-          'GET',
-          `/api/find?${new URLSearchParams({ query, limit: String(limit) }).toString()}`,
-        )) as FindPage,
+      queryKey: ['find', query, limit, sort],
+      queryFn: async () => {
+        const search = new URLSearchParams({ query, limit: String(limit), ...sort });
+        return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
+      },
     }),
-  view: (number: string, limit: number) =>
+  view: (number: string, limit: number, sort: Record<string, string> = {}) =>
     queryOptions({
-      queryKey: ['view', number, limit],
-      queryFn: async () =>
-        (await send('GET', `/api/views/${encodeURIComponent(number)}?limit=${limit}`)) as ViewPage,
+      queryKey: ['view', number, limit, sort],
+      queryFn: async () => {
+        const search = new URLSearchParams({ limit: String(limit), ...sort });
+        const path = `/api/views/${encodeURIComponent(number)}?${search.toString()}`;
+        return (await send('GET', path)) as ViewPage;
+      },
       // The times of the cards go on.
       refetchInterval: 60_000,
+    }),
+  choices: (tasks: string[]) =>
+    queryOptions({
+      queryKey: ['choices', tasks],
+      queryFn: async () => (await send('POST', '/api/tasks/choices', { tasks })) as TaskChoices,
+      // The next dialog asks again.
+      gcTime: 0,
     }),
   keys: queryOptions({
     queryKey: ['keys'],

@@ -105,8 +105,8 @@ function toState(view: ViewPage | undefined, preset: ViewScope | undefined): Sta
     ),
     system: creators.some(({ kind }) => kind === 'system'),
     claim: filter.claim ?? '',
-    sort: view?.sort?.by ?? '',
-    direction: view?.sort?.descending === true ? 'desc' : 'asc',
+    sort: view?.saved_sort?.by ?? '',
+    direction: view?.saved_sort?.descending === true ? 'desc' : 'asc',
   };
 }
 

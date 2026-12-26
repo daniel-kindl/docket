@@ -140,6 +140,8 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['PATCH', '/api/workspaces/1'],
     ['DELETE', '/api/workspaces/1'],
     ['POST', '/api/tasks'],
+    ['POST', '/api/tasks/choices'],
+    ['POST', '/api/tasks/changes'],
     ['GET', '/api/tasks/HARB-1'],
     ['POST', '/api/tasks/HARB-1/complete'],
     ['POST', '/api/tasks/HARB-1/release'],
