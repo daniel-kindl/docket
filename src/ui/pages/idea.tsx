@@ -398,10 +398,29 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
 function Additions({ idea }: { idea: Idea }): JSX.Element {
   return (
     <>
-      <AddedList title="Tags" items={idea.tags} itemKey={({ tag }) => tag}>
+      <AddedList
+        title="Tags"
+        items={idea.tags}
+        itemKey={({ tag }) => tag}
+        removal={({ tag }) => ({
+          path: `/api/ideas/${idea.number}/tags?tag=${encodeURIComponent(tag)}`,
+          label: 'Delete tag',
+          name: tag,
+        })}
+      >
         {({ tag }) => <span className="tag">{tag}</span>}
       </AddedList>
-      <AddedList title="Notes" items={idea.notes} itemKey={({ text }) => text}>
+      <AddedList
+        title="Notes"
+        items={idea.notes}
+        itemKey={({ number }) => number}
+        // A note can be long, so its place in the list names it.
+        removal={({ number }, index) => ({
+          path: `/api/ideas/notes/${number}`,
+          label: 'Delete note',
+          name: String(index + 1),
+        })}
+      >
         {({ text }) => <Markdown text={text} />}
       </AddedList>
       <AddedList title="Tasks" items={idea.tasks} itemKey={({ id }) => id}>
@@ -439,7 +458,8 @@ export function IdeaPage({ number }: { number: string }): JSX.Element {
       <title>{`Idea ${idea.number} · Docket`}</title>
       <header className="top">
         <Link href="/dump">Dump</Link>
-        <h1>Idea {idea.number}</h1>
+        {/* Takes the focus when the last tag or note is deleted. */}
+        <h1 tabIndex={-1}>Idea {idea.number}</h1>
         <span className="muted">{IDEA_STATE_NAMES[idea.state]}</span>
         <span className="space" />
         <Actions idea={idea} />

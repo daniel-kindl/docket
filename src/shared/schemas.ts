@@ -1065,6 +1065,7 @@ export const webInputs = {
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
+  ideaTag: z.strictObject({ tag: label }),
   // Local times, as the form has them. A field that is absent stays as it is.
   time: z
     .strictObject({ from: localTime.optional(), to: localTime.optional() })
@@ -1449,7 +1450,7 @@ export interface IdeaPage extends CurrentIdea {
   changed_at: string;
   /** What agents added, apart from the original (R-050). Each with who added it, and when. */
   tags: (Added & { tag: string })[];
-  notes: (Added & { text: string })[];
+  notes: (Added & { number: number; text: string })[];
   tasks: (LinkedTask & Added)[];
   projects: (Added & { key: string; name: string })[];
   ideas: RelatedIdea[];

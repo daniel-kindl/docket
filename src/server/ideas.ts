@@ -307,8 +307,9 @@ export class Ideas {
 
   private listNotes(number: number): IdeaPage['notes'] {
     return this.db
-      .prepare<[number], AddedRow & { text: string }>(
-        `SELECT text, ${addedBy('idea_notes')} WHERE idea = ? ORDER BY idea_notes.number`,
+      .prepare<[number], AddedRow & { number: number; text: string }>(
+        `SELECT idea_notes.number, text, ${addedBy('idea_notes')}
+         WHERE idea = ? ORDER BY idea_notes.number`,
       )
       .all(number)
       .map(toAdded);
@@ -553,6 +554,51 @@ export class Ideas {
     return { number, isGone };
   }
 
+  /** The tag without its capital letters, as it was added. The answer is as the one of `remove`. */
+  removeTag(number: number, tag: string): boolean {
+    return this.removeAddition('idea_tag', () => {
+      this.find(number);
+      const { changes } = this.db
+        .prepare('DELETE FROM idea_tags WHERE idea = ? AND folded = ?')
+        .run(number, fold(tag));
+      if (changes === 0) {
+        throw new Refusal('not_found', `Item ${number} has no such tag.`, 'Open the item again.');
+      }
+    });
+  }
+
+  /** The number of its item comes back with the answer of `remove`. */
+  removeNote(note: number): { number: number; isGone: boolean } {
+    let number = 0;
+    const isGone = this.removeAddition('idea_note', () => {
+      const idea = this.db
+        .prepare<[number], number>('DELETE FROM idea_notes WHERE number = ? RETURNING idea')
+        .pluck()
+        .get(note);
+      if (idea === undefined) {
+        throw new Refusal('not_found', `There is no note ${note}.`, 'Open the item again.');
+      }
+      number = idea;
+    });
+    return { number, isGone };
+  }
+
+  /** What an agent added is no part of the version of an item, and no content that it needs. */
+  private removeAddition(kind: 'idea_tag' | 'idea_note', work: () => void): boolean {
+    let isGone = false;
+    this.change(
+      (at) => {
+        work();
+        this.recordDeletion(kind, at);
+        this.scrubSearch();
+      },
+      () => {
+        isGone = clearLog(this.db);
+      },
+    );
+    return isGone;
+  }
+
   /**
    * The index of the search keeps parts of deleted words where its pages divide, also with
    * secure-delete. Only a new index from the stored entries has none (SPEC.md, R-006).
@@ -561,7 +607,7 @@ export class Ideas {
     this.db.prepare(`INSERT INTO idea_search (idea_search) VALUES ('rebuild')`).run();
   }
 
-  private recordDeletion(kind: 'idea' | 'idea_file', at: string): void {
+  private recordDeletion(kind: 'idea' | 'idea_file' | 'idea_tag' | 'idea_note', at: string): void {
     this.db.prepare(`INSERT INTO deletions (kind, actor, at) VALUES (?, 'owner', ?)`).run(kind, at);
   }
 
