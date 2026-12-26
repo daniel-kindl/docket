@@ -105,6 +105,22 @@ test('React has no warning on any page', async ({ page }) => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
+    // A grouped board, where one task is in two columns, also after a move from one of them.
+    await owner.send('PATCH', '/api/tasks/HARB-2', { changes: { labels: ['one', 'two'] } });
+    await owner.send('PATCH', '/api/tasks/HARB-3', { changes: { labels: ['three'] } });
+    for (const group of ['priority', 'project', 'label']) {
+      await owner.post('/api/views', { name: group, scope: 'all', layout: 'board', group });
+    }
+    for (const view of [1, 2, 3]) {
+      await page.goto(`${docket.origin}/views/${view}`);
+      await expect(page.getByRole('listitem').filter({ hasText: 'In work' }).first()).toBeVisible();
+    }
+    await page
+      .getByRole('region', { name: 'two', exact: true })
+      .getByRole('button', { name: 'Move HARB-2' })
+      .click();
+    await page.getByRole('dialog').getByRole('button', { name: 'three' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'moved to three' })).toBeVisible();
     // A page that is open when the server stops loses its live updates, which the browser logs.
     await page.goto('about:blank');
   } finally {
