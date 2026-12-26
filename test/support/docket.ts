@@ -705,6 +705,13 @@ export class Agent {
     if (result.isError === true && known?.every((code) => code !== data.error.code) === true) {
       throw new Error(`${name} returned ${data.error.code}, which TOOL_ERRORS does not have.`);
     }
+    // AC-013: each error of the whole suite has its three parts.
+    const { message, next } =
+      (data as { error?: { message?: unknown; next?: unknown } }).error ?? {};
+    const isText = (part: unknown): boolean => typeof part === 'string' && /\w/.test(part);
+    if (result.isError === true && !(isText(message) && isText(next))) {
+      throw new Error(`${name} returned an error without a message or a next step.`);
+    }
     return {
       ok: result.isError !== true,
       data,

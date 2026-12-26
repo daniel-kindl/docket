@@ -105,6 +105,8 @@ it('a field with several forms names each of them', async () => {
   expect(message).toContain('"none"');
   expect(message).not.toContain('later');
 
+  const zero = await refused('find', { filter: { milestones: [0] } });
+  expect(zero.message).toContain('>0');
   for (const wrong of [0, -1, 1.5, 2 ** 53, null, {}]) {
     const other = await refused('find', { filter: { milestones: [wrong] } });
     expect(other.message, JSON.stringify(wrong)).toMatch(/number|int/);
