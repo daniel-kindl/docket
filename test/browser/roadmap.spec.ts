@@ -442,6 +442,30 @@ test('the change to summer time and the end of February move no date', async ({
   await expect(card(page, 'Leap')).toContainText('31 Mar 2027');
 });
 
+test('a year with five digits is refused in the dialog of the roadmap', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await open(page, docket);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') {
+      sent.push(request.url());
+    }
+  });
+  await page.getByRole('button', { name: 'Move Pier' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move Pier' });
+  const field = dialog.getByLabel('Target date');
+  await field.fill('20270-01-15');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect(await field.evaluate((input) => (input as HTMLInputElement).validity.valid)).toBe(false);
+  await expect(dialog).toBeVisible();
+  await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
+  expect(sent).toEqual([]);
+});
+
 test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent }) => {
   await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await save(agent, 'ANCH', 'Chain', { horizon: 'now' });

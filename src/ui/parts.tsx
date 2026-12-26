@@ -126,6 +126,12 @@ export function Pending({ error }: { error: Error | null }): JSX.Element {
 
 // Forms
 
+/** The years that a date can have. Without these, a browser takes a year with five digits. */
+const DATE_LIMITS: Partial<Record<string, { min: string; max: string }>> = {
+  date: { min: '0001-01-01', max: '9999-12-31' },
+  'datetime-local': { min: '0001-01-01T00:00', max: '9999-12-31T23:59' },
+};
+
 export function Field({
   label,
   name,
@@ -139,7 +145,15 @@ export function Field({
   return (
     <label className="field">
       {label}
-      {children ?? <input name={name} autoComplete="off" required {...input} />}
+      {children ?? (
+        <input
+          name={name}
+          autoComplete="off"
+          required
+          {...DATE_LIMITS[input.type ?? '']}
+          {...input}
+        />
+      )}
     </label>
   );
 }

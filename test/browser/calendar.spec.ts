@@ -530,3 +530,22 @@ for (const [width, scheme] of [
     }
   });
 }
+
+test('a year with five digits is refused in the dialog of the calendar', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await open(page, docket);
+  const sent = changes(page);
+  await page.getByRole('button', { name: 'Move HARB-1' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  const field = dialog.getByLabel('Date');
+  await field.fill('20270-01-15');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect(await field.evaluate((input) => (input as HTMLInputElement).validity.valid)).toBe(false);
+  await expect(dialog).toBeVisible();
+  await expect(day(page, '6 Jan 2027').getByRole('listitem')).toHaveCount(1);
+  expect(sent).toEqual([]);
+});
