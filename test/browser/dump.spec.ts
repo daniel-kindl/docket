@@ -1,0 +1,393 @@
+// Slice 13, part A: the Dump in the browser (R-006, R-045, R-048, R-049, R-057, R-071).
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+
+interface Fixtures {
+  docket: Docket;
+  owner: Owner;
+  problems: string[];
+}
+
+const test = base.extend<Fixtures>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start();
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    const owner = await docket.login();
+    await owner.project('Anchor', 'ANCH');
+    await owner.project('Harbor', 'HARB');
+    await use(owner);
+  },
+  problems: [
+    async ({ page }, use) => {
+      const problems: string[] = [];
+      page.on('pageerror', (error) => problems.push(error.message));
+      page.on('console', (message) => {
+        const expected = message.text().startsWith('Failed to load resource');
+        if (['warning', 'error'].includes(message.type()) && !expected) {
+          problems.push(message.text());
+        }
+      });
+      await use(problems);
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
+  await page.goto(`${docket.origin}/login`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await page.goto(docket.origin + path);
+  await expect(page.locator('main h1').first()).toBeVisible();
+}
+
+const main = (page: Page): Locator => page.getByRole('main');
+const sidebar = (page: Page): Locator => page.getByRole('navigation');
+const rows = (page: Page): Locator => main(page).locator('[data-idea]');
+const dialogOf = (page: Page, name: string): Locator => page.getByRole('dialog', { name });
+const saved = (page: Page): Locator => sidebar(page).getByRole('status');
+
+async function add(owner: Owner, content: string): Promise<void> {
+  const answer = await owner.post('/api/ideas', { content });
+  expect(answer.status, answer.text).toBe(201);
+}
+
+async function expectClean(page: Page, name: string): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, name).toBe(0);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => `${name} ${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+}
+
+test('AC-045: the owner adds an item from two pages, with the button and the shortcut', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket);
+  await sidebar(page).getByRole('button', { name: 'Add idea' }).click();
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByLabel('Idea')).toBeFocused();
+  await dialog.getByLabel('Idea').fill('Buy a tide clock\nhttps://example.com/clock');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(saved(page).filter({ hasText: 'saved' })).toHaveText('Idea 1 saved');
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    text: 'Buy a tide clock',
+    links: [{ url: 'https://example.com/clock' }],
+  });
+
+  await page.goto(`${docket.origin}/keys`);
+  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await page.keyboard.press('Alt+i');
+  await expect(dialog.getByLabel('Idea')).toHaveValue('');
+  await page.keyboard.type('From the keys page');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(`${docket.origin}/keys`);
+  await saved(page).getByRole('link', { name: 'Idea 2 saved' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump/2`);
+  await expect(page.getByRole('heading', { name: 'Idea 2' })).toBeVisible();
+  await expect(main(page)).toContainText('From the keys page');
+});
+
+test('an error of the server keeps the dialog and its text', async ({ page, docket, owner }) => {
+  await open(page, docket);
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await dialog.getByLabel('Idea').fill('x'.repeat(30_001));
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('30');
+  expect((await dialog.getByLabel('Idea').inputValue()).length).toBe(30_001);
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
+});
+
+test('AC-045: with the server off, the text stays until the server has it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket, '/keys');
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  const field = dialog.getByLabel('Idea');
+  await field.fill('Not lost');
+  await docket.crash();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Docket does not answer.');
+  await expect(field).toHaveValue('Not lost');
+  await docket.resume();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await page.keyboard.press('Alt+i');
+  await expect(field).toHaveValue('Not lost');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+i');
+  await expect(field).toHaveValue('Not lost');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'Not lost' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await page.keyboard.press('Alt+i');
+  await expect(field).toHaveValue('');
+});
+
+test('the Dump lists items by state, shows more and follows changes', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 52; count++) {
+    await add(owner, `Item ${count}\nSecond line`);
+  }
+  await owner.post('/api/ideas/1/archive');
+  await owner.post('/api/ideas/2/task', { title: 'A task', project: 'HARB' });
+  await open(page, docket);
+  await sidebar(page).getByRole('link', { name: 'Dump' }).click();
+  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(rows(page)).toHaveCount(50);
+  await expect(rows(page).first()).toContainText('Item 52');
+  await expect(rows(page).first()).toContainText('New');
+  await expect(rows(page).first()).toContainText('You');
+  await expect(rows(page).first()).toContainText('0 min');
+  await expect(rows(page).first()).not.toContainText('Second line');
+  await main(page).getByRole('button', { name: 'Show more' }).click();
+  await expect(rows(page)).toHaveCount(51);
+  await expect(main(page).getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  const state = main(page).getByLabel('State');
+  await state.selectOption({ label: 'Used' });
+  await expect(page).toHaveURL(`${docket.origin}/dump?state=used`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('Item 2');
+  await state.selectOption({ label: 'Archived' });
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('Item 1');
+  await page.reload();
+  await expect(state).toHaveValue('archived');
+  await expect(rows(page)).toHaveCount(1);
+  await state.selectOption({ label: 'New' });
+  await expect(rows(page).first()).toContainText('Item 52');
+  await state.selectOption({ label: 'New and used' });
+  await expect(page).toHaveURL(`${docket.origin}/dump`);
+
+  // A change from another page shows without a reload.
+  await add(owner, 'Added elsewhere');
+  await expect(rows(page).first()).toContainText('Added elsewhere');
+  await main(page).getByRole('button', { name: 'Add idea' }).click();
+  await dialogOf(page, 'Add idea').getByLabel('Idea').fill('Added here');
+  await dialogOf(page, 'Add idea').getByRole('button', { name: 'Save' }).click();
+  await expect(rows(page).first()).toContainText('Added here');
+  await rows(page).first().click();
+  await expect(page.getByRole('heading', { name: 'Idea 54' })).toBeVisible();
+});
+
+test('the owner edits, archives, restores and deletes an item', async ({ page, docket, owner }) => {
+  await add(owner, 'Old **text**\nhttps://example.com/one');
+  await open(page, docket, '/dump/1');
+  await expect(main(page).locator('strong')).toHaveText('text');
+  await expect(main(page).getByRole('link', { name: 'https://example.com/one' })).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = dialogOf(page, 'Edit Idea 1');
+  await edit.getByLabel('Text').fill('New text');
+  await edit.getByRole('button', { name: 'Add link' }).click();
+  await edit.getByLabel('Address 2').fill('https://example.com/two');
+  await edit.getByLabel('Name 2').fill('Second page');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await expect(main(page)).toContainText('New text');
+  await expect(main(page).getByRole('link', { name: 'Second page' })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Earlier versions' })).toBeVisible();
+  await main(page).getByText('Version 1').click();
+  await expect(main(page)).toContainText('Old **text**');
+
+  await main(page).getByRole('button', { name: 'Archive' }).click();
+  await expect(main(page)).toContainText('Archived');
+  await main(page).getByRole('button', { name: 'Restore' }).click();
+  await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  const remove = dialogOf(page, 'Delete Idea 1');
+  await remove.getByRole('button', { name: 'Back' }).click();
+  await expect(remove).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).status).toBe(200);
+  await main(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await remove.getByRole('button', { name: 'Delete idea' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump`);
+  await expect(rows(page)).toHaveCount(0);
+  await page.goto(`${docket.origin}/dump/1`);
+  await expect(main(page).getByRole('alert')).toHaveText('There is no item 1.');
+});
+
+test('a conflict of an edit shows the current text and keeps the own one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'Base');
+  await open(page, docket, '/dump/1');
+  await main(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = dialogOf(page, 'Edit Idea 1');
+  await edit.getByLabel('Text').fill('Mine');
+  await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'Theirs' });
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit.getByRole('alert')).toContainText('version 2');
+  await expect(edit).toContainText('Current text');
+  await expect(edit).toContainText('Theirs');
+  await expect(edit.getByLabel('Text')).toHaveValue('Mine');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ version: 3, text: 'Mine' });
+});
+
+test('AC-049: the owner makes a task and follows the link both ways', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, '# Paint the sign\nIt is grey.');
+  await open(page, docket, '/dump/1');
+  await main(page).getByRole('button', { name: 'Make a task' }).click();
+  const dialog = dialogOf(page, 'Make a task');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Paint the sign');
+  await dialog.getByLabel('Project').selectOption('HARB');
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(main(page)).toContainText('Used');
+  await main(page)
+    .getByRole('link', { name: /HARB-1/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Paint the sign', level: 1 })).toBeVisible();
+  await expect(main(page)).not.toContainText('It is grey.');
+  await expect(main(page).getByRole('heading', { name: 'Ideas' })).toBeVisible();
+  await main(page).getByRole('link', { name: 'Idea 1' }).click();
+  await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
+});
+
+test('AC-057 in part: text and links of an item run no script and load nothing', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const away: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith(docket.origin)) {
+      away.push(request.url());
+    }
+  });
+  let dialogs = 0;
+  page.on('dialog', (dialog) => {
+    dialogs += 1;
+    void dialog.dismiss();
+  });
+  const attack = [
+    '<script>alert(1)</script>',
+    '<img src="https://attacker.example/x" onerror="alert(2)">',
+    '![picture](https://attacker.example/picture.png)',
+    '[press](javascript:alert(3))',
+    'javascript:alert(4)',
+  ].join('\n\n');
+  await add(owner, attack);
+  await owner.send('PATCH', '/api/ideas/1', {
+    version: 1,
+    links: [{ url: 'https://attacker.example/page', label: '<img src=x onerror=alert(5)>' }],
+  });
+  await open(page, docket, '/dump');
+  await expect(rows(page)).toHaveCount(1);
+  await rows(page).click();
+  await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
+  await expect(
+    main(page).getByRole('link', { name: '<img src=x onerror=alert(5)>' }),
+  ).toBeVisible();
+  for (const link of await main(page).locator('a').all()) {
+    expect(await link.getAttribute('href')).not.toMatch(/^javascript:/i);
+  }
+  await expect(main(page).locator('img, script')).toHaveCount(0);
+  await main(page).getByText('press').click();
+  expect(away).toEqual([]);
+  expect(dialogs).toBe(0);
+});
+
+test('the pages and dialogs of the Dump are clean in both themes and on a phone', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const long = 'averylongwordwithoutanyspace'.repeat(8);
+  await add(owner, `${long}\n\n\`\`\`\n${long}\n\`\`\`\nhttps://example.com/${long}`);
+  await owner.send('PATCH', '/api/ideas/1', { version: 1, text: `# ${long}\n\n${long}` });
+  await owner.post('/api/ideas/1/task', { title: 'A task', project: 'HARB' });
+  await open(page, docket, '/dump');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const width of [1280, 390]) {
+      const name = (part: string): string => `${part} ${colorScheme} ${width}`;
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${docket.origin}/dump`);
+      await expect(rows(page)).toHaveCount(1);
+      await expectClean(page, name('list'));
+      await page.goto(`${docket.origin}/dump/1`);
+      await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
+      await main(page).getByText('Version 1').click();
+      await expectClean(page, name('item'));
+      for (const [button, title] of [
+        ['Make a task', 'Make a task'],
+        ['Edit', 'Edit Idea 1'],
+        ['Delete', 'Delete Idea 1'],
+      ] as const) {
+        await main(page).getByRole('button', { name: button, exact: true }).click();
+        await expect(dialogOf(page, title)).toBeVisible();
+        await expectClean(page, name(title));
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      }
+      await main(page)
+        .getByRole('link', { name: /HARB-1/ })
+        .click();
+      await expect(main(page).getByRole('link', { name: 'Idea 1' })).toBeVisible();
+      await expectClean(page, name('task'));
+      await page.goto(`${docket.origin}/dump`);
+      await main(page).getByRole('button', { name: 'Add idea' }).click();
+      await expect(dialogOf(page, 'Add idea')).toBeVisible();
+      await expectClean(page, name('add'));
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
+test('on a phone, the Dump and Add idea are under More', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket, '/keys');
+  await expect(sidebar(page).getByRole('link', { name: 'Dump' })).toHaveCount(0);
+  await expect(sidebar(page).getByRole('button', { name: 'Add idea' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More' }).click();
+  await dialogOf(page, 'More').getByRole('button', { name: 'Add idea' }).click();
+  const dialog = dialogOf(page, 'Add idea');
+  await dialog.getByLabel('Idea').fill('From the phone');
+  await expectClean(page, 'add on the phone');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const link = page.getByRole('link', { name: 'Idea 1 saved' });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await expectClean(page, 'saved on the phone');
+  await page.getByRole('button', { name: 'More' }).click();
+  await dialogOf(page, 'More').getByRole('link', { name: 'Dump' }).click();
+  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(rows(page)).toContainText('From the phone');
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
