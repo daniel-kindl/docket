@@ -368,12 +368,6 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
       ...more,
     });
 
-    const unknownRef = await refused('invalid_input', 'create_tasks', {
-      tasks: [task({ blocked_by: ['ref:sea'] })],
-    });
-    expect(unknownRef.message).toContain('tasks.0.blocked_by');
-    await refused('not_found', 'create_tasks', { tasks: [task({ blocked_by: ['HARB-99'] })] });
-
     const circle = (first: string[]): Record<string, unknown> => ({
       tasks: [
         task({ ref: 'a', blocked_by: first }),
@@ -426,6 +420,16 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
     await refused('not_allowed', 'update_task', { task: 'HARB-4', changes: pulls });
     await done(agent, 'update_task', { task: 'HARB-4', changes: { priority: 'low' } });
     await refused('not_allowed', 'move_task', { task: 'HARB-4', to: 'backlog' });
+
+    const waiting = (blocker: string): object => ({ tasks: [task({ blocked_by: [blocker] })] });
+    const unknownRef = await refused('invalid_input', 'create_tasks', { ...waiting('ref:sea') });
+    expect(unknownRef.message).toContain('tasks.0.blocked_by');
+    await refused('not_found', 'create_tasks', { ...waiting('HARB-99') });
+    const total = await count();
+    await done(agent, 'create_tasks', { ...waiting('HARB-2'), request_id: 'waiting' });
+    // The answer was lost: the same call makes nothing twice.
+    await done(agent, 'create_tasks', { ...waiting('HARB-2'), request_id: 'waiting' });
+    expect(await count()).toBe(total + 1);
 
     const text = readFileSync(join(ROOT, PLAN), 'utf8');
     const explained = [...text.matchAll(/^\| `([a-z_]+)`/gm)].map(([, code]) => code);
