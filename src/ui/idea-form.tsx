@@ -126,7 +126,7 @@ export function IdeaForm({
       </Field>
       <AddFiles onFiles={addFiles} disabled={isPending} />
       {chosen.length > 0 && (
-        <ul className="rows chosen" aria-label="Files">
+        <ul className="rows to-send" aria-label="Files">
           {chosen.map(({ key, file }) => (
             <li key={key} className="row">
               <span className="wide">{file.name}</span>
