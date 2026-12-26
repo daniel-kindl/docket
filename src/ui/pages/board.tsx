@@ -9,7 +9,14 @@ import {
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { Board, BoardCard, BoardColumn, Category, ColumnId } from '../../shared/schemas.ts';
+import type {
+  Board,
+  BoardBy,
+  BoardCard,
+  BoardColumn,
+  Category,
+  ColumnId,
+} from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
 import { formatMinutes } from '../format.ts';
 import { useIsPhone } from '../nav.tsx';
@@ -116,9 +123,14 @@ function followEdge(board: HTMLElement): () => void {
   );
 }
 
-/** Where a card is shown before the server has said it. */
+/**
+ * A card that is shown in another column before the server has said it. A card of a grouped board
+ * can be in several columns, so a card is known by its ID and its column.
+ */
 interface Placed {
-  column: ColumnId;
+  id: string;
+  from: ColumnId;
+  to: ColumnId;
   /**
    * Set when the request is done: the time of the answer for the board before it. A newer one says
    * where the card is.
@@ -126,23 +138,33 @@ interface Placed {
   until?: number;
 }
 
+/** A label cannot contain the character between the two. */
+const placeOf = (id: string, from: ColumnId): string => `${from}\u0000${id}`;
+
+const cardAt = (columns: BoardColumn[], column: ColumnId, id: string): BoardCard | undefined =>
+  columns.find((other) => other.column === column)?.cards.find((card) => card.id === id);
+
 /** The board with the cards where the owner put them. */
-function place(board: Board, placed: Map<string, ColumnId>): Board {
+function place(board: Board, moves: Placed[]): Board {
   let { columns } = board;
-  for (const [id, target] of placed) {
-    const source = columns.find(({ cards }) => cards.some((card) => card.id === id));
-    const card = source?.cards.find((other) => other.id === id);
-    if (card === undefined || source === undefined || source.column === target) {
+  for (const { id, from, to } of moves) {
+    const card = cardAt(columns, from, id);
+    // A column that has the card already does not take it again. The server says why.
+    const isThere = cardAt(columns, to, id) !== undefined;
+    if (card === undefined || isThere || !columns.some((column) => column.column === to)) {
       continue;
     }
+    // A card that loses all its labels leaves each column.
+    const isLeft = (column: ColumnId): boolean =>
+      column === from || (board.by === 'label' && to === '');
     columns = columns.map((column) => {
-      if (column === source) {
-        const cards = column.cards.filter((other) => other !== card);
-        return { ...column, total: column.total - 1, cards };
+      if (column.column === to) {
+        return { ...column, total: column.total + 1, cards: [...column.cards, card] };
       }
-      return column.column === target
-        ? { ...column, total: column.total + 1, cards: [...column.cards, card] }
-        : column;
+      const cards = column.cards.filter((other) => other.id !== id || !isLeft(column.column));
+      return cards.length === column.cards.length
+        ? column
+        : { ...column, total: column.total - 1, cards };
     });
   }
   return { ...board, columns };
@@ -150,9 +172,13 @@ function place(board: Board, placed: Map<string, ColumnId>): Board {
 
 function Card({
   card,
+  column,
+  canDrag,
   onMove,
 }: {
   card: BoardCard;
+  column: ColumnId;
+  canDrag: boolean;
   onMove: (card: BoardCard) => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
@@ -160,13 +186,14 @@ function Card({
   const [isDragged, setIsDragged] = useState(false);
   const { id, title, holder, handed_by, minutes, priority, due, blocked, needs_you, waiting } =
     card;
+  const { status, moves } = card;
   useEffect(() => {
     const element = ref.current;
-    return element === null
+    return element === null || !canDrag
       ? undefined
       : draggable({
           element,
-          getInitialData: () => ({ card: id }),
+          getInitialData: () => ({ card: id, column }),
           onDragStart: () => {
             setIsDragged(true);
           },
@@ -174,7 +201,7 @@ function Card({
             setIsDragged(false);
           },
         });
-  }, [id]);
+  }, [id, column, canDrag]);
   const actor = holder ?? handed_by;
   return (
     <li
@@ -191,24 +218,32 @@ function Card({
         <span className="muted">{id}</span>
         <span className="space" />
         {actor !== null && <ActorIcon actor={actor} />}
-        <button
-          type="button"
-          className="move"
-          data-move={id}
-          aria-label={`Move ${id}`}
-          onClick={() => {
-            onMove(card);
-          }}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
-          </svg>
-        </button>
+        {moves.length > 0 && (
+          <button
+            type="button"
+            className="move"
+            data-move={id}
+            aria-label={`Move ${id}`}
+            onClick={() => {
+              onMove(card);
+            }}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
+            </svg>
+          </button>
+        )}
       </div>
       {/* The card is what the owner drags, not the link. */}
       <Link href={`/tasks/${id}`} className="card-title" draggable={false}>
         {title}
       </Link>
+      {status !== null && (
+        <span className="card-status muted">
+          <CategoryIcon category={status.category} />
+          {status.name}
+        </span>
+      )}
       <TaskMarks task={{ priority: priority ?? 'normal', due, blocked, needs_you, stale: false }} />
       {minutes !== null && <span className="muted">{formatMinutes(minutes)}</span>}
     </li>
@@ -217,12 +252,14 @@ function Card({
 
 function Column({
   column,
+  by,
   isFolded,
   canFold,
   onFold,
   onMove,
 }: {
   column: BoardColumn;
+  by: BoardBy;
   isFolded: boolean;
   canFold: boolean;
   onFold: () => void;
@@ -270,7 +307,7 @@ function Column({
             aria-label={`Unfold ${name}`}
             onClick={onFold}
           >
-            <CategoryIcon category={category} />
+            {category !== null && <CategoryIcon category={category} />}
           </button>
           <h2>
             {name} <span className="muted">{total}</span>
@@ -279,7 +316,7 @@ function Column({
       ) : (
         <>
           <div className="column-head">
-            <CategoryIcon category={category} />
+            {category !== null && <CategoryIcon category={category} />}
             <h2>
               {name} <span className="muted">{total}</span>
             </h2>
@@ -300,7 +337,14 @@ function Column({
           </div>
           <ul>
             {cards.map((card) => (
-              <Card key={card.id} card={card} onMove={onMove} />
+              <Card
+                key={card.id}
+                card={card}
+                column={id}
+                // A task stays in its project.
+                canDrag={by !== 'project'}
+                onMove={onMove}
+              />
             ))}
           </ul>
         </>
@@ -312,6 +356,8 @@ function Column({
 /** A move that the owner makes in a dialog: from its button, or after a drop that needs words. */
 interface Asked {
   card: BoardCard;
+  /** The column that the card was taken from. */
+  from: ColumnId;
   /** Where the card was dropped. */
   dropped?: ColumnId;
 }
@@ -397,6 +443,15 @@ function MoveDialog({
   );
 }
 
+/** A move as the owner makes it. */
+interface Move {
+  id: string;
+  by: BoardBy;
+  from: ColumnId;
+  to: ColumnId;
+  comment?: string;
+}
+
 /** The columns of a board with their dragging, below the head of its page. */
 export function BoardView({
   query,
@@ -406,11 +461,15 @@ export function BoardView({
   head: (board: Board) => ReactNode;
 }): JSX.Element {
   const { mutateAsync } = useMutation({
-    mutationFn: async (move: { id: string; column: ColumnId; comment?: string }) =>
-      send('POST', `/api/tasks/${encodeURIComponent(move.id)}/column`, {
-        column: move.column,
-        comment: move.comment,
-      }),
+    mutationFn: async ({ id, ...move }: Move) => {
+      const task = `/api/tasks/${encodeURIComponent(id)}`;
+      const { by, from, to, comment } = move;
+      if (by === 'status' || by === 'category') {
+        return send('POST', `${task}/column`, { column: to, comment });
+      }
+      const body = by === 'label' ? { group: by, from, to } : { group: by, to };
+      return send('POST', `${task}/group`, body);
+    },
   });
   const rootRef = useRef<HTMLDivElement>(null);
   const [unfolded, setUnfolded] = useState(readUnfolded);
@@ -422,13 +481,11 @@ export function BoardView({
   const [problem, setProblem] = useState('');
   const focusRef = useRef<{ column: ColumnId; card?: string }>(undefined);
 
-  const shown = new Map<string, ColumnId>(
-    [...placed]
-      .filter(([, { until }]) => until === undefined || query.dataUpdatedAt <= until)
-      .map(([id, { column }]) => [id, column]),
+  const shown = [...placed.values()].filter(
+    ({ until }) => until === undefined || query.dataUpdatedAt <= until,
   );
   if (asked?.dropped !== undefined) {
-    shown.set(asked.card.id, asked.dropped);
+    shown.push({ id: asked.card.id, from: asked.from, to: asked.dropped });
   }
   const data = held ?? query.data;
   const board = data === undefined ? undefined : place(data, shown);
@@ -446,7 +503,10 @@ export function BoardView({
     if (target === undefined || asked !== undefined) {
       return;
     }
-    const column = rootRef.current?.querySelector(`[data-column="${target.column}"]`);
+    // A label can contain each character.
+    const column = rootRef.current?.querySelector(
+      `[data-column="${CSS.escape(String(target.column))}"]`,
+    );
     const element =
       column?.querySelector<HTMLElement>(`[data-move="${target.card ?? ''}"]`) ??
       column?.querySelector<HTMLElement>('[data-fold]');
@@ -457,54 +517,62 @@ export function BoardView({
   });
 
   /** Sends a move, and shows the card in its new column at once. */
-  const move = async (id: string, column: ColumnId, comment?: string): Promise<Error | null> => {
+  const move = async (
+    id: string,
+    from: ColumnId,
+    to: ColumnId,
+    comment?: string,
+  ): Promise<Error | null> => {
+    if (board === undefined) {
+      return null;
+    }
+    const key = placeOf(id, from);
     setProblem('');
     setAnnounced('');
-    setPlaced((old) => new Map(old).set(id, { column }));
+    setPlaced((old) => new Map(old).set(key, { id, from, to }));
     try {
-      await mutateAsync({ id, column, ...(comment === undefined ? {} : { comment }) });
+      const more = comment === undefined ? {} : { comment };
+      await mutateAsync({ id, by: board.by, from, to, ...more });
     } catch (error) {
-      setPlaced((old) => new Map([...old].filter(([other]) => other !== id)));
+      setPlaced((old) => new Map([...old].filter(([other]) => other !== key)));
       return error instanceof Error ? error : new Error('Docket does not answer.');
     }
     const until = query.dataUpdatedAt;
-    setPlaced((old) => new Map(old).set(id, { column, until }));
-    const name = board?.columns.find((other) => other.column === column)?.name ?? '';
+    setPlaced((old) => new Map(old).set(key, { id, from, to, until }));
+    const name = board.columns.find((other) => other.column === to)?.name ?? '';
     setAnnounced(`${id} moved to ${name}`);
     return null;
   };
 
-  const moveAndReport = async (id: string, column: ColumnId): Promise<void> => {
-    const error = await move(id, column);
+  const moveAndReport = async (id: string, from: ColumnId, to: ColumnId): Promise<void> => {
+    const error = await move(id, from, to);
     setProblem(error?.message ?? '');
   };
 
   /** A move of the dialog leaves the focus on the card, wherever it is then. */
   const moveFromDialog = async (
-    id: string,
-    column: ColumnId,
+    { card: { id }, from }: Asked,
+    to: ColumnId,
     comment?: string,
   ): Promise<Error | null> => {
-    const from = columns.find(({ cards }) => cards.some((card) => card.id === id))?.column;
-    focusRef.current = { column, card: id };
-    const error = await move(id, column, comment);
+    focusRef.current = { column: to, card: id };
+    const error = await move(id, from, to, comment);
     if (error !== null) {
-      focusRef.current = from === undefined ? undefined : { column: from, card: id };
+      focusRef.current = { column: from, card: id };
     }
     return error;
   };
 
-  const drop = useEffectEvent((id: string, column: ColumnId): void => {
-    const source = query.data?.columns.find(({ cards }) => cards.some((card) => card.id === id));
-    const card = source?.cards.find((other) => other.id === id);
-    if (card === undefined || source?.column === column) {
+  const drop = useEffectEvent((id: string, from: ColumnId, to: ColumnId): void => {
+    const card = cardAt(query.data?.columns ?? [], from, id);
+    if (card === undefined || from === to) {
       return;
     }
-    if (card.moves.some((other) => other.column === column && other.comment)) {
-      setAsked({ card, dropped: column });
+    if (card.moves.some((other) => other.column === to && other.comment)) {
+      setAsked({ card, from, dropped: to });
     } else {
       // Also a move that the board does not offer: the server says why it refuses.
-      void moveAndReport(id, column);
+      void moveAndReport(id, from, to);
     }
   });
   const hold = useEffectEvent((): void => {
@@ -519,9 +587,10 @@ export function BoardView({
         onDrop: ({ source, location }) => {
           setHeld(undefined);
           const id = source.data['card'];
-          const column = location.current.dropTargets[0]?.data['column'] as ColumnId | undefined;
-          if (typeof id === 'string' && column !== undefined) {
-            drop(id, column);
+          const from = source.data['column'] as ColumnId;
+          const to = location.current.dropTargets[0]?.data['column'] as ColumnId | undefined;
+          if (typeof id === 'string' && to !== undefined) {
+            drop(id, from, to);
           }
         },
       }),
@@ -557,18 +626,19 @@ export function BoardView({
       </p>
       <div className="board" ref={rootRef}>
         {columns.map((column) => {
-          const canFold = FOLDING.includes(column.category);
+          const canFold = column.category !== null && FOLDING.includes(column.category);
           return (
             <Column
               key={column.column}
               column={column}
+              by={board.by}
               canFold={canFold}
               isFolded={canFold && !unfolded.includes(String(column.column))}
               onFold={() => {
                 toggle(column.column);
               }}
               onMove={(card) => {
-                setAsked({ card });
+                setAsked({ card, from: column.column });
               }}
             />
           );
@@ -580,11 +650,11 @@ export function BoardView({
           columns={columns}
           onMove={(column) => {
             void (async () => {
-              const error = await moveFromDialog(asked.card.id, column);
+              const error = await moveFromDialog(asked, column);
               setProblem(error?.message ?? '');
             })();
           }}
-          onDropped={async (column, comment) => moveFromDialog(asked.card.id, column, comment)}
+          onDropped={async (column, comment) => moveFromDialog(asked, column, comment)}
           onClose={() => {
             setAsked(undefined);
           }}
