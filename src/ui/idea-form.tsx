@@ -35,10 +35,8 @@ export function IdeaForm({
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [item, setItem] = useState<number>();
   const keyRef = useRef(0);
-  const addFiles = (files: File[]): void => {
-    const added = files.map((file) => ({ key: ++keyRef.current, file }));
-    setChosen((before) => [...before, ...added]);
-  };
+  /** Files came while a save was running. They wait for the next one. */
+  const isLateRef = useRef(false);
   const takeOut = (key: number): void => {
     setChosen((before) => before.filter((one) => one.key !== key));
   };
@@ -79,17 +77,23 @@ export function IdeaForm({
       return isComplete;
     },
     onSuccess: (isComplete) => {
-      if (isComplete) {
+      if (isComplete && !isLateRef.current) {
         close();
       }
     },
   });
+  const addFiles = (files: File[]): void => {
+    isLateRef.current ||= isPending;
+    const added = files.map((file) => ({ key: ++keyRef.current, file }));
+    setChosen((before) => [...before, ...added]);
+  };
   const problems = chosen.filter(({ problem }) => problem !== undefined);
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        isLateRef.current = false;
         mutate({ text: content, files: chosen });
       }}
       onPaste={(event) => {

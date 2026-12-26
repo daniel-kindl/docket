@@ -1,6 +1,6 @@
 // One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
 import { Link } from 'wouter';
 import type { CurrentIdea, IdeaPage as Idea, IdeaVersion } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sendFile } from '../api.ts';
@@ -252,32 +252,38 @@ const isForPage = ({ target }: Event): boolean =>
 /** The files of an item. The page takes chosen, pasted and dropped ones. */
 function Files({ idea }: { idea: Idea }): JSX.Element {
   const { number, files } = idea;
-  const {
-    mutate,
-    isPending,
-    data: problems = [],
-  } = useMutation({
+  const [problems, setProblems] = useState<{ key: number; text: string }[]>([]);
+  const keyRef = useRef(0);
+  const { mutate, isPending } = useMutation({
+    // Files that come during an upload wait for its end.
+    scope: { id: `files of idea ${number}` },
     mutationFn: async (added: File[]) => {
-      // Two files can have the same name, so the place in the choice tells them apart.
-      const refused: { place: number; problem: string }[] = [];
-      for (const [place, file] of added.entries()) {
+      for (const file of added) {
         try {
           await sendFile(`/api/ideas/${number}/files`, file);
         } catch (error) {
           const reason = error instanceof Error ? error.message : 'It was not saved.';
-          refused.push({ place, problem: `${file.name}: ${reason}` });
+          const problem = { key: ++keyRef.current, text: `${file.name}: ${reason}` };
+          setProblems((before) => [...before, problem]);
         }
       }
-      return refused;
     },
   });
+  const add = (added: File[]): void => {
+    // What was refused stays until all is sent and the owner adds more.
+    if (!isPending) {
+      setProblems([]);
+    }
+    mutate(added);
+  };
+  const take = useEffectEvent(add);
 
   useEffect(() => {
     const paste = (event: ClipboardEvent): void => {
       const added = event.clipboardData === null ? [] : pastedFiles(event.clipboardData);
       if (added.length > 0 && isForPage(event)) {
         event.preventDefault();
-        mutate(added);
+        take(added);
       }
     };
     const over = (event: DragEvent): void => {
@@ -288,7 +294,7 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
     const drop = (event: DragEvent): void => {
       if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
         event.preventDefault();
-        mutate([...event.dataTransfer.files]);
+        take([...event.dataTransfer.files]);
       }
     };
     window.addEventListener('paste', paste);
@@ -299,7 +305,7 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  }, [mutate]);
+  }, []);
 
   const isImage = ({ type }: Idea['files'][number]): boolean => type.startsWith('image/');
   const others = files.filter((file) => !isImage(file));
@@ -310,12 +316,12 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
     <section className="stack">
       <div className="line">
         <h2>Files</h2>
-        <AddFiles onFiles={mutate} disabled={isPending} />
+        <AddFiles onFiles={add} disabled={isPending} />
       </div>
       {problems.length > 0 && (
         <div className="danger" role="alert">
-          {problems.map(({ place, problem }) => (
-            <p key={place}>{problem}</p>
+          {problems.map(({ key, text }) => (
+            <p key={key}>{text}</p>
           ))}
         </div>
       )}
