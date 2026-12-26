@@ -475,10 +475,12 @@ export function DeletePart({
   path,
   label,
   name,
+  onDone,
 }: {
   path: string;
   label: string;
   name: string;
+  onDone?: () => void;
 }): JSX.Element {
   return (
     <DialogButton label="Delete" name={`${label} ${name}`} title={`${label} ${name}`}>
@@ -490,7 +492,10 @@ export function DeletePart({
           tone="danger"
           cancelLabel="Back"
           onCancel={close}
-          onDone={close}
+          onDone={() => {
+            close();
+            onDone?.();
+          }}
         />
       )}
     </DialogButton>
@@ -787,26 +792,61 @@ function AddedBy({ by, at }: Added): JSX.Element {
   );
 }
 
-/** A list of what agents added. An empty one is not on the page. */
+/** How the owner deletes one entry of a list. */
+type Removal = Pick<Parameters<typeof DeletePart>[0], 'path' | 'label' | 'name'>;
+
+/**
+ * A list of what agents added. An empty one is not on the page. After a deletion, the focus goes to
+ * the entry that took its place, else to the one before, else to the title of the page.
+ */
 export function AddedList<Item extends Added>({
   title,
   items,
   itemKey,
+  removal,
   children,
 }: {
   title: string;
   items: Item[];
   itemKey: (item: Item) => string | number;
+  removal?: (item: Item, index: number) => Removal;
   children: (item: Item) => ReactNode;
 }): JSX.Element | null {
+  const listRef = useRef<HTMLUListElement>(null);
+  const [deleted, setDeleted] = useState<{ key: string | number; index: number }>();
+  const handledRef = useRef(deleted);
+  useEffect(() => {
+    // The page can show the deleted entry for a moment longer.
+    if (deleted === handledRef.current || items.some((item) => itemKey(item) === deleted?.key)) {
+      return;
+    }
+    handledRef.current = deleted;
+    const buttons = [
+      ...(listRef.current?.querySelectorAll<HTMLElement>(':scope > li > .line > button') ?? []),
+    ];
+    const next = buttons[deleted?.index ?? 0] ?? buttons.at(-1);
+    (next ?? document.querySelector('main h1'))?.focus();
+  });
   return items.length === 0 ? null : (
     <section>
       <h2>{title}</h2>
-      <ul className="added">
-        {items.map((item) => (
+      <ul className="added" ref={listRef}>
+        {items.map((item, index) => (
           <li key={itemKey(item)}>
             {children(item)}
-            <AddedBy by={item.by} at={item.at} />
+            {removal === undefined ? (
+              <AddedBy by={item.by} at={item.at} />
+            ) : (
+              <span className="line">
+                <AddedBy by={item.by} at={item.at} />
+                <DeletePart
+                  {...removal(item, index)}
+                  onDone={() => {
+                    setDeleted({ key: itemKey(item), index });
+                  }}
+                />
+              </span>
+            )}
           </li>
         ))}
       </ul>

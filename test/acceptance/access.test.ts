@@ -184,6 +184,8 @@ describe('AC-054 and AC-055 in part: the login', () => {
     ['GET', '/api/ideas/files/1'],
     ['GET', '/api/ideas/files/1/preview'],
     ['DELETE', '/api/ideas/files/1'],
+    ['DELETE', '/api/ideas/1/tags?tag=one'],
+    ['DELETE', '/api/ideas/notes/1'],
     ['GET', '/api/unknown'],
   ];
 

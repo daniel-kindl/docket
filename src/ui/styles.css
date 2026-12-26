@@ -771,6 +771,12 @@ dialog h2 {
   min-width: 0;
 }
 
+.added .line {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+}
+
 .tag {
   padding: 0 4px;
   border: 1px solid var(--control-border);
@@ -786,6 +792,11 @@ dialog h2 {
 }
 
 @media (pointer: coarse) {
+  .added .button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .related a {
     display: inline-flex;
     align-items: center;

@@ -177,3 +177,120 @@ test('a phone reads and opens them, on a clean page', async ({
   expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
   await context.close();
 });
+
+/** An item with two tags and two notes. */
+async function tagged(owner: Owner, claude: Agent): Promise<void> {
+  await owner.post('/api/ideas', { content: 'A bell for the pier' });
+  await claude.use('annotate_idea', { idea: 1, tags: ['sound', 'pier'], note: 'It was cracked.' });
+  await claude.use('annotate_idea', { idea: 1, note: 'Weigh it.' });
+}
+
+const button = (page: Page, name: string): Locator =>
+  main(page).getByRole('button', { name, exact: true });
+
+test('AC-006: the keyboard deletes a tag and a note after a confirmation', async ({
+  page,
+  docket,
+  owner,
+  claude,
+}) => {
+  await tagged(owner, claude);
+  await open(page, docket, '/dump/1');
+  const confirm = async (name: string, label: string): Promise<void> => {
+    await button(page, name).focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name });
+    await dialog.getByRole('button', { name: label }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+  };
+
+  await button(page, 'Delete tag sound').focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Delete tag sound' });
+  await dialog.getByRole('button', { name: 'Back' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Delete tag sound')).toBeFocused();
+  await expect(section(page, 'Tags').getByRole('listitem')).toHaveCount(2);
+
+  // The next one takes its place.
+  await confirm('Delete tag sound', 'Delete tag');
+  await expect(section(page, 'Tags').getByRole('listitem')).toHaveCount(1);
+  await expect(button(page, 'Delete tag pier')).toBeFocused();
+  // The section goes with its last tag.
+  await confirm('Delete tag pier', 'Delete tag');
+  await expect(section(page, 'Tags')).toHaveCount(0);
+  await expect(main(page).locator('h1')).toBeFocused();
+
+  // The last one of a list gives the focus to the one before it.
+  await confirm('Delete note 2', 'Delete note');
+  await expect(section(page, 'Notes')).not.toContainText('Weigh it.');
+  await expect(button(page, 'Delete note 1')).toBeFocused();
+  await confirm('Delete note 1', 'Delete note');
+  await expect(section(page, 'Notes')).toHaveCount(0);
+  await expect(main(page).locator('h1')).toBeFocused();
+});
+
+test('a deletion shows on another page, also one with its confirmation open', async ({
+  page,
+  docket,
+  owner,
+  claude,
+}) => {
+  await tagged(owner, claude);
+  await open(page, docket, '/dump/1');
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump/1`);
+  await button(other, 'Delete note 1').click();
+  await expect(other.getByRole('dialog', { name: 'Delete note 1' })).toBeVisible();
+
+  await button(page, 'Delete note 1').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete note' }).click();
+  await expect(section(other, 'Notes')).not.toContainText('It was cracked.', { timeout: 2_000 });
+  await expect(section(other, 'Notes')).toContainText('Weigh it.');
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+  await other.close();
+});
+
+for (const [colorScheme, width] of [
+  ['light', 1280],
+  ['dark', 390],
+] as const) {
+  test(`the deletions are accessible at ${width} px in ${colorScheme}`, async ({
+    browser,
+    docket,
+    owner,
+    claude,
+  }) => {
+    await tagged(owner, claude);
+    await claude.use('annotate_idea', { idea: 1, tags: ['y'.repeat(40)] });
+    const context = await browser.newContext({
+      viewport: { width, height: 800 },
+      hasTouch: true,
+      isMobile: width < 800,
+      colorScheme,
+    });
+    const page = await context.newPage();
+    await open(page, docket, '/dump/1');
+    for (const name of ['Delete tag sound', 'Delete note 1']) {
+      const box = await button(page, name).boundingBox();
+      expect(box?.height, name).toBeGreaterThanOrEqual(44);
+      expect(box?.width, name).toBeGreaterThanOrEqual(44);
+    }
+    const expectClean = async (): Promise<void> => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+    };
+    await expectClean();
+    await button(page, 'Delete tag sound').click();
+    await expectClean();
+    await context.close();
+  });
+}

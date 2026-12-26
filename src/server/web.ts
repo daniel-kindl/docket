@@ -552,6 +552,20 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_idea', String(number));
     return gone(c, isGone);
   });
+  // The tag is in the query: a tag such as `..` or `a/b` is no part of a path.
+  app.delete('/api/ideas/:number/tags', (c) => {
+    const number = pathNumber(c);
+    const { tag } = readInput(webInputs.ideaTag, c.req.query());
+    const isGone = rules.ideas.removeTag(number, tag);
+    ok('delete_idea_tag', String(number));
+    return gone(c, isGone);
+  });
+  app.delete('/api/ideas/notes/:number', (c) => {
+    const note = pathNumber(c);
+    const { number, isGone } = rules.ideas.removeNote(note);
+    ok('delete_idea_note', String(number), `note-${note}`);
+    return gone(c, isGone);
+  });
   app.post('/api/ideas/:number/task', async (c) => {
     const number = pathNumber(c);
     const task = rules.createTaskFromIdea(number, await readBody(c, webInputs.ideaTask));
