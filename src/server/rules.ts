@@ -2,6 +2,11 @@
 import {
   type Roadmap,
   type ViewScope,
+  type Calendar,
+  type CalendarDay,
+  type CalendarEntry,
+  type CalendarSpan,
+  type ProjectList,
   CATEGORIES,
   type BulkChanges,
   type TaskChoices,
@@ -54,6 +59,7 @@ import {
   type Cards,
   type Place,
 } from './board.ts';
+import { gridOf, readCompleted, readDue, recordedDays, type Placed } from './calendar.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -77,6 +83,7 @@ import {
   type Condition,
   type Found,
   type FoundIdeas,
+  type Selection,
 } from './find.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
@@ -386,6 +393,17 @@ function lastReopening(moves: Move[]): Reasoned | null {
   });
   return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
+
+/** What the address of a calendar says. */
+interface CalendarAddress {
+  span?: CalendarSpan | undefined;
+  date?: string | undefined;
+}
+
+/** A drag in the calendar. */
+type CalendarMove = { date: string } & (
+  { kind: 'due'; task: string } | { kind: 'target'; milestone: number }
+);
 
 export class Rules {
   /** The last read that was saved for each pull request. */
@@ -1442,7 +1460,7 @@ export class Rules {
     }
   }
 
-  // Boards
+  // Boards, the roadmap and the calendar
 
   /** The board of one project has its statuses as columns, the board of all has the categories. */
   getBoard(key?: string): Board {
@@ -1481,14 +1499,7 @@ export class Rules {
    * selects the tasks of their progress.
    */
   getRoadmap(scope: ViewScope = 'all', counted?: Condition): Roadmap {
-    const projects = this.projects.list().projects.filter((project) => {
-      if (scope === 'all') {
-        return true;
-      }
-      return 'workspaces' in scope
-        ? scope.workspaces.includes(project.workspace)
-        : scope.projects.includes(project.key);
-    });
+    const projects = this.projectsOf(scope);
     const milestones = this.projects.milestones.roadmap(
       projects.map(({ key }) => key),
       counted,
@@ -1507,10 +1518,103 @@ export class Rules {
   }
 
   /**
+   * A month or a week (SPEC.md, R-037). `view` has the projects and the tasks of a saved view. The
+   * targets follow the roadmap and the time follows the time page.
+   */
+  getCalendar(
+    { span = 'month', date }: CalendarAddress,
+    view?: { scope: ViewScope; selection: Selection },
+  ): Calendar {
+    const now = this.now();
+    const today = this.days.toLocal(now.toISOString()).slice(0, 10);
+    const { weeks, shown, ...grid } = gridOf(span, date ?? today);
+    const scope = view?.scope ?? 'all';
+    const tasks = view?.selection.condition ?? {
+      where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`,
+      values: [],
+    };
+    const order = view?.selection.order ?? null;
+    const recorded = recordedDays(shown, today);
+    const targets = this.projects.milestones
+      .targets(
+        this.projectsOf(scope).map(({ key }) => key),
+        shown,
+      )
+      .map(({ milestone, project, name, state, target }): Placed => [
+        target,
+        { kind: 'target', project, milestone, name, state, actions: ['move'] },
+      ]);
+    const entries = new Map<string, CalendarEntry[]>();
+    for (const [day, entry] of [
+      ...targets,
+      ...readDue(this.db, shown, tasks, order),
+      ...readCompleted(this.db, this.days, recorded, tasks, order),
+    ]) {
+      const list = entries.get(day) ?? [];
+      entries.set(day, list);
+      list.push(entry);
+    }
+    const time = this.time.byDay(recorded, this.timeProjects(scope), now.getTime());
+    const toDay = (day: string | null): CalendarDay | null =>
+      day === null
+        ? null
+        : { date: day, entries: entries.get(day) ?? [], time: time.get(day) ?? [] };
+    return { today, ...grid, weeks: weeks.map((week) => week.map(toDay)) };
+  }
+
+  /** A drag of a due date or of a target to another day. Returns the project. */
+  moveInCalendar(move: CalendarMove): string {
+    return this.change(() => {
+      if (move.kind === 'target') {
+        return this.projects.milestones.moveTarget(move.milestone, move.date);
+      }
+      const { task: id, date } = move;
+      const { category, due, project } = this.findRow(id);
+      const stays = (problem: string): Refusal => new Refusal('not_allowed', problem, '', id);
+      if (category === 'completed' || category === 'cancelled') {
+        throw stays(`${id} is ${category}. Its due date does not move.`);
+      }
+      if (due === null) {
+        throw stays(`${id} has no due date any more.`);
+      }
+      this.updateTask({ task: id, changes: { due: date } }, { kind: 'owner' });
+      return project;
+    });
+  }
+
+  /** The projects of a scope that are not archived. */
+  private projectsOf(scope: ViewScope): ProjectList['projects'] {
+    return this.projects.list().projects.filter((project) => {
+      if (scope === 'all') {
+        return true;
+      }
+      return 'workspaces' in scope
+        ? scope.workspaces.includes(project.workspace)
+        : scope.projects.includes(project.key);
+    });
+  }
+
+  /** The projects whose time a scope counts, also archived ones. Null for all. */
+  private timeProjects(scope: ViewScope): string[] | null {
+    if (scope === 'all') {
+      return null;
+    }
+    if ('projects' in scope) {
+      return scope.projects;
+    }
+    return this.db
+      .prepare<[string], string>(
+        'SELECT key FROM projects WHERE workspace IN (SELECT value FROM json_each(?))',
+      )
+      .pluck()
+      .all(JSON.stringify(scope.workspaces));
+  }
+
+  /**
    * What the page of a view shows: the first tasks of a list, or the columns of a board. A given
    * sort orders a list in place of the stored one, which stays.
    */
-  getView(number: number, limit: number, sort?: ViewSort): ViewPage {
+  getView(number: number, limit: number, sort?: ViewSort, address: CalendarAddress = {}): ViewPage {
     const { layout, ...view } = this.views.show(number);
     const page = {
       ...view,
@@ -1527,6 +1631,10 @@ export class Rules {
     const { condition, order } = this.views.selection(number);
     if (layout === 'roadmap') {
       return { ...page, layout, ...this.getRoadmap(view.scope, condition) };
+    }
+    if (layout === 'calendar') {
+      const selection = { condition, order };
+      return { ...page, layout, ...this.getCalendar(address, { scope: view.scope, selection }) };
     }
     const cards = { ...condition, order };
     const { group, scope } = view;

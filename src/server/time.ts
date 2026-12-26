@@ -3,6 +3,7 @@
 // their transactions.
 import type {
   Actor,
+  CalendarTime,
   Period,
   TimeChange,
   TimeEntry,
@@ -44,6 +45,14 @@ function toMinutes(durations: Durations): TimeMinutes {
     waiting: Math.floor(durations.waiting / MINUTE),
   };
 }
+
+/** An entry with its task and its project. */
+type InPeriod = Pick<StoredEntry, 'kind' | 'started_at' | 'ended_at'> & {
+  id: string;
+  title: string;
+  project: string;
+  name: string;
+};
 
 /** The part of an entry between two moments. An open one goes on until now. */
 function duration(
@@ -274,31 +283,58 @@ export class TimeLog {
     return { task: open.task, title, minutes };
   }
 
+  /** The entries with time between two moments, of these projects or of all, by project. */
+  private between(from: number, to: number, projects: string[] | null): InPeriod[] {
+    const chosen = projects === null ? null : JSON.stringify(projects);
+    return this.db
+      .prepare<[string, string, string | null, string | null], InPeriod>(
+        `SELECT kind, started_at, ended_at, tasks.id, title, project, projects.name
+         FROM time_entries JOIN tasks ON tasks.id = task JOIN projects ON projects.key = project
+         WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?)
+           AND (? IS NULL OR project IN (SELECT value FROM json_each(?)))
+         ORDER BY projects.name COLLATE NOCASE, project, tasks.row`,
+      )
+      .all(new Date(to).toISOString(), new Date(from).toISOString(), chosen, chosen);
+  }
+
+  /**
+   * The time of each project on each of these days, which follow each other. It is the time that
+   * `report` counts for the one day.
+   */
+  byDay(dates: string[], projects: string[] | null, now: number): Map<string, CalendarTime[]> {
+    const days = dates.map((date) => ({
+      date,
+      from: this.days.startOf(date),
+      to: this.days.startOf(this.days.add(date, 1)),
+      sums: new Map<string, { name: string; sum: Durations }>(),
+    }));
+    const [first, last] = [days[0], days.at(-1)];
+    if (first === undefined || last === undefined) {
+      return new Map();
+    }
+    for (const row of this.between(first.from, last.to, projects)) {
+      for (const { from, to, sums } of days) {
+        const passed = duration(row, now, from, to);
+        if (passed > 0) {
+          const inProject = sums.get(row.project) ?? { name: row.name, sum: nothing() };
+          inProject.sum[row.kind] += passed;
+          sums.set(row.project, inProject);
+        }
+      }
+    }
+    return new Map(
+      days.map(({ date, sums }) => [
+        date,
+        [...sums].map(([key, { name, sum }]) => ({ key, name, minutes: toMinutes(sum) })),
+      ]),
+    );
+  }
+
   /** The time of a period, with both days. An entry over midnight belongs to both of its days. */
   report(period: Period, project: string | undefined, now: number): TimeReport {
     const from = this.days.startOf(period.from);
     const to = this.days.startOf(this.days.add(period.to, 1));
-    const rows = this.db
-      .prepare<
-        [string, string, string | null, string | null],
-        Pick<StoredEntry, 'kind' | 'started_at' | 'ended_at'> & {
-          id: string;
-          title: string;
-          project: string;
-          name: string;
-        }
-      >(
-        `SELECT kind, started_at, ended_at, tasks.id, title, project, projects.name
-         FROM time_entries JOIN tasks ON tasks.id = task JOIN projects ON projects.key = project
-         WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?) AND (? IS NULL OR project = ?)
-         ORDER BY projects.name COLLATE NOCASE, project, tasks.row`,
-      )
-      .all(
-        new Date(to).toISOString(),
-        new Date(from).toISOString(),
-        project ?? null,
-        project ?? null,
-      );
+    const rows = this.between(from, to, project === undefined ? null : [project]);
     const total = nothing();
     const projects = new Map<
       string,

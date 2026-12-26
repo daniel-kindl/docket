@@ -6,14 +6,15 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Horizon, Roadmap, RoadmapMilestone } from '../../shared/schemas.ts';
 import { queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
 import { formatDay, HORIZON_NAMES, milestoneWhen } from '../format.ts';
-import { Field, FormEnd, Pending } from '../parts.tsx';
+import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
+import { Field, Pending } from '../parts.tsx';
 import '../roadmap.css';
 
 type Scale = 'month' | 'quarter';
@@ -67,21 +68,11 @@ const nameOf = (when: When): string =>
 const isSame = (milestone: RoadmapMilestone, when: When): boolean =>
   'target' in when ? when.target === milestone.target : when.horizon === milestone.horizon;
 
-/** A milestone that is shown in its new place before the server has said it. */
-interface Placed {
-  when: When;
-  /**
-   * Set when the request is done: the time of the roadmap before its answer. A newer one says where
-   * the milestone is.
-   */
-  until?: number;
-}
-
 const byTarget = (one: RoadmapMilestone, other: RoadmapMilestone): number =>
   (one.target ?? '9999-99-99').localeCompare(other.target ?? '9999-99-99');
 
 /** The milestones where the owner put them. */
-function place(roadmap: Roadmap, moves: Map<number, Placed>): Roadmap {
+function place(roadmap: Roadmap, moves: Map<number, Move>): Roadmap {
   if (moves.size === 0) {
     return roadmap;
   }
@@ -227,88 +218,58 @@ function Target({
   );
 }
 
-/** A move in the dialog, the way without dragging. */
-function MoveDialog({
+/** Where a milestone goes, in the dialog. */
+function WhenDialog({
   milestone,
   onMove,
   onClose,
 }: {
   milestone: RoadmapMilestone;
-  /** The answer says what went wrong. */
   onMove: (when: When) => Promise<Error | null>;
   onClose: () => void;
 }): JSX.Element {
-  const ref = useRef<HTMLDialogElement>(null);
   const [horizon, setHorizon] = useState<string>(milestone.horizon ?? '');
   const [target, setTarget] = useState(milestone.target ?? '');
-  const [error, setError] = useState<Error | null>(null);
-  const [isPending, setIsPending] = useState(false);
-  useEffect(() => {
-    if (ref.current?.open === false) {
-      ref.current.showModal();
-    }
-  }, []);
-  const close = (): void => {
-    ref.current?.close();
-  };
-  const save = async (): Promise<void> => {
-    const when: When = horizon === '' ? { target } : { horizon: horizon as Horizon };
-    if (isSame(milestone, when)) {
-      close();
-      return;
-    }
-    setIsPending(true);
-    const problem = await onMove(when);
-    setError(problem);
-    setIsPending(false);
-    if (problem === null) {
-      close();
-    }
-  };
-  const title = `Move ${milestone.name}`;
+  const when: When = horizon === '' ? { target } : { horizon: horizon as Horizon };
   return (
-    <dialog ref={ref} aria-label={title} onClose={onClose}>
-      <h2>{title}</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <div className="pair">
-          <Field label="When" name="horizon">
-            {/* The label around it holds the options too, so the name is given. */}
-            <select
-              aria-label="When"
-              name="horizon"
-              value={horizon}
-              onChange={(event) => {
-                setHorizon(event.target.value);
-              }}
-            >
-              <option value="">Target date</option>
-              {HORIZONS.map((other) => (
-                <option key={other} value={other}>
-                  {HORIZON_NAMES[other]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {horizon === '' && (
-            <Field
-              label="Target date"
-              name="target"
-              type="date"
-              value={target}
-              onChange={(event) => {
-                setTarget(event.target.value);
-              }}
-            />
-          )}
-        </div>
-        <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-      </form>
-    </dialog>
+    <MoveDialog
+      name={milestone.name}
+      isUnchanged={isSame(milestone, when)}
+      onMove={async () => onMove(when)}
+      onClose={onClose}
+    >
+      <div className="pair">
+        <Field label="When" name="horizon">
+          {/* The label around it holds the options too, so the name is given. */}
+          <select
+            aria-label="When"
+            name="horizon"
+            value={horizon}
+            onChange={(event) => {
+              setHorizon(event.target.value);
+            }}
+          >
+            <option value="">Target date</option>
+            {HORIZONS.map((other) => (
+              <option key={other} value={other}>
+                {HORIZON_NAMES[other]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {horizon === '' && (
+          <Field
+            label="Target date"
+            name="target"
+            type="date"
+            value={target}
+            onChange={(event) => {
+              setTarget(event.target.value);
+            }}
+          />
+        )}
+      </div>
+    </MoveDialog>
   );
 }
 
@@ -364,15 +325,13 @@ export function RoadmapView({
   updatedAt: number;
 }): JSX.Element {
   const scale = useScale();
-  const { mutateAsync } = useMutation({
-    mutationFn: async ({ project, milestone, when }: Move) => {
-      await send('PATCH', `/api/projects/${project}/milestones/${milestone}`, when);
-      // Before the page loads the roadmap again, which is a part of the mutation.
-      return updatedRef.current;
-    },
-  });
+  const { moves, send: sendMove } = useMoves<number, Move>(
+    updatedAt,
+    async ({ project, milestone, when }) =>
+      send('PATCH', `/api/projects/${project}/milestones/${milestone}`, when),
+    (milestone) => `target-${milestone}`,
+  );
   const areaRef = useRef<HTMLElement>(null);
-  const [placed, setPlaced] = useState(() => new Map<number, Placed>());
   /** The roadmap as it was when the drag began. A card that leaves the page would end the drag. */
   const [held, setHeld] = useState<Roadmap>();
   const [asked, setAsked] = useState<{ project: string; milestone: RoadmapMilestone }>();
@@ -380,17 +339,8 @@ export function RoadmapView({
   const [seen, setSeen] = useState<Seen>({ left: 0, width: window.innerWidth });
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
-  const focusRef = useRef<number>(undefined);
-  /** The last move of each milestone. Only it says how it ended. */
-  const lastRef = useRef(new Map<number, Placed>());
-  const updatedRef = useRef(updatedAt);
-  useEffect(() => {
-    updatedRef.current = updatedAt;
-  }, [updatedAt]);
+  const focusRef = useMoveFocus(areaRef, asked !== undefined);
 
-  const moves = new Map(
-    [...placed].filter(([, { until }]) => until === undefined || updatedAt <= until),
-  );
   const shown = place(held ?? roadmap, moves);
   const { range, today, rows } = shown;
   const day = DAY_WIDTH[scale];
@@ -440,20 +390,6 @@ export function RoadmapView({
     });
   }, [isEmpty]);
 
-  // The focus goes where the milestone went.
-  useEffect(() => {
-    const number = focusRef.current;
-    // A modal dialog keeps the focus inside, so this waits until it is closed.
-    if (number === undefined || asked !== undefined) {
-      return;
-    }
-    const button = areaRef.current?.querySelector<HTMLElement>(`[data-move="${number}"]`);
-    if (button !== null && button !== undefined) {
-      button.focus();
-      focusRef.current = undefined;
-    }
-  });
-
   /** Sends a move, and shows the milestone in its new place at once. */
   const move = async (
     project: string,
@@ -462,33 +398,11 @@ export function RoadmapView({
   ): Promise<Error | null> => {
     setProblem('');
     setAnnounced('');
-    const own: Placed = { when };
-    // A later move of the same milestone has its place, whichever answer comes first.
-    const settle = (next?: Placed): void => {
-      setPlaced((old) => {
-        if (old.get(milestone) !== own) {
-          return old;
-        }
-        const others = [...old].filter(([other]) => other !== milestone);
-        return new Map(next === undefined ? others : [...others, [milestone, next]]);
-      });
-    };
-    lastRef.current.set(milestone, own);
-    const isLast = (): boolean => lastRef.current.get(milestone) === own;
-    setPlaced((old) => new Map(old).set(milestone, own));
-    try {
-      settle({ when, until: await mutateAsync({ project, milestone, when }) });
-    } catch (error) {
-      settle();
-      if (!isLast()) {
-        return null;
-      }
-      return error instanceof Error ? error : new Error('Docket does not answer.');
-    }
-    if (isLast()) {
+    const { error, isDone } = await sendMove(milestone, { project, milestone, when });
+    if (isDone) {
       setAnnounced(`${name} moved to ${nameOf(when)}`);
     }
-    return null;
+    return error;
   };
 
   const find = (number: unknown): { project: string; milestone: RoadmapMilestone } | undefined => {
@@ -675,14 +589,14 @@ export function RoadmapView({
         </section>
       )}
       {asked !== undefined && (
-        <MoveDialog
+        <WhenDialog
           milestone={asked.milestone}
           onMove={async (when) => {
-            focusRef.current = asked.milestone.milestone;
+            focusRef.current = String(asked.milestone.milestone);
             return move(asked.project, asked.milestone, when);
           }}
           onClose={() => {
-            focusRef.current = asked.milestone.milestone;
+            focusRef.current = String(asked.milestone.milestone);
             setAsked(undefined);
           }}
         />

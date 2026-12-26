@@ -1,13 +1,14 @@
 // The page of a saved view (SPEC.md, R-034). The server says which tasks it has.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
-import { useSearch } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import type { Board, ViewPage as ViewData } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sortIn } from '../api.ts';
 import { ActorLabel, DialogButton, FIRST_TASKS, Pending, SendForm } from '../parts.tsx';
 import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { BoardView } from './board.tsx';
+import { calendarIn, CalendarLinks, CalendarView } from './calendar.tsx';
 import { RoadmapView, ScaleLinks } from './roadmap.tsx';
 
 function Head({ view }: { view: ViewData }): JSX.Element {
@@ -20,6 +21,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
         <ActorLabel actor={created_by} />
         <span className="space" />
         {view.layout === 'roadmap' && <ScaleLinks />}
+        {view.layout === 'calendar' && <CalendarLinks calendar={view} />}
         <ViewButton view={view} />
         {actions.includes('delete') && (
           <DialogButton label="Delete" title={`Delete ${name}`}>
@@ -58,15 +60,29 @@ function ViewBoard({ view }: { view: ViewData }): JSX.Element {
 
 export function ViewPage({ number }: { number: string }): JSX.Element {
   const [limit, setLimit] = useState(FIRST_TASKS);
-  const sort = sortIn(useSearch());
+  const search = useSearch();
+  const [path] = useLocation();
+  const sort = sortIn(search);
+  const address = calendarIn(search);
   const { data, error, dataUpdatedAt } = useQuery({
-    ...queries.view(number, limit, sort),
+    ...queries.view(number, limit, { ...sort, ...address }),
     // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
   });
   // A view that was deleted a moment ago is still in the memory of the page.
-  if (data === undefined || (error instanceof ApiError && error.status === 404)) {
-    return <Pending error={error} />;
+  const isRefused = error instanceof ApiError && (error.status === 400 || error.status === 404);
+  if (data === undefined || isRefused) {
+    return (
+      <>
+        <Pending error={error} />
+        {/* The address can name a date that does not exist. */}
+        {isRefused && error.status === 400 && Object.keys(address).length > 0 && (
+          <Link href={path} className="button">
+            Today
+          </Link>
+        )}
+      </>
+    );
   }
   if (data.layout === 'board') {
     return <ViewBoard view={data} />;
@@ -76,6 +92,14 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
       <>
         <Head view={data} />
         <RoadmapView roadmap={data} updatedAt={dataUpdatedAt} />
+      </>
+    );
+  }
+  if (data.layout === 'calendar') {
+    return (
+      <>
+        <Head view={data} />
+        <CalendarView calendar={data} updatedAt={dataUpdatedAt} />
       </>
     );
   }

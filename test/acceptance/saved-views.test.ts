@@ -547,7 +547,7 @@ describe('the rules of an edit', () => {
       [{ name: '' }, 'name'],
       [{ name: 'a\nb' }, 'name'],
       [{ name: 'x'.repeat(101) }, 'name'],
-      [{ layout: 'calendar' }, 'layout'],
+      [{ layout: 'timeline' }, 'layout'],
       [{ scope: 'none' }, 'scope'],
       [{ scope: {} }, 'scope'],
       [{ scope: { projects: [] } }, 'scope'],

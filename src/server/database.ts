@@ -778,6 +778,11 @@ const MIGRATIONS = [
     DELETE FROM milestone_search WHERE rowid = old.number;
   END;
   `,
+  `
+  -- The calendar reads the due dates and the completions of its days only (SPEC.md, R-037).
+  CREATE INDEX tasks_by_due ON tasks (due) WHERE due IS NOT NULL;
+  CREATE INDEX tasks_by_completion ON tasks (category, since);
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

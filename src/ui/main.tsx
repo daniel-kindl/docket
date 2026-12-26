@@ -35,6 +35,16 @@ const RoadmapPage = lazy(async () => {
   }
 });
 
+const CalendarPage = lazy(async () => {
+  try {
+    const calendar = await import('./pages/calendar.tsx');
+    return { default: calendar.CalendarPage };
+  } catch {
+    const error = new Error('Docket does not answer. Load the page again.');
+    return { default: () => <Pending error={error} /> };
+  }
+});
+
 const ViewPage = lazy(async () => {
   try {
     const view = await import('./pages/view.tsx');
@@ -86,6 +96,11 @@ function App(): JSX.Element {
             <Route path="/roadmap">
               <Suspense fallback={<Pending error={null} />}>
                 <RoadmapPage />
+              </Suspense>
+            </Route>
+            <Route path="/calendar">
+              <Suspense fallback={<Pending error={null} />}>
+                <CalendarPage />
               </Suspense>
             </Route>
             <Route path="/views/:number">

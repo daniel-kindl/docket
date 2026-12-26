@@ -3,6 +3,7 @@ import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/
 import { navigate } from 'wouter/use-browser-location';
 import type {
   Board,
+  Calendar,
   CurrentIdea,
   CurrentText,
   FindPage,
@@ -199,6 +200,14 @@ export const queries = {
             : `/api/projects/${encodeURIComponent(project)}/board`,
         )) as Board,
       // The times of the cards go on.
+      refetchInterval: 60_000,
+    }),
+  calendar: (search: string) =>
+    queryOptions({
+      queryKey: ['calendar', search],
+      queryFn: async () =>
+        (await send('GET', `/api/calendar${search === '' ? '' : `?${search}`}`)) as Calendar,
+      // Today and the time of an open claim or timer go on.
       refetchInterval: 60_000,
     }),
   roadmap: queryOptions({
