@@ -184,7 +184,9 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
       { tag: 'sound', ...related },
       { tag: 'pier', ...related },
     ]);
-    expect(after.notes).toEqual([{ text: 'The **old** bell cracked.\n\n- weigh it', ...related }]);
+    expect(after.notes).toEqual([
+      { number: 1, text: 'The **old** bell cracked.\n\n- weigh it', ...related },
+    ]);
     expect(after.tasks).toMatchObject([{ id: task, title: 'Order a bell', ...related }]);
     expect(after.projects).toEqual([{ key: 'HARB', name: 'Harbor', ...related }]);
     expect(after.ideas).toEqual([{ number: other, title: 'Foghorn', state: 'new', ...related }]);
@@ -255,7 +257,7 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
     const first = { by: CLAUDE, at: START };
     const after = await page(number);
     expect(after.tags).toEqual([{ tag: 'Sound', ...first }]);
-    expect(after.notes).toEqual([{ text: 'Once', ...first }]);
+    expect(after.notes).toEqual([{ number: 1, text: 'Once', ...first }]);
     expect(after.tasks).toMatchObject([{ id: task, ...first }]);
     expect(after.projects).toMatchObject([{ key: 'HARB', ...first }]);
     expect(after.ideas).toMatchObject([{ number: other, ...first }]);
