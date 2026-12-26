@@ -230,6 +230,12 @@ function groupsOf(db: Db, by: ViewGroup, scope: ViewScope, tasks: Member[]): Gro
       }));
 }
 
+/** A column as the target of a move, with its name in the form that the keys of a task have. */
+interface Target {
+  key: string;
+  move: BoardMove;
+}
+
 /** The folded labels of a task, or else what stands for its column. */
 function keysOf(by: ViewGroup, task: Member): string[] {
   if (by !== 'label') {
@@ -243,14 +249,14 @@ function keysOf(by: ViewGroup, task: Member): string[] {
  * The other columns that the rule of a move accepts. A move to another project is refused, and a
  * label that the task has already is no target.
  */
-function groupMoves(by: ViewGroup, groups: Group[], column: string, keys: string[]): BoardMove[] {
+function groupMoves(by: ViewGroup, targets: Target[], column: string, keys: string[]): BoardMove[] {
   if (by === 'project') {
     return [];
   }
   const has = new Set(by === 'label' ? keys.filter((key) => key !== '') : []);
-  return groups
-    .filter((group) => group.column !== column && !has.has(fold(group.column)))
-    .map((group) => ({ column: group.column, comment: false }));
+  return targets
+    .filter(({ key, move }) => move.column !== column && !has.has(key))
+    .map(({ move }) => move);
 }
 
 /** The statuses of these tasks, by their numbers. */
@@ -283,6 +289,10 @@ export function readGroups(
     )
     .all(...values);
   const groups = groupsOf(db, by, scope, tasks);
+  const targets = groups.map(({ column }) => ({
+    key: fold(column),
+    move: { column, comment: false },
+  }));
   const columns = new Map(
     groups.map((group) => [
       fold(group.column),
@@ -331,7 +341,7 @@ export function readGroups(
         return [];
       }
       const status = { name: statuses.get(row.status) ?? '', category: row.category };
-      return [toCard(row, now, groupMoves(by, groups, column, keys), status)];
+      return [toCard(row, now, groupMoves(by, targets, column, keys), status)];
     }),
   }));
 }
