@@ -32,6 +32,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/server/content.ts`                  | What an edit does to a checklist, values as text, cycles of blockers                                                          |
 | `src/server/view.ts`                     | What a page shows about a task                                                                                                |
 | `src/server/board.ts`                    | A board: its columns, its cards in their order and where each card can go                                                     |
+| `src/server/calendar.ts`                 | The days of the calendar and the due dates and completions on them                                                            |
 | `src/server/order.ts`                    | The order of work and the open blockers, as SQL                                                                               |
 | `src/server/find.ts`                     | The filter, the sort of tasks, and the text search of tasks, milestones and items, as SQL                                     |
 | `src/server/mcp.ts`, `web.ts`            | The two interfaces. No rules for tasks                                                                                        |
