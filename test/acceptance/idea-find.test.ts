@@ -286,7 +286,7 @@ describe('kinds', () => {
 
   it.each([
     { kinds: [] },
-    { kinds: ['milestone'] },
+    { kinds: ['goal'] },
     { kinds: 'idea' },
     { kinds: ['idea'], filter: {} },
     { kinds: ['archived_idea'], filter: { projects: ['HARB'] } },
@@ -303,7 +303,7 @@ describe('kinds', () => {
   });
 
   it('are refused for the owner in the same way', async () => {
-    for (const path of ['kinds=', 'kinds=milestone', 'kinds=idea&filter=%7B%7D']) {
+    for (const path of ['kinds=', 'kinds=goal', 'kinds=idea&filter=%7B%7D']) {
       const answer = await owner.get(`/api/find?${path}`);
       expect(answer.status, path).toBe(400);
       expect(answer.text).toContain('invalid_input');
@@ -321,7 +321,7 @@ describe('a refusal of kinds says what is wrong', () => {
       { kinds: ['idea'], view: 1 },
       { kinds: ['task', 'archived_idea'], view: 1 },
     ];
-    for (const input of [{ kinds: [] }, { kinds: ['milestone'] }, { kinds: 'idea' }, ...limited]) {
+    for (const input of [{ kinds: [] }, { kinds: ['goal'] }, { kinds: 'idea' }, ...limited]) {
       const { data } = await claude.use('find', input);
       expect(data.error.message, JSON.stringify(input)).not.toContain('Unrecognized');
     }
@@ -330,7 +330,7 @@ describe('a refusal of kinds says what is wrong', () => {
       expect(data.error.message).toContain('filter');
       expect(data.error.message).toContain('view');
     }
-    for (const path of ['kinds=', 'kinds=milestone', 'kinds=idea&filter=%7B%7D']) {
+    for (const path of ['kinds=', 'kinds=goal', 'kinds=idea&filter=%7B%7D']) {
       expect((await owner.get(`/api/find?${path}`)).text).not.toContain('Unrecognized');
     }
   });
