@@ -244,6 +244,7 @@ const CHANGED: Record<FieldChange['field'], string> = {
   priority: 'Changed the priority',
   labels: 'Changed the labels',
   due: 'Changed the due date',
+  milestone: 'Changed the milestone',
   blocked_by: 'Changed the blockers',
   links: 'Changed the links',
   ideas: 'Changed the ideas',

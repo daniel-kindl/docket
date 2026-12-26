@@ -468,15 +468,40 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_status', key, `status-${number}`);
     return c.json({});
   });
+  app.post('/api/projects/:key/milestones', async (c) => {
+    const key = c.req.param('key');
+    const input = await readBody(c, webInputs.newMilestone);
+    const milestone = rules.projects.milestones.create(key, input, { kind: 'owner' });
+    ok('create_milestone', key, `milestone-${milestone}`);
+    return c.json({ milestone }, 201);
+  });
+  app.patch('/api/projects/:key/milestones/:number', async (c) => {
+    const key = c.req.param('key');
+    const number = pathNumber(c);
+    const edit = await readBody(c, webInputs.milestoneEdit);
+    rules.projects.milestones.require(key, number);
+    rules.projects.milestones.edit(number, edit);
+    ok('update_milestone', key, `milestone-${number}`);
+    return c.json({});
+  });
+  app.delete('/api/projects/:key/milestones/:number', (c) => {
+    const key = c.req.param('key');
+    const number = pathNumber(c);
+    const isGone = rules.deleteMilestone(key, number);
+    ok('delete_milestone', key, `milestone-${number}`);
+    return gone(c, isGone);
+  });
   app.get('/api/find', (c) => {
     const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
-    const { ids, opens, ideas, archived } = rules.find({ query, kinds, filter, sort });
+    const { ids, opens, milestones, ideas, archived } = rules.find({ query, kinds, filter, sort });
     const tasks = rules.listRows(ids.slice(0, limit));
     return c.json({
       tasks,
       total: ids.length,
       opens,
       sort: sort ?? null,
+      milestones: rules.projects.milestones.rows(milestones.slice(0, limit)),
+      milestones_total: milestones.length,
       ideas: rules.ideas.rows(ideas.slice(0, limit)),
       ideas_total: ideas.length - archived,
       archived_ideas_total: archived,

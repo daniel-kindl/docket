@@ -2,6 +2,7 @@
 import type {
   Actor,
   Deletion,
+  ListedMilestone,
   ProjectList,
   ProjectPage,
   StructureAction,
@@ -12,6 +13,7 @@ import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import type { Doer } from './rules.ts';
+import { Milestones } from './milestones.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
 import { toActor } from './view.ts';
 
@@ -118,6 +120,7 @@ export interface Structure {
     created_by: Actor;
   }[];
   labels: { project: string; labels: string[] }[];
+  milestones: ListedMilestone[];
 }
 
 function isArchived({ archived, workspace_archived }: StoredProject): boolean {
@@ -133,12 +136,14 @@ function actions(archived: 0 | 1, canDelete: boolean): StructureAction[] {
 
 export class Projects {
   readonly statuses: Statuses;
+  readonly milestones: Milestones;
 
   constructor(
     private readonly db: Db,
     private readonly change: Change,
   ) {
     this.statuses = new Statuses(db, change, (key) => this.find(key));
+    this.milestones = new Milestones(db, change, (key) => this.find(key));
   }
 
   private listWorkspaces(): StoredWorkspace[] {
@@ -241,9 +246,10 @@ export class Projects {
       archived: isArchived(project),
       agents_complete: project.agents_complete === 1,
       created_by: toActor(project),
-      actions: actions(project.archived, project.used === 0),
+      actions: actions(project.archived, project.used === 0 && !this.hasMilestones(key)),
       statuses: this.statuses.page(key),
-      deleted: this.listDeleted(`project = ? AND kind = 'task'`, key),
+      milestones: this.milestones.page(key),
+      deleted: this.listDeleted(`project = ? AND kind IN ('task', 'milestone')`, key),
     };
   }
 
@@ -270,6 +276,7 @@ export class Projects {
           created_by: toActor(creator),
         })),
       statuses: projects.flatMap(({ key }) => this.statuses.list(key)),
+      milestones: this.milestones.list(projects.map(({ key }) => key)),
       projects: projects.map((project) => ({
         key: project.key,
         name: project.name,
@@ -286,6 +293,10 @@ export class Projects {
         return labels.length === 0 ? [] : [{ project: key, labels }];
       }),
     };
+  }
+
+  private hasMilestones(key: string): boolean {
+    return this.db.prepare('SELECT 1 FROM milestones WHERE project = ?').get(key) !== undefined;
   }
 
   /** What the context of a task says about its project (SPEC.md, R-012). */
@@ -491,6 +502,9 @@ export class Projects {
       const { used } = this.find(key);
       if (used === 1) {
         throw new Refusal('conflict', `${key} has tasks, so it cannot be deleted.`, '');
+      }
+      if (this.hasMilestones(key)) {
+        throw new Refusal('conflict', `${key} has milestones, so it cannot be deleted.`, '');
       }
       // The numbers of its tasks count on, also when the owner deleted each one.
       this.db

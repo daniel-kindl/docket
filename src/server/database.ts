@@ -738,6 +738,46 @@ const MIGRATIONS = [
   INSERT INTO idea_search (rowid, text, idea) SELECT idea * 4 + kind, words, idea FROM idea_words;
   INSERT INTO idea_search (rowid, text, idea) SELECT number * 4 + 2, text, idea FROM idea_notes;
   `,
+  `
+  -- The milestones of the projects (SPEC.md, R-038). A number is never used again. A milestone has
+  -- one of a target date and a horizon.
+  CREATE TABLE milestones (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL REFERENCES projects (key),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('open', 'reached')),
+    target TEXT,
+    horizon TEXT CHECK (horizon IN ('now', 'next', 'later')),
+    actor TEXT NOT NULL,
+    actor_key INTEGER REFERENCES keys (number),
+    at TEXT NOT NULL,
+    CHECK ((target IS NULL) <> (horizon IS NULL))
+  ) STRICT;
+  CREATE INDEX milestones_by_project ON milestones (project);
+  ALTER TABLE tasks ADD COLUMN milestone INTEGER REFERENCES milestones (number);
+  -- With the category, the progress is counted from the index alone.
+  CREATE INDEX tasks_by_milestone ON tasks (milestone, category);
+
+  -- The words of the name and the description. The rowid is the number of the milestone.
+  CREATE VIRTUAL TABLE milestone_search USING fts5(
+    text, tokenize = 'unicode61 remove_diacritics 2'
+  );
+  -- secure_delete alone leaves deleted words in the index (SPEC.md, R-006).
+  INSERT INTO milestone_search (milestone_search, rank) VALUES ('secure-delete', 1);
+  CREATE TRIGGER milestone_search_new AFTER INSERT ON milestones BEGIN
+    INSERT INTO milestone_search (rowid, text)
+      VALUES (new.number, new.name || char(10) || new.description);
+  END;
+  CREATE TRIGGER milestone_search_text AFTER UPDATE OF name, description ON milestones
+  WHEN old.name IS NOT new.name OR old.description IS NOT new.description BEGIN
+    UPDATE milestone_search SET text = new.name || char(10) || new.description
+      WHERE rowid = new.number;
+  END;
+  CREATE TRIGGER milestone_search_deleted AFTER DELETE ON milestones BEGIN
+    DELETE FROM milestone_search WHERE rowid = old.number;
+  END;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

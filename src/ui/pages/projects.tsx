@@ -27,6 +27,7 @@ import { ProjectStatuses } from '../statuses.tsx';
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
   task: 'Task',
+  milestone: 'Milestone',
   project: 'Project',
   workspace: 'Workspace',
   view: 'View',
