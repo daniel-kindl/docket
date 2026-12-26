@@ -539,6 +539,8 @@ const creator = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('system') }),
 ]);
 
+const milestoneChoice = z.union([milestoneNumber, z.literal('none')]);
+
 /** Which tasks a list has. All given fields hold, and the values of a list are alternatives. */
 const filter = z.strictObject({
   workspaces: anyOf(workspaceNumber),
@@ -548,6 +550,9 @@ const filter = z.strictObject({
   statuses: anyOf(statusNumber),
   priorities: anyOf(z.enum(PRIORITIES)),
   labels: anyOf(label),
+  milestones: anyOf(milestoneChoice).describe(
+    'Numbers of milestones, from list_projects. none: tasks without one',
+  ),
   due: z.union([z.enum([...DAY_WORDS, 'overdue', 'none']), period]).optional(),
   completed: z
     .union([z.enum(PAST_WORDS), period])
@@ -569,25 +574,30 @@ const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
     .max(50)
     .optional()
     .describe('An empty list selects nothing'),
+  milestones: z
+    .array(milestoneChoice)
+    .max(50)
+    .optional()
+    .describe('Numbers of milestones, and none for tasks without one. An empty list selects nothing'),
 });
 export type ViewFilter = z.output<typeof viewFilter>;
 
 const VIEW_LAYOUTS = ['board', 'list'] as const;
 type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
-const SORT_KEYS = ['priority', 'due', 'created', 'since', 'title', 'status', 'project'] as const;
+const SORT_KEYS = ['priority', 'due', 'created', 'since', 'title', 'status', 'project', 'milestone'] as const;
 const viewSort = z.strictObject({
   by: z
     .enum(SORT_KEYS)
     .describe(
-      'priority: the most urgent first. due: tasks without a date are last. status: by category, then place. project: the order of the lists',
+      'priority: the most urgent first. due: tasks without a date are last. status: by category, then place. project and milestone: the order of the lists, tasks without a milestone last',
     ),
   descending: z.boolean().default(false),
 });
 export type ViewSort = z.output<typeof viewSort>;
 
 /** What the board of a view can have as columns in place of the statuses or categories. */
-const GROUPS = ['priority', 'label', 'project'] as const;
+const GROUPS = ['priority', 'label', 'milestone', 'project'] as const;
 export type ViewGroup = (typeof GROUPS)[number];
 
 const viewNumber = z.int().positive().describe('Number of a saved view, from list_projects');
@@ -1007,6 +1017,9 @@ function fromFilterForm(value: unknown): unknown {
   };
 }
 
+/** A milestone of a form. The empty text takes it away. */
+const formMilestone = (value: unknown): unknown => (value === '' ? null : fromForm(value));
+
 const viewForm = z.strictObject({
   ...viewFields,
   filter: z.preprocess(fromFilterForm, viewFields.filter),
@@ -1066,11 +1079,12 @@ export const webInputs = {
         comment: reply.optional(),
         priority: z.enum(PRIORITIES).optional(),
         due: z.preprocess((due) => (due === '' ? null : due), dueDate.nullable().optional()),
+        milestone: z.preprocess(formMilestone, milestoneNumber.nullable().optional()),
       })
       .refine(
-        ({ column, priority, due }) =>
-          column !== undefined || priority !== undefined || due !== undefined,
-        'must have column, priority or due',
+        ({ column, priority, due, milestone }) =>
+          [column, priority, due, milestone].some((value) => value !== undefined),
+        'must have column, priority, due or milestone',
       ),
   }),
   view: viewForm.superRefine(checkView),
@@ -1160,10 +1174,7 @@ export const webInputs = {
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
         pull_requests: z.preprocess(splitList, changes.shape.pull_requests),
         status: z.preprocess(fromForm, changes.shape.status),
-        milestone: z.preprocess(
-          (value) => (value === '' ? null : fromForm(value)),
-          changes.shape.milestone,
-        ),
+        milestone: z.preprocess(formMilestone, changes.shape.milestone),
       }),
     })
     .refine(hasChange, NO_CHANGE)
@@ -1192,6 +1203,11 @@ export const webInputs = {
   group: z.discriminatedUnion('group', [
     z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
     z.strictObject({ group: z.literal('label'), from: labelColumn, to: labelColumn }),
+    // The empty text is the column of the tasks without a milestone.
+    z.strictObject({
+      group: z.literal('milestone'),
+      to: z.union([z.literal(''), z.preprocess(fromForm, milestoneNumber)]),
+    }),
     z.strictObject({ group: z.literal('project'), from: projectKey.optional(), to: projectKey }),
   ]),
   cancel: z.strictObject({
@@ -1225,6 +1241,7 @@ export interface TaskRow {
   priority: Priority;
   /** A calendar day. */
   due: string | null;
+  milestone: Pick<TaskMilestone, 'milestone' | 'name'> | null;
   created_by: Actor;
   /** The agent with the claim. */
   holder: Actor | null;
@@ -1800,9 +1817,16 @@ export interface Board {
   columns: BoardColumn[];
 }
 
-/** Where the owner can move several tasks together. */
+/** A milestone that several tasks can all get. The number null takes it away. */
+export interface MilestoneTarget {
+  milestone: number | null;
+  name: string;
+}
+
+/** Where the owner can move several tasks together, and which milestones they can get. */
 export interface TaskChoices {
   columns: (BoardMove & { name: string; category: Category })[];
+  milestones: MilestoneTarget[];
 }
 
 /** The tasks that a change of several changed. */
@@ -1829,6 +1853,8 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
   actions: 'delete'[];
   /** The statuses of the filter, with their projects, for the form of the view. */
   filter_statuses: { status: number; name: string; project: string }[];
+  /** The milestones of the filter, in the same way. */
+  filter_milestones: { milestone: number; name: string; project: string }[];
 } & (
     | {
         layout: 'list';

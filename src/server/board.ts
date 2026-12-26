@@ -11,6 +11,7 @@ import {
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { fold, listOrder, PROJECT_ORDER } from './find.ts';
+import { MILESTONE_ORDER } from './milestones.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 import { minutesBetween } from './view.ts';
@@ -171,11 +172,14 @@ interface Member {
   priority: Priority;
   project: string;
   labels: string;
+  milestone: number | null;
 }
 
 interface Group {
   column: string;
   name: string;
+  /** The only project whose tasks the column can take. */
+  project?: string;
 }
 
 /** The projects of the scope, the archived ones only when the scope names them. */
@@ -218,9 +222,35 @@ function labelGroups(tasks: Member[]): Group[] {
   return [...columns, { column: '', name: 'No label' }];
 }
 
+/**
+ * A column for each milestone of the projects of the scope that is open or has one of these tasks,
+ * then the column of the tasks without one. With several projects, the name says which.
+ */
+function milestoneGroups(db: Db, scope: ViewScope, tasks: Member[]): Group[] {
+  const projects = new Map(projectGroups(db, scope).map(({ column, name }) => [column, name]));
+  const used = tasks.flatMap(({ milestone }) => milestone ?? []);
+  const columns = db
+    .prepare<[string, string], { number: number; name: string; project: string }>(
+      `SELECT number, name, project FROM milestones
+       WHERE project IN (SELECT value FROM json_each(?))
+         AND (state = 'open' OR number IN (SELECT value FROM json_each(?)))
+       ORDER BY ${MILESTONE_ORDER}`,
+    )
+    .all(JSON.stringify([...projects.keys()]), JSON.stringify(used))
+    .map(({ number, name, project }) => ({
+      column: String(number),
+      name: projects.size > 1 ? `${projects.get(project) ?? ''}: ${name}` : name,
+      project,
+    }));
+  return [...columns, { column: '', name: 'No milestone' }];
+}
+
 function groupsOf(db: Db, by: ViewGroup, scope: ViewScope, tasks: Member[]): Group[] {
   if (by === 'label') {
     return labelGroups(tasks);
+  }
+  if (by === 'milestone') {
+    return milestoneGroups(db, scope, tasks);
   }
   return by === 'project'
     ? projectGroups(db, scope)
@@ -233,11 +263,22 @@ function groupsOf(db: Db, by: ViewGroup, scope: ViewScope, tasks: Member[]): Gro
 /** A column as the target of a move, with its name in the form that the keys of a task have. */
 interface Target {
   key: string;
+  project: string | undefined;
   move: BoardMove;
+}
+
+/** A card of a column, with what says where it can go. */
+interface Placement {
+  id: string;
+  project: string;
+  keys: string[];
 }
 
 /** The folded labels of a task, or else what stands for its column. */
 function keysOf(by: ViewGroup, task: Member): string[] {
+  if (by === 'milestone') {
+    return [String(task.milestone ?? '')];
+  }
   if (by !== 'label') {
     return [task[by]];
   }
@@ -246,15 +287,21 @@ function keysOf(by: ViewGroup, task: Member): string[] {
 }
 
 /**
- * The other columns that the rule of a move accepts. A move to another project is refused, and a
- * label that the task has already is no target.
+ * The other columns that the rule of a move accepts. A move to another project or to its milestone
+ * is refused, and a label that the task has already is no target.
  */
-function groupMoves(by: ViewGroup, targets: Target[], column: string, keys: string[]): BoardMove[] {
+function groupMoves(
+  by: ViewGroup,
+  targets: Target[],
+  column: string,
+  { project, keys }: Placement,
+): BoardMove[] {
   if (by === 'project') {
     return [];
   }
   const has = new Set(by === 'label' ? keys.filter((key) => key !== '') : []);
   return targets
+    .filter((target) => target.project === undefined || target.project === project)
     .filter(({ key, move }) => move.column !== column && !has.has(key))
     .map(({ move }) => move);
 }
@@ -284,19 +331,20 @@ export function readGroups(
 ): BoardColumn[] {
   const tasks = db
     .prepare<(string | number)[], Member>(
-      `SELECT tasks.id, tasks.row, category, priority, project, labels FROM tasks
+      `SELECT tasks.id, tasks.row, category, priority, project, labels, milestone FROM tasks
        WHERE ${where} ORDER BY ${listOrder(order ?? null)}`,
     )
     .all(...values);
   const groups = groupsOf(db, by, scope, tasks);
-  const targets = groups.map(({ column }) => ({
+  const targets = groups.map(({ column, project }) => ({
     key: fold(column),
+    project,
     move: { column, comment: false },
   }));
   const columns = new Map(
     groups.map((group) => [
       fold(group.column),
-      { ...group, total: 0, finished: 0, members: [] as { id: string; keys: string[] }[] },
+      { ...group, total: 0, finished: 0, members: [] as Placement[] },
     ]),
   );
   for (const task of tasks) {
@@ -313,7 +361,7 @@ export function readGroups(
           continue;
         }
       }
-      column.members.push({ id: task.id, keys });
+      column.members.push({ id: task.id, project: task.project, keys });
     }
   }
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
@@ -335,13 +383,13 @@ export function readGroups(
     name,
     category: null,
     total,
-    cards: members.flatMap(({ id, keys }) => {
-      const row = rows.get(id);
+    cards: members.flatMap((member) => {
+      const row = rows.get(member.id);
       if (row === undefined) {
         return [];
       }
       const status = { name: statuses.get(row.status) ?? '', category: row.category };
-      return [toCard(row, now, groupMoves(by, targets, column, keys), status)];
+      return [toCard(row, now, groupMoves(by, targets, column, member), status)];
     }),
   }));
 }
