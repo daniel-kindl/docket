@@ -117,7 +117,7 @@
 
 .move:hover,
 .fold:hover,
-.unfold:hover {
+.board-column:not(.over) > .unfold:hover {
   background: var(--hover);
 }
 
