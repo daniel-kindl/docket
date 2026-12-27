@@ -22,7 +22,6 @@ import { followEdge } from '../drag.ts';
 import { formatMinutes } from '../format.ts';
 import { useIsPhone } from '../nav.tsx';
 import { ActorIcon, Field, FormEnd, Pending, TaskMarks } from '../parts.tsx';
-import { NewTaskOfAll } from '../quick.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { NewTask } from './projects.tsx';
 import '../board.css';
@@ -643,10 +642,7 @@ function BoardHead({ project }: { project: Board['project'] }): JSX.Element {
         {project?.archived === true && <span className="muted">Archived</span>}
         <span className="space" />
         {project === null ? (
-          <>
-            {newView}
-            {!isPhone && <NewTaskOfAll />}
-          </>
+          newView
         ) : (
           <>
             <Link href={`/projects/${project.key}`} className="button">

@@ -790,6 +790,14 @@ const MIGRATIONS = [
   CREATE UNIQUE INDEX ideas_by_request ON ideas (request) WHERE request IS NOT NULL;
   CREATE UNIQUE INDEX idea_files_by_request ON idea_files (request) WHERE request IS NOT NULL;
   `,
+  `
+  -- One of the eight colors of DESIGN.md, from 1. The older projects get them in turn.
+  ALTER TABLE projects ADD COLUMN color INTEGER NOT NULL DEFAULT 1;
+  UPDATE projects SET color = ordered.color
+    FROM (SELECT key, (row_number() OVER (ORDER BY created_at, key) - 1) % 8 + 1 AS color
+          FROM projects) AS ordered
+    WHERE ordered.key = projects.key;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

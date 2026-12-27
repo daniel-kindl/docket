@@ -36,7 +36,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 }
 
 /** Brings one task to Done through MCP. */
@@ -100,7 +100,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Title').fill('Show tide times');
   await page.getByLabel('Description').fill('For the selected harbor');
   await page.getByRole('button', { name: 'Create task' }).click();
@@ -124,7 +124,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
     ui_change: false,
   });
 
-  await page.getByRole('link', { name: /Waiting for you/ }).click();
+  await page.getByRole('link', { name: /Inbox/ }).click();
   await page.reload();
   const task = page.getByRole('region', { name: 'HARB-1' });
   await expect(task.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
@@ -176,7 +176,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   await owner.project('Harbor', 'HARB');
   await login(page, docket);
   await page.goto(`${docket.origin}/projects/HARB`);
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Title').fill('Before the storm');
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');

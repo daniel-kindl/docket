@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { DialogButton, Field, Pending, SendForm } from './parts.tsx';
+import { Dialog, Field, Pending, SendForm } from './parts.tsx';
 
 export function QuickTaskForm({
   data,
@@ -72,22 +72,20 @@ export function QuickTaskForm({
   );
 }
 
-/** The button for a new task in the head of the board of all projects. */
-export function NewTaskOfAll(): JSX.Element {
-  const { data, error } = useQuery(queries.projects);
-  return (
-    <DialogButton label="New task" title="New task" className="button main">
-      {(close) => <QuickTaskForm data={data} error={error} close={close} onDone={close} />}
-    </DialogButton>
-  );
-}
-
 /** Creates a task from each page (SPEC.md, R-041). */
-export function QuickTask({ onDone }: { onDone: (id: string) => void }): JSX.Element {
+export function QuickTask({
+  isOpen,
+  onChange,
+  onDone,
+}: {
+  isOpen: boolean;
+  onChange: (isOpen: boolean) => void;
+  onDone: (id: string) => void;
+}): JSX.Element {
   // The projects load with the page, so the form knows the last one when it opens.
   const { data, error } = useQuery(queries.projects);
   return (
-    <DialogButton label="Add task" title="Add task" className="add" shortcut="N">
+    <Dialog title="New task" isOpen={isOpen} onChange={onChange}>
       {(close) => (
         <QuickTaskForm
           data={data}
@@ -99,6 +97,6 @@ export function QuickTask({ onDone }: { onDone: (id: string) => void }): JSX.Ele
           }}
         />
       )}
-    </DialogButton>
+    </Dialog>
   );
 }

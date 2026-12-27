@@ -47,7 +47,7 @@ async function open(page: Page, docket: Docket, path = '/board'): Promise<void> 
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -271,7 +271,7 @@ test('the board of a project takes new tasks and links to the project', async ({
   await open(page, docket, '/projects/HARB');
   await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
-  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task', exact: true }).click();
   const title = 'Zed <img src=x onerror=alert(1)> **bold**';
   await page.getByRole('dialog').getByLabel('Title').fill(title);
   await page.keyboard.press('Enter');
@@ -300,10 +300,11 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   await nav.getByRole('link', { name: 'Harbor' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
   await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAccessibleDescription('0 open');
   for (const name of ['Projects', 'Time', 'Keys']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole('button', { name: 'Add task' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'New task' })).toBeVisible();
   await nav.getByRole('link', { name: 'Projects' }).click();
   await expect(nav.getByRole('link', { name: 'Harbor' })).toBeVisible();
 });
@@ -362,7 +363,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
-  await expect(nav.getByRole('link', { name: 'Waiting for you' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Inbox' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Keys' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Board', exact: true }).tap();
   await page.getByRole('button', { name: `Move ${id}` }).tap();

@@ -77,7 +77,7 @@ Docket updates its database at the start, or stops without a change to it. An ol
 
 ## Copies and restore
 
-Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. **Waiting for you** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
+Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. The **Inbox** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
 
 - There is one copy. For older ones and for the loss of the disk, let your own backup program save this folder. Set `DOCKET_BACKUP_TIME` to a time before it starts.
 - A copy has all your texts, images and files, and the hashes of the password and the keys. Something that you delete stays in it until the next copy.

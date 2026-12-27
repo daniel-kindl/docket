@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -202,7 +202,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
 
   docket.advance(7 * 24 * 60 + 1);
   await page.goto(docket.origin);
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Completed by agents' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Reopened by agents' })).toHaveCount(0);
 });

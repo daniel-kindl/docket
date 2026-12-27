@@ -42,7 +42,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -133,7 +133,7 @@ test('R-044: the key / goes to the search', async ({ page, docket, owner }) => {
   await page.keyboard.press('/');
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('a/b');
-  await page.getByRole('button', { name: 'Add task' }).click();
+  await page.getByRole('button', { name: 'New task' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).focus();
   await page.keyboard.press('/');
   await expect(page.getByRole('dialog')).toBeVisible();

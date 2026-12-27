@@ -50,7 +50,7 @@ interface Listing {
 
 interface WebList {
   workspaces: { workspace: number; name: string; actions: string[] }[];
-  projects: { key: string; name: string; workspace: number }[];
+  projects: { key: string; name: string; workspace: number; color: number }[];
   archived: {
     workspaces: { workspace: number; name: string; actions: string[] }[];
     projects: { key: string; name: string; workspace: number }[];
@@ -92,6 +92,11 @@ async function refused(answer: Promise<Answer>): Promise<[number, string, string
   const { status, json } = await answer;
   const { error } = json() as { error: { code: string; message: string } };
   return [status, error.code, error.message];
+}
+
+/** The color of each project that is not archived. */
+async function colors(): Promise<Record<string, number>> {
+  return Object.fromEntries((await webList()).projects.map(({ key, color }) => [key, color]));
 }
 
 const patch = async (path: string, body: object): Promise<Answer> =>
@@ -142,6 +147,7 @@ describe('a database of version 7', () => {
       { key: 'HARB', name: 'Harbor', workspace: 1, archived: false, agents_complete: false },
     ]);
     expect((await webList()).projects.map(({ key }) => key)).toEqual(['ANCH', 'HARB']);
+    expect(await colors()).toEqual({ ANCH: 1, HARB: 2 });
     expect(await read('/api/projects/HARB')).toMatchObject({
       tasks: [{ id: 'HARB-4' }, { id: 'HARB-3' }, { id: 'HARB-2' }, { id: 'HARB-1' }],
       deleted: [{ kind: 'task', by: { kind: 'owner' } }],
@@ -239,6 +245,19 @@ describe('AC-001 in part: workspaces and projects', () => {
       description: '',
       archived: false,
     });
+  });
+
+  it('have a color of their own, until all eight are used', async () => {
+    const keys = ['AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG', 'HH', 'II'];
+    for (const key of keys) {
+      await owner.project(`Project ${key}`, key);
+    }
+    expect(Object.values(await colors())).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1]);
+    await ok(patch('/api/projects/BB', { archived: true }));
+    await ok(remove('/api/projects/CC'));
+    // An archived project keeps its color, and that of a deleted one is free.
+    await saveProject({ key: 'JJ', workspace: 1, name: 'Project JJ' });
+    expect(await colors()).toMatchObject({ DD: 4, JJ: 3 });
   });
 
   it('keep their key and workspace, and a key is used once', async () => {

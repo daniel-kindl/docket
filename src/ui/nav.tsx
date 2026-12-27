@@ -11,6 +11,7 @@ import {
 import { Link, useLocation } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { client, followChanges, queries, send } from './api.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
@@ -33,11 +34,16 @@ export function useIsPhone(): boolean {
 
 function NavLink({
   href,
+  icon,
   isCurrent,
+  describedBy,
   onClick,
   children,
 }: {
   href: string;
+  icon?: IconName;
+  /** The element that says more than the name. */
+  describedBy?: string;
   isCurrent?: boolean;
   onClick?: (() => void) | undefined;
   children: ReactNode;
@@ -47,10 +53,12 @@ function NavLink({
     <Link
       href={href}
       aria-current={(isCurrent ?? path === href) ? 'page' : undefined}
+      aria-describedby={describedBy}
       onClick={() => {
         onClick?.();
       }}
     >
+      {icon !== undefined && <Icon name={icon} />}
       {children}
     </Link>
   );
@@ -58,24 +66,50 @@ function NavLink({
 
 /** Each workspace with the boards of its projects. */
 function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }): JSX.Element {
+  const [path] = useLocation();
+  const used = list.workspaces.filter(({ workspace }) =>
+    list.projects.some((project) => project.workspace === workspace),
+  );
   return (
-    <>
-      {list.workspaces.map(({ workspace, name }) => {
-        const projects = list.projects.filter((project) => project.workspace === workspace);
-        return projects.length === 0 ? null : (
-          <div key={workspace} className="boards" role="group" aria-label={name}>
-            <div className="muted group-name" aria-hidden="true">
+    <div className="boards">
+      <div className="group-name">
+        <NavLink
+          href="/projects"
+          isCurrent={path.startsWith('/projects') && !path.endsWith('/board')}
+          onClick={onClick}
+        >
+          Projects
+        </NavLink>
+      </div>
+      {used.map(({ workspace, name }) => (
+        <div key={workspace} className="workspace" role="group" aria-label={name}>
+          {used.length > 1 && (
+            <div className="workspace-name" aria-hidden="true">
               {name}
             </div>
-            {projects.map((project) => (
-              <NavLink key={project.key} href={`/projects/${project.key}/board`} onClick={onClick}>
-                {project.name}
+          )}
+          {list.projects
+            .filter((project) => project.workspace === workspace)
+            .map((project) => (
+              <NavLink
+                key={project.key}
+                href={`/projects/${project.key}/board`}
+                describedBy={`open-${project.key}`}
+                onClick={onClick}
+              >
+                <span className="dot" data-color={project.color} />
+                <span className="name">{project.name}</span>
+                <span className="amount" aria-hidden="true">
+                  {project.open_tasks}
+                </span>
+                <span id={`open-${project.key}`} hidden>
+                  {project.open_tasks} open
+                </span>
               </NavLink>
             ))}
-          </div>
-        );
-      })}
-    </>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -84,12 +118,12 @@ function Views({ list, onClick }: { list: ProjectList; onClick?: () => void }): 
   const [, navigate] = useLocation();
   return (
     <div className="boards" role="group" aria-label="Views">
-      <div className="muted group-name" aria-hidden="true">
+      <div className="group-name" aria-hidden="true">
         Views
       </div>
       {list.views.map(({ view, name }) => (
-        <NavLink key={view} href={`/views/${view}`} onClick={onClick}>
-          {name}
+        <NavLink key={view} href={`/views/${view}`} icon="list" onClick={onClick}>
+          <span className="name">{name}</span>
         </NavLink>
       ))}
       <ViewButton
@@ -103,41 +137,43 @@ function Views({ list, onClick }: { list: ProjectList; onClick?: () => void }): 
   );
 }
 
-/** The pages that are not about what waits or what moves. */
-function Pages({ onClick }: { onClick?: () => void }): JSX.Element {
-  const [path] = useLocation();
+function PlanLinks({ onClick }: { onClick?: () => void }): JSX.Element {
   return (
     <>
-      <NavLink href="/roadmap" onClick={onClick}>
+      <NavLink href="/roadmap" icon="roadmap" onClick={onClick}>
         Roadmap
       </NavLink>
-      <NavLink href="/calendar" onClick={onClick}>
+      <NavLink href="/calendar" icon="calendar" onClick={onClick}>
         Calendar
-      </NavLink>
-      <NavLink href="/search" onClick={onClick}>
-        Search
-      </NavLink>
-      <NavLink href="/dump" isCurrent={path.startsWith('/dump')} onClick={onClick}>
-        Dump
-      </NavLink>
-      <NavLink
-        href="/projects"
-        isCurrent={path.startsWith('/projects') && !path.endsWith('/board')}
-        onClick={onClick}
-      >
-        Projects
-      </NavLink>
-      <NavLink href="/time" onClick={onClick}>
-        Time
-      </NavLink>
-      <NavLink href="/keys" onClick={onClick}>
-        Keys
       </NavLink>
     </>
   );
 }
 
-/** The boards of the projects, the views and the way out. */
+function DumpLink(): JSX.Element {
+  const [path] = useLocation();
+  return (
+    <NavLink href="/dump" icon="dump" isCurrent={path.startsWith('/dump')}>
+      Dump
+    </NavLink>
+  );
+}
+
+function LastLinks({ onClick }: { onClick?: () => void }): JSX.Element {
+  return (
+    <>
+      <NavLink href="/time" icon="time" onClick={onClick}>
+        Time
+      </NavLink>
+      <NavLink href="/search" icon="search" onClick={onClick}>
+        Search
+        <kbd aria-hidden="true">/</kbd>
+      </NavLink>
+    </>
+  );
+}
+
+/** The views, the projects, the keys and the way out. */
 function Below({
   withLogout,
   onClick,
@@ -158,21 +194,26 @@ function Below({
     <>
       {data !== undefined && (
         <>
-          <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
           <Views list={data} {...(onClick === undefined ? {} : { onClick })} />
+          <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
         </>
       )}
-      {withLogout && (
-        <button
-          className="logout"
-          type="button"
-          onClick={() => {
-            logout.mutate();
-          }}
-        >
-          Log out
-        </button>
-      )}
+      <div className="boards last">
+        <NavLink href="/keys" icon="key" onClick={onClick}>
+          Keys
+        </NavLink>
+        {withLogout && (
+          <button
+            type="button"
+            onClick={() => {
+              logout.mutate();
+            }}
+          >
+            <Icon name="logout" />
+            Log out
+          </button>
+        )}
+      </div>
     </>
   );
 }
@@ -217,6 +258,11 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
   useSearchKey();
+  const [isWriting, setIsWriting] = useState(false);
+  const writeTask = useCallback(() => {
+    setIsWriting(true);
+  }, []);
+  useShortcut('N', writeTask);
   const [isAdding, setIsAdding] = useState(false);
   const addIdea = useCallback(() => {
     setIsAdding(true);
@@ -247,53 +293,109 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div className="shell">
       <nav aria-label="Main">
-        <div className="brand">Docket</div>
-        <NavLink href="/" isCurrent={path === '/' || path.startsWith('/waiting/')}>
-          <span>Waiting for you</span>
-          {data !== undefined && data.waiting > 0 && <span className="count">{data.waiting}</span>}
-        </NavLink>
-        <NavLink href="/board">Board</NavLink>
-        {!isPhone && <Pages />}
-        <QuickTask
-          onDone={(id) => {
-            setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
-          }}
-        />
+        <div className="brand">
+          <span className="logo">
+            <Icon name="check" />
+          </span>
+          Docket
+        </div>
         {!isPhone && (
-          <button type="button" className="add-idea" aria-keyshortcuts="Alt+I" onClick={addIdea}>
-            Add idea
-            <kbd aria-hidden="true">Alt I</kbd>
-          </button>
+          <div className="write">
+            <button type="button" aria-keyshortcuts="Alt+N" onClick={writeTask}>
+              <Icon name="add" />
+              New task
+              <kbd aria-hidden="true">Alt N</kbd>
+            </button>
+            <button
+              type="button"
+              aria-label="Add idea"
+              aria-keyshortcuts="Alt+I"
+              title="Add idea (Alt I)"
+              onClick={addIdea}
+            >
+              <Icon name="dump" />
+            </button>
+          </div>
         )}
         <div role="status">
           {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
         </div>
+        <NavLink href="/" icon="inbox" isCurrent={path === '/' || path.startsWith('/waiting/')}>
+          Inbox
+          {data !== undefined && data.waiting > 0 && <span className="count">{data.waiting}</span>}
+        </NavLink>
+        <NavLink href="/board" icon="board">
+          Board
+        </NavLink>
         {isPhone ? (
-          <DialogButton label="More" title="More" className="more">
-            {(close) => (
-              <div className="menu">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => {
-                    close();
-                    addIdea();
-                  }}
-                >
-                  Add idea
-                </button>
-                <Pages onClick={close} />
-                <Below withLogout={withLogout} onClick={close} />
-                <button type="button" className="button" onClick={close}>
-                  Close
-                </button>
-              </div>
-            )}
-          </DialogButton>
+          <>
+            <DialogButton label={<Icon name="add" />} name="Add" title="Add" className="add">
+              {(close) => (
+                <div className="choices">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      close();
+                      writeTask();
+                    }}
+                  >
+                    <Icon name="board" />
+                    Task
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      close();
+                      addIdea();
+                    }}
+                  >
+                    <Icon name="dump" />
+                    Idea
+                  </button>
+                </div>
+              )}
+            </DialogButton>
+            <DumpLink />
+            <DialogButton
+              label={
+                <>
+                  <Icon name="list" />
+                  More
+                </>
+              }
+              title="More"
+              className="more"
+            >
+              {(close) => (
+                <div className="menu">
+                  <PlanLinks onClick={close} />
+                  <LastLinks onClick={close} />
+                  <Below withLogout={withLogout} onClick={close} />
+                  <button type="button" className="button" onClick={close}>
+                    Close
+                  </button>
+                </div>
+              )}
+            </DialogButton>
+          </>
         ) : (
-          <Below withLogout={withLogout} />
+          <>
+            <PlanLinks />
+            <DumpLink />
+            <LastLinks />
+            <Below withLogout={withLogout} />
+          </>
         )}
       </nav>
+      <QuickTask
+        isOpen={isWriting}
+        onChange={setIsWriting}
+        onDone={(id) => {
+          setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
+        }}
+      />
       <Dialog
         title="Add idea"
         isOpen={isAdding || share !== undefined}

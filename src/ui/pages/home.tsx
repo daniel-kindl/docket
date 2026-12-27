@@ -195,9 +195,9 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   }
   return (
     <>
-      <title>Waiting for you · Docket</title>
+      <title>Inbox · Docket</title>
       <header className="top">
-        <h1>Waiting for you</h1>
+        <h1>Inbox</h1>
         {timer !== null && (
           <Link href={`/tasks/${timer.task}`}>
             Timer {timer.task} {formatMinutes(timer.minutes)}
