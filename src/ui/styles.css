@@ -1078,61 +1078,151 @@ dialog h2 {
 
 /* Task */
 
+.task {
+  display: grid;
+  flex: 1;
+  grid-template: 'sheet rail' minmax(0, 1fr) / minmax(0, 1fr) 292px;
+  min-height: 0;
+}
+
+.rail {
+  display: grid;
+  grid-area: rail;
+  gap: 24px;
+  align-content: start;
+  min-width: 0;
+  overflow: auto;
+  padding: 40px 16px 24px 8px;
+}
+
+.rail h2 {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rail dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.rail dl > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rail dt {
+  color: var(--muted);
+}
+
+.rail dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.rail dd .muted {
+  font-weight: 450;
+}
+
+.rail .labels {
+  margin: 0;
+}
+
+.linked {
+  display: grid;
+  gap: 4px;
+}
+
 .steps {
   display: grid;
-  flex: none;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  gap: 4px;
+  margin-top: 16px;
+  font-size: 12px;
 }
 
 .steps li {
-  overflow-wrap: anywhere;
   display: grid;
   gap: 4px;
   align-content: start;
   min-width: 0;
-  padding: 12px 16px;
-  border-top: 3px solid var(--line);
-  border-right: 1px solid var(--line);
-}
-
-.steps li:last-child {
-  border-right: 0;
+  padding-top: 8px;
+  background: linear-gradient(var(--line) 0 0) top / 100% 4px no-repeat;
+  overflow-wrap: anywhere;
 }
 
 .steps .passed {
-  border-top-color: var(--control-border);
+  background-image: linear-gradient(var(--accent) 0 0);
 }
 
 .steps .current {
-  border-top-color: var(--accent);
-  background: var(--selected);
+  background-image: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%);
 }
 
 .steps .current .strong {
-  font-weight: 700;
+  font-weight: 750;
 }
 
-.steps .open {
+.steps .line {
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 0 8px;
+}
+
+.steps .open,
+.steps .passed .strong {
   color: var(--muted);
 }
 
-.columns {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: stretch;
+.meta a {
+  text-decoration: none;
 }
 
-.columns > :first-child {
-  background: var(--panel);
+.meta a:hover {
+  text-decoration: underline;
+}
+
+.rail .actor {
+  vertical-align: middle;
+}
+
+.note {
+  flex-wrap: nowrap;
+  margin-top: 12px;
+}
+
+.conflict {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--turn-surface);
+}
+
+.conflict .line {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.conflict .line > div {
+  min-width: 0;
+}
+
+.decision [name='title'] {
+  min-height: 48px;
+  font-size: 18px;
+  font-weight: 650;
 }
 
 .activity {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .activity li {
@@ -1150,8 +1240,13 @@ dialog h2 {
   gap: 0 12px;
 }
 
+.entry .what {
+  flex: 1;
+  min-width: 160px;
+}
+
 .activity li > div {
-  margin-left: 28px;
+  margin-left: 30px;
 }
 
 /* What a task has */
@@ -1635,6 +1730,15 @@ th {
   .side {
     padding: 0 12px;
   }
+
+  .task {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+
+  .rail dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 @media (max-width: 800px) {
@@ -1845,7 +1949,8 @@ th {
     padding: 40px 24px;
   }
 
-  .split.opened > .decision {
+  .split.opened > .decision,
+  .task > .decision {
     display: flex;
     flex: 1;
     margin: 0;
@@ -1880,47 +1985,35 @@ th {
     align-self: start;
     gap: 4px;
     min-height: 44px;
-    margin: -12px 0;
+    margin: -12px 0 -7px;
     color: var(--muted);
     font-weight: 600;
     text-decoration: none;
   }
 
-  .steps {
-    grid-auto-columns: auto;
-    grid-auto-flow: row;
-  }
-
-  .steps li {
-    display: flex;
+  .meta a {
+    display: inline-flex;
     align-items: center;
-    gap: 12px;
-    min-height: 36px;
-    padding: 4px 16px;
-    border-top: 0;
-    border-right: 0;
-    border-left: 3px solid var(--line);
+    min-width: 44px;
+    min-height: 44px;
+    margin: -12px 0;
   }
 
-  .steps .passed {
-    border-left-color: var(--control-border);
+  .steps .actor .cut {
+    display: none;
   }
 
-  .steps .current {
-    border-left-color: var(--accent);
-  }
-
-  .steps .line {
-    flex: 1;
-  }
-
-  .columns {
+  .task {
     display: block;
   }
 
-  .columns > :first-child {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  .activity .entry > .muted {
+    flex-basis: 100%;
+    margin-left: 30px;
+  }
+
+  .rail {
+    padding: 24px 16px;
   }
 
   .row {
@@ -1941,13 +2034,15 @@ th {
   summary,
   .check,
   .checklist label,
-  .links li {
+  .links li,
+  .linked li {
     min-height: 44px;
     align-content: center;
   }
 
   /* A link is a line of text, which takes no height of its own. */
   .goal-link,
+  .linked a,
   .address a {
     display: inline-flex;
     align-items: center;

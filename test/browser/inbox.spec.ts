@@ -96,6 +96,24 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
   const long = 'word '.repeat(80).trim();
   const cases = [
     { question: '1. or 2. of these?', headline: '1. or 2. of these?', rest: [] },
+    { question: '[Question]: Proceed?', headline: '[Question]: Proceed?', rest: [] },
+    { question: '## Which map?\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },
+    {
+      question: '[Question]: Proceed?\nIt blocks the release.',
+      headline: '[Question]: Proceed? It blocks the release.',
+      rest: [],
+    },
+    {
+      question: '[A]: Vector\n\n[B]: Satellite\n\nUse [A] or [B]?',
+      headline: '[A]: Vector',
+      rest: ['[B]: Satellite', 'Use [A] or [B]?'],
+    },
+    { question: 'Proceed?\n\n[Note]: urgent', headline: 'Proceed?', rest: ['[Note]: urgent'] },
+    {
+      question: '# of piers?\nWe count both.',
+      headline: '# of piers? We count both.',
+      rest: [],
+    },
     { question: '# of piers?', headline: '# of piers?', rest: [] },
     { question: 'Which map?\n- Vector\n- Satellite', headline: 'Which map?', rest: ['Satellite'] },
     { question: 'Which map?\n\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },
@@ -116,6 +134,18 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       headline: 'Ship this build?',
       rest: [],
       link: 'https://example.org/release',
+    },
+    {
+      question: 'Ship [this build][build]?\n\n[build]: /tasks/HARB-1',
+      headline: 'Ship this build?',
+      rest: [],
+      link: '/tasks/HARB-1',
+    },
+    {
+      question: 'Ship [this build][build]?\n\n[build]: https://example.org/a "after the audit"',
+      headline: 'Ship this build (after the audit)?',
+      rest: [],
+      link: 'https://example.org/a',
     },
     {
       question:
@@ -141,6 +171,11 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     ).toContainText(headline);
     if (link !== undefined) {
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
+    }
+    if (question === '[Question]: Proceed?') {
+      await sheet.getByRole('button', { name: 'Write an answer' }).click();
+      await expect(page.getByRole('dialog')).toContainText(question);
+      await page.keyboard.press('Escape');
     }
     for (const part of rest) {
       await expect(sheet.locator('.content')).toContainText(part);
@@ -211,36 +246,43 @@ test('the owner reopens a task from the list of what agents did', async ({
   await list.getByRole('button', { name: `Reopen ${id}` }).click();
   await expect(list).toHaveCount(0);
   await expect(page).toHaveURL(`${docket.origin}/`);
+
+  await agent.use('cancel_task', { task: id, reason: 'Still enough rope' });
+  await list.getByRole('button', { name: `Cancelled ${id}` }).click();
+  await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
+  await list.getByRole('button', { name: `Reopen ${id}` }).click();
+  await expect(page).toHaveURL(`${docket.origin}/`);
 });
 
-test('who is at work and with what stays on the page at each width', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  const [id, claimId] = await claim(owner, agent, 'Show the tides');
-  await agent.use('log_progress', { claim_id: claimId, note: 'The source gives **seven** days' });
-  await handOver(owner, agent, 'Draw the map');
-  await login(page, docket);
-  const working = page.getByRole('list', { name: 'At work', exact: true });
-  for (const width of [1440, 1100, 390]) {
+for (const width of [1440, 1100, 390]) {
+  test(`who is at work and with what is on the page at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+    agent,
+  }) => {
+    const [id, claimId] = await claim(owner, agent, 'Show the tides');
+    await agent.use('log_progress', { claim_id: claimId, note: 'The source gives **seven** days' });
+    await handOver(owner, agent, 'Draw the map');
     await page.setViewportSize({ width, height: 800 });
+    await login(page, docket);
+    const working = page.getByRole('list', { name: 'At work', exact: true });
     await working.scrollIntoViewIfNeeded();
-    await expect(working).toContainText('Claude');
-    await expect(working).toContainText('Active');
-    await expect(working).toContainText('The source gives seven days');
+    for (const text of ['Claude', id, 'Active', 'The source gives seven days']) {
+      await expect(working).toContainText(text);
+    }
     await expect(working.getByRole('link')).toHaveAttribute('href', `/tasks/${id}`);
     await expect(working.getByRole('link')).toBeInViewport();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over).toBeLessThanOrEqual(0);
-  }
-});
+  });
+}
 
 test('R-044: the running timer is large enough for a finger', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Measure the depth');
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });

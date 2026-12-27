@@ -129,13 +129,15 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.goto(`${docket.origin}/tasks/${failed}`);
   const question = page.getByRole('region', { name: 'Question' });
   await expect(question).toContainText('Finding 3');
-  await question.getByLabel('Answer').fill('Start with the chart');
-  await question.getByRole('button', { name: 'Answer', exact: true }).click();
+  await page.getByRole('button', { name: 'Write an answer' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Answer').fill('Start with the chart');
+  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Start with the chart');
 
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Cancel task' }).click();
-  const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('Not this year');
   await dialog.getByRole('button', { name: 'Cancel task' }).click();
   await expect(page.getByRole('listitem', { name: 'Cancelled' })).toHaveAttribute(

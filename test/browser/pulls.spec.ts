@@ -177,6 +177,7 @@ test('Table 2: the owner moves a task from Review to Active', async ({
   await agent.use('submit_for_review', { claim_id: claim, revision: 'r1' });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('To').getByRole('option')).toHaveText([

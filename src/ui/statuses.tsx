@@ -104,7 +104,7 @@ export function ProjectStatuses({
   );
 }
 
-function StatusForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
+export function StatusForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
   const current = String(task.status.status);
   const [value, setValue] = useState(current);
   const { mutate, isPending, error } = useMutation({
@@ -140,14 +140,5 @@ function StatusForm({ task, close }: { task: Task; close: () => void }): JSX.Ele
       </Field>
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
     </form>
-  );
-}
-
-/** Only for a task that can have another status in its category. */
-export function ChangeStatus({ task }: { task: Task }): JSX.Element | null {
-  return task.status_choices.length === 0 ? null : (
-    <DialogButton label="Status" title={`Status of ${task.id}`}>
-      {(close) => <StatusForm task={task} close={close} />}
-    </DialogButton>
   );
 }

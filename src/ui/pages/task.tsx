@@ -1,18 +1,27 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type {
   Activity,
   Category,
   Comment,
   FieldChange,
+  LinkedTask,
   Priority,
   StatusName,
   Step,
   Task,
 } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sendFile } from '../api.ts';
-import { Checklist, EditTask } from '../edit.tsx';
+import {
+  Ending,
+  QuestionPart,
+  TaskActions,
+  TaskHead,
+  WriteAnswer,
+  type MenuItem,
+} from '../decision.tsx';
+import { Checklist, EditTask, hasDraft, type EditStart } from '../edit.tsx';
 import {
   CATEGORY_NAMES,
   formatDay,
@@ -21,27 +30,25 @@ import {
   milestoneWhen,
   PRIORITY_NAMES,
 } from '../format.ts';
+import { Icon } from '../icons.tsx';
 import {
+  ActorIcon,
   ActorLabel,
-  Ask,
-  DialogButton,
-  Field,
   DeletePart,
+  Field,
   Images,
-  LinkedTasks,
   Links,
   Markdown,
   Pending,
+  PlainText,
+  PriorityMark,
   Proof,
   PullRequests,
   SendForm,
-  TaskActions,
-  TaskMarks,
-  TextChange,
   Time,
 } from '../parts.tsx';
-import { ChangeStatus } from '../statuses.tsx';
-import { TaskTime, TimerButton } from '../time.tsx';
+import { StatusForm } from '../statuses.tsx';
+import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
 
 /** The current step has the name of the status of the task. */
 function Steps({ steps, status }: { steps: Step[]; status: StatusName }): JSX.Element {
@@ -111,11 +118,11 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
         <li key={number}>
           <span className="entry">
             <ActorLabel actor={by} />
+            <span className="what">{text}</span>
             <span className="muted">
               <Time at={at} />
             </span>
           </span>
-          <div>{text}</div>
           {change !== null && <Change change={change} />}
           {details.length > 0 && <div className="detail muted">{details.join('\n')}</div>}
         </li>
@@ -124,36 +131,10 @@ function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
   );
 }
 
-function TaskImages({ task }: { task: Task }): JSX.Element {
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async (file: File) => sendFile(`/api/tasks/${task.id}/images`, file),
-  });
-  return (
+function TaskImages({ task }: { task: Task }): JSX.Element | null {
+  return task.images.length === 0 ? null : (
     <section className="stack">
-      <div className="line">
-        <h2>Images</h2>
-        <label className="button file">
-          Add image
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            disabled={isPending}
-            onChange={({ target }) => {
-              const file = target.files?.[0];
-              if (file !== undefined) {
-                mutate(file);
-              }
-              // The same file can be selected again after an error.
-              target.value = '';
-            }}
-          />
-        </label>
-      </div>
-      {error !== null && (
-        <p className="danger" role="alert">
-          {error.message}
-        </p>
-      )}
+      <h2>Images</h2>
       <Images images={task.images}>
         {({ file, name, by, at }) => (
           <>
@@ -172,10 +153,20 @@ function TaskImages({ task }: { task: Task }): JSX.Element {
   );
 }
 
+/** Comments that are not sent. They are still there after the owner edits the task. */
+const unsent = new Map<string, string>();
+
 function Comments({ task }: { task: Task }): JSX.Element {
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // As a default value, the text would come back when the form is empty again.
+    if (fieldRef.current !== null) {
+      fieldRef.current.value = unsent.get(task.id) ?? '';
+    }
+  }, [task.id]);
   return (
     <section className="stack">
-      <h2>Comments</h2>
+      {task.comments.length > 0 && <h2>Comments</h2>}
       {task.comments.length > 0 && (
         <ul className="comments" aria-label="Comments">
           {task.comments.map(({ number, by, at, text }: Comment) => (
@@ -198,58 +189,414 @@ function Comments({ task }: { task: Task }): JSX.Element {
           ))}
         </ul>
       )}
-      <SendForm path={`/api/tasks/${task.id}/comments`} label="Comment">
+      <SendForm
+        path={`/api/tasks/${task.id}/comments`}
+        label="Comment"
+        tone="plain"
+        onDone={() => {
+          unsent.delete(task.id);
+        }}
+      >
         <Field label="Comment" name="text">
-          <textarea name="text" rows={3} required />
+          <textarea
+            name="text"
+            rows={2}
+            required
+            ref={fieldRef}
+            onChange={({ target }) => {
+              unsent.set(task.id, target.value);
+            }}
+          />
         </Field>
       </SendForm>
     </section>
   );
 }
 
-function MoveTask({ task }: { task: Task }): JSX.Element | null {
-  return task.moves.length === 0 ? null : (
-    <DialogButton label="Move" title={`Move ${task.id}`}>
-      {(close) => (
-        <SendForm
-          path={`/api/tasks/${task.id}/move`}
-          label="Move"
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={close}
-        >
-          <Field label="To" name="to">
-            <select name="to">
-              {task.moves.map((category) => (
-                <option key={category} value={category}>
-                  {CATEGORY_NAMES[category]}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </SendForm>
-      )}
-    </DialogButton>
+function MoveForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
+  return (
+    <SendForm
+      path={`/api/tasks/${task.id}/move`}
+      label="Move"
+      cancelLabel="Back"
+      onCancel={close}
+      onDone={close}
+    >
+      <Field label="To" name="to">
+        <select name="to">
+          {task.moves.map((category) => (
+            <option key={category} value={category}>
+              {CATEGORY_NAMES[category]}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </SendForm>
   );
 }
 
-function DeleteTask({ task }: { task: Task }): JSX.Element {
+function DeleteForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
   return (
-    <DialogButton label="Delete" title={`Delete ${task.id}: ${task.title}`}>
-      {(close) => (
-        <SendForm
-          method="DELETE"
-          path={`/api/tasks/${task.id}`}
-          label="Delete task"
-          tone="danger"
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={() => {
-            leave(`/tasks/${task.id}`, `/projects/${task.project.key}`);
+    <SendForm
+      method="DELETE"
+      path={`/api/tasks/${task.id}`}
+      label="Delete task"
+      tone="danger"
+      cancelLabel="Back"
+      onCancel={close}
+      onDone={() => {
+        leave(`/tasks/${task.id}`, `/projects/${task.project.key}`);
+      }}
+    />
+  );
+}
+
+/** One line of the facts. An empty one is not on the page. */
+function Fact({
+  name,
+  isShown = true,
+  children,
+}: {
+  name: string;
+  isShown?: boolean;
+  children: ReactNode;
+}): JSX.Element | null {
+  return isShown ? (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  ) : null;
+}
+
+function Linked({ tasks }: { tasks: LinkedTask[] }): JSX.Element {
+  return (
+    <ul className="linked">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <Link href={`/tasks/${task.id}`}>
+            {task.id} {task.title}
+          </Link>{' '}
+          <span className="muted">{task.status.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What is known about the task, beside its text. */
+function Facts({ task }: { task: Task }): JSX.Element {
+  const { milestone, holder } = task;
+  const reviewer = task.steps.find(({ category }) => category === 'review')?.by ?? null;
+  return (
+    <dl>
+      <Fact name="Status">{task.status.name}</Fact>
+      <Fact name="Priority">
+        {task.priority === 'normal' ? (
+          PRIORITY_NAMES.normal
+        ) : (
+          <PriorityMark priority={task.priority} />
+        )}
+      </Fact>
+      {task.due !== null && <Fact name="Due">{formatDay(task.due)}</Fact>}
+      {milestone !== null && (
+        <Fact name="Milestone">
+          <Link
+            className="goal-link"
+            href={`/projects/${task.project.key}#milestone-${milestone.milestone}`}
+          >
+            {milestone.name}
+          </Link>{' '}
+          <span className="muted">
+            {milestoneWhen(milestone)}
+            {milestone.state === 'reached' && ' Reached'}
+          </span>
+        </Fact>
+      )}
+      {holder !== null && (
+        <Fact name="Agent">
+          <ActorLabel actor={holder} />
+        </Fact>
+      )}
+      {reviewer !== null && (
+        <Fact name="Reviewer">
+          <ActorLabel actor={reviewer} />
+        </Fact>
+      )}
+      <Fact name="Labels" isShown={task.labels.length > 0}>
+        <ul className="labels" aria-label="Labels">
+          {task.labels.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+      </Fact>
+      <Fact name="Blocked by" isShown={task.blocked_by.length > 0}>
+        <Linked tasks={task.blocked_by} />
+      </Fact>
+      <Fact name="Blocks" isShown={task.blocks.length > 0}>
+        <Linked tasks={task.blocks} />
+      </Fact>
+      <Fact name="Ideas" isShown={task.ideas.length > 0}>
+        <ul className="linked">
+          {task.ideas.map(({ number, state }) => (
+            <li key={number}>
+              <Link href={`/dump/${number}`}>Idea {number}</Link>{' '}
+              <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+            </li>
+          ))}
+        </ul>
+      </Fact>
+      <Fact name="Time">
+        <TimeTotals task={task} />
+      </Fact>
+      <Fact name="Created by">
+        <ActorLabel actor={task.created_by} />{' '}
+        <span className="muted">
+          <Time at={task.created_at} />
+        </span>
+      </Fact>
+    </dl>
+  );
+}
+
+const ADD: { label: string; start: EditStart }[] = [
+  { label: 'Label', start: 'labels' },
+  { label: 'Link', start: 'links' },
+  { label: 'Blocker', start: 'blocked_by' },
+  { label: 'Pull request', start: 'pull_requests' },
+];
+
+/** What the task does not have yet. All but an image opens the form at its field. */
+function AddMore({
+  task,
+  onEdit,
+}: {
+  task: Task;
+  onEdit: (start: EditStart) => void;
+}): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (file: File) => sendFile(`/api/tasks/${task.id}/images`, file),
+  });
+  return (
+    <section>
+      <h2>Add</h2>
+      <div className="buttons">
+        {ADD.map(({ label, start }) => (
+          <button
+            key={start}
+            type="button"
+            className="button"
+            onClick={() => {
+              onEdit(start);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <label className="button file">
+          Image
+          <input
+            type="file"
+            aria-label="Add image"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            disabled={isPending}
+            onChange={({ target }) => {
+              const file = target.files?.[0];
+              if (file !== undefined) {
+                mutate(file);
+              }
+              // The same file can be selected again after an error.
+              target.value = '';
+            }}
+          />
+        </label>
+      </div>
+      {error !== null && (
+        <p className="danger" role="alert">
+          {error.message}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The text of the task, with what the owner can do next below it. */
+function TaskSheet({
+  task,
+  editRef,
+  onEdit,
+}: {
+  task: Task;
+  editRef: Ref<HTMLButtonElement>;
+  onEdit: (start: EditStart) => void;
+}): JSX.Element {
+  const [answer, setAnswer] = useState<string>();
+  const timer = useTimer(task);
+  const { question, holder } = task;
+  const note = holder === null ? undefined : task.notes[0];
+  const items: MenuItem[] = [
+    ...(task.timer_runs
+      ? []
+      : [
+          {
+            label: 'Start timer',
+            onSelect: () => {
+              timer.mutate();
+            },
+          },
+        ]),
+    ...(task.status_choices.length === 0
+      ? []
+      : [
+          {
+            label: 'Status',
+            title: `Status of ${task.id}`,
+            dialog: (close: () => void) => <StatusForm task={task} close={close} />,
+          },
+        ]),
+    ...(task.moves.length === 0
+      ? []
+      : [
+          {
+            label: 'Move',
+            title: `Move ${task.id}`,
+            dialog: (close: () => void) => <MoveForm task={task} close={close} />,
+          },
+        ]),
+    {
+      label: 'Delete',
+      isLast: true,
+      title: `Delete ${task.id}: ${task.title}`,
+      dialog: (close) => <DeleteForm task={task} close={close} />,
+    },
+  ];
+  return (
+    <section className="decision" aria-label={task.id}>
+      <div className="content">
+        <Link href="/board" className="back">
+          <Icon name="back" />
+          Board
+        </Link>
+        <TaskHead task={task} level="h1">
+          <Steps steps={task.steps} status={task.status} />
+          {note !== undefined && (
+            <div className="meta note">
+              <ActorIcon actor={note.by} />
+              <PlainText text={note.text} />
+            </div>
+          )}
+        </TaskHead>
+        <Ending task={task} />
+        {question !== null && <QuestionPart question={question} onAnswer={setAnswer} />}
+        {task.handover !== null && (
+          <section className="stack">
+            <h2>Hand-over</h2>
+            <Proof task={task} />
+          </section>
+        )}
+        <TaskImages task={task} />
+        {task.pull_requests.length > 0 && (
+          <section>
+            <h2>Pull requests</h2>
+            <PullRequests pulls={task.pull_requests} />
+          </section>
+        )}
+        {task.description === '' ? (
+          <button
+            type="button"
+            className="button quiet"
+            onClick={() => {
+              onEdit('description');
+            }}
+          >
+            <Icon name="add" />
+            Add a description
+          </button>
+        ) : (
+          <section>
+            <h2>Description</h2>
+            <Markdown text={task.description} />
+          </section>
+        )}
+        {task.checklist.length > 0 && <Checklist task={task} />}
+        {task.links.length > 0 && <Links links={task.links} />}
+        <TimeEntries entries={task.time_entries} />
+        <Comments task={task} />
+        <section className="stack">
+          <h2>Activity</h2>
+          <ActivityList entries={task.activity} />
+        </section>
+      </div>
+      <div className="bar">
+        {question !== null && (
+          <WriteAnswer task={task.id} question={question} answer={answer} onChange={setAnswer} />
+        )}
+        <TaskActions task={task} items={items}>
+          <button
+            ref={editRef}
+            type="button"
+            className="button"
+            onClick={() => {
+              onEdit('title');
+            }}
+          >
+            Edit
+          </button>
+          {task.timer_runs && (
+            <button
+              type="button"
+              className="button"
+              disabled={timer.isPending}
+              onClick={() => {
+                timer.mutate();
+              }}
+            >
+              Stop timer
+            </button>
+          )}
+        </TaskActions>
+        {timer.error !== null && (
+          <span className="danger" role="alert">
+            {timer.error.message}
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function OpenTask({ task }: { task: Task }): JSX.Element {
+  // What the owner did not save is there again.
+  const [start, setStart] = useState<EditStart | undefined>(() =>
+    hasDraft(task.id) ? 'title' : undefined,
+  );
+  const editRef = useRef<HTMLButtonElement>(null);
+  const wasEditingRef = useRef(false);
+  useEffect(() => {
+    if (start === undefined && wasEditingRef.current) {
+      editRef.current?.focus();
+    }
+    wasEditingRef.current = start !== undefined;
+  }, [start]);
+  return (
+    <div className="task">
+      <title>{`${task.id} ${task.title} · Docket`}</title>
+      {start === undefined ? (
+        <TaskSheet task={task} editRef={editRef} onEdit={setStart} />
+      ) : (
+        <EditTask
+          task={task}
+          start={start}
+          onClose={() => {
+            setStart(undefined);
           }}
         />
       )}
-    </DialogButton>
+      <aside className="rail" aria-label="Facts">
+        <Facts task={task} />
+        {start === undefined && <AddMore task={task} onEdit={setStart} />}
+      </aside>
+    </div>
   );
 }
 
@@ -259,102 +606,5 @@ export function TaskPage({ id }: { id: string }): JSX.Element {
   if (task === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;
   }
-  return (
-    <>
-      <title>{`${task.id} ${task.title} · Docket`}</title>
-      <header className="top">
-        <Link href={`/projects/${task.project.key}`}>{task.project.name}</Link>
-        <span className="muted">{task.id}</span>
-        <span className="space" />
-        <TaskActions task={task} />
-        <TimerButton task={task} />
-
-        <ChangeStatus task={task} />
-        <MoveTask task={task} />
-        <EditTask task={task} />
-        <DeleteTask task={task} />
-      </header>
-      <Steps steps={task.steps} status={task.status} />
-      <div className="columns">
-        <div className="content">
-          <div>
-            <h1 className="title">{task.title}</h1>
-            <TaskMarks task={task} />
-            <TextChange task={task} />
-            {task.milestone !== null && (
-              <div className="fact muted">
-                Milestone{' '}
-                <Link
-                  className="goal-link"
-                  href={`/projects/${task.project.key}#milestone-${task.milestone.milestone}`}
-                >
-                  {task.milestone.name}
-                </Link>
-                <span>{milestoneWhen(task.milestone)}</span>
-                {task.milestone.state === 'reached' && <span>Reached</span>}
-              </div>
-            )}
-            {task.labels.length > 0 && (
-              <ul className="labels" aria-label="Labels">
-                {task.labels.map((label) => (
-                  <li key={label}>{label}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {task.question !== null && (
-            <section className="stack" aria-label="Question">
-              <h2>Question</h2>
-              <Ask key={task.question.number} task={task} question={task.question} />
-            </section>
-          )}
-          {task.handover !== null && (
-            <section className="stack">
-              <h2>Hand-over</h2>
-              <Proof task={task} />
-            </section>
-          )}
-          {task.pull_requests.length > 0 && (
-            <section>
-              <h2>Pull requests</h2>
-              <PullRequests pulls={task.pull_requests} />
-            </section>
-          )}
-          {task.description !== '' && (
-            <section>
-              <h2>Description</h2>
-              <Markdown text={task.description} />
-            </section>
-          )}
-          {task.checklist.length > 0 && <Checklist task={task} />}
-          <LinkedTasks title="Blocked by" tasks={task.blocked_by} />
-          <LinkedTasks title="Blocks" tasks={task.blocks} />
-          {task.links.length > 0 && <Links links={task.links} />}
-          {task.ideas.length > 0 && (
-            <section>
-              <h2>Ideas</h2>
-              <ul className="links">
-                {task.ideas.map(({ number, state }) => (
-                  <li key={number}>
-                    <Link href={`/dump/${number}`}>Idea {number}</Link>{' '}
-                    <span className="muted">{IDEA_STATE_NAMES[state]}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <TaskTime task={task} />
-          <TaskImages task={task} />
-          <Comments task={task} />
-          <span className="fact muted">
-            Created by <ActorLabel actor={task.created_by} /> <Time at={task.created_at} />
-          </span>
-        </div>
-        <section className="content">
-          <h2>Activity</h2>
-          <ActivityList entries={task.activity} />
-        </section>
-      </div>
-    </>
-  );
+  return <OpenTask key={task.id} task={task} />;
 }

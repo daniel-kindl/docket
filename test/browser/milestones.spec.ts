@@ -114,23 +114,23 @@ test('AC-002: a task has its milestone on the page and in both forms', async ({ 
   await add.getByLabel('Milestone').selectOption({ label: 'Quay' });
   await add.getByRole('button', { name: 'Create task' }).click();
   await page.getByRole('link', { name: /Show tide times/ }).click();
-  const facts = page.getByRole('main').getByText(/^Milestone/);
+  const facts = page.getByRole('complementary', { name: 'Facts' });
   await expect(facts).toContainText('Quay');
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  const edit = page.getByRole('dialog', { name: /^Edit HARB-1/ });
+  const edit = page.getByRole('form', { name: /^Edit HARB-1/ });
   await expect(edit.getByLabel('Milestone').locator('option')).toHaveText(['None', 'Pier', 'Quay']);
   await edit.getByLabel('Milestone').selectOption({ label: 'Pier' });
   await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
   await expect(facts).toContainText('Pier');
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the milestone');
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await edit.getByLabel('Milestone').selectOption({ label: 'None' });
   await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(facts).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  await expect(facts).not.toContainText('Milestone');
 });
 
 test('AC-043: a found milestone leads to its place on the project page', async ({ page }) => {

@@ -3,16 +3,13 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Actor, BackupState, Home, Task } from '../../shared/schemas.ts';
 import { leave, queries, send } from '../api.ts';
-import { actorName, formatDay, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
+import { Ending, QuestionPart, TaskActions, TaskHead, WriteAnswer } from '../decision.tsx';
+import { actorName, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
 import {
   ActorIcon,
-  ActorLabel,
-  AnswerDialog,
-  Findings,
   Images,
-  Inline,
   Markdown,
   Pending,
   PlainText,
@@ -20,11 +17,6 @@ import {
   Progress,
   Proof,
   PullRequests,
-  QuestionFacts,
-  Reason,
-  splitQuestion,
-  TaskActions,
-  TextChange,
   Time,
 } from '../parts.tsx';
 
@@ -74,6 +66,9 @@ function Queue({
 function ReopenButton({ id }: { id: string }): JSX.Element {
   const { mutate, isPending, error } = useMutation({
     mutationFn: async () => send('POST', `/api/tasks/${id}/reopen`),
+    onSuccess: () => {
+      leave(`/waiting/${id}`, '/');
+    },
   });
   return (
     <>
@@ -170,6 +165,7 @@ function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
                     <span className="cut">{actorName(task.holder)}</span>
                   </>
                 )}
+                <span>{task.id}</span>
                 <span>{task.status.name}</span>
                 <span>{formatMinutes(task.minutes)}</span>
                 {task.stale && <span className="danger">Stale</span>}
@@ -185,30 +181,6 @@ function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
   );
 }
 
-/** Why an entry is in the list of what agents did. */
-function Ending({ task }: { task: Task }): JSX.Element {
-  return (
-    <>
-      {task.cancellation !== null && <Reason label="Cancelled" value={task.cancellation} />}
-      {task.reopening !== null && <Reason label="Reopened" value={task.reopening} />}
-      {task.completion !== null && <CompletedBy {...task.completion} />}
-    </>
-  );
-}
-
-function CompletedBy({ by, at }: { by: Actor; at: string }): JSX.Element {
-  return (
-    <span className="fact muted">
-      Completed by <ActorLabel actor={by} /> <Time at={at} />
-    </span>
-  );
-}
-
-/** A long question is still the headline, but it must stay easy to read. */
-function headlineSize({ length }: string): string {
-  return length > 300 ? 'long' : length > 120 ? '' : 'asked';
-}
-
 function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** The answer that the owner writes. It starts with the suggested one that they selected. */
@@ -219,8 +191,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
       headingRef.current?.focus();
     }
   }, [isOpened, task.id]);
-  const { question, project } = task;
-  const { headline, rest, definitions } = splitQuestion(question?.text ?? '');
+  const { question } = task;
   const onDone = (): void => {
     leave(`/waiting/${task.id}`, '/');
   };
@@ -231,52 +202,14 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
           <Icon name="back" />
           Back
         </Link>
-        <div>
-          <div className="meta">
-            <span className="dot" data-color={project.color} />
-            <span>{project.name}</span>
-            <span>{task.id}</span>
-            {headline !== '' && <span>{task.title}</span>}
-            {task.due !== null && <span>Due {formatDay(task.due)}</span>}
-          </div>
-          {headline === '' ? (
-            <h2 className={`title ${task.priority}`} ref={headingRef} tabIndex={-1}>
-              {task.title}
-            </h2>
-          ) : (
-            <h2 className={`title ${headlineSize(headline)}`} ref={headingRef} tabIndex={-1}>
-              <Inline text={headline} definitions={definitions} />
-            </h2>
-          )}
-          <TextChange task={task} />
-        </div>
+        <TaskHead task={task} level="h2" headingRef={headingRef} />
         <Ending task={task} />
         {question === null ? (
           <Proof task={task}>
             <Images images={task.images} />
           </Proof>
         ) : (
-          <>
-            <QuestionFacts question={question} />
-            {rest !== '' && <Markdown text={rest} />}
-            <Findings findings={question.findings} />
-            {question.options.length > 0 && (
-              <div className="answers">
-                {[...new Set(question.options)].map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      setAnswer(option);
-                    }}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+          <QuestionPart question={question} onAnswer={setAnswer} />
         )}
         {(question !== null || task.handover === null) && <Images images={task.images} />}
         <PullRequests pulls={task.pull_requests} />
@@ -295,29 +228,23 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
       </div>
       <div className="bar">
         {question !== null && (
-          <>
-            <button
-              type="button"
-              className={question.options.length === 0 ? 'button main' : 'button'}
-              onClick={() => {
-                setAnswer('');
-              }}
-            >
-              Write an answer
-            </button>
-            <AnswerDialog
-              key={question.number}
-              task={task.id}
-              question={question}
-              answer={answer}
-              onClose={() => {
-                setAnswer(undefined);
-              }}
-              onDone={onDone}
-            />
-          </>
+          <WriteAnswer
+            task={task.id}
+            question={question}
+            answer={answer}
+            onChange={setAnswer}
+            onDone={onDone}
+          />
         )}
-        <TaskActions task={task} onDone={onDone} withMenu />
+        <TaskActions
+          task={task}
+          onDone={onDone}
+          items={[{ label: 'Open task', href: `/tasks/${task.id}`, isPhoneOnly: true }]}
+        >
+          <Link href={`/tasks/${task.id}`} className="button quiet wide-only">
+            Open task
+          </Link>
+        </TaskActions>
       </div>
     </section>
   );
