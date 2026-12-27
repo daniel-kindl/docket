@@ -91,3 +91,11 @@
     background: var(--hover);
   }
 }
+
+.chips.few {
+  flex: none;
+}
+
+.top > .first {
+  margin-left: auto;
+}

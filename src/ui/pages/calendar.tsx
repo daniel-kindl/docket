@@ -26,8 +26,10 @@ import type {
 import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
 import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
+import { Icon } from '../icons.tsx';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
 import { Field, Pending } from '../parts.tsx';
+import { PlanHead } from '../plan-head.tsx';
 import { KINDS } from '../time.tsx';
 import '../calendar.css';
 
@@ -45,6 +47,8 @@ const FIRST_OF_MONTH = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   timeZone: 'UTC',
 });
+
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
 /** The part of the address that says what the calendar shows. */
 export function calendarIn(search: string): Record<string, string> {
@@ -71,30 +75,27 @@ export function CalendarLinks({ calendar }: { calendar: Calendar }): JSX.Element
   };
   return (
     <>
-      <h2 className="cal-title">
-        {span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to)}
-      </h2>
-      <div className="cal-links" role="group" aria-label="Period">
+      <div className="period-links" role="group" aria-label="Period">
         {previous !== null && (
-          <Link href={to(span, previous)} className="button">
-            Previous
+          <Link href={to(span, previous)} className="step" aria-label="Previous">
+            <Icon name="back" />
           </Link>
         )}
-        <Link href={to(span, undefined)} className="button">
+        <h2>{span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to)}</h2>
+        {next !== null && (
+          <Link href={to(span, next)} className="step" aria-label="Next">
+            <Icon name="open" />
+          </Link>
+        )}
+        <Link href={to(span, undefined)} className="button quiet">
           Today
         </Link>
-        {next !== null && (
-          <Link href={to(span, next)} className="button">
-            Next
-          </Link>
-        )}
       </div>
-      <div className="cal-links" role="group" aria-label="Layout">
+      <div className="chips few last" role="group" aria-label="Layout">
         {(Object.keys(SPAN_NAMES) as CalendarSpan[]).map((other) => (
           <Link
             key={other}
             href={to(other, date)}
-            className="button"
             aria-current={other === span ? 'true' : undefined}
           >
             {SPAN_NAMES[other]}
@@ -190,6 +191,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
   }, [key]);
   const classes = [
     'cal-entry',
+    entry.kind,
     ...(movable === undefined ? [] : ['movable']),
     ...(isDragged ? ['dragged'] : []),
   ];
@@ -197,6 +199,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
     <li
       ref={ref}
       className={classes.join(' ')}
+      data-color={entry.color}
       onClick={({ target }) => {
         // The whole card opens what it is. Its link and its button do their own.
         if (target instanceof Element && target.closest('a, button') === null) {
@@ -204,15 +207,18 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
         }
       }}
     >
-      <span id={kindId} className="cal-kind muted">
-        {KIND_NAMES[entry.kind]}
-        {/* The ID of a task has the project already. */}
-        {entry.kind === 'target' && ` ${numberOf(entry)}`}
+      {entry.kind !== 'due' && <Icon name={entry.kind === 'target' ? 'flag' : 'check'} />}
+      <span className="cal-text">
+        {/* The card is what the owner drags, not the link. */}
+        <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
+          {entry.kind === 'target' ? entry.name : `${entry.task} ${entry.title}`}
+        </Link>
+        <span id={kindId} className="cal-kind">
+          <span className="hidden-text">{KIND_NAMES[entry.kind]} </span>
+          {/* The ID of a task has the project already. */}
+          {entry.kind === 'target' && numberOf(entry)}
+        </span>
       </span>
-      {/* The card is what the owner drags, not the link. */}
-      <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
-        {entry.kind === 'target' ? entry.name : `${entry.task} ${entry.title}`}
-      </Link>
       {movable !== undefined && (
         <button
           type="button"
@@ -222,19 +228,39 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
           aria-describedby={kindId}
           onClick={onMove}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
-          </svg>
+          <Icon name="move" />
         </button>
       )}
     </li>
   );
 }
 
-/** The tracked time of a day. Nothing here can be moved. */
+/** The three totals of a day. Waiting shows only where nothing else does. */
+function totalsOf({ agents, owner, waiting }: CalendarDay['total']): string[] {
+  const work = [
+    ...(agents > 0 ? [formatWork(agents)] : []),
+    ...(owner > 0 ? [`You ${formatWork(owner)}`] : []),
+  ];
+  return work.length > 0 ? work : [waiting > 0 ? `Waiting ${formatWork(waiting)}` : formatWork(0)];
+}
+
+/** The tracked time of a day, with each project when it is open. Nothing here can be moved. */
+function DayTime({ day: { date, time, total } }: { day: CalendarDay }): JSX.Element {
+  return (
+    <details className="cal-time muted">
+      <summary aria-label={`Time on ${formatDay(date)}: ${totalsOf(total).join(', ')}`}>
+        {totalsOf(total).map((text) => (
+          <span key={text}>{text}</span>
+        ))}
+      </summary>
+      <TimeList date={date} time={time} />
+    </details>
+  );
+}
+
 function TimeList({ date, time }: { date: string; time: CalendarTime[] }): JSX.Element {
   return (
-    <ul className="cal-time muted" aria-label={`Time on ${formatDay(date)}`}>
+    <ul aria-label={`Time on ${formatDay(date)}`}>
       {time.map(({ key, name, minutes }) => {
         const kinds = KINDS.filter((kind) => minutes[kind] > 0);
         return (
@@ -256,7 +282,7 @@ function TimeList({ date, time }: { date: string; time: CalendarTime[] }): JSX.E
 }
 
 function Day({
-  day: { date, entries, time },
+  day,
   calendar,
   onMove,
 }: {
@@ -264,6 +290,7 @@ function Day({
   calendar: Calendar;
   onMove: (entry: Movable) => void;
 }): JSX.Element {
+  const { date, entries, time } = day;
   const ref = useRef<HTMLDivElement>(null);
   const [isOver, setIsOver] = useState(false);
   useEffect(() => {
@@ -290,14 +317,20 @@ function Day({
     'cal-day',
     ...(date < period.from || date > period.to ? ['outside'] : []),
     ...(isToday ? ['today'] : []),
+    ...(entries.length === 0 && time.length === 0 ? ['empty'] : []),
     ...(isOver ? ['over'] : []),
   ];
   const number = Number(date.slice(8));
   return (
     <div ref={ref} className={classes.join(' ')} data-date={date}>
-      <div className="cal-date" aria-hidden="true">
-        <span>{number === 1 ? FIRST_OF_MONTH.format(new Date(date)) : number}</span>
-        {isToday && <span>Today</span>}
+      <div className="cal-date">
+        <span className="cal-number" aria-hidden="true">
+          {number === 1 ? FIRST_OF_MONTH.format(new Date(date)) : number}
+        </span>
+        <span className="cal-weekday muted" aria-hidden="true">
+          {WEEKDAY.format(new Date(date))}
+        </span>
+        {time.length > 0 && <DayTime day={day} />}
       </div>
       <ul
         className="cal-entries"
@@ -318,7 +351,6 @@ function Day({
           />
         ))}
       </ul>
-      {time.length > 0 && <TimeList date={date} time={time} />}
     </div>
   );
 }
@@ -515,12 +547,9 @@ export function CalendarPage(): JSX.Element {
   const shown = isRefused ? undefined : data;
   return (
     <>
-      <title>Calendar · Docket</title>
-      <header className="top">
-        <h1>Calendar</h1>
-        <span className="space" />
+      <PlanHead layout="calendar">
         {shown !== undefined && <CalendarLinks calendar={shown} />}
-      </header>
+      </PlanHead>
       {shown === undefined ? (
         <>
           <Pending error={error} />

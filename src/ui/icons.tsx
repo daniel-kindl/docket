@@ -19,6 +19,7 @@ const SHAPES = {
   ),
   check: <path d="M4.5 10.5l3.6 3.6L15.5 6" />,
   dump: <path d="M10 3a5 5 0 0 0-2.6 9.3V14h5.2v-1.7A5 5 0 0 0 10 3zM8 17h4" />,
+  flag: <path d="M5 17V3.5h10l-2.5 3.5L15 10.5H5" />,
   filter: <path d="M3 5.5h14M6 10h8M8.5 14.5h3" />,
   inbox: <path d="M3 11l2.2-6.5h9.6L17 11v4.5H3zM3 11h4l1 2h4l1-2h4" />,
   key: (
@@ -29,6 +30,7 @@ const SHAPES = {
   ),
   list: <path d="M3 5.5h14M3 10h14M3 14.5h14" />,
   logout: <path d="M8 4H4.5v12H8M8 10h8.5M13.5 7l3 3-3 3" />,
+  move: <path d="M3 6.5h12l-3.5-3.5M17 13.5H5l3.5 3.5" />,
   more: <path d="M5 10h.01M10 10h.01M15 10h.01" />,
   open: <path d="M8 5l5 5-5 5" />,
   priority: <path d="M4 16v-3M10 16V9M16 16V5" />,

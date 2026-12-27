@@ -7,24 +7,40 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Horizon, Roadmap, RoadmapMilestone } from '../../shared/schemas.ts';
 import { queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
-import { formatDay, HORIZON_NAMES, milestoneWhen } from '../format.ts';
+import { formatDay, HORIZON_NAMES } from '../format.ts';
+import { Icon } from '../icons.tsx';
+import { NewMilestone } from '../milestones.tsx';
 import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
+import { useIsNarrow } from '../nav.tsx';
 import { Field, Pending } from '../parts.tsx';
+import { PlanHead } from '../plan-head.tsx';
 import '../roadmap.css';
 
 type Scale = 'month' | 'quarter';
 /** The width of a day. */
 const DAY_WIDTH: Record<Scale, number> = { month: 5, quarter: 1.7 };
-const SCALE_NAMES: Record<Scale, string> = { month: 'Month', quarter: 'Quarter' };
+const SCALE_NAMES: Record<Scale, string> = { month: 'Months', quarter: 'Quarters' };
 /** The width of a milestone on the time line, as in the styles, and the space after it. */
 const CARD = 208;
 /** Where today is when the roadmap opens, from the left. */
-const BEFORE_TODAY = 40;
+const BEFORE_TODAY = 56;
+/** The widths beside the time line, as in the styles: the names, and Now, Next and Later. */
+const NAMES = 148;
+const GROUPS = 3 * 152;
 const DAY = 24 * 60 * 60 * 1000;
 const LAST_DAY = Date.parse('9999-12-31');
 const HORIZONS = Object.keys(HORIZON_NAMES) as Horizon[];
@@ -44,12 +60,11 @@ export function ScaleLinks(): JSX.Element {
   const scale = useScale();
   const [path] = useLocation();
   return (
-    <div className="scales" role="group" aria-label="Scale">
+    <div className="chips few" role="group" aria-label="Scale">
       {(Object.keys(SCALE_NAMES) as Scale[]).map((other) => (
         <Link
           key={other}
           href={other === 'month' ? path : `${path}?scale=${other}`}
-          className="button"
           aria-current={other === scale ? 'true' : undefined}
         >
           {SCALE_NAMES[other]}
@@ -101,27 +116,46 @@ function lanesOf(starts: number[]): number[] {
   });
 }
 
+/** How much of a milestone is completed. The words next to it say the same. */
+function Ring({ completed, total }: RoadmapMilestone['progress']): JSX.Element {
+  const share = total === 0 ? 0 : (completed / total) * 100;
+  return (
+    <svg className="ring" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      {share > 0 && (
+        <circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${share} 100`} />
+      )}
+    </svg>
+  );
+}
+
 function Milestone({
   project,
   milestone,
+  label,
   style,
+  canDrag,
   onMove,
 }: {
   project: string;
   milestone: RoadmapMilestone;
-  style?: { gridRow: number; marginLeft: number };
+  /** The month or the quarter, in the list without a time line. */
+  label?: string | undefined;
+  style?: { gridRow: number; marginLeft: number } | undefined;
+  canDrag: boolean;
   onMove: () => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { name, state, progress, actions } = milestone;
+  const { name, state, target, progress, actions } = milestone;
   const number = milestone.milestone;
   const canMove = actions.includes('move');
+  const isDraggable = canMove && canDrag;
   const href = `/projects/${project}#milestone-${number}`;
   useEffect(() => {
     const element = ref.current;
-    return element === null || !canMove
+    return element === null || !isDraggable
       ? undefined
       : draggable({
           element,
@@ -133,26 +167,37 @@ function Milestone({
             setIsDragged(false);
           },
         });
-  }, [number, project, canMove]);
+  }, [number, project, isDraggable]);
   return (
     <li
       ref={ref}
-      className={`goal-card${isDragged ? ' dragged' : ''}`}
+      className={`goal-card${isDraggable ? ' movable' : ''}${isDragged ? ' dragged' : ''}`}
       {...(style === undefined ? {} : { style })}
-      onClick={({ target }) => {
+      onClick={({ target: clicked }) => {
         // The whole card opens the milestone. Its link and its button do their own.
-        if (target instanceof Element && target.closest('a, button') === null) {
+        if (clicked instanceof Element && clicked.closest('a, button') === null) {
           navigate(href);
         }
       }}
     >
+      {label !== undefined && (
+        <span className="goal-label muted" aria-hidden="true">
+          {label}
+        </span>
+      )}
+      <Ring {...progress} />
       {/* The card is what the owner drags, not the link. */}
       <Link href={href} className="goal-name" draggable={false}>
         {name}
       </Link>
       <span className="goal-facts muted">
-        <span>{state === 'reached' ? 'Reached' : 'Open'}</span>
-        <span>{milestoneWhen(milestone)}</span>
+        {state === 'reached' && (
+          <span className="reached">
+            <Icon name="check" />
+            Reached
+          </span>
+        )}
+        {target !== null && <span>{formatDay(target)}</span>}
         <span>
           {progress.completed} of {progress.total}
         </span>
@@ -165,9 +210,7 @@ function Milestone({
           aria-label={`Move ${name}`}
           onClick={onMove}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
-          </svg>
+          <Icon name="move" />
         </button>
       )}
     </li>
@@ -187,7 +230,7 @@ function Target({
   horizon?: Horizon;
   className: string;
   label: string;
-  children: JSX.Element[];
+  children: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLUListElement>(null);
   const [isOver, setIsOver] = useState(false);
@@ -290,6 +333,14 @@ function dayAt({ from, day, width }: Line, x: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
+/** The month or the quarter of a day. */
+function nameOfTick(day: string, scale: Scale): string {
+  const date = new Date(day);
+  return scale === 'month'
+    ? MONTH.format(date)
+    : `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+}
+
 /** The first days of the months, or of the quarters, between two places. */
 function ticksOf(line: Line, scale: Scale, left: number, right: number): [string, string][] {
   const step = scale === 'month' ? 1 : 3;
@@ -303,11 +354,24 @@ function ticksOf(line: Line, scale: Scale, left: number, right: number): [string
     if (day.length !== 10 || day.startsWith('+')) {
       break;
     }
-    const quarter = `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
-    ticks.push([day, scale === 'month' ? MONTH.format(date) : quarter]);
+    ticks.push([day, nameOfTick(day, scale)]);
     date.setUTCMonth(date.getUTCMonth() + step);
   }
   return ticks;
+}
+
+/** What the list of a project has, in its order: those with a date, then the groups. */
+const PARTS = [null, ...HORIZONS];
+
+function ProjectName({ project }: { project: Roadmap['rows'][number]['project'] }): JSX.Element {
+  return (
+    <h2>
+      <Link href={`/projects/${project.key}`}>
+        <span className="dot" />
+        <span>{project.name}</span>
+      </Link>
+    </h2>
+  );
 }
 
 /** The part of the time line that is in view. */
@@ -325,6 +389,8 @@ export function RoadmapView({
   updatedAt: number;
 }): JSX.Element {
   const scale = useScale();
+  /** Without room for a time line, the milestones of a project are a list. */
+  const isNarrow = useIsNarrow();
   const { moves, send: sendMove } = useMoves<number, Move>(
     updatedAt,
     async ({ project, milestone, when }) =>
@@ -337,6 +403,10 @@ export function RoadmapView({
   const [asked, setAsked] = useState<{ project: string; milestone: RoadmapMilestone }>();
   const [dropDay, setDropDay] = useState<{ project: string; day: string }>();
   const [seen, setSeen] = useState<Seen>({ left: 0, width: window.innerWidth });
+  /** The part of the time line between the names and the groups. */
+  const measure = useCallback((area: HTMLElement): void => {
+    setSeen({ left: area.scrollLeft, width: Math.max(area.clientWidth - NAMES - GROUPS, 0) });
+  }, []);
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
   const focusRef = useMoveFocus(areaRef, asked !== undefined);
@@ -360,7 +430,7 @@ export function RoadmapView({
   const isEmpty = rows.length === 0;
   useLayoutEffect(() => {
     const area = areaRef.current;
-    if (area === null) {
+    if (area === null || isNarrow) {
       shownRef.current = undefined;
       return;
     }
@@ -371,24 +441,24 @@ export function RoadmapView({
       area.scrollLeft += ((before.from - from) / DAY) * day;
     }
     shownRef.current = { scale, from };
-    setSeen({ left: area.scrollLeft, width: area.clientWidth });
-  }, [scale, from, day, today, isEmpty]);
+    measure(area);
+  }, [scale, from, day, today, isEmpty, isNarrow, measure]);
 
   useEffect(() => {
     const area = areaRef.current;
-    if (area === null) {
+    if (area === null || isNarrow) {
       return undefined;
     }
-    const measure = (): void => {
-      setSeen({ left: area.scrollLeft, width: area.clientWidth });
+    const update = (): void => {
+      measure(area);
     };
-    area.addEventListener('scroll', measure, { passive: true });
-    window.addEventListener('resize', measure);
+    area.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
     return combine(followEdge(area, { vertical: true }), () => {
-      area.removeEventListener('scroll', measure);
-      window.removeEventListener('resize', measure);
+      area.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     });
-  }, [isEmpty]);
+  }, [isEmpty, isNarrow, measure]);
 
   /** Sends a move, and shows the milestone in its new place at once. */
   const move = async (
@@ -490,19 +560,23 @@ export function RoadmapView({
   const card = (
     project: string,
     milestone: RoadmapMilestone,
-    style?: { gridRow: number; marginLeft: number },
+    more: { label?: string | undefined; style?: { gridRow: number; marginLeft: number } } = {},
   ): JSX.Element => (
     <Milestone
       key={milestone.milestone}
       project={project}
       milestone={milestone}
-      {...(style === undefined ? {} : { style })}
+      canDrag={!isNarrow}
+      {...more}
       onMove={() => {
         setAsked({ project, milestone });
       }}
     />
   );
   const todayAt = xOf(line, today);
+  const ticks = isNarrow
+    ? []
+    : ticksOf(line, scale, seen.left - seen.width, seen.left + 2 * seen.width);
   return (
     <>
       {problem !== '' && (
@@ -516,76 +590,126 @@ export function RoadmapView({
       {isEmpty ? (
         <p className="pending muted">No projects</p>
       ) : (
-        <section ref={areaRef} className="roadmap" aria-label="Roadmap" tabIndex={0}>
-          <div className="roadmap-canvas" style={{ width }}>
-            <div className="axis">
-              {ticksOf(line, scale, seen.left - seen.width, seen.left + 2 * seen.width).map(
-                ([date, label]) => (
-                  <span key={date} data-tick={date} style={{ left: xOf(line, date) }}>
-                    {label}
+        <section
+          ref={areaRef}
+          className={`roadmap${isNarrow ? ' stacked' : ''}`}
+          aria-label="Roadmap"
+          tabIndex={isNarrow ? -1 : 0}
+        >
+          {isNarrow ? (
+            rows.map(({ project, milestones }) => (
+              <section
+                key={project.key}
+                className="road"
+                aria-label={project.name}
+                data-color={project.color}
+              >
+                <ProjectName project={project} />
+                {milestones.length === 0 && <p className="muted">No milestones</p>}
+                {PARTS.map((horizon) => {
+                  const own = milestones.filter((milestone) => milestone.horizon === horizon);
+                  const labels = own.map(({ target }) =>
+                    target === null ? '' : nameOfTick(target, scale),
+                  );
+                  return own.length === 0 ? null : (
+                    <ul
+                      key={horizon}
+                      aria-label={horizon === null ? 'Time line' : HORIZON_NAMES[horizon]}
+                    >
+                      {own.map((milestone, index) => {
+                        const label = horizon === null ? labels[index] : HORIZON_NAMES[horizon];
+                        const before = horizon === null ? labels[index - 1] : label;
+                        const isFirst = index === 0 || label !== before;
+                        return card(project.key, milestone, isFirst ? { label } : {});
+                      })}
+                    </ul>
+                  );
+                })}
+              </section>
+            ))
+          ) : (
+            <div className="roadmap-canvas" style={{ width: NAMES + width + GROUPS }}>
+              <div className="axis muted">
+                <div className="axis-start" />
+                <div className="axis-line">
+                  {ticks.map(([date, label]) => (
+                    <span key={date} data-tick={date} style={{ left: xOf(line, date) }}>
+                      {label}
+                    </span>
+                  ))}
+                  <span className="today" data-today={today} style={{ left: todayAt }}>
+                    Today
                   </span>
-                ),
-              )}
-              <span className="today" data-today={today} style={{ left: todayAt }}>
-                Today
-              </span>
-            </div>
-            {rows.map(({ project: { key, name }, milestones }) => {
-              if (milestones.length === 0) {
-                return (
-                  <section key={key} className="road unplanned" aria-label={name}>
-                    <h2>{name}</h2>
-                    <p className="muted">No milestones</p>
-                  </section>
-                );
-              }
-              const dated = milestones.filter(({ target }) => target !== null);
-              const starts = dated.map(({ target }) => xOf(line, target ?? today));
-              const lanes = lanesOf(starts);
-              return (
-                <section key={key} className="road" aria-label={name}>
-                  <h2>{name}</h2>
-                  <div className="horizons">
-                    {HORIZONS.map((horizon) => (
-                      <div key={horizon}>
-                        <h3 aria-hidden="true">{HORIZON_NAMES[horizon]}</h3>
-                        <Target
-                          project={key}
-                          horizon={horizon}
-                          className="horizon"
-                          label={HORIZON_NAMES[horizon]}
-                        >
-                          {milestones
-                            .filter((milestone) => milestone.horizon === horizon)
-                            .map((milestone) => card(key, milestone))}
+                </div>
+                <div className="groups" aria-hidden="true">
+                  {HORIZONS.map((horizon) => (
+                    <span key={horizon}>{HORIZON_NAMES[horizon]}</span>
+                  ))}
+                </div>
+              </div>
+              <div className="roads">
+                <div className="tick-lines" aria-hidden="true">
+                  {ticks.map(([date]) => (
+                    <span key={date} style={{ left: xOf(line, date) }} />
+                  ))}
+                  <span className="today" style={{ left: todayAt }} />
+                </div>
+                {rows.map(({ project, milestones }) => {
+                  const { key, name } = project;
+                  const dated = milestones.filter(({ target }) => target !== null);
+                  const starts = dated.map(({ target }) => xOf(line, target ?? today));
+                  const lanes = lanesOf(starts);
+                  return (
+                    <section
+                      key={key}
+                      className="road"
+                      aria-label={name}
+                      data-color={project.color}
+                    >
+                      <ProjectName project={project} />
+                      <div className="road-line">
+                        {milestones.length === 0 && <p className="muted">No milestones</p>}
+                        <Target project={key} className="dated" label="Time line">
+                          {dated.map((milestone, index) =>
+                            card(key, milestone, {
+                              style: {
+                                gridRow: (lanes[index] ?? 0) + 1,
+                                marginLeft: starts[index] ?? 0,
+                              },
+                            }),
+                          )}
                         </Target>
+                        {dropDay?.project === key && (
+                          <output
+                            className="drop-day"
+                            aria-label="Drop date"
+                            style={{ left: xOf(line, dropDay.day) }}
+                          >
+                            {formatDay(dropDay.day)}
+                          </output>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                  <div className="road-line">
-                    <span className="today-line" style={{ left: todayAt }} />
-                    <Target project={key} className="dated" label="Time line">
-                      {dated.map((milestone, index) =>
-                        card(key, milestone, {
-                          gridRow: (lanes[index] ?? 0) + 1,
-                          marginLeft: starts[index] ?? 0,
-                        }),
-                      )}
-                    </Target>
-                    {dropDay?.project === key && (
-                      <output
-                        className="drop-day"
-                        aria-label="Drop date"
-                        style={{ left: xOf(line, dropDay.day) }}
-                      >
-                        {formatDay(dropDay.day)}
-                      </output>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+                      <div className="groups">
+                        {HORIZONS.map((horizon) => (
+                          <Target
+                            key={horizon}
+                            project={key}
+                            horizon={horizon}
+                            className="horizon"
+                            label={HORIZON_NAMES[horizon]}
+                          >
+                            {milestones
+                              .filter((milestone) => milestone.horizon === horizon)
+                              .map((milestone) => card(key, milestone))}
+                          </Target>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
       {asked !== undefined && (
@@ -616,12 +740,10 @@ export function RoadmapPage(): JSX.Element {
   const { data, error, dataUpdatedAt } = useQuery(queries.roadmap);
   return (
     <>
-      <title>Roadmap · Docket</title>
-      <header className="top">
-        <h1>Roadmap</h1>
-        <span className="space" />
+      <PlanHead layout="roadmap">
         <ScaleLinks />
-      </header>
+        <NewMilestone />
+      </PlanHead>
       {data === undefined ? (
         <Pending error={error} />
       ) : (
