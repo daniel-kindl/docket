@@ -9,7 +9,7 @@
 }
 
 .segments > a,
-.chips > a {
+.chips > :is(a, button) {
   display: flex;
   flex: none;
   align-items: center;
@@ -17,6 +17,8 @@
   min-height: 30px;
   padding: 0 12px;
   border-radius: 8px;
+  border: 0;
+  background: none;
   color: var(--muted);
   font-weight: 600;
   text-decoration: none;
@@ -33,7 +35,7 @@
 }
 
 .segments > a:hover,
-.chips > a:hover {
+.chips > :is(a, button):hover {
   color: var(--ink);
 }
 
@@ -61,6 +63,39 @@
   margin: 0;
 }
 
+/* The way to the period before and after */
+
+.period-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.period-links > h2 {
+  min-width: 132px;
+  font-size: 15px;
+  text-align: center;
+}
+
+.step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: 9px;
+  color: var(--muted);
+}
+
+.step:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.chips.last {
+  margin-left: auto;
+}
+
 @media (max-width: 800px) {
   .layouts > h1 {
     flex: 1;
@@ -81,13 +116,31 @@
   }
 
   .segments > a,
-  .chips > a {
+  .chips > :is(a, button) {
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
   }
 
-  .chips > a:not([aria-current]) {
+  .chips.last {
+    margin-left: -4px;
+  }
+
+  .period-links {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .period-links > h2 {
+    flex: 1;
+  }
+
+  .step {
+    width: 44px;
+    height: 44px;
+  }
+
+  .chips > :is(a, button):not([aria-current]) {
     background: var(--hover);
   }
 }

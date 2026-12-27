@@ -20,6 +20,8 @@ import { Refusal } from './errors.ts';
 /** A longer pause between two activities is not work. */
 const LONGEST_PAUSE = 2 * 60 * 60 * 1000;
 const MINUTE = 60_000;
+/** The most days, weeks or months that a chart shows, so that each bar has room. */
+const MOST_BARS = 31;
 
 interface StoredEntry {
   number: number;
@@ -374,15 +376,84 @@ export class TimeLog {
     };
   }
 
+  /** The parts of a period that follow each other. The first and the last one can be short. */
+  private partsOf(period: Period): { bar: TimePage['bar']; parts: Period[] } {
+    const length = this.days.count(period);
+    const bar =
+      length <= MOST_BARS
+        ? 'day'
+        : length <= MOST_BARS * 7
+          ? 'week'
+          : length <= MOST_BARS * 31
+            ? 'month'
+            : 'year';
+    const endOf = {
+      day: (day: string) => day,
+      week: (day: string) => this.days.weekAround(day).to,
+      month: (day: string) => this.days.monthOf(day, 0).to,
+      year: (day: string) => `${day.slice(0, 4)}-12-31`,
+    }[bar];
+    const parts: Period[] = [];
+    for (let from = period.from; from <= period.to;) {
+      const end = endOf(from);
+      const to = end < period.to ? end : period.to;
+      parts.push({ from, to });
+      from = this.days.add(to, 1);
+    }
+    return { bar, parts };
+  }
+
   /** The page shows this week first, and leads to the periods of the same length around it. */
   page(chosen: Period | undefined, project: string | undefined, at: string): TimePage {
     const period = chosen ?? this.days.weekOf(at);
     const { from, to } = period;
+    const now = Date.parse(at);
     const length = this.days.count(period);
+    const isPeriod = (other: Period): boolean => other.from === from && other.to === to;
+    const isMonth = isPeriod(this.days.monthOf(from, 0));
+    const today = this.days.toLocal(at).slice(0, 10);
+    const shown = today >= from && today <= to ? today : from;
+    const { projects, ...report } = this.report(period, project, now);
+    const colors = new Map(
+      this.db
+        .prepare<[], { key: string; color: number }>('SELECT key, color FROM projects')
+        .all()
+        .map(({ key, color }) => [key, color]),
+    );
+    const { bar, parts } = this.partsOf(period);
+    const sums = this.sumsOf(parts, project === undefined ? null : [project], now);
     return {
-      ...this.report(period, project, Date.parse(at)),
-      previous: { from: this.days.add(from, -length), to: this.days.add(from, -1) },
-      next: { from: this.days.add(to, 1), to: this.days.add(to, length) },
+      ...report,
+      projects: projects.map((entry) => ({ ...entry, color: colors.get(entry.key) ?? 1 })),
+      span: isMonth ? 'month' : isPeriod(this.days.weekAround(from)) ? 'week' : 'dates',
+      week: this.days.weekAround(shown),
+      month: this.days.monthOf(shown, 0),
+      previous: isMonth
+        ? this.days.monthOf(from, -1)
+        : { from: this.days.add(from, -length), to: this.days.add(from, -1) },
+      next: isMonth
+        ? this.days.monthOf(from, 1)
+        : { from: this.days.add(to, 1), to: this.days.add(to, length) },
+      bar,
+      bars: parts.map((part, index) => ({ ...part, minutes: toMinutes(sums[index] ?? nothing()) })),
     };
+  }
+
+  /** The time in each of these periods, which follow each other, over the projects. */
+  private sumsOf(parts: Period[], projects: string[] | null, now: number): Durations[] {
+    const ranges = parts.map(({ from, to }) => ({
+      from: this.days.startOf(from),
+      to: this.days.startOf(this.days.add(to, 1)),
+      sum: nothing(),
+    }));
+    const [first, last] = [ranges[0], ranges.at(-1)];
+    if (first !== undefined && last !== undefined) {
+      for (const row of this.between(first.from, last.to, projects)) {
+        for (const { from, to, sum } of ranges) {
+          sum[row.kind] += duration(row, now, from, to);
+        }
+      }
+    }
+    return ranges.map(({ sum }) => sum);
   }
 }

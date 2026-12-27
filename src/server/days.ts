@@ -70,8 +70,12 @@ export class Days {
 
   /** From Monday to Sunday. */
   weekOf(at: string): Period {
-    const today = this.toLocal(at).slice(0, 10);
-    const from = this.add(today, -((new Date(today).getUTCDay() + 6) % 7));
+    return this.weekAround(this.toLocal(at).slice(0, 10));
+  }
+
+  /** From the Monday to the Sunday around a day. */
+  weekAround(day: string): Period {
+    const from = this.add(day, -((new Date(day).getUTCDay() + 6) % 7));
     return { from, to: this.add(from, 6) };
   }
 

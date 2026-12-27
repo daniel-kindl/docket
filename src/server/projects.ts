@@ -2,6 +2,7 @@
 import type {
   Actor,
   Deletion,
+  Project,
   ProjectList,
   ProjectPage,
   StructureAction,
@@ -219,7 +220,34 @@ export class Projects {
         ),
       }));
     };
-    const rows = (archived: boolean): ProjectList['projects'] =>
+    const waiting = new Map(
+      this.db
+        .prepare<[], { project: string; count: number }>(
+          `SELECT project, count(*) AS count FROM tasks
+           WHERE category = 'done' OR EXISTS (
+             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
+           GROUP BY project`,
+        )
+        .all()
+        .map(({ project, count }) => [project, count]),
+    );
+    const holders = this.db
+      .prepare<[], { project: string; name: string }>(
+        `SELECT DISTINCT tasks.project, keys.name FROM claims
+         JOIN tasks ON tasks.id = claims.task JOIN keys ON keys.number = claims.key
+         WHERE claims.ended_at IS NULL ORDER BY keys.number`,
+      )
+      .all();
+    const milestones = this.milestones
+      .roadmap(projects.map(({ key }) => key))
+      .filter(({ state }) => state === 'open');
+    const nextOf = (key: string): Project['next'] => {
+      const next = milestones.find(({ project }) => project === key);
+      return next === undefined
+        ? null
+        : { milestone: next.milestone, name: next.name, progress: next.progress };
+    };
+    const rows = (archived: boolean): Project[] =>
       projects
         .filter((project) => isArchived(project) === archived)
         .map(({ key, name, workspace, color, open_tasks }) => ({
@@ -228,6 +256,11 @@ export class Projects {
           workspace,
           color,
           open_tasks,
+          waiting: waiting.get(key) ?? 0,
+          agents: holders
+            .filter(({ project }) => project === key)
+            .map((holder) => ({ kind: 'agent', name: holder.name })),
+          next: nextOf(key),
         }));
     const last = this.db
       .prepare<[], string>(
@@ -253,6 +286,7 @@ export class Projects {
     return {
       key,
       name,
+      color: project.color,
       workspace: { workspace, name: workspace_name },
       repository,
       description,

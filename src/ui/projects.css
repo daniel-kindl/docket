@@ -1,0 +1,324 @@
+/* The projects, and the page of one */
+
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  padding: 8px 16px 16px;
+  list-style: none;
+}
+
+.project-card {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+  height: 100%;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+  text-decoration: none;
+}
+
+.project-card:hover {
+  box-shadow: var(--lift-high);
+}
+
+.project-card h3 {
+  margin-top: 4px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.project-card .facts {
+  gap: 4px 10px;
+}
+
+.next-goal {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.next-goal > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  padding: 8px 16px 16px;
+}
+
+.heading .more-actions {
+  margin: 0;
+}
+
+.project-tasks {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 0 16px 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--lift-high);
+}
+
+.project-tasks .list-head {
+  border-radius: 16px 16px 0 0;
+  background: var(--panel);
+}
+
+.project-tasks .selection.below {
+  border-radius: 0 0 16px 16px;
+}
+
+/* The sheet of the milestones and of the settings */
+
+.panel {
+  flex: none;
+  margin: 0 16px 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--lift-high);
+}
+
+.milestones {
+  margin-bottom: 12px;
+  list-style: none;
+}
+
+.milestone {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.milestone-name {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.milestone progress {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  appearance: none;
+  background: color-mix(in srgb, var(--color) 24%, transparent);
+}
+
+.milestone progress::-webkit-progress-bar {
+  background: none;
+}
+
+.milestone progress::-webkit-progress-value {
+  background: var(--color);
+}
+
+.milestone progress::-moz-progress-bar {
+  background: var(--color);
+}
+
+.milestone-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+
+.milestone > .danger,
+.milestone-text {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-settings {
+  display: grid;
+  gap: 24px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 0;
+}
+
+.project-settings > * {
+  min-width: 0;
+}
+
+.project-settings h2 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.project-settings .group {
+  padding: 0;
+  color: inherit;
+}
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+/* What the Dump has for the project, below its tasks */
+
+.about {
+  padding: 16px;
+}
+
+.switch input {
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  appearance: none;
+  background: var(--control-border);
+  cursor: pointer;
+}
+
+.switch input::before {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--panel);
+  content: '';
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  margin-left: 21px;
+}
+
+@media (forced-colors: active) {
+  .switch input {
+    appearance: auto;
+  }
+
+  .switch input::before {
+    display: none;
+  }
+}
+
+.switch {
+  font-weight: 600;
+}
+
+.statuses {
+  margin: 0;
+}
+
+.statuses > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.statuses dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.statuses ul {
+  display: contents;
+  list-style: none;
+}
+
+.statuses li {
+  min-width: 0;
+}
+
+.status-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hover);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.status-name:hover {
+  background: var(--selected);
+}
+
+.status-name .actor {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+@media (max-width: 800px) {
+  .top > .project-key {
+    order: 0;
+  }
+
+  .project-cards {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 12px 16px;
+  }
+
+  .project-tasks {
+    margin: 0 12px 12px;
+  }
+
+  .panel {
+    margin: 0 12px 16px;
+    padding: 12px 14px;
+  }
+
+  .milestone {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 14px 0;
+  }
+
+  .milestone > .more-actions {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .milestone-facts {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .switch,
+  .status-name {
+    min-height: 44px;
+  }
+
+  .statuses > div {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+}

@@ -1,157 +1,103 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'wouter';
-import type {
-  Deletion,
-  Project,
-  ProjectPage as ProjectData,
-  StructureAction,
-  Workspace,
-} from '../../shared/schemas.ts';
-import { ApiError, leave, queries, send } from '../api.ts';
+import type { Project, Workspace } from '../../shared/schemas.ts';
+import { queries, send } from '../api.ts';
+import { MoreActions, type MenuItem } from '../decision.tsx';
 import { ChangeForm } from '../edit.tsx';
-import {
-  ActorLabel,
-  DialogButton,
-  Field,
-  Markdown,
-  OutsideLink,
-  Pending,
-  PriorityOptions,
-  RelatedIdeas,
-  SendForm,
-  TaskList,
-  Time,
-} from '../parts.tsx';
 import { Icon } from '../icons.tsx';
-import { ProjectMilestones } from '../milestones.tsx';
-import { ProjectStatuses } from '../statuses.tsx';
+import { ActorIcon, ActorLabel, DialogButton, Field, Pending, Ring, SendForm } from '../parts.tsx';
+import '../projects.css';
+import { ArchiveButton, Deleted, DeleteForm } from '../structure.tsx';
 
-const DELETED_NAMES: Record<Deletion['kind'], string> = {
-  task: 'Task',
-  milestone: 'Milestone',
-  project: 'Project',
-  workspace: 'Workspace',
-  view: 'View',
-  idea: 'Idea',
-  idea_file: 'File of an idea',
-};
-
-function Deleted({ entries }: { entries: Deletion[] }): JSX.Element | null {
-  return entries.length === 0 ? null : (
-    <section>
-      <h2 className="group">Deleted</h2>
-      <ul className="rows" aria-label="Deleted">
-        {entries.map(({ number, kind, by, at }) => (
-          <li key={number} className="row">
-            <span className="wide">{DELETED_NAMES[kind]}</span>
-            <ActorLabel actor={by} />
-            <span className="muted">
-              <Time at={at} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Archives or restores a project or a workspace with one click. */
-function ArchiveButton({
-  path,
-  archive,
-  name,
-}: {
-  path: string;
-  archive: boolean;
-  name?: string;
-}): JSX.Element {
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => send('PATCH', path, { archived: archive }),
+/** What the owner can do with a workspace. One that is archived has its next step as a button. */
+function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.Element {
+  const { name, position, actions } = workspace;
+  const path = `/api/workspaces/${workspace.workspace}`;
+  const { mutate, error } = useMutation({
+    mutationFn: async () => send('PATCH', path, { archived: true }),
   });
-  const label = archive ? 'Archive' : 'Restore';
+  const items: MenuItem[] = [
+    {
+      label: 'Edit',
+      title: `Edit ${name}`,
+      dialog: (close) => (
+        <ChangeForm
+          path={path}
+          close={close}
+          fields={[
+            { name: 'name', label: 'Name', value: name, maxLength: 100 },
+            { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
+          ]}
+        />
+      ),
+    },
+    ...(actions.includes('archive')
+      ? [
+          {
+            label: 'Archive',
+            onSelect: () => {
+              mutate();
+            },
+          },
+        ]
+      : []),
+    ...(actions.includes('delete')
+      ? [
+          {
+            label: 'Delete',
+            title: `Delete ${name}`,
+            dialog: (close: () => void) => (
+              <DeleteForm path={path} kind="workspace" close={close} />
+            ),
+          },
+        ]
+      : []),
+  ];
   return (
     <>
-      <button
-        type="button"
-        className="button"
-        aria-label={name === undefined ? undefined : `${label} ${name}`}
-        disabled={isPending}
-        onClick={() => {
-          mutate();
-        }}
-      >
-        {label}
-      </button>
       {error !== null && (
         <span className="danger" role="alert">
           {error.message}
         </span>
       )}
+      {actions.includes('restore') && <ArchiveButton path={path} archive={false} name={name} />}
+      <MoreActions name={`Actions of ${name}`} items={items} />
     </>
   );
 }
 
-/** Asks first, and then deletes. */
-function DeleteButton({
-  path,
-  kind,
-  name,
-  isNamed = false,
-  onDone,
-}: {
-  path: string;
-  kind: 'project' | 'workspace';
-  name: string;
-  /** Whether the button must say what it deletes. */
-  isNamed?: boolean;
-  onDone?: () => void;
-}): JSX.Element {
+function ProjectCard({ project }: { project: Project }): JSX.Element {
+  const { key, name, color, open_tasks, waiting, agents, next } = project;
   return (
-    <DialogButton
-      label="Delete"
-      name={isNamed ? `Delete ${name}` : 'Delete'}
-      title={`Delete ${name}`}
-    >
-      {(close) => (
-        <SendForm
-          method="DELETE"
-          path={path}
-          label={`Delete ${kind}`}
-          tone="danger"
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={() => {
-            close();
-            onDone?.();
-          }}
-        />
-      )}
-    </DialogButton>
-  );
-}
-
-function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.Element {
-  const { name, position, actions } = workspace;
-  const path = `/api/workspaces/${workspace.workspace}`;
-  const has = (action: StructureAction): boolean => actions.includes(action);
-  return (
-    <>
-      <DialogButton label="Edit" name={`Edit ${name}`} title={`Edit ${name}`}>
-        {(close) => (
-          <ChangeForm
-            path={path}
-            close={close}
-            fields={[
-              { name: 'name', label: 'Name', value: name, maxLength: 100 },
-              { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
-            ]}
-          />
+    <li>
+      <Link href={`/projects/${key}`} className="project-card" data-color={color}>
+        <span className="project-key">{key}</span>
+        <h3>{name}</h3>
+        <span className="facts muted">
+          {waiting > 0 && (
+            <span className="attention">
+              {waiting === 1 ? '1 needs you' : `${waiting} need you`}
+            </span>
+          )}
+          <span>{open_tasks} open</span>
+          {agents.map((agent) => (
+            <ActorIcon key={agent.name} actor={agent} />
+          ))}
+        </span>
+        {next !== null && (
+          <span className="next-goal">
+            <Ring {...next.progress} />
+            <span>
+              <span className="strong">{next.name}</span>
+              <span className="muted">
+                {next.progress.completed} of {next.progress.total}
+              </span>
+            </span>
+          </span>
         )}
-      </DialogButton>
-      <ArchiveButton path={path} archive={has('archive')} name={name} />
-      {has('delete') && <DeleteButton path={path} kind="workspace" name={name} isNamed />}
-    </>
+      </Link>
+    </li>
   );
 }
 
@@ -159,6 +105,7 @@ function ProjectRow({ project }: { project: Project }): JSX.Element {
   return (
     <li>
       <Link href={`/projects/${project.key}`} className="row">
+        <span className="dot" data-color={project.color} />
         <span className="muted id">{project.key}</span>
         <span className="strong wide">{project.name}</span>
         <span className="muted">{project.open_tasks} open</span>
@@ -178,7 +125,16 @@ function NewButtons({ workspaces }: { workspaces: Workspace[] }): JSX.Element {
           </SendForm>
         )}
       </DialogButton>
-      <DialogButton label="New project" title="New project">
+      <DialogButton
+        label={
+          <>
+            <Icon name="add" />
+            New project
+          </>
+        }
+        title="New project"
+        className="button main"
+      >
         {(close) => (
           <SendForm
             path="/api/projects"
@@ -234,11 +190,11 @@ export function ProjectsPage(): JSX.Element {
                   <WorkspaceActions workspace={workspace} />
                 </div>
                 {projects.length === 0 ? (
-                  <p className="row muted">No projects</p>
+                  <p className="none muted">No projects</p>
                 ) : (
-                  <ul className="rows" aria-label={workspace.name}>
+                  <ul className="project-cards" aria-label={workspace.name}>
                     {projects.map((project) => (
-                      <ProjectRow key={project.key} project={project} />
+                      <ProjectCard key={project.key} project={project} />
                     ))}
                   </ul>
                 )}
@@ -265,191 +221,6 @@ export function ProjectsPage(): JSX.Element {
           <Deleted entries={data.deleted} />
         </>
       )}
-    </>
-  );
-}
-
-function AgentsComplete({ project }: { project: ProjectData }): JSX.Element {
-  const { mutate, isPending, variables, error } = useMutation({
-    mutationFn: async (allowed: boolean) =>
-      send('PATCH', `/api/projects/${project.key}`, { agents_complete: allowed }),
-  });
-  return (
-    <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={isPending ? variables : project.agents_complete}
-          onChange={({ target }) => {
-            if (!isPending) {
-              mutate(target.checked);
-            }
-          }}
-        />
-        Agents complete tasks
-      </label>
-      {error !== null && (
-        <p className="danger" role="alert">
-          {error.message}
-        </p>
-      )}
-    </>
-  );
-}
-
-function ProjectActions({ project }: { project: ProjectData }): JSX.Element {
-  const { key, name, repository, description, position, actions } = project;
-  const path = `/api/projects/${key}`;
-  return (
-    <>
-      <DialogButton label="Edit" title={`Edit ${key}`}>
-        {(close) => (
-          <ChangeForm
-            path={path}
-            close={close}
-            fields={[
-              { name: 'name', label: 'Name', value: name, maxLength: 100 },
-              {
-                name: 'repository',
-                label: 'Repository',
-                value: repository ?? '',
-                required: false,
-                placeholder: 'https://github.com/owner/repository',
-              },
-              {
-                name: 'description',
-                label: 'Description',
-                value: description,
-                maxLength: 30_000,
-                isLong: true,
-              },
-              { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
-            ]}
-          />
-        )}
-      </DialogButton>
-      <ArchiveButton path={path} archive={actions.includes('archive')} />
-      {actions.includes('delete') && (
-        <DeleteButton
-          path={path}
-          kind="project"
-          name={key}
-          onDone={() => {
-            leave(`/projects/${key}`, '/projects');
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-/** The choice of a milestone in the form for a new task, when the project has one. */
-function MilestoneChoice({ project }: { project: string }): JSX.Element | null {
-  const milestones = useQuery(queries.project(project)).data?.milestones ?? [];
-  return milestones.length === 0 ? null : (
-    <Field label="Milestone" name="milestone">
-      <select name="milestone">
-        <option value="">None</option>
-        {milestones.map(({ milestone, name }) => (
-          <option key={milestone} value={milestone}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
-
-/** The form for a new task in this project. */
-export function NewTask({
-  project,
-  className = 'button',
-}: {
-  project: string;
-  className?: string;
-}): JSX.Element {
-  return (
-    <DialogButton
-      label={
-        <>
-          <Icon name="add" />
-          New task
-        </>
-      }
-      title="New task"
-      className={className}
-    >
-      {(close) => (
-        <SendForm path="/api/tasks" label="Create task" onCancel={close} onDone={close}>
-          <input type="hidden" name="project" value={project} />
-          <Field label="Title" name="title" maxLength={200} />
-          <Field label="Description" name="description">
-            <textarea name="description" rows={8} maxLength={10_000} />
-          </Field>
-          <div className="pair">
-            <Field label="Priority" name="priority">
-              <select name="priority" defaultValue="normal">
-                <PriorityOptions />
-              </select>
-            </Field>
-            <Field label="Due date" name="due" type="date" required={false} />
-          </div>
-          <MilestoneChoice project={project} />
-        </SendForm>
-      )}
-    </DialogButton>
-  );
-}
-
-export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element {
-  const { data, error } = useQuery(queries.project(projectKey));
-  // A project that was deleted a moment ago is still in the memory of the page.
-  if (data === undefined || (error instanceof ApiError && error.status === 404)) {
-    return <Pending error={error} />;
-  }
-  return (
-    <>
-      <title>{`${data.name} · Docket`}</title>
-      <header className="top">
-        <h1>{data.name}</h1>
-        <span className="space" />
-        <Link href={`/projects/${data.key}/board`} className="button">
-          Board
-        </Link>
-        <NewTask project={data.key} />
-        <ProjectActions project={data} />
-      </header>
-      <div className="about">
-        <div className="facts muted">
-          <span>{data.workspace.name}</span>
-          {data.archived && <span className="strong">Archived</span>}
-          {data.repository !== null && (
-            <span className="address">
-              <OutsideLink href={data.repository}>
-                {data.repository.replace(/^https:\/\//, '')}
-              </OutsideLink>
-            </span>
-          )}
-        </div>
-        {data.description !== '' && <Markdown text={data.description} />}
-        <span className="fact muted">
-          Created by <ActorLabel actor={data.created_by} />
-        </span>
-        <AgentsComplete project={data} />
-      </div>
-      {data.tasks.length === 0 ? (
-        <p className="pending muted">No tasks</p>
-      ) : (
-        <TaskList tasks={data.tasks} />
-      )}
-      {data.ideas.length > 0 && (
-        <div className="about">
-          <RelatedIdeas ideas={data.ideas} />
-        </div>
-      )}
-      <ProjectMilestones project={data.key} milestones={data.milestones} />
-      <ProjectStatuses project={data.key} statuses={data.statuses} />
-      <Deleted entries={data.deleted} />
     </>
   );
 }

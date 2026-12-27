@@ -448,6 +448,7 @@ export function DialogButton({
   name,
   title,
   className = 'button',
+  isCurrent = false,
   children,
 }: {
   label: ReactNode;
@@ -455,6 +456,8 @@ export function DialogButton({
   name?: string;
   title: string;
   className?: string;
+  /** Whether the page shows now what the dialog leads to. */
+  isCurrent?: boolean;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -464,6 +467,7 @@ export function DialogButton({
         type="button"
         className={className}
         aria-label={name}
+        aria-current={isCurrent ? 'true' : undefined}
         onClick={() => {
           setIsOpen(true);
         }}
@@ -499,6 +503,19 @@ export function Progress({ steps }: { steps: Step[] }): JSX.Element {
           <span key={category} className={state} />
         ))}
     </span>
+  );
+}
+
+/** How much of a milestone is completed. The words next to it say the same. */
+export function Ring({ completed, total }: { completed: number; total: number }): JSX.Element {
+  const share = total === 0 ? 0 : (completed / total) * 100;
+  return (
+    <svg className="ring" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      {share > 0 && (
+        <circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${share} 100`} />
+      )}
+    </svg>
   );
 }
 

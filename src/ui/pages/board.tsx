@@ -31,7 +31,7 @@ import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
 import { ActorIcon, DialogButton, Field, FormEnd, Pending } from '../parts.tsx';
 import { WriteTaskContext } from '../quick.tsx';
-import { NewTask } from './projects.tsx';
+import { NewTask } from '../new-task.tsx';
 import '../board.css';
 import '../head.css';
 

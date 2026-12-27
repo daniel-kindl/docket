@@ -1503,9 +1503,22 @@ export interface TimeReport extends Period {
   }[];
 }
 
+/** The time of the agents and the timer in a part of a period. */
+export interface TimeBar extends Period {
+  minutes: TimeMinutes;
+}
+
 export interface TimePage extends TimeReport {
+  projects: (TimeReport['projects'][number] & { color: number })[];
+  span: 'week' | 'month' | 'dates';
+  /** The week and the month around today, or around the first day when today is not shown. */
+  week: Period;
+  month: Period;
   previous: Period;
   next: Period;
+  /** What each bar is, so that a long period has only some. */
+  bar: 'day' | 'week' | 'month' | 'year';
+  bars: TimeBar[];
 }
 
 export interface Step {
@@ -1816,6 +1829,12 @@ export interface Project {
   /** Which of the eight colors of a project it has, from 1. */
   color: number;
   open_tasks: number;
+  /** The tasks that wait for the owner. */
+  waiting: number;
+  /** The keys that hold its tasks. */
+  agents: Actor[];
+  /** The open milestone that comes first. */
+  next: Pick<ListedMilestone, 'milestone' | 'name' | 'progress'> | null;
 }
 
 export interface ProjectList {
@@ -2019,6 +2038,8 @@ export interface Deletion {
 export interface ProjectPage {
   key: string;
   name: string;
+  /** Which of the eight colors of a project it has, from 1. */
+  color: number;
   workspace: { workspace: number; name: string };
   repository: string | null;
   description: string;

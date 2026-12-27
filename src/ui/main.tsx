@@ -37,7 +37,7 @@ const RoadmapPage = lazyPage(async () => (await import('./pages/roadmap.tsx')).R
 const CalendarPage = lazyPage(async () => (await import('./pages/calendar.tsx')).CalendarPage);
 const ViewPage = lazyPage(async () => (await import('./pages/view.tsx')).ViewPage);
 const DumpPage = lazyPage(async () => (await import('./pages/dump.tsx')).DumpPage);
-const ProjectPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectPage);
+const ProjectPage = lazyPage(async () => (await import('./pages/project.tsx')).ProjectPage);
 const ProjectsPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectsPage);
 const TimePage = lazyPage(async () => (await import('./pages/time.tsx')).TimePage);
 
@@ -92,7 +92,15 @@ function App(): JSX.Element {
               <Route path="/projects/:key/board">
                 {({ key }) => <BoardPage key={key} projectKey={key} />}
               </Route>
-              <Route path="/projects/:key">{({ key }) => <ProjectPage projectKey={key} />}</Route>
+              <Route path="/projects/:key">
+                {({ key }) => <ProjectPage key={key} projectKey={key} />}
+              </Route>
+              <Route path="/projects/:key/milestones">
+                {({ key }) => <ProjectPage key={key} projectKey={key} tab="milestones" />}
+              </Route>
+              <Route path="/projects/:key/settings">
+                {({ key }) => <ProjectPage key={key} projectKey={key} tab="settings" />}
+              </Route>
               <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
               <Route path="/time">
                 <TimePage />
