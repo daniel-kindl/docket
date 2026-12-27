@@ -34,7 +34,7 @@
   --selected: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent: light-dark(#0c6a4d, #62d3a7);
   --on-accent: light-dark(#ffffff, #062017);
-  --turn: light-dark(#b8430a, #ffa36b);
+  --turn: light-dark(#a83c08, #ffa36b);
   --turn-surface: light-dark(#fdeadd, #38231a);
   --success: var(--accent);
   --danger: light-dark(#b42318, #ff8f85);
