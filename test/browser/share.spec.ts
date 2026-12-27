@@ -140,7 +140,7 @@ test('a shared page becomes an item with its link', async ({ page, docket, owner
     links: [{ url: 'https://example.com/clock' }],
   });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });
 
@@ -218,7 +218,7 @@ test('shares that are not saved stay, also what the owner writes, and come one b
   await button(page, 'Cancel').click();
   await expect(dialogOf(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({
     total: 1,
@@ -301,7 +301,7 @@ test('two pages save a share once', async ({ page, docket, owner }) => {
   await button(other, 'Save').click();
   await expect(dialogOf(other).getByRole('alert')).toContainText('changed in another window');
   await other.reload();
-  await expect(other.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(dialogOf(other)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
@@ -412,7 +412,7 @@ test('a file that comes while the pages load again after a save is kept', async 
   // A live update would load the pages again, and end the wait of the save.
   await page.route('**/api/events', () => undefined);
   await share(page, { text: 'Shared' });
-  await expect(page.getByText('0 items')).toBeAttached();
+  await expect(page.getByText('The Dump is empty')).toBeAttached();
   let go = (): void => undefined;
   const held = new Promise<void>((resolve) => (go = resolve));
   let isHeld = (): void => undefined;
@@ -490,7 +490,7 @@ test('the form says when the browser does not remove a share', async ({ page, do
   await button(page, 'Cancel').click();
   await expect(dialogOf(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });
 
@@ -596,6 +596,12 @@ test('an ended login after a lost answer does not unlock the share', async ({
   await button(page, 'Save').click();
   await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
   await page.unroute('**/api/ideas/files?*');
+  // Behind the dialog, the page shows the new item. Nothing else asks the server after that.
+  await expect(
+    page.getByRole('region', { name: 'Idea 1', includeHidden: true }).getByRole('listitem', {
+      includeHidden: true,
+    }),
+  ).toBeAttached();
   await page.context().clearCookies();
   await button(page, 'Save').click();
   await login(page);

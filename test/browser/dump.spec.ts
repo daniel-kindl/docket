@@ -166,7 +166,7 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await owner.post('/api/ideas/2/task', { title: 'A task', project: 'HARB' });
   await open(page, docket);
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(50);
   await expect(rows(page).first()).toContainText('Item 52');
   await expect(rows(page).first()).not.toContainText('Used');
@@ -403,7 +403,7 @@ test('on a phone, the bar has the Dump, and an idea under Add', async ({ page, d
   await expect(link).toBeInViewport({ ratio: 1 });
   await expectClean(page, 'saved on the phone');
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
   await expect(rows(page)).toContainText('From the phone');
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
