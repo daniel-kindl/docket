@@ -1977,8 +1977,7 @@ th {
     margin: -12px 0;
   }
 
-  .steps .actor .cut,
-  .steps .passed .muted {
+  .steps .actor .cut {
     display: none;
   }
 
@@ -2013,13 +2012,15 @@ th {
   summary,
   .check,
   .checklist label,
-  .links li {
+  .links li,
+  .linked li {
     min-height: 44px;
     align-content: center;
   }
 
   /* A link is a line of text, which takes no height of its own. */
   .goal-link,
+  .linked a,
   .address a {
     display: inline-flex;
     align-items: center;

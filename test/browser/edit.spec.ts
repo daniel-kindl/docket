@@ -202,7 +202,7 @@ test('editing keeps a comment that is not sent', async ({ page, docket, owner })
   await page.getByLabel('Comment').fill('Half of a thought');
   await page.getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByLabel('Comment')).toHaveValue('Half of a thought');
+  await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Half of a thought');
   await page.getByRole('button', { name: 'Comment' }).click();
   await expect(page.getByRole('list', { name: 'Comments' })).toContainText('Half of a thought');
   await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('');

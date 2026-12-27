@@ -25,7 +25,11 @@ import {
 } from './parts.tsx';
 
 /** In more than one line, these start a real heading, or a list or a quote that goes on. */
-const REAL_BLOCK = /^(?:#{2,6}\s|([>*+-]).*\n\s*\1|\d+[.)].*\n\s*\d+[.)])/;
+const REAL_BLOCK = /^(?:#{2,6}\s.*\n|([>*+-]).*\n\s*\1|\d+[.)].*\n\s*\d+[.)])/;
+
+/** The question with each mark that Markdown would hide. */
+const toShown = (question: string): string =>
+  withoutHidden(REAL_BLOCK.test(question) ? question : withoutBlock(question));
 
 /**
  * The first paragraph of a question is its headline. Without one, for example when the question
@@ -36,9 +40,7 @@ function splitQuestion(question: string): {
   rest: string;
   definitions: string;
 } {
-  const text = withoutHidden(
-    REAL_BLOCK.test(question) && question.includes('\n') ? question : withoutBlock(question),
-  );
+  const text = toShown(question);
   const { children } = fromMarkdown(text);
   const textOf = ({ position }: MarkdownNode): string =>
     text.slice(position?.start.offset, position?.end.offset);
@@ -205,7 +207,7 @@ function AnswerDialog({
           }}
         >
           <input type="hidden" name="question" value={question.number} />
-          <Markdown text={question.text} />
+          <Markdown text={toShown(question.text)} />
           <Field label="Answer" name="text">
             <textarea name="text" rows={4} required defaultValue={answer} />
           </Field>

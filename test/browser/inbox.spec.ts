@@ -103,6 +103,11 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       headline: '[Question]: Proceed? It blocks the release.',
       rest: [],
     },
+    {
+      question: '[A]: Vector\n\n[B]: Satellite\n\nUse [A] or [B]?',
+      headline: '[A]: Vector',
+      rest: ['[B]: Satellite', 'Use [A] or [B]?'],
+    },
     { question: 'Proceed?\n\n[Note]: urgent', headline: 'Proceed?', rest: ['[Note]: urgent'] },
     {
       question: '# of piers?\nWe count both.',
