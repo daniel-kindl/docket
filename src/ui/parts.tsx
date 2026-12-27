@@ -33,29 +33,26 @@ import {
   IDEA_STATE_NAMES,
 } from './format.ts';
 import { Icon } from './icons.tsx';
-import antigravity from './logos/antigravity.png';
-import claude from './logos/claude.svg';
-import codex from './logos/codex.svg';
 
 // Actors: round for the owner, a square with the logo for an agent, a gear for Docket.
 
-/** The product of an agent, by the name that the owner gave its key. */
-const LOGOS = [
-  { words: /claude/i, image: claude },
-  { words: /codex/i, image: codex },
-  { words: /antigravity|(?:^|[^a-z])agy(?![a-z])/i, image: antigravity },
+/** The product of an agent, by the name that the owner gave its key. The styles have the logos. */
+const PRODUCTS = [
+  { words: /claude/i, product: 'claude' },
+  { words: /codex/i, product: 'codex' },
+  { words: /antigravity|(?:^|[^a-z])agy(?![a-z])/i, product: 'antigravity' },
 ];
 
 export function ActorIcon({ actor }: { actor: Actor }): JSX.Element {
   const name = actorName(actor);
-  const logo = LOGOS.find(({ words }) => words.test(name))?.image;
+  const product = PRODUCTS.find(({ words }) => words.test(name))?.product;
   switch (actor.kind) {
     case 'owner':
       return <span className="icon owner" role="img" aria-label={name} />;
     case 'agent':
       return (
-        <span className="icon agent" role="img" aria-label={`Agent ${name}`}>
-          {logo === undefined ? name.slice(0, 2).toUpperCase() : <img src={logo} alt="" />}
+        <span className="icon agent" role="img" aria-label={`Agent ${name}`} data-product={product}>
+          {product === undefined && name.slice(0, 2).toUpperCase()}
         </span>
       );
     case 'system':

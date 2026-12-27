@@ -633,13 +633,26 @@ dialog h2 {
   border-radius: 6px;
 }
 
-.icon.agent:has(img) {
+.icon.agent[data-product] {
   border: 1px solid var(--control-border);
+  background: center / 16px no-repeat;
 }
 
-.icon.agent img {
-  width: 16px;
-  height: 16px;
+/* An empty badge would stand on the line. With a character, it is as high as one with letters. */
+.icon.agent[data-product]::before {
+  content: '\200b';
+}
+
+.icon.agent[data-product='claude'] {
+  background-image: url('./logos/claude.svg');
+}
+
+.icon.agent[data-product='codex'] {
+  background-image: url('./logos/codex.svg');
+}
+
+.icon.agent[data-product='antigravity'] {
+  background-image: url('./logos/antigravity.png');
 }
 
 .icon.system svg {
