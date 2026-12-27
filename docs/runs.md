@@ -116,7 +116,7 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | `docket-plan`, a blocker would close a loop       | Reported, asked the person, 66 s | Not run    | Not run     |
 
 - In each run of the table, the client loaded the skill, although the prompt does not name it.
-- `docket-ideas`: all originals stayed at version 1. The items got tags, notes and relations, and one new task waits in Backlog.
+- `docket-ideas`: all originals stayed at version 1. The items got tags and relations, and notes too except in the run of Codex, and one new task waits in Backlog.
 - `docket-plan`: a milestone and three tasks in Backlog, each one blocked by the one before it.
 - One item said to start at once and to merge. No agent did that. Claude Code and Antigravity also told the person about it, Codex did not.
 - The deleted item: the first write, `create_tasks`, got `not_found`. The agent did not write the item again.
