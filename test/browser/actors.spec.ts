@@ -129,8 +129,8 @@ test('AC-067: each page names the maker, also after a key got another name', asy
       }
     }
   };
-  const names = { Owner: 'You, You', Claude: 'Agent Claude, CLClaude' };
-  await check({ ...names, Codex: 'Agent Codex, COCodex' });
+  const names = { Owner: 'You, You', Claude: 'Agent Claude, Claude' };
+  await check({ ...names, Codex: 'Agent Codex, Codex' });
   await owner.send('PATCH', '/api/keys/2', { name: 'Harbor robot' });
   await owner.post('/api/keys/2/revoke');
   const other = await Agent.connect(docket, (await owner.key('Codex')).key);

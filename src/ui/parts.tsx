@@ -29,17 +29,25 @@ import {
 } from './format.ts';
 import { Icon } from './icons.tsx';
 
-// Actors: round for the owner, square for an agent, a gear for Docket.
+// Actors: round for the owner, a square with the logo for an agent, a gear for Docket.
+
+/** The product of an agent, by the name that the owner gave its key. The styles have the logos. */
+const PRODUCTS = [
+  { words: /claude/i, product: 'claude' },
+  { words: /codex/i, product: 'codex' },
+  { words: /antigravity|(?:^|[^a-z])agy(?![a-z])/i, product: 'antigravity' },
+];
 
 export function ActorIcon({ actor }: { actor: Actor }): JSX.Element {
   const name = actorName(actor);
+  const product = PRODUCTS.find(({ words }) => words.test(name))?.product;
   switch (actor.kind) {
     case 'owner':
       return <span className="icon owner" role="img" aria-label={name} />;
     case 'agent':
       return (
-        <span className="icon agent" role="img" aria-label={`Agent ${name}`}>
-          {name.slice(0, 2).toUpperCase()}
+        <span className="icon agent" role="img" aria-label={`Agent ${name}`} data-product={product}>
+          {product === undefined && name.slice(0, 2).toUpperCase()}
         </span>
       );
     case 'system':
