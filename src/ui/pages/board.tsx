@@ -33,6 +33,7 @@ import { ActorIcon, DialogButton, Field, FormEnd, Pending } from '../parts.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from './projects.tsx';
 import '../board.css';
+import '../head.css';
 
 /**
  * A card that is shown in another column before the server has said it. A card of a grouped board
@@ -606,7 +607,7 @@ function BoardHead({
   return (
     <>
       <title>{`${title} · Docket`}</title>
-      <header className="top board-top">
+      <header className="top layouts">
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
         <div className="segments" role="group" aria-label="Layout">
