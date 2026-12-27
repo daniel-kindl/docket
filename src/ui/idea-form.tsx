@@ -6,6 +6,7 @@ import { send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
 import { Field, FormEnd } from './parts.tsx';
+import { changeShare, removeShare, type Share } from './shares.ts';
 
 /** Opens the dialog from a page, so that the frame says what was saved. */
 export const AddIdeaContext = createContext<() => void>(() => undefined);
@@ -24,20 +25,30 @@ interface Chosen {
  * first file. A later save sends only the files that are still missing.
  */
 export function IdeaForm({
+  share,
+  onShareDone,
   close,
   onSaved,
   onRefused,
 }: {
+  /** What the phone shared. It stays in the browser until it is saved or cancelled. */
+  share?: Share | undefined;
+  /** Runs when the share is saved or cancelled, in place of `close`. */
+  onShareDone: () => void;
   close: () => void;
   /** Runs when the item exists. */
   onSaved: (number: number) => void;
   /** Runs for each thing that a save did not store, when the owner closed the form during it. */
   onRefused: (problem: string) => void;
 }): JSX.Element {
-  const [content, setContent] = useState(() => localStorage.getItem(DRAFT) ?? '');
-  const [chosen, setChosen] = useState<Chosen[]>([]);
-  const [item, setItem] = useState<number>();
-  const keyRef = useRef(0);
+  const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
+  const [chosen, setChosen] = useState<Chosen[]>(() =>
+    (share?.files ?? []).map((file, index) => ({ key: index + 1, file })),
+  );
+  const [item, setItem] = useState(share?.item);
+  const keyRef = useRef(share?.files.length ?? 0);
+  /** The share as the browser has it. */
+  const shareRef = useRef(share);
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -47,14 +58,44 @@ export function IdeaForm({
     setChosen((before) => before.filter((one) => one.key !== key));
   };
 
+  /** The form still has what the browser does not store, so an error changes nothing here. */
+  const keepShare = async (change: Partial<Share>): Promise<void> => {
+    if (shareRef.current !== undefined) {
+      shareRef.current = { ...shareRef.current, ...change };
+      await changeShare(shareRef.current).catch(() => undefined);
+    }
+  };
+  const endShare = async (): Promise<void> => {
+    if (shareRef.current !== undefined) {
+      const { number } = shareRef.current;
+      shareRef.current = undefined;
+      await removeShare(number).catch(() => undefined);
+    }
+  };
+  const writeDraft = (text: string): void => {
+    if (share === undefined) {
+      localStorage.setItem(DRAFT, text);
+    } else {
+      void keepShare({ text });
+    }
+  };
+  const finish = (): void => {
+    if (share === undefined) {
+      close();
+    } else {
+      onShareDone();
+    }
+  };
+
   const { mutate, isPending, error } = useMutation({
     mutationFn: async ({ text, files }: { text: string; files: Chosen[] }) => {
       let number = item;
-      const exists = (made: number): void => {
+      const exists = async (made: number): Promise<void> => {
         number = made;
         setItem(made);
+        await keepShare({ item: made });
         // The owner can have written more in another page.
-        if (localStorage.getItem(DRAFT) === text) {
+        if (share === undefined && localStorage.getItem(DRAFT) === text) {
           localStorage.removeItem(DRAFT);
         }
         onSaved(made);
@@ -62,18 +103,19 @@ export function IdeaForm({
       // Without a text, the first file makes the item.
       if (number === undefined && (text.trim() !== '' || files.length === 0)) {
         const made = (await send('POST', '/api/ideas', { content: text })) as { number: number };
-        exists(made.number);
+        await exists(made.number);
       }
       const problems = new Map<number, string>();
       for (const { key, file } of files) {
         try {
           if (number === undefined) {
             const made = (await sendFile('/api/ideas/files', file)) as { number: number };
-            exists(made.number);
+            await exists(made.number);
           } else {
             await sendFile(`/api/ideas/${number}/files`, file);
           }
           takeOut(key);
+          await keepShare({ files: shareRef.current?.files.filter((one) => one !== file) ?? [] });
         } catch (refused) {
           problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
         }
@@ -91,6 +133,9 @@ export function IdeaForm({
           }
         }
       }
+      if (problems.size === 0) {
+        await endShare();
+      }
       return problems.size === 0;
     },
     onError: ({ message }) => {
@@ -103,6 +148,14 @@ export function IdeaForm({
     isLateRef.current ||= isPending;
     const added = files.map((file) => ({ key: ++keyRef.current, file }));
     setChosen((before) => [...before, ...added]);
+  };
+  const cancel = (): void => {
+    // A save that runs still needs the share, and removes it when the server has all of it.
+    if (share === undefined || isPending) {
+      close();
+    } else {
+      void endShare().then(onShareDone);
+    }
   };
   const problems = chosen.filter(({ problem }) => problem !== undefined);
 
@@ -118,7 +171,7 @@ export function IdeaForm({
             // This does not run when the owner closed this form, so a form after it stays open.
             onSuccess: (isComplete) => {
               if (isComplete && !isLateRef.current) {
-                close();
+                finish();
               }
             },
           },
@@ -152,7 +205,7 @@ export function IdeaForm({
           readOnly={isPending || item !== undefined}
           onChange={({ target }) => {
             setContent(target.value);
-            localStorage.setItem(DRAFT, target.value);
+            writeDraft(target.value);
           }}
         />
       </Field>
@@ -187,7 +240,7 @@ export function IdeaForm({
           ))}
         </div>
       )}
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={cancel} />
     </form>
   );
 }

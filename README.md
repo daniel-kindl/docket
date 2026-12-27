@@ -49,6 +49,10 @@ sudo tailscale serve --bg 8420
 
 The first time, Tailscale asks you to turn on HTTPS for your network. The name of the server is then in the public list of certificates. The command prints the address, such as `https://<server>.<network>.ts.net`. Add it to `DOCKET_ORIGINS` and run `docker compose up -d` again. Each address has its own login.
 
+### On the phone
+
+You need the HTTPS address. On Android, open it in Chrome and select **Install app** in the menu. Docket is then in the share menu for text, links, images and files. What you share opens as a new idea, and **Save** puts it into the Dump. A share that you did not save or cancel stays on the phone and opens again with Docket.
+
 ### Update
 
 1. Stop Docket, and keep its data as it is now:

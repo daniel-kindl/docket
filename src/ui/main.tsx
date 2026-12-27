@@ -153,6 +153,11 @@ function App(): JSX.Element {
   );
 }
 
+// Only a secure address has workers. Without one, all but the share menu works.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/worker.js', { type: 'module' }).catch(() => undefined);
+}
+
 const root = document.getElementById('root');
 if (root !== null) {
   createRoot(root).render(

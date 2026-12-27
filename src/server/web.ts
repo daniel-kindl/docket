@@ -30,7 +30,7 @@ const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415 | 503>> = {
 };
 const HEADERS = {
   'content-security-policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'cross-origin-resource-policy': 'same-origin',
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
@@ -343,6 +343,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.header('cache-control', 'public, max-age=31536000, immutable');
     return c.body(asset.bytes, 200, { 'content-type': asset.type });
   });
+
+  // The browser reads the manifest without the cookie, and looks for a new version of each.
+  for (const [path, { type, bytes }] of ui.fixed) {
+    app.get(path, (c) => {
+      c.header('cache-control', 'no-cache');
+      return c.body(bytes, 200, { 'content-type': type });
+    });
+  }
 
   // The owner: a session and no key.
 
