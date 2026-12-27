@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.12, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.13, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -143,3 +143,31 @@ Depends on 16. Month and week, dragging of dates, completed tasks and tracked ti
 
 ### 18. The owner accepts V1
 Depends on 15 and 17. The skill `docket-plan`, the criteria that cover all tools and pages, the measurements on the home server, the runs in each client and on the phone, and the complete documentation. Needs OK: only the owner releases V1.
+
+## The redesign
+
+The owner approved it on 2026-12-27, before the release of V1. The functions, the web API and MCP stay as they are. Only what a page draws changes, and what the server must add for it. The design is in [DESIGN.md](../DESIGN.md). Each slice keeps all tests of behavior. A test changes only where a name or a place changed.
+
+### 19. The owner moves through Docket in the new frame
+Depends on 18. The colors, the type and the controls on every page, the sidebar with views and projects, and the bar on the phone. "Waiting for you" becomes "Inbox".
+
+### 20. The owner decides in the Inbox
+Depends on 19. The queue with the kind and the text of each entry, the question as the headline with its answers, the hand-over with its proof, what agents did this week, and who is at work.
+
+### 21. The owner reads and changes a task on the new task page
+Depends on 19. The content first, the facts at the side, the progress line, the activity, and the edit mode with its conflict notice.
+
+### 22. The owner works on the new board and list
+Depends on 19. The title size by priority, the column "Needs you", the list on the same page, the filter dialog that saves a view.
+
+### 23. The owner plans on one page
+Depends on 19. "Plan" with the roadmap and the calendar. The old addresses lead there.
+
+### 24. The owner reads the Dump beside its list and searches from each page
+Depends on 19. The Dump in two panes, and the search as a dialog.
+
+### 25. The owner finds all settings in one place
+Depends on 19. Time, Projects, the project with its tabs, Settings with keys, connections and the archive, the login, and the empty, loading and offline states.
+
+### 26. The owner accepts the redesign
+Depends on 20 to 25. The run on the phone and the pictures. Then the owner releases V1.

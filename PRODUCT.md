@@ -20,5 +20,5 @@ Docket holds the work of all projects in one place. An agent takes a task, does 
 - The owner's page shows the owner's next decision first, with its proof beside it.
 - Agents use MCP. The UI is made for the owner.
 - It is always clear if the owner, an agent or Docket itself did something.
-- The app stays quiet. The work is what you look at.
+- The most important thing on a page is also the biggest. The work is what you look at.
 - A label, a value or an error is enough. The screen does not explain itself.
