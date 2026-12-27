@@ -654,8 +654,7 @@ function BoardHead({
           label={
             <>
               <Icon name="filter" />
-              Filter
-              {fields > 0 && <span className="fields">{fields}</span>}
+              Filter {fields > 0 && <span className="fields">{fields}</span>}
             </>
           }
           title="Filter"

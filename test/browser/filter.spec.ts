@@ -72,7 +72,7 @@ test('the owner filters the board, and the address keeps it', async ({ page, doc
   await dialog(page).getByRole('button', { name: 'Show 3 tasks' }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/, /Light the lamp/]);
-  await expect(button(page)).toHaveText('Filter1');
+  await expect(button(page)).toHaveText('Filter 1');
   await expect(button(page)).toBeFocused();
   await page.reload();
   await expect(cards(page)).toHaveCount(3);
@@ -133,7 +133,7 @@ test('the owner sorts the list, and saves the sort too', async ({ page, docket, 
   await choice(page, 'Direction', 'Descending').check();
   await dialog(page).getByRole('button', { name: 'Show 3 tasks' }).click();
   await expect(cards(page)).toHaveText([/Sweep the hall/, /Paint the pier/, /Mend the net/]);
-  await expect(button(page)).toHaveText('Filter1');
+  await expect(button(page)).toHaveText('Filter 1');
   await button(page).click();
   await dialog(page).getByRole('button', { name: 'Save as view' }).click();
   await dialog(page).getByLabel('Name').fill('From Z');
@@ -158,6 +158,10 @@ test('the owner saves the filter as a view', async ({ page, docket, owner }) => 
   await choice(page, 'Status', 'Ready').check();
   await dialog(page).getByRole('button', { name: 'Save as view' }).click();
   await expect(dialog(page).getByLabel('Name')).toBeFocused();
+  await dialog(page).getByRole('button', { name: 'Back' }).press('Enter');
+  const save = dialog(page).getByRole('button', { name: 'Save as view' });
+  await expect(save).toBeFocused();
+  await save.press('Enter');
   await dialog(page).getByLabel('Name').fill('What to do');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/views/1`);

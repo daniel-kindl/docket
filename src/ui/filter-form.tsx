@@ -134,6 +134,8 @@ export function FilterForm({
 }): JSX.Element {
   const [draft, setDraft] = useState(address);
   const [isSaving, setIsSaving] = useState(false);
+  /** The button to the name takes the focus again when the owner comes back from there. */
+  const [isBack, setIsBack] = useState(false);
   const { data, error, isSuccess, isPlaceholderData, fetchStatus } = useQuery({
     ...queries.board(project, draft),
     placeholderData: keepPreviousData,
@@ -162,6 +164,7 @@ export function FilterForm({
         isList={isList}
         onBack={() => {
           setIsSaving(false);
+          setIsBack(true);
         }}
         onSaved={onSaved}
       />
@@ -211,6 +214,7 @@ export function FilterForm({
         <button
           type="button"
           className="button plain"
+          autoFocus={isBack}
           onClick={() => {
             setIsSaving(true);
           }}
