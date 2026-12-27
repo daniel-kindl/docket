@@ -78,6 +78,7 @@ test('the question is the headline, and a suggested answer waits for a confirmat
   const dialog = page.getByRole('dialog');
   await sheet.getByRole('button', { name: 'Twice' }).click();
   await expect(dialog.getByLabel('Answer')).toHaveValue('Twice');
+  await expect(dialog).toContainText('Read it every 8 minutes?');
   await dialog.getByRole('button', { name: 'Back' }).click();
   await expect(sheet.getByRole('button', { name: 'Twice' })).toBeFocused();
   await sheet.getByRole('button', { name: 'Write an answer' }).click();

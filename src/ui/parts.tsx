@@ -928,6 +928,7 @@ export function AnswerDialog({
           }}
         >
           <input type="hidden" name="question" value={question.number} />
+          <Markdown text={question.text} />
           <Field label="Answer" name="text">
             <textarea name="text" rows={4} required defaultValue={answer} />
           </Field>
