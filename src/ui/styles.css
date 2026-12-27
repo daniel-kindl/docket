@@ -41,6 +41,8 @@
   --shadow: light-dark(rgb(20 32 27 / 8%), rgb(0 0 0 / 40%));
   --lift: 0 1px 2px var(--shadow), 0 4px 12px var(--shadow);
   --lift-high: 0 1px 2px var(--shadow), 0 16px 40px -8px light-dark(rgb(20 32 27 / 18%), #000000);
+  /* The bar at the current entry. A lighter surface alone has too little contrast. */
+  --selection: inset 4px 0 0 var(--accent);
   --control-height: 36px;
 }
 
@@ -325,7 +327,7 @@ nav > a[aria-current],
 .boards a[aria-current],
 .menu > a[aria-current] {
   background: var(--panel);
-  box-shadow: var(--lift);
+  box-shadow: var(--selection), var(--lift);
   color: var(--ink);
 }
 
@@ -764,7 +766,7 @@ dialog h2 {
 
 .item[aria-current='true'] {
   background: var(--panel);
-  box-shadow: var(--lift);
+  box-shadow: var(--selection), var(--lift);
 }
 
 .item:focus-visible {
@@ -1481,7 +1483,7 @@ th {
 
   .menu a[aria-current] {
     background: var(--hover);
-    box-shadow: inset 4px 0 0 var(--accent);
+    box-shadow: var(--selection);
   }
 
   .boards {

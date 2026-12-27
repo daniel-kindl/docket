@@ -53,6 +53,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 ## Pages
 
 - **Frame:** the sidebar has New task, Inbox, Board, Plan, Dump, Time and Search, then the saved views, then the projects, and Settings at the bottom. On the phone, the bar has Inbox, Board, New task, Dump and More.
+- **Current entry:** a bar in `accent` marks it in the sidebar, the menus and the queue. A lighter surface or a color alone is not enough.
 - **Inbox:** the queue on the left, the selected entry in the middle, the agents at work on the right. The question of an agent is the headline of its entry. On the phone, the list opens an entry as its own page.
 - **Task:** the content in the sheet, the facts beside it.
 - **Board:** the size of a title follows the priority. Backlog, Completed and Cancelled are folded. The column "Needs you" has the color of `turn`. The list is on the same page.
