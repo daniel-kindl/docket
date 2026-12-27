@@ -238,7 +238,7 @@ test('after a refused file, a reload sends only this file again, to the same ite
   owner,
 }) => {
   await open(page, docket);
-  await page.route('**/api/ideas/*/files?name=second.png', async (route) => route.abort());
+  await page.route('**/api/ideas/*/files?name=second.png&*', async (route) => route.abort());
   const bytes = await picture(20, 20);
   await share(page, {
     text: 'Two pictures',
@@ -246,7 +246,7 @@ test('after a refused file, a reload sends only this file again, to the same ite
   });
   await button(page, 'Save').click();
   await expect(dialogOf(page).getByRole('alert')).toContainText('second.png');
-  await page.unroute('**/api/ideas/*/files?name=second.png');
+  await page.unroute('**/api/ideas/*/files?name=second.png&*');
   await page.reload();
   await expect(chosen(page)).toHaveCount(1);
   await expect(chosen(page)).toContainText('second.png');
@@ -324,7 +324,7 @@ test('files that the owner adds to a share or removes stay so, also during a sav
 
   let go = (): void => undefined;
   const held = new Promise<void>((resolve) => (go = resolve));
-  await page.route('**/api/ideas/*/files?name=added.png', async (route) => {
+  await page.route('**/api/ideas/*/files?name=added.png&*', async (route) => {
     await held;
     await route.continue();
   });
@@ -363,5 +363,127 @@ test('the form says when the browser stores no change of a share', async ({ page
   await field(page).fill('Shared, with a note');
   await expect(dialogOf(page).getByRole('alert')).toContainText('did not store this share');
   await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+});
+
+test('an address within a line of the text stays a link of its own', async ({ page, docket }) => {
+  await open(page, docket);
+  await share(page, {
+    text: 'Read https://example.com/a today',
+    url: 'https://example.com/a',
+  });
+  await expect(field(page)).toHaveValue('Read https://example.com/a today\nhttps://example.com/a');
+});
+
+test('a page does not save or delete what another page added to the share', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const buffer = await picture(20, 20);
+  await open(page, docket);
+  await share(page, { text: 'Shared' });
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump`);
+  await expect(field(other)).toHaveValue('Shared');
+  await dialogOf(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'added.png', mimeType: 'image/png', buffer });
+  await expect(chosen(page)).toHaveCount(1);
+  await button(other, 'Save').click();
+  await expect(dialogOf(other).getByRole('alert')).toContainText('changed in another window');
+  await button(other, 'Cancel').click();
+  await page.reload();
+  await expect(chosen(page)).toHaveText([/added\.png/]);
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
+});
+
+test('a file that comes while the pages load again after a save is kept', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket);
+  // A live update would load the pages again, and end the wait of the save.
+  await page.route('**/api/events', () => undefined);
+  await share(page, { text: 'Shared' });
+  await expect(page.getByText('0 items')).toBeAttached();
+  let go = (): void => undefined;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  let isHeld = (): void => undefined;
+  const reached = new Promise<void>((resolve) => (isHeld = resolve));
+  await page.route('**/api/ideas?*', async (route) => {
+    isHeld();
+    await held;
+    await route.continue();
+  });
+  await button(page, 'Save').click();
+  await expect(
+    page.getByRole('link', { name: 'Idea 1 saved', includeHidden: true }),
+  ).toBeAttached();
+  await reached;
+  const drop = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['late'], 'late.txt', { type: 'text/plain' }));
+    return data;
+  });
+  await dialogOf(page).locator('form').dispatchEvent('drop', { dataTransfer: drop });
+  await expect(chosen(page)).toHaveText([/late\.txt/]);
+  go();
+  await expect(button(page, 'Save')).toBeEnabled();
+  await page.reload();
+  await expect(chosen(page)).toHaveText([/late\.txt/]);
+});
+
+for (const text of ['Shared', undefined]) {
+  test(`a lost answer makes no second item, ${text === undefined ? 'without' : 'with'} a text`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    const bytes = await picture(20, 20);
+    await open(page, docket);
+    await share(page, {
+      ...(text === undefined ? {} : { text }),
+      files: ['first.png', 'second.png'].map((name) => ({ name, type: 'image/png', bytes })),
+    });
+    // The server makes the item, and the phone loses the connection.
+    const creation = text === undefined ? '**/api/ideas/files?*' : '**/api/ideas';
+    await page.route(creation, async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await button(page, 'Save').click();
+    await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
+    expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+    await page.unroute(creation);
+    await page.reload();
+    await expect(chosen(page)).toHaveCount(2);
+    await button(page, 'Save').click();
+    await expect(dialogOf(page)).toBeHidden();
+    expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+    expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+      text: text ?? '',
+      files: [{ name: 'first.png' }, { name: 'second.png' }],
+    });
+  });
+}
+
+test('the form says when the browser does not remove a share', async ({ page, docket }) => {
+  await open(page, docket);
+  await share(page, { text: 'Shared' });
+  await page.evaluate(() => {
+    const working = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'delete') ?? {};
+    IDBObjectStore.prototype.delete = function fail(this: IDBObjectStore) {
+      Object.defineProperty(IDBObjectStore.prototype, 'delete', working);
+      this.transaction.abort();
+      return {} as IDBRequest<undefined>;
+    };
+  });
+  await button(page, 'Cancel').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('did not remove this share');
+  await button(page, 'Cancel').click();
+  await expect(dialogOf(page)).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });

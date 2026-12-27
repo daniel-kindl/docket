@@ -211,10 +211,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     idea: number | undefined,
     name: string,
     doer: Doer,
+    request?: string,
   ): Promise<{ number: number; file: number }> => {
-    const { number, file } = await ideaFiles.receiveAny(body, limit, (upload) =>
-      rules.ideas.addFile(idea, name, upload, doer),
+    const { number, file, isNew } = await ideaFiles.receiveAny(body, limit, (upload) =>
+      rules.ideas.addFile(idea, name, upload, doer, request),
     );
+    if (!isNew) {
+      return { number, file };
+    }
     const done = { ...whoIs(doer), id: String(number), result: 'ok' };
     if (idea === undefined) {
       log({ ...done, action: 'create_idea' });
@@ -561,9 +565,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(rules.ideas.list(state, limit));
   });
   app.post('/api/ideas', async (c) => {
-    const { content } = await readBody(c, webInputs.idea);
-    const number = rules.ideas.create(content.text, content.links, { kind: 'owner' });
-    ok('create_idea', String(number));
+    const { content, request } = await readBody(c, webInputs.idea);
+    const { number, isNew } = rules.ideas.createOnce(content.text, content.links, request);
+    if (isNew) {
+      ok('create_idea', String(number));
+    }
     return c.json({ number }, 201);
   });
   app.get('/api/ideas/:number', (c) => c.json(rules.ideas.page(pathNumber(c))));
@@ -622,9 +628,10 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   /** The files of the items. */
   const addOwnFile = async (c: Context, idea: number | undefined): Promise<Response> => {
-    const { name } = readInput(webInputs.image, c.req.query());
+    const { name, request } = readInput(webInputs.ideaFile, c.req.query());
     const { body } = c.req.raw;
-    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, { kind: 'owner' });
+    const doer: Doer = { kind: 'owner' };
+    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, doer, request);
     return c.json(idea === undefined ? { number, file } : { file }, 201);
   };
   app.post('/api/ideas/files', async (c) => addOwnFile(c, undefined));

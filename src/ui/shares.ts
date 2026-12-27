@@ -1,14 +1,29 @@
 // What the phone shared and the server does not have yet. The worker adds a share, and the page
 // removes it after the save. Both use the storage of the browser.
 
+interface SharedFile {
+  /** With the same one, the server stores the file once, also after a lost answer. */
+  request: string;
+  file: File;
+}
+
 export interface Share {
   number: number;
+  /** New with each change, so that a page knows when another one changed the share. */
+  revision: string;
+  /** As the one of a file, for the item with this text. */
+  request: string;
   text: string;
   /** Without the files that the server has. */
-  files: File[];
+  files: SharedFile[];
   /** The item, when the server has a part of the share. */
   item?: number;
 }
+
+/** The share that a page has. Without a revision, the browser refused a change of the page. */
+export type KnownShare = Omit<Share, 'revision'> & { revision: string | undefined };
+
+export const newId = (): string => crypto.randomUUID();
 
 type MaybeShare = Share | undefined;
 
@@ -52,7 +67,13 @@ async function run<Result>(
 }
 
 export async function addShare(text: string, files: File[]): Promise<void> {
-  await run('readwrite', (store) => store.add({ text, files }));
+  const share: Omit<Share, 'number'> = {
+    revision: newId(),
+    request: newId(),
+    text,
+    files: files.map((file) => ({ request: newId(), file })),
+  };
+  await run('readwrite', (store) => store.add(share));
 }
 
 /** The oldest share, or none. */
@@ -61,32 +82,45 @@ export async function firstShare(): Promise<Share | undefined> {
   return share;
 }
 
-/**
- * Whether the browser still has the share as this page knows it. Another page can have saved or
- * cancelled it.
- */
-export async function hasShare({ number, item }: Share): Promise<boolean> {
-  const stored = await run('readonly', (store) => store.get(number) as IDBRequest<MaybeShare>);
-  return stored !== undefined && stored.item === item;
+const isSame = (known: KnownShare, stored: Share | undefined): boolean =>
+  known.revision === undefined || stored?.revision === known.revision;
+
+/** Whether no other page changed, saved or cancelled the share. */
+export async function isCurrent(known: KnownShare): Promise<boolean> {
+  return isSame(
+    known,
+    await run('readonly', (store) => store.get(known.number) as IDBRequest<MaybeShare>),
+  );
 }
 
-/** Changes a share, but not one that another page saved or cancelled. */
-export async function changeShare(
-  { number, item }: Share,
-  change: Partial<Omit<Share, 'number'>>,
-): Promise<void> {
+/** Runs a change of the share, when no other page changed it. Returns whether it did. */
+async function runOn(
+  known: KnownShare,
+  change: (store: IDBObjectStore, stored: Share) => void,
+): Promise<boolean> {
+  let isDone = false;
   await run('readwrite', (store) => {
-    const reading = store.get(number) as IDBRequest<MaybeShare>;
+    const reading = store.get(known.number) as IDBRequest<MaybeShare>;
     reading.onsuccess = () => {
-      const stored = reading.result;
-      if (stored !== undefined && stored.item === item) {
-        store.put({ ...stored, ...change });
+      if (reading.result !== undefined && isSame(known, reading.result)) {
+        change(store, reading.result);
+        isDone = true;
       }
     };
     return reading;
   });
+  return isDone;
 }
 
-export async function removeShare(number: number): Promise<void> {
-  await run('readwrite', (store) => store.delete(number));
+export async function changeShare(known: KnownShare, change: Partial<Share>): Promise<boolean> {
+  return runOn(known, (store, stored) => {
+    store.put({ ...stored, ...change });
+  });
+}
+
+/** A share that another page changed stays. */
+export async function removeShare(known: KnownShare): Promise<void> {
+  await runOn(known, (store) => {
+    store.delete(known.number);
+  });
 }

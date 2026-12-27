@@ -113,6 +113,14 @@ const FILES = `
     keys.name AS key_name, claim, at
   FROM idea_files LEFT JOIN keys ON keys.number = idea_files.key`;
 
+interface StoredFile {
+  /** The item. */
+  number: number;
+  file: number;
+  /** False for a request that came before. */
+  isNew: boolean;
+}
+
 /** The most files that an item has (SPEC.md, R-047). */
 const MOST_FILES = 20;
 type Annotation = Omit<ToolInput<'annotate_idea'>, 'request_id'>;
@@ -399,6 +407,29 @@ export class Ideas {
   }
 
   /**
+   * Adds an item for a request of the browser. A repeated request, after a lost answer, returns the
+   * item of the first one.
+   */
+  createOnce(
+    text: string,
+    links: TaskLink[],
+    request: string | undefined,
+  ): { number: number; isNew: boolean } {
+    return this.change(() => {
+      const made = this.db
+        .prepare<[string | null], number>('SELECT number FROM ideas WHERE request = ?')
+        .pluck()
+        .get(request ?? null);
+      if (made !== undefined) {
+        return { number: made, isNew: false };
+      }
+      const number = this.create(text, links, { kind: 'owner' });
+      this.db.prepare('UPDATE ideas SET request = ? WHERE number = ?').run(request ?? null, number);
+      return { number, isNew: true };
+    });
+  }
+
+  /**
    * Adds an item, or edits, archives or restores the one that `idea` names, all or nothing. The
    * inputs are checked already.
    */
@@ -479,8 +510,17 @@ export class Ideas {
     name: string,
     upload: NewFile,
     doer: Doer,
-  ): { number: number; file: number } {
-    const store = (at: string, keep: (file: number) => void): { number: number; file: number } => {
+    request?: string,
+  ): StoredFile {
+    const store = (at: string, keep: (file: number) => void): StoredFile => {
+      const made = this.db
+        .prepare<[string | null], { number: number; file: number }>(
+          'SELECT idea AS number, number AS file FROM idea_files WHERE request = ?',
+        )
+        .get(request ?? null);
+      if (made !== undefined) {
+        return { ...made, isNew: false };
+      }
       if (doer.kind === 'agent') {
         requireWorkingKey(this.db, doer.key);
       }
@@ -494,8 +534,9 @@ export class Ideas {
       const idea = number ?? this.insert('', '[]', doer, at);
       const { lastInsertRowid } = this.db
         .prepare(
-          `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, key, at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO idea_files (idea, name, type, size, width, height, preview, actor, key, at,
+             request)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           idea,
@@ -508,10 +549,11 @@ export class Ideas {
           doer.kind,
           keyOf(doer),
           at,
+          request ?? null,
         );
       const file = Number(lastInsertRowid);
       keep(file);
-      return { number: idea, file };
+      return { number: idea, file, isNew: true };
     };
     return this.files.store(
       upload,

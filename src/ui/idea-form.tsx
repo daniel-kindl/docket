@@ -2,20 +2,30 @@
 // browser until the server has it. Chosen files do not survive a reload.
 import { useMutation } from '@tanstack/react-query';
 import { createContext, useRef, useState, type JSX } from 'react';
-import { send, sendFile } from './api.ts';
+import { ApiError, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
 import { Field, FormEnd } from './parts.tsx';
-import { changeShare, hasShare, removeShare, type Share } from './shares.ts';
+import {
+  changeShare,
+  isCurrent,
+  newId,
+  removeShare,
+  type KnownShare,
+  type Share,
+} from './shares.ts';
 
 /** Opens the dialog from a page, so that the frame says what was saved. */
 export const AddIdeaContext = createContext<() => void>(() => undefined);
 
 const DRAFT = 'docket-idea';
+const CHANGED = 'This share changed in another window. Load the page again.';
 
 interface Chosen {
   key: number;
   file: File;
+  /** The ID of a file in a share. */
+  request?: string | undefined;
   /** Why the server refused it. */
   problem?: string | undefined;
 }
@@ -43,58 +53,75 @@ export function IdeaForm({
 }): JSX.Element {
   const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
   const [chosen, setChosen] = useState<Chosen[]>(() =>
-    (share?.files ?? []).map((file, index) => ({ key: index + 1, file })),
+    (share?.files ?? []).map((one, index) => ({ ...one, key: index + 1 })),
   );
   const [item, setItem] = useState(share?.item);
   const keyRef = useRef(share?.files.length ?? 0);
   /** The share as the browser has it. */
-  const shareRef = useRef(share);
+  const shareRef = useRef<KnownShare | undefined>(share);
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   /** The dialog knows first: the browser hides it a moment before the page takes the form out. */
   const isShown = (): boolean => formRef.current?.closest('dialog')?.open === true;
-  /** The browser did not store a change of the share, so only this form has it. */
-  const [isUnstored, setIsUnstored] = useState(false);
+  /** Why the browser does not have the share as the form shows it. */
+  const [storeProblem, setStoreProblem] = useState<string>();
 
-  const keepShare = async (change: Partial<Omit<Share, 'number'>>): Promise<void> => {
+  const keepShare = async (change: Partial<Omit<Share, 'number' | 'revision'>>): Promise<void> => {
     const before = shareRef.current;
-    if (before !== undefined) {
-      shareRef.current = { ...before, ...change };
-      await changeShare(before, change).catch(() => {
-        setIsUnstored(true);
-      });
+    if (before === undefined) {
+      return;
+    }
+    const revision = newId();
+    shareRef.current = { ...before, ...change, revision };
+    try {
+      if (!(await changeShare(before, { ...change, revision }))) {
+        setStoreProblem(CHANGED);
+      }
+    } catch {
+      // The next change and the save go on without what the browser has.
+      shareRef.current = { ...shareRef.current, revision: undefined };
+      setStoreProblem('The browser did not store this share. Save it before you leave.');
     }
   };
   const takeOut = async ({ key, file }: Chosen): Promise<void> => {
     setChosen((before) => before.filter((one) => one.key !== key));
-    await keepShare({ files: (shareRef.current?.files ?? []).filter((one) => one !== file) });
+    const files = shareRef.current?.files ?? [];
+    await keepShare({ files: files.filter((one) => one.file !== file) });
   };
+  /** From here on, the form takes no more files. */
   const endShare = async (): Promise<void> => {
-    if (shareRef.current !== undefined) {
-      const { number } = shareRef.current;
+    const ended = shareRef.current;
+    if (ended !== undefined) {
       shareRef.current = undefined;
-      await removeShare(number).catch(() => undefined);
+      try {
+        await removeShare(ended);
+      } catch {
+        shareRef.current = ended;
+        setStoreProblem('The browser did not remove this share. Try again.');
+      }
     }
   };
   const writeDraft = (text: string): void => {
     if (share === undefined) {
       localStorage.setItem(DRAFT, text);
     } else {
-      void keepShare({ text });
+      // With the ID of the earlier text, the server could return the item that has this one.
+      void keepShare({ text, request: newId() });
     }
   };
+  /** Leaves the form, but not while the browser still has a share of it. */
   const finish = (): void => {
     if (share === undefined) {
       close();
-    } else {
+    } else if (shareRef.current === undefined) {
       onShareDone();
     }
   };
 
   const save = async ({ text, files }: { text: string; files: Chosen[] }): Promise<boolean> => {
-    if (shareRef.current !== undefined && !(await hasShare(shareRef.current).catch(() => true))) {
-      throw new Error('This share changed in another window. Load the page again.');
+    if (shareRef.current !== undefined && !(await isCurrent(shareRef.current).catch(() => true))) {
+      throw new Error(CHANGED);
     }
     let number = item;
     const exists = async (made: number): Promise<void> => {
@@ -109,22 +136,27 @@ export function IdeaForm({
     };
     // Without a text, the first file makes the item.
     if (number === undefined && (text.trim() !== '' || files.length === 0)) {
-      const made = (await send('POST', '/api/ideas', { content: text })) as { number: number };
+      const input = { content: text, request: shareRef.current?.request };
+      const made = (await send('POST', '/api/ideas', input)) as { number: number };
       await exists(made.number);
     }
     const problems = new Map<number, string>();
     for (const one of files) {
-      const { key, file } = one;
+      const { key, file, request } = one;
       try {
         if (number === undefined) {
-          const made = (await sendFile('/api/ideas/files', file)) as { number: number };
+          const made = (await sendFile('/api/ideas/files', file, request)) as { number: number };
           await exists(made.number);
         } else {
-          await sendFile(`/api/ideas/${number}/files`, file);
+          await sendFile(`/api/ideas/${number}/files`, file, request);
         }
         await takeOut(one);
       } catch (refused) {
         problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
+        // The item can exist without an answer. The next file must not make another one.
+        if (number === undefined && refused instanceof ApiError && refused.status === 0) {
+          break;
+        }
       }
     }
     // The form shows the problems only after the save, so what it knows until then can be lost.
@@ -140,10 +172,6 @@ export function IdeaForm({
         }
       }
     }
-    // A file that came during the save waits for the next one, also after a reload.
-    if (problems.size === 0 && shareRef.current?.files.length === 0) {
-      await endShare();
-    }
     return problems.size === 0;
   };
   const { mutate, isPending, error } = useMutation({
@@ -152,6 +180,13 @@ export function IdeaForm({
       share === undefined
         ? save(input)
         : navigator.locks.request(`docket-share-${share.number}`, async () => save(input)),
+    // This runs when all pages are new, and until then the form takes files. One that came during
+    // the save waits for the next save, also after a reload.
+    onSuccess: async (isComplete) => {
+      if (isComplete && shareRef.current?.files.length === 0) {
+        await endShare();
+      }
+    },
     onError: ({ message }) => {
       if (!isShown()) {
         onRefused(`The idea was not saved. ${message}`);
@@ -159,17 +194,26 @@ export function IdeaForm({
     },
   });
   const addFiles = (files: File[]): void => {
+    if (share !== undefined && shareRef.current === undefined) {
+      return;
+    }
     isLateRef.current ||= isPending;
-    const added = files.map((file) => ({ key: ++keyRef.current, file }));
-    setChosen((before) => [...before, ...added]);
-    void keepShare({ files: [...(shareRef.current?.files ?? []), ...files] });
+    if (share === undefined) {
+      const added = files.map((file) => ({ key: ++keyRef.current, file }));
+      setChosen((before) => [...before, ...added]);
+    } else {
+      const added = files.map((file) => ({ request: newId(), file }));
+      const shown = added.map((one) => ({ ...one, key: ++keyRef.current }));
+      setChosen((before) => [...before, ...shown]);
+      void keepShare({ files: [...(shareRef.current?.files ?? []), ...added] });
+    }
   };
   const cancel = (): void => {
     // A save that runs still needs the share, and removes it when the server has all of it.
     if (share === undefined || isPending) {
       close();
     } else {
-      void endShare().then(onShareDone);
+      void endShare().then(finish);
     }
   };
   const problems = chosen.filter(({ problem }) => problem !== undefined);
@@ -255,9 +299,9 @@ export function IdeaForm({
           ))}
         </div>
       )}
-      {isUnstored && (
+      {storeProblem !== undefined && error === null && (
         <p className="danger" role="alert">
-          The browser did not store this share. Save it before you leave.
+          {storeProblem}
         </p>
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={cancel} />

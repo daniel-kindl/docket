@@ -1058,6 +1058,9 @@ const labelColumn = z.union([z.literal(''), label]);
 
 const IDEA_STATES = ['new', 'used', 'archived'] as const;
 
+/** A new ID for each new thing that the browser sends. The same one makes it only once. */
+const browserRequest = z.uuid().optional();
+
 export const webInputs = {
   idea: z.strictObject({
     content: z
@@ -1068,6 +1071,7 @@ export const webInputs = {
           .strictObject({ text: ideaText, links })
           .refine(({ text, links }) => text !== '' || links.length > 0, 'must not be empty'),
       ),
+    request: browserRequest,
   }),
   ideaEdit: z
     .strictObject({ version, text: ideaText.optional(), links: links.optional() })
@@ -1215,6 +1219,7 @@ export const webInputs = {
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
+  ideaFile: z.strictObject({ name: fileName, request: browserRequest }),
   ideaTag: z.strictObject({ tag: label }),
   // Local times, as the form has them. A field that is absent stays as it is.
   time: z
