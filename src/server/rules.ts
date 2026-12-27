@@ -1463,24 +1463,46 @@ export class Rules {
 
   // Boards, the roadmap and the calendar
 
-  /** The board of one project has its statuses as columns, the board of all has the categories. */
-  getBoard(key?: string): Board {
-    if (key === undefined) {
-      const where = `project NOT IN (${ARCHIVED_PROJECTS})`;
-      return { project: null, ...this.readBoard(undefined, { where, values: [] }) };
-    }
-    const { name, archived } = this.projects.page(key);
+  /** The board of one project or of all that are not archived, with the tasks of a filter. */
+  getBoard(key?: string, { group, ...filter }: BoardAddress = {}): Board {
+    const project = key === undefined ? null : this.projects.page(key);
+    const cards = join(
+      [
+        project === null
+          ? { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] }
+          : { where: 'tasks.project = ?', values: [project.key] },
+        filterCondition(this.db, filter, { now: this.now().toISOString(), days: this.days }),
+      ],
+      'AND',
+    );
+    const total = this.db
+      .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${cards.where}`)
+      .pluck()
+      .get(...cards.values);
     return {
-      project: { key, name, archived },
-      ...this.readBoard(key, { where: 'project = ?', values: [key] }),
+      project:
+        project === null
+          ? null
+          : { key: project.key, name: project.name, archived: project.archived },
+      ...this.readBoard(project === null ? 'all' : { projects: [project.key] }, group, cards),
+      total: total ?? 0,
     };
   }
 
-  /** The columns of a board: the statuses of one project, or else the categories. */
-  private readBoard(project: string | undefined, cards: Cards): Pick<Board, 'by' | 'columns'> {
-    const by = project === undefined ? 'category' : 'status';
-    const places = this.listPlaces(project);
-    return { by, columns: readColumns(this.db, this.now().toISOString(), places, by, cards) };
+  /** The columns: those of the group, the statuses of the only project, or the categories. */
+  private readBoard(
+    scope: ViewScope,
+    group: ViewGroup | null | undefined,
+    cards: Cards,
+  ): Pick<Board, 'by' | 'columns'> {
+    const now = this.now().toISOString();
+    if (group !== null && group !== undefined) {
+      return { by: group, columns: readGroups(this.db, now, group, scope, cards) };
+    }
+    const projects = scope !== 'all' && 'projects' in scope ? scope.projects : [];
+    const one = projects.length === 1 ? projects[0] : undefined;
+    const by = one === undefined ? 'category' : 'status';
+    return { by, columns: readColumns(this.db, now, this.listPlaces(one), by, cards) };
   }
 
   private listPlaces(project: string | undefined): Place[] {
@@ -1638,14 +1660,7 @@ export class Rules {
       return { ...page, layout, ...this.getCalendar(address, { scope: view.scope, selection }) };
     }
     const cards = { ...condition, order };
-    const { group, scope } = view;
-    if (group !== null) {
-      const columns = readGroups(this.db, this.now().toISOString(), group, scope, cards);
-      return { ...page, layout, by: group, columns };
-    }
-    const projects = scope !== 'all' && 'projects' in scope ? scope.projects : [];
-    const one = projects.length === 1 ? projects[0] : undefined;
-    return { ...page, layout, ...this.readBoard(one, cards) };
+    return { ...page, layout, ...this.readBoard(view.scope, view.group, cards) };
   }
 
   /**

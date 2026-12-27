@@ -520,9 +520,12 @@ export function createWeb(parts: Parts): Hono<Env> {
       archived_ideas_total: archived,
     });
   });
-  app.get('/api/board', (c) => c.json(rules.getBoard()));
+  app.get('/api/board', (c) => c.json(rules.getBoard(undefined, readInput(webInputs.board, c.req.query()))),
+  );
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
-  app.get('/api/projects/:key/board', (c) => c.json(rules.getBoard(c.req.param('key'))));
+  app.get('/api/projects/:key/board', (c) =>
+    c.json(rules.getBoard(c.req.param('key'), readInput(webInputs.board, c.req.query()))),
+  );
   app.get('/api/calendar', (c) =>
     c.json(rules.getCalendar(readInput(webInputs.calendar, c.req.query()))),
   );
