@@ -48,6 +48,8 @@ it.each([
   ['accents that are characters of their own', 'Pr\u030ci\u0301stav', 'pri', ['Pr\u030ci\u0301']],
   ['a word after a picture sign', '\u{1F6A2} ferry \u{1F6A2} ferry', 'fer', ['fer', 'fer']],
   ['words that a sign joins', 'Read tide-tables', 'tide-tab', ['tide', 'tab']],
+  ['only the parts that follow each other', "Don't touch the tides", "don't", ['Don', 't']],
+  ['no other start of a part', 'HARB-2 blocks Harbor 2027', 'harb-2 har', ['HARB', '2', 'Har']],
 ])('marks %s', async (_, title, query, parts) => {
   await owner.task('HARB', title);
   expect(await partsOf(query)).toEqual(parts);

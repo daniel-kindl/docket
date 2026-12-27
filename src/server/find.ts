@@ -60,9 +60,13 @@ const IDEAS_WITH_WORD = 'ideas.number IN (SELECT idea FROM idea_search WHERE ide
 const MILESTONES_WITH_WORD = `milestones.number IN (
   SELECT rowid FROM milestone_search WHERE milestone_search MATCH ?)`;
 
+/** The words between the spaces of a text. A word with a sign in it, such as don't, has parts. */
+const wordsOf = (text: string): string[] =>
+  text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
-  const words = text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const words = wordsOf(text);
   if (words.length === 0) {
     return { where: '0', values: [] };
   }
@@ -78,25 +82,46 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
 /** Small letters without their accents, as the index compares them. */
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Where the words of a title begin with a word of the query. */
-export function matchesIn(title: string, query: string | undefined): [number, number][] {
-  const starts = (query?.match(WORDS) ?? []).map(plain).filter((start) => start !== '');
-  return [...title.matchAll(WORDS)].flatMap(({ 0: word, index }): [number, number][] => {
-    const found = starts.filter((start) => plain(word).startsWith(start));
-    if (found.length === 0) {
-      return [];
+/** The end of the first letters of a word that are as long as this start of it. */
+function endOf(word: string, start: string): number {
+  let end = 0;
+  // A letter can be several characters, and an accent can be one of its own.
+  for (const letter of word.match(/\P{M}\p{M}*/gu) ?? []) {
+    if (plain(word.slice(0, end)).length >= start.length) {
+      break;
     }
-    const longest = Math.max(...found.map(({ length }) => length));
-    let end = 0;
-    // A letter can be several characters, and an accent can be one of its own.
-    for (const letter of word.match(/\P{M}\p{M}*/gu) ?? []) {
-      if (plain(word.slice(0, end)).length >= longest) {
-        break;
+    end += letter.length;
+  }
+  return end;
+}
+
+/**
+ * Where a title has the words of the query, as the index finds them: the parts of a word follow
+ * each other, and the last one can be the start of a longer word.
+ */
+export function matchesIn(title: string, query = ''): [number, number][] {
+  const words = [...title.matchAll(WORDS)].map(({ 0: word, index }) => ({
+    word,
+    index,
+    text: plain(word),
+    end: 0,
+  }));
+  for (const parts of wordsOf(query).map((word) => (word.match(WORDS) ?? []).map(plain))) {
+    for (let first = 0; first + parts.length <= words.length; first++) {
+      const found = words.slice(first, first + parts.length);
+      const isLast = (place: number): boolean => place === parts.length - 1;
+      if (
+        found.every(({ text }, place) =>
+          isLast(place) ? text.startsWith(parts[place] ?? '') : text === parts[place],
+        )
+      ) {
+        for (const [place, entry] of found.entries()) {
+          entry.end = Math.max(entry.end, endOf(entry.word, parts[place] ?? ''));
+        }
       }
-      end += letter.length;
     }
-    return [[index, index + end]];
-  });
+  }
+  return words.filter(({ end }) => end > 0).map(({ index, end }) => [index, index + end]);
 }
 
 /** The task that a text names by its ID, if it is one. */

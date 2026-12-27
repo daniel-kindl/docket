@@ -348,27 +348,35 @@ test('R-044: the search on a phone, through More, without a sideways scroll', as
   await page.keyboard.press('ArrowUp');
   await expect(results(page).last()).toBeInViewport({ ratio: 1 });
   await expect(input(page)).toBeInViewport({ ratio: 1 });
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await expectClean(page, `${scheme} dialog`);
-  }
-  await results(page).last().click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(7);
-  for (const width of [360, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await expectClean(page, `${scheme} ${width} page`);
-    }
-  }
-  await page.keyboard.press('Escape');
-  await page.goto(`${docket.origin}/board`);
-  await page.keyboard.press('/');
-  await input(page).fill('needle');
-  await expect(results(page)).toHaveCount(13);
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await expectClean(page, `${scheme} desktop dialog`);
-  }
+  // The cross at the end of the field is as large as a finger too.
+  const field = await input(page).boundingBox();
+  await page.mouse.click((field?.x ?? 0) + (field?.width ?? 0) - 40, (field?.y ?? 0) + 4);
+  await expect(input(page)).toHaveValue('');
 });
+
+for (const [width, scheme] of [
+  [360, 'light'],
+  [360, 'dark'],
+  [1280, 'light'],
+  [1280, 'dark'],
+] as const) {
+  test(`R-044: the search is accessible at ${width} px, ${scheme}`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    await owner.task('HARB', `needle ${'wide'.repeat(30)}`, '', { priority: 'urgent' });
+    expect((await owner.post('/api/ideas', { content: 'needle' })).status).toBe(201);
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await open(page, docket, '/board');
+    await page.keyboard.press('/');
+    await input(page).fill('needle');
+    await expect(results(page)).toHaveCount(3);
+    await expectClean(page, 'dialog');
+    await results(page).last().click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(1);
+    await expectClean(page, 'page');
+  });
+}
