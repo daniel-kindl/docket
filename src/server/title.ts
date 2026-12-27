@@ -44,17 +44,23 @@ const NAMED = new Map([
 
 interface Tag {
   name: string;
-  attributes: Map<string, string>;
+  /** Only a `meta` tag has them, because only the tag for the charset needs them. */
+  attributes: ReadonlyMap<string, string>;
   /** Where the content begins. */
   start: number;
   /** The content of an element with text only. Undefined without its end tag. */
   text: string | undefined;
 }
 
+const NO_ATTRIBUTES: ReadonlyMap<string, string> = new Map();
+
 const isSpace = (sign: string): boolean =>
   sign === ' ' || sign === '\n' || sign === '\t' || sign === '\r' || sign === '\f';
-const isLetter = (sign: string): boolean => /^[a-z]$/i.test(sign);
-const endsName = (sign: string): boolean => isSpace(sign) || sign === '/' || sign === '>';
+const isLetter = (sign: string): boolean =>
+  (sign >= 'a' && sign <= 'z') || (sign >= 'A' && sign <= 'Z');
+const endsName = (sign: string): boolean => sign === '>' || sign === '/' || isSpace(sign);
+const isInName = (sign: string): boolean => !endsName(sign);
+const isBetween = (sign: string): boolean => sign === '/' || isSpace(sign);
 
 function skip(page: string, from: number, isSkipped: (sign: string) => boolean): number {
   let at = from;
@@ -77,16 +83,16 @@ function readValue(page: string, from: number): [string, number] | undefined {
 
 /** The tag whose name begins at `from`. Undefined when it does not end. */
 function readTag(page: string, from: number): Omit<Tag, 'text'> | undefined {
-  let at = skip(page, from, (sign) => !endsName(sign));
+  let at = skip(page, from, isInName);
   const name = page.slice(from, at).toLowerCase();
-  const attributes = new Map<string, string>();
+  const attributes = name === 'meta' ? new Map<string, string>() : undefined;
   for (;;) {
-    at = skip(page, at, (sign) => isSpace(sign) || sign === '/');
+    at = skip(page, at, isBetween);
     if (at >= page.length) {
       return undefined;
     }
     if (page.charAt(at) === '>') {
-      return { name, attributes, start: at + 1 };
+      return { name, attributes: attributes ?? NO_ATTRIBUTES, start: at + 1 };
     }
     // The first sign belongs to the name, also when it is `=`.
     const end = skip(page, at + 1, (sign) => !endsName(sign) && sign !== '=');
@@ -100,8 +106,7 @@ function readTag(page: string, from: number): Omit<Tag, 'text'> | undefined {
       }
       [value, at] = read;
     }
-    // Only the tag for the charset needs its attributes.
-    if (name === 'meta' && !attributes.has(attribute)) {
+    if (attributes !== undefined && !attributes.has(attribute)) {
       attributes.set(attribute, value);
     }
   }
@@ -114,7 +119,7 @@ function endOfComment(page: string, from: number): number {
   return end === -1 ? -1 : end + mark.length;
 }
 
-/** The start tags of a page. It skips comments and the content of elements with text only. */
+/** The start tags `title` and `meta` of a page. It skips comments and the content of elements with text only. */
 function* startTags(page: string): Generator<Tag> {
   let at = page.indexOf('<');
   while (at !== -1) {
@@ -135,7 +140,9 @@ function* startTags(page: string): Generator<Tag> {
           text = found === null ? undefined : page.slice(tag.start, found.index);
           after = found?.index ?? -1;
         }
-        yield { ...tag, text };
+        if (tag.name === 'title' || tag.name === 'meta') {
+          yield { ...tag, text };
+        }
         // Nothing after this tag is a tag.
         if (tag.name === 'plaintext') {
           return;
