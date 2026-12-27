@@ -205,11 +205,7 @@ const PLAIN: Components = {
 export function PlainText({ text }: { text: string }): JSX.Element | null {
   return text === '' ? null : (
     <span className="excerpt muted">
-      <ReactMarkdown
-        components={PLAIN}
-        allowedElements={['a', 'img']}
-        unwrapDisallowed
-      >
+      <ReactMarkdown components={PLAIN} allowedElements={['a', 'img']} unwrapDisallowed>
         {withoutHidden(withoutBlock(text))}
       </ReactMarkdown>
     </span>
