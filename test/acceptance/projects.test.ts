@@ -256,7 +256,7 @@ describe('AC-001 in part: workspaces and projects', () => {
     await ok(patch('/api/projects/BB', { archived: true }));
     await ok(remove('/api/projects/CC'));
     // An archived project keeps its color, and that of a deleted one is free.
-    await saveProject({ key: 'JJ', name: 'Project JJ' });
+    await saveProject({ key: 'JJ', workspace: 1, name: 'Project JJ' });
     expect(await colors()).toMatchObject({ DD: 4, JJ: 3 });
   });
 

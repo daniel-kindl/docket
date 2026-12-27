@@ -25,7 +25,8 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/keys'];
   for (const [index, path] of paths.entries()) {
     await page.goto(docket.origin + path);
-    await expect(page.getByRole('button', { name: 'New task' })).toBeVisible();
+    const add = page.getByRole('navigation').getByRole('button', { name: 'New task' });
+    await expect(add).toBeVisible();
     await expect(page.locator('main h1').first()).toBeVisible();
     await page.keyboard.press('Alt+n');
     const dialog = page.getByRole('dialog', { name: 'New task' });
