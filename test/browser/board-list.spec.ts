@@ -215,3 +215,43 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('a long name of a status stays in its line on the phone', async ({ page, docket, owner }) => {
+  const name = 'W'.repeat(50);
+  for (const category of ['backlog', 'ready']) {
+    const answer = await owner.post('/api/projects/HARB/statuses', { category, name });
+    expect(answer.status, answer.text).toBe(201);
+  }
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of ['/projects/HARB/board?layout=list', '/projects/HARB/board']) {
+    await open(page, docket, path);
+    const headings = main(page).getByRole('region', { name }).getByRole('heading');
+    await expect(headings).toHaveCount(2);
+    for (const heading of await headings.all()) {
+      const wide = await heading.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const section = element.closest('section')?.getBoundingClientRect();
+        return range.getBoundingClientRect().right - (section?.right ?? 0);
+      });
+      expect(wide, path).toBeLessThanOrEqual(0);
+    }
+    const overflow = await main(page).evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(overflow, path).toBe(0);
+  }
+  // The name does not cover the icon.
+  const fold = page.getByRole('button', { name: `Unfold ${name}` });
+  const icon = await fold.locator('svg').boundingBox();
+  const text = await main(page)
+    .getByRole('region', { name })
+    .filter({ has: fold })
+    .getByRole('heading')
+    .evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+  expect(text).toBeLessThanOrEqual(icon?.x ?? 0);
+});
