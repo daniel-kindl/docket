@@ -166,7 +166,7 @@ test('the owner changes the selected tasks, also a range over two groups', async
 });
 
 for (const scheme of ['light', 'dark'] as const) {
-  for (const width of [360, 900, 1280]) {
+  for (const width of [360, 801, 1001, 1280]) {
     test(`AC-044 in part: the list is accessible at ${width} px in ${scheme}`, async ({
       page,
       docket,
@@ -200,6 +200,9 @@ for (const scheme of ['light', 'dark'] as const) {
           ),
         );
         expect(overflow, path).toEqual([0, 0]);
+        // The other fields leave room for the title.
+        const title = main(page).getByRole('link', { name: 'Pick a map' });
+        expect((await title.boundingBox())?.width).toBeGreaterThan(100);
         if (width === 360) {
           for (const control of await main(page).locator('a, button, label').all()) {
             const { width: wide = 0, height = 0 } = (await control.boundingBox()) ?? {};
