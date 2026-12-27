@@ -330,7 +330,7 @@ for (const scheme of ['light', 'dark'] as const) {
           .analyze();
         expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
         const sideways = await page.evaluate(() =>
-          [document.documentElement, ...document.querySelectorAll('dialog[open]')].some(
+          [document.documentElement, ...document.querySelectorAll('main, dialog[open]')].some(
             (node) => node.scrollWidth > node.clientWidth,
           ),
         );

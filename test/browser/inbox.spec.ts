@@ -142,6 +142,12 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       link: '/tasks/HARB-1',
     },
     {
+      question: 'Ship [this build][build]?\n\n[build]: https://example.org/a "after the audit"',
+      headline: 'Ship this build (after the audit)?',
+      rest: [],
+      link: 'https://example.org/a',
+    },
+    {
       question:
         'Ship [this build][build]?\n\n```\n[build]: https://example.org/wrong\n```\n\n[build]: https://example.org/release',
       headline: 'Ship this build?',

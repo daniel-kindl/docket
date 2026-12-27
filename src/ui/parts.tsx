@@ -96,12 +96,24 @@ export function OutsideLink({
   );
 }
 
+/** A browser shows the title of a link only under a mouse. */
+const titleText = (title: string | undefined): string =>
+  title === undefined || title === '' ? '' : ` (${title})`;
+
 const MARKDOWN: Components = {
-  a: ({ href, children }) => <OutsideLink href={href}>{children}</OutsideLink>,
-  img: ({ src, alt }) => (
-    <OutsideLink href={typeof src === 'string' ? src : undefined}>
-      {alt === undefined || alt === '' ? 'Image' : alt}
-    </OutsideLink>
+  a: ({ href, title, children }) => (
+    <>
+      <OutsideLink href={href}>{children}</OutsideLink>
+      {titleText(title)}
+    </>
+  ),
+  img: ({ src, alt, title }) => (
+    <>
+      <OutsideLink href={typeof src === 'string' ? src : undefined}>
+        {alt === undefined || alt === '' ? 'Image' : alt}
+      </OutsideLink>
+      {titleText(title)}
+    </>
   ),
   // The page has its own headings above this text.
   h1: ({ children }) => <h4>{children}</h4>,
@@ -133,7 +145,8 @@ export const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 
   allNodes(nodes).filter((node) => node.type === 'definition');
 
 /** A web address, or a page of Docket. */
-const ADDRESS = /^(?:https?:|mailto:|\/(?:tasks|dump|projects|views)\/)/i;
+const ADDRESS =
+  /^(?:https?:|mailto:|\/(?:tasks|waiting|board|roadmap|calendar|views|search|dump|projects|time|keys)(?:[/?#]|$))/i;
 
 /**
  * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.
@@ -173,13 +186,28 @@ export function Inline({
   );
 }
 
+const PLAIN: Components = {
+  a: ({ title, children }) => (
+    <>
+      {children}
+      {titleText(title)}
+    </>
+  ),
+  img: ({ alt, title }) => (
+    <>
+      {alt === undefined || alt === '' ? 'Image' : alt}
+      {titleText(title)}
+    </>
+  ),
+};
+
 /** The first words of a Markdown text without its marks, for a list. */
 export function PlainText({ text }: { text: string }): JSX.Element | null {
   return text === '' ? null : (
     <span className="excerpt muted">
       <ReactMarkdown
-        components={{ img: ({ alt }) => <>{alt === undefined || alt === '' ? 'Image' : alt}</> }}
-        allowedElements={['img']}
+        components={PLAIN}
+        allowedElements={['a', 'img']}
         unwrapDisallowed
       >
         {withoutHidden(withoutBlock(text))}
