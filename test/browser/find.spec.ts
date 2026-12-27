@@ -238,6 +238,59 @@ test('R-044: the keyboard selects a result and opens it', async ({ page, docket,
   await expect(button).toBeFocused();
 });
 
+test('a found milestone gets the focus also on the open page of its project', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 30; count++) {
+    const goal = { name: `Goal ${count}x`, horizon: 'now' };
+    expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
+  }
+  await open(page, docket, '/projects/HARB');
+  const row = page.locator('#milestone-30');
+  await expect(row).toBeAttached();
+  // The second time, the address is already the one of the row.
+  for (const time of ['first', 'second']) {
+    await page.getByRole('main').evaluate((main) => {
+      main.scrollTo(0, 0);
+    });
+    await expect(row, time).not.toBeInViewport();
+    await page.getByRole('navigation').getByRole('button', { name: 'Search' }).click();
+    await input(page).fill('goal 30x');
+    await results(page).first().click();
+    await expect(row, time).toBeFocused();
+    await expect(row, time).toBeInViewport();
+  }
+});
+
+test('the list of the text before has no selection, and Enter follows the text', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (const name of ['alpha one', 'alpha two', 'beta']) {
+    await owner.task('HARB', name);
+  }
+  await open(page, docket, '/board');
+  await page.keyboard.press('/');
+  await input(page).fill('alpha');
+  await expect(results(page)).toHaveCount(3);
+  const late = Promise.withResolvers<undefined>();
+  await page.route('**/api/find?query=beta*', async (route) => {
+    await late.promise;
+    await route.continue();
+  });
+  await input(page).fill('beta');
+  await page.keyboard.press('ArrowDown');
+  await expect(results(page)).toHaveCount(3);
+  await expect(dialog(page).getByRole('option', { selected: true })).toHaveCount(0);
+  await expect(input(page)).not.toHaveAttribute('aria-activedescendant');
+  await page.keyboard.press('Enter');
+  late.resolve(undefined);
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-3`);
+});
+
 test('AC-043: Enter in the dialog opens the task of an ID, also at once', async ({
   page,
   docket,

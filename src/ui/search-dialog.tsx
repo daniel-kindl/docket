@@ -106,7 +106,7 @@ function Search({ close }: { close: () => void }): JSX.Element {
       window.clearTimeout(timer);
     };
   }, [text]);
-  const { data, error } = useQuery({
+  const { data, error, isPlaceholderData } = useQuery({
     ...queries.find(query, FIRST),
     enabled: query !== '',
     // The list of the text before stays until the new one is there.
@@ -115,8 +115,10 @@ function Search({ close }: { close: () => void }): JSX.Element {
   const isShown = query !== '' && text.trim() !== '';
   const groups = isShown && data !== undefined ? groupsOf(query, data) : [];
   const results = groups.flatMap((group) => group.results);
+  // The list of the text before has no selection, because Enter follows the text.
+  const isCurrent = text.trim() === query && !isPlaceholderData;
   // A live change can make the list shorter.
-  const current = Math.min(selected, results.length - 1);
+  const current = isCurrent ? Math.min(selected, results.length - 1) : -1;
 
   const select = (next: number): void => {
     const index = (next + results.length) % results.length;
@@ -135,7 +137,7 @@ function Search({ close }: { close: () => void }): JSX.Element {
     if (asked === '') {
       return;
     }
-    if (asked === query && current > 0) {
+    if (current > 0) {
       go(results[current]?.href ?? pageOf(asked));
       return;
     }
@@ -164,7 +166,7 @@ function Search({ close }: { close: () => void }): JSX.Element {
           aria-label="Search"
           aria-expanded={results.length > 0}
           aria-controls={listId}
-          aria-activedescendant={results.length > 0 ? `${listId}-${current}` : undefined}
+          aria-activedescendant={current >= 0 ? `${listId}-${current}` : undefined}
           autoComplete="off"
           maxLength={200}
           value={text}
@@ -175,7 +177,9 @@ function Search({ close }: { close: () => void }): JSX.Element {
             const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
             if (step !== undefined && results.length > 0) {
               event.preventDefault();
-              select(current + step);
+              if (isCurrent) {
+                select(current + step);
+              }
             }
           }}
         />
