@@ -42,6 +42,8 @@ interface Row {
   first_file: string | null;
   /** The title of the page of the first link. */
   first_title: string | null;
+  /** The first image that has a preview. */
+  image: number | null;
 }
 
 interface FileRow extends Omit<IdeaFile, 'by' | 'preview'> {
@@ -62,6 +64,8 @@ const IDEAS = `
     (SELECT count(*) FROM idea_files WHERE idea = ideas.number) AS files,
     (SELECT name FROM idea_files WHERE idea = ideas.number ORDER BY idea_files.number LIMIT 1)
       AS first_file,
+    (SELECT number FROM idea_files WHERE idea = ideas.number AND preview = 1
+      ORDER BY idea_files.number LIMIT 1) AS image,
     (SELECT title FROM idea_titles
       WHERE idea = ideas.number AND url = ideas.links ->> '$[0].url') AS first_title
   FROM ideas LEFT JOIN keys ON keys.number = ideas.key`;
@@ -190,6 +194,32 @@ function titleOf(row: Row): string {
   return line === '' ? cutTitle(row.first_file ?? '') : line;
 }
 
+/** How much of a text a row of the list has. */
+const EXCERPT_LENGTH = 300;
+
+/**
+ * The text below the title. The line that is the title is left out only when the title has all of
+ * it, and when it is no part of the Markdown of the next line, such as the head of a table.
+ */
+function bodyOf(text: string, title: string): string {
+  const start = text.replace(/^\s*\n/, '');
+  const end = `${start}\n`.indexOf('\n');
+  const line = start.slice(0, end).trimEnd();
+  const isTitle = /^\S/.test(line) && line.replace(/^#{1,6}\s+/, '') === title;
+  const rest = start.slice(end + 1);
+  const isAlone = !/^\s*[-=|:][-=|:\s]*(?:\n|$)/.test(rest);
+  return isTitle && isAlone && !line.startsWith('[') ? rest.replace(/^(?:\s*\n)+/, '') : text;
+}
+
+/** What a row shows below the title: the start of the text, else the address of the first link. */
+function excerptOf(row: Row, title: string): string {
+  const body = bodyOf(row.text, title)
+    .slice(0, EXCERPT_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '');
+  const address = readLinks(row.links)[0]?.url.replace(/^https?:\/\//i, '') ?? '';
+  return body === '' && address !== title ? address : body;
+}
+
 const toFile = ({ actor, key_name, claim, preview, ...file }: FileRow): IdeaFile => ({
   ...file,
   preview: preview === 1,
@@ -214,9 +244,13 @@ export class Ideas {
   }
 
   private toListed(row: Row): IdeaRow {
+    const line = titleOf(row);
     return {
       number: row.number,
-      line: titleOf(row),
+      line,
+      excerpt: excerptOf(row, line),
+      image: row.image,
+      links: readLinks(row.links).length,
       state: row.state,
       created_by: toActor(row),
       created_at: row.created_at,
@@ -361,6 +395,7 @@ export class Ideas {
 
   page(number: number): IdeaPage {
     const row = this.find(number);
+    const title = titleOf(row);
     const links = withTitles(this.db, number, readLinks(row.links));
     return {
       number,
@@ -378,7 +413,8 @@ export class Ideas {
       projects: this.listProjects(number),
       ideas: this.listIdeas(number),
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
-      suggested_title: titleOf(row),
+      suggested_title: title,
+      body: bodyOf(row.text, title),
     };
   }
 

@@ -1,5 +1,6 @@
 // Files that the owner chooses, pastes or drops.
 import type { JSX } from 'react';
+import { Icon } from './icons.tsx';
 
 export function AddFiles({
   onFiles,
@@ -9,8 +10,11 @@ export function AddFiles({
   disabled?: boolean;
 }): JSX.Element {
   return (
-    <label className="button file">
-      Add files
+    <label className="drop file">
+      <Icon name="link" />
+      <span>
+        Paste, drop or <u>choose files</u>
+      </span>
       <input
         type="file"
         multiple

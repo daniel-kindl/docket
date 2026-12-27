@@ -340,7 +340,7 @@ export type MenuItem = { label: string; isPhoneOnly?: boolean; isLast?: boolean 
 );
 
 /** What the owner needs less often. Escape or a click elsewhere closes it. */
-function MoreActions({ items }: { items: MenuItem[] }): JSX.Element {
+export function MoreActions({ items }: { items: MenuItem[] }): JSX.Element {
   const areaRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);

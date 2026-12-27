@@ -193,12 +193,12 @@ test('chosen files show, can be taken out, and are saved with the text at once',
   const dialog = await openDialog(page);
   await dialog.getByLabel('Idea').fill('Two papers');
   await dialog
-    .getByLabel('Add files')
+    .getByLabel('choose files')
     .setInputFiles([
       upload('one.txt', Buffer.alloc(1_500, 'a')),
       upload('no.txt', Buffer.from('no')),
     ]);
-  await dialog.getByLabel('Add files').setInputFiles([upload('two.txt', Buffer.from('two'))]);
+  await dialog.getByLabel('choose files').setInputFiles([upload('two.txt', Buffer.from('two'))]);
   await expect(chosen(page)).toHaveCount(3);
   await expect(chosen(page).first()).toContainText('one.txt');
   await expect(chosen(page).first()).toContainText('1.5 kB');
@@ -228,7 +228,7 @@ for (const text of ['With a text', '']) {
     const dialog = await openDialog(page);
     await dialog.getByLabel('Idea').fill(text);
     await dialog
-      .getByLabel('Add files')
+      .getByLabel('choose files')
       .setInputFiles([upload('empty.txt', Buffer.alloc(0)), upload('full.txt', PDF)]);
     const sent: string[] = [];
     page.on('request', (request) => {
@@ -384,8 +384,8 @@ for (const [colorScheme, width] of [
     await expectClean('list');
     // The phone has no shortcut in its bar.
     const dialog = await openDialog(page);
-    await dialog.getByLabel('Add files').setInputFiles([upload(long, PDF)]);
-    await dialog.getByLabel('Add files').setInputFiles([upload('empty.txt', Buffer.alloc(0))]);
+    await dialog.getByLabel('choose files').setInputFiles([upload(long, PDF)]);
+    await dialog.getByLabel('choose files').setInputFiles([upload('empty.txt', Buffer.alloc(0))]);
     await expectClean('dialog');
     await save(page);
     await expect(dialog.getByRole('alert')).toContainText('empty.txt');

@@ -52,7 +52,15 @@ const main = (page: Page): Locator => page.getByRole('main');
 const sidebar = (page: Page): Locator => page.getByRole('navigation');
 const rows = (page: Page): Locator => main(page).locator('[data-idea]');
 const dialogOf = (page: Page, name: string): Locator => page.getByRole('dialog', { name });
+const chip = (page: Page, name: string): Locator =>
+  main(page).getByRole('group', { name: 'State' }).getByRole('link', { name, exact: true });
 const saved = (page: Page): Locator => sidebar(page).getByRole('status');
+
+/** Opens an entry of the menu of an item. */
+async function choose(page: Page, name: string): Promise<void> {
+  await main(page).getByRole('button', { name: 'More actions' }).click();
+  await main(page).getByRole('button', { name, exact: true }).click();
+}
 
 async function add(owner: Owner, content: string): Promise<void> {
   const answer = await owner.post('/api/ideas', { content });
@@ -98,8 +106,8 @@ test('AC-045: the owner adds an item from two pages, with the button and the sho
   await expect(page).toHaveURL(`${docket.origin}/keys`);
   await saved(page).getByRole('link', { name: 'Idea 2 saved' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump/2`);
-  await expect(page.getByRole('heading', { name: 'Idea 2' })).toBeVisible();
-  await expect(main(page)).toContainText('From the keys page');
+  await expect(page.getByRole('heading', { name: 'From the keys page', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Idea 2' })).toBeVisible();
 });
 
 test('an error of the server keeps the dialog and its text', async ({ page, docket, owner }) => {
@@ -161,39 +169,39 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
   await expect(rows(page)).toHaveCount(50);
   await expect(rows(page).first()).toContainText('Item 52');
-  await expect(rows(page).first()).toContainText('New');
+  await expect(rows(page).first()).not.toContainText('Used');
   await expect(rows(page).first()).toContainText('You');
   await expect(rows(page).first()).toContainText('0 min');
-  await expect(rows(page).first()).not.toContainText('Second line');
+  await expect(rows(page).first()).toContainText('Second line');
   await main(page).getByRole('button', { name: 'Show more' }).click();
   await expect(rows(page)).toHaveCount(51);
   await expect(main(page).getByRole('button', { name: 'Show more' })).toHaveCount(0);
 
-  const state = main(page).getByLabel('State');
-  await state.selectOption({ label: 'Used' });
+  await expect(rows(page).last()).toContainText('Used');
+  await chip(page, 'Used').click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=used`);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Item 2');
-  await state.selectOption({ label: 'Archived' });
+  await chip(page, 'Archived').click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Item 1');
   await page.reload();
-  await expect(state).toHaveValue('archived');
+  await expect(chip(page, 'Archived')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page)).toHaveCount(1);
-  await state.selectOption({ label: 'New' });
+  await chip(page, 'New').click();
   await expect(rows(page).first()).toContainText('Item 52');
-  await state.selectOption({ label: 'New and used' });
+  await chip(page, 'New and used').click();
   await expect(page).toHaveURL(`${docket.origin}/dump`);
 
   // A change from another page shows without a reload.
   await add(owner, 'Added elsewhere');
   await expect(rows(page).first()).toContainText('Added elsewhere');
-  await main(page).getByRole('button', { name: 'Add idea' }).click();
+  await main(page).getByRole('button', { name: 'Text, link or file' }).click();
   await dialogOf(page, 'Add idea').getByLabel('Idea').fill('Added here');
   await dialogOf(page, 'Add idea').getByRole('button', { name: 'Save' }).click();
   await expect(rows(page).first()).toContainText('Added here');
   await rows(page).first().click();
-  await expect(page.getByRole('heading', { name: 'Idea 54' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Added here', level: 1 })).toBeVisible();
 });
 
 test('the owner edits, archives, restores and deletes an item', async ({ page, docket, owner }) => {
@@ -202,7 +210,7 @@ test('the owner edits, archives, restores and deletes an item', async ({ page, d
   await expect(main(page).locator('strong')).toHaveText('text');
   await expect(main(page).getByRole('link', { name: 'https://example.com/one' })).toBeVisible();
 
-  await main(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await choose(page, 'Edit');
   const edit = dialogOf(page, 'Edit Idea 1');
   await edit.getByLabel('Text').fill('New text');
   await edit.getByRole('button', { name: 'Add link' }).click();
@@ -212,21 +220,22 @@ test('the owner edits, archives, restores and deletes an item', async ({ page, d
   await expect(edit).toBeHidden();
   await expect(main(page)).toContainText('New text');
   await expect(main(page).getByRole('link', { name: 'Second page' })).toBeVisible();
-  await expect(main(page).getByRole('heading', { name: 'Earlier versions' })).toBeVisible();
+  await choose(page, 'Earlier versions');
   await main(page).getByText('Version 1').click();
   await expect(main(page)).toContainText('Old **text**');
+  await dialogOf(page, 'Earlier versions').getByRole('button', { name: 'Close' }).click();
 
   await main(page).getByRole('button', { name: 'Archive' }).click();
   await expect(main(page)).toContainText('Archived');
   await main(page).getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
 
-  await main(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await choose(page, 'Delete');
   const remove = dialogOf(page, 'Delete Idea 1');
   await remove.getByRole('button', { name: 'Back' }).click();
   await expect(remove).toBeHidden();
   expect((await owner.get('/api/ideas/1')).status).toBe(200);
-  await main(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await choose(page, 'Delete');
   await remove.getByRole('button', { name: 'Delete idea' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump`);
   await expect(rows(page)).toHaveCount(0);
@@ -241,7 +250,7 @@ test('a conflict of an edit shows the current text and keeps the own one', async
 }) => {
   await add(owner, 'Base');
   await open(page, docket, '/dump/1');
-  await main(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await choose(page, 'Edit');
   const edit = dialogOf(page, 'Edit Idea 1');
   await edit.getByLabel('Text').fill('Mine');
   await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'Theirs' });
@@ -277,7 +286,8 @@ test('AC-049: the owner makes a task and follows the link both ways', async ({
   const ideas = page.locator('.rail dl > div', { hasText: 'Ideas' });
   await expect(ideas).toBeVisible();
   await ideas.getByRole('link', { name: 'Idea 1' }).click();
-  await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paint the sign', level: 1 })).toBeVisible();
+  await expect(main(page)).toContainText('It is grey.');
 });
 
 test('AC-057 in part: text and links of an item run no script and load nothing', async ({
@@ -311,7 +321,7 @@ test('AC-057 in part: text and links of an item run no script and load nothing',
   await open(page, docket, '/dump');
   await expect(rows(page)).toHaveCount(1);
   await rows(page).click();
-  await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Idea 1' })).toBeVisible();
   await expect(
     main(page).getByRole('link', { name: '<img src=x onerror=alert(5)>' }),
   ).toBeVisible();
@@ -343,15 +353,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(rows(page)).toHaveCount(1);
       await expectClean(page, name('list'));
       await page.goto(`${docket.origin}/dump/1`);
-      await expect(page.getByRole('heading', { name: 'Idea 1' })).toBeVisible();
-      await main(page).getByText('Version 1').click();
+      await expect(page.getByRole('region', { name: 'Idea 1' })).toBeVisible();
       await expectClean(page, name('item'));
+      await choose(page, 'Earlier versions');
+      await main(page).getByText('Version 1').click();
+      await expectClean(page, name('versions'));
+      await page.keyboard.press('Escape');
       for (const [button, title] of [
         ['Make a task', 'Make a task'],
         ['Edit', 'Edit Idea 1'],
         ['Delete', 'Delete Idea 1'],
       ] as const) {
-        await main(page).getByRole('button', { name: button, exact: true }).click();
+        if (button === 'Make a task') {
+          await main(page).getByRole('button', { name: button }).click();
+        } else {
+          await choose(page, button);
+        }
         await expect(dialogOf(page, title)).toBeVisible();
         await expectClean(page, name(title));
         await page.keyboard.press('Escape');
@@ -363,7 +380,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(main(page).getByRole('link', { name: 'Idea 1' })).toBeVisible();
       await expectClean(page, name('task'));
       await page.goto(`${docket.origin}/dump`);
-      await main(page).getByRole('button', { name: 'Add idea' }).click();
+      await main(page).getByRole('button', { name: 'Text, link or file' }).click();
       await expect(dialogOf(page, 'Add idea')).toBeVisible();
       await expectClean(page, name('add'));
       await page.keyboard.press('Escape');

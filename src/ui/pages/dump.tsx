@@ -1,84 +1,177 @@
-// The list of the Dump (SPEC.md, R-048). The address keeps the state, and the server selects.
+// The Dump (SPEC.md, R-048): its items, and beside them the one that the owner reads. The address
+// keeps the state, and the server selects.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { use, useState, type JSX } from 'react';
-import { useLocation, useSearch } from 'wouter';
-import { queries } from '../api.ts';
-import { IDEA_STATE_NAMES } from '../format.ts';
+import { Link, useSearch } from 'wouter';
+import type { IdeaRow } from '../../shared/schemas.ts';
+import { leave, queries } from '../api.ts';
+import { formatMinutes, IDEA_STATE_NAMES } from '../format.ts';
+import '../head.css';
 import { AddIdeaContext } from '../idea-form.tsx';
-import { IdeaRows } from '../idea-rows.tsx';
-import { Pending } from '../parts.tsx';
+import { Icon } from '../icons.tsx';
+import { useIsPhone } from '../nav.tsx';
+import { ActorLabel, Pending, PlainText } from '../parts.tsx';
+import { IdeaSheet } from './idea.tsx';
 
 /** One page of the list, and as many as the server gives at most. */
 const PAGE = 50;
 const MOST = 1_000;
 
-function List({ state }: { state: string | null }): JSX.Element {
+const withState = (path: string, state: string | null): string =>
+  state === null ? path : `${path}?${new URLSearchParams({ state }).toString()}`;
+
+/** The first picture of an item, else a sign for a link or a text. */
+function Thumbnail({ image, links }: Pick<IdeaRow, 'image' | 'links'>): JSX.Element {
+  return (
+    <span className="thumbnail">
+      {image === null ? (
+        <Icon name={links > 0 ? 'link' : 'dump'} />
+      ) : (
+        <img src={`/api/ideas/files/${image}/preview`} alt="" loading="lazy" />
+      )}
+    </span>
+  );
+}
+
+function Row({
+  idea: { number, line, excerpt, image, links, state, created_by, minutes, files },
+  href,
+  isCurrent,
+}: {
+  idea: IdeaRow;
+  href: string;
+  isCurrent: boolean;
+}): JSX.Element {
+  return (
+    <Link
+      href={href}
+      className="item waits"
+      aria-current={isCurrent ? 'true' : undefined}
+      data-idea={number}
+    >
+      <Thumbnail image={image} links={links} />
+      <span className="gist">
+        <span className="meta">
+          <ActorLabel actor={created_by} />
+          {state === 'used' && <span className="strong">{IDEA_STATE_NAMES[state]}</span>}
+          {files > 0 && <span>{files === 1 ? '1 file' : `${files} files`}</span>}
+          <span className="end">{formatMinutes(minutes)}</span>
+        </span>
+        <span className="strong">{line === '' ? `Idea ${number}` : line}</span>
+        <PlainText text={excerpt} />
+      </span>
+    </Link>
+  );
+}
+
+function Empty({ state }: { state: string | null }): JSX.Element {
+  const addIdea = use(AddIdeaContext);
+  return (
+    <div className="decision clear">
+      <h2 className="title">{state === null ? 'The Dump is empty' : 'No ideas'}</h2>
+      {state === null && (
+        <button type="button" className="button main" onClick={addIdea}>
+          Add idea
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Ideas({ state, opened }: { state: string | null; opened?: string }): JSX.Element {
   const [limit, setLimit] = useState(PAGE);
+  const [shown, setShown] = useState<string>();
+  const isPhone = useIsPhone();
   const { data, error } = useQuery({
     ...queries.ideas(state, limit),
     // The list of before stays until the longer one is there.
     placeholderData: keepPreviousData,
   });
+  // A new item comes first, but it must not replace what the owner reads. On the phone, no item is
+  // open while the list is on the page.
+  const first = data?.ideas[0]?.number;
+  const read = opened ?? shown ?? first?.toString();
+  if (read !== shown && read !== undefined) {
+    setShown(read);
+  }
+  const current = isPhone ? opened : read;
+  const back = withState('/dump', state);
   return (
     <>
-      {(data === undefined || error !== null) && <Pending error={error} />}
-      {data !== undefined && (
-        <>
-          <p className="total muted">{data.total === 1 ? '1 item' : `${data.total} items`}</p>
-          <IdeaRows ideas={data.ideas} />
-          {data.ideas.length < data.total && limit < MOST && (
-            <div className="show-more">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setLimit(Math.min(limit + PAGE, MOST));
-                }}
-              >
-                Show more
-              </button>
-            </div>
-          )}
-        </>
+      <div className="queue">
+        {(data === undefined || error !== null) && <Pending error={error} />}
+        {data !== undefined && data.ideas.length > 0 && (
+          <ul aria-label="Ideas">
+            {data.ideas.map((idea) => (
+              <li key={idea.number}>
+                <Row
+                  idea={idea}
+                  href={withState(`/dump/${idea.number}`, state)}
+                  isCurrent={idea.number.toString() === current}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {data !== undefined && data.ideas.length < data.total && limit < MOST && (
+          <div className="show-more">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setLimit(Math.min(limit + PAGE, MOST));
+              }}
+            >
+              Show more
+            </button>
+          </div>
+        )}
+      </div>
+      {current !== undefined && (
+        <IdeaSheet
+          key={current}
+          number={current}
+          isOpened={opened !== undefined}
+          back={back}
+          onDeleted={() => {
+            setShown(undefined);
+            leave(`/dump/${current}`, back);
+          }}
+        />
       )}
+      {current === undefined && data?.ideas.length === 0 && <Empty state={state} />}
     </>
   );
 }
 
-export function DumpPage(): JSX.Element {
-  const [, navigate] = useLocation();
+export function DumpPage({ opened }: { opened?: string }): JSX.Element {
   const addIdea = use(AddIdeaContext);
   const state = new URLSearchParams(useSearch()).get('state');
+  const isOpened = opened !== undefined;
+  // The page has one main title: the item that the address names, else the Dump.
+  const Heading = isOpened ? 'h2' : 'h1';
   return (
-    <>
-      <title>Dump · Docket</title>
+    <div className={isOpened ? 'split two opened' : 'split two'}>
+      <title>{isOpened ? `Idea ${opened} · Docket` : 'Dump · Docket'}</title>
       <header className="top">
-        <h1>Dump</h1>
-        <span className="space" />
-        <button type="button" className="button main" onClick={addIdea}>
-          Add idea
+        <Heading>Dump</Heading>
+        <button type="button" className="drop" onClick={addIdea}>
+          <Icon name="add" />
+          Text, link or file
         </button>
+        <div className="chips" role="group" aria-label="State">
+          {[null, ...Object.keys(IDEA_STATE_NAMES)].map((one) => (
+            <Link
+              key={one}
+              href={withState('/dump', one)}
+              aria-current={one === state ? 'true' : undefined}
+            >
+              {one === null ? 'New and used' : IDEA_STATE_NAMES[one as IdeaRow['state']]}
+            </Link>
+          ))}
+        </div>
       </header>
-      <div className="filter">
-        <label className="field">
-          State
-          <select
-            value={state ?? ''}
-            onChange={({ target }) => {
-              const params = new URLSearchParams({ state: target.value });
-              navigate(target.value === '' ? '/dump' : `/dump?${params.toString()}`);
-            }}
-          >
-            <option value="">New and used</option>
-            {Object.entries(IDEA_STATE_NAMES).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <List key={state ?? ''} state={state} />
-    </>
+      <Ideas key={state ?? ''} state={state} {...(isOpened ? { opened } : {})} />
+    </div>
   );
 }

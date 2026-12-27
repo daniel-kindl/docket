@@ -37,7 +37,6 @@ const RoadmapPage = lazyPage(async () => (await import('./pages/roadmap.tsx')).R
 const CalendarPage = lazyPage(async () => (await import('./pages/calendar.tsx')).CalendarPage);
 const ViewPage = lazyPage(async () => (await import('./pages/view.tsx')).ViewPage);
 const DumpPage = lazyPage(async () => (await import('./pages/dump.tsx')).DumpPage);
-const IdeaPage = lazyPage(async () => (await import('./pages/idea.tsx')).IdeaPage);
 const ProjectPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectPage);
 const ProjectsPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectsPage);
 const TimePage = lazyPage(async () => (await import('./pages/time.tsx')).TimePage);
@@ -86,9 +85,7 @@ function App(): JSX.Element {
               <Route path="/dump">
                 <DumpPage />
               </Route>
-              <Route path="/dump/:number">
-                {({ number }) => <IdeaPage key={number} number={number} />}
-              </Route>
+              <Route path="/dump/:number">{({ number }) => <DumpPage opened={number} />}</Route>
               <Route path="/projects">
                 <ProjectsPage />
               </Route>

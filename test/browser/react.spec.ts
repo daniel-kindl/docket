@@ -143,7 +143,10 @@ test('React has no warning on any page', async ({ page }) => {
     await page.goto(`${docket.origin}/dump`);
     await expect(page.locator('[data-idea]')).toHaveCount(1);
     await page.goto(`${docket.origin}/dump/1`);
-    for (const name of ['Make a task', 'Edit', 'Delete']) {
+    for (const name of ['Make a task', 'Edit', 'Earlier versions', 'Delete']) {
+      if (name !== 'Make a task') {
+        await page.getByRole('button', { name: 'More actions' }).click();
+      }
       await page.getByRole('main').getByRole('button', { name, exact: true }).click();
       await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
       await page.keyboard.press('Escape');
