@@ -204,6 +204,81 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await expect(page.getByRole('heading', { name: 'Added here', level: 1 })).toBeVisible();
 });
 
+test('the item is beside the list, and stays until the owner opens another one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'First\nWith a text');
+  await add(owner, 'Second');
+  await open(page, docket, '/dump');
+  const sheet = (number: number): Locator => page.getByRole('region', { name: `Idea ${number}` });
+  await expect(sheet(2)).toBeVisible();
+  await expect(rows(page).first()).toHaveAttribute('aria-current', 'true');
+  // What comes does not replace what the owner reads, and what they archive stays.
+  await add(owner, 'Third');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+  await sheet(2).getByRole('button', { name: 'Archive' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(sheet(2).getByRole('button', { name: 'Restore' })).toBeVisible();
+
+  await rows(page).last().click();
+  await expect(page).toHaveURL(`${docket.origin}/dump/1`);
+  await expect(sheet(1)).toContainText('With a text');
+  await expect(sheet(2)).toHaveCount(0);
+  await expect(rows(page).last()).toHaveAttribute('aria-current', 'true');
+
+  // The state of the list stays in the address, and after a deletion the list is there.
+  await chip(page, 'Archived').click();
+  await expect(sheet(2)).toBeVisible();
+  await rows(page).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump/2?state=archived`);
+  await choose(page, 'Delete');
+  await dialogOf(page, 'Delete Idea 2').getByRole('button', { name: 'Delete idea' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
+  await expect(page.getByRole('heading', { name: 'No ideas' })).toBeVisible();
+  await chip(page, 'New and used').click();
+  await expect(sheet(3)).toBeVisible();
+  await choose(page, 'Delete');
+  await dialogOf(page, 'Delete Idea 3').getByRole('button', { name: 'Delete idea' }).click();
+  await expect(sheet(1)).toBeVisible();
+});
+
+test('on a phone, an item has the page for itself, and Dump leads back', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'First');
+  await owner.post('/api/ideas/1/archive');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, docket, '/dump?state=archived');
+  await expect(rows(page)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Idea 1' })).toHaveCount(0);
+  for (const control of [
+    rows(page),
+    chip(page, 'New'),
+    main(page).getByRole('button', { name: 'Text, link or file' }),
+  ]) {
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await rows(page).click();
+  await expect(page.getByRole('heading', { name: 'First', level: 1 })).toBeFocused();
+  await expect(rows(page)).toBeHidden();
+  await main(page).getByRole('link', { name: 'Dump' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
+  await expect(rows(page)).toBeVisible();
+});
+
+test('an empty Dump has the way to a first item', async ({ page, docket, owner }) => {
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
+  await open(page, docket, '/dump');
+  await expect(page.getByRole('heading', { name: 'The Dump is empty' })).toBeVisible();
+  await main(page).getByRole('button', { name: 'Add idea' }).click();
+  await expect(dialogOf(page, 'Add idea')).toBeVisible();
+});
+
 test('the owner edits, archives, restores and deletes an item', async ({ page, docket, owner }) => {
   await add(owner, 'Old **text**\nhttps://example.com/one');
   await open(page, docket, '/dump/1');

@@ -389,6 +389,13 @@ describe('R-045: what an item needs', () => {
     expect((await list()).ideas).toMatchObject([{ line: 'Words', files: 2 }]);
   });
 
+  it('has its first image with a preview in the row', async () => {
+    const { number } = await alone('tide table.pdf', PDF);
+    const file = await attach(number, 'first.png', await picture(20, 10));
+    await attach(number, 'second.png', await picture(20, 10));
+    expect((await list()).ideas).toMatchObject([{ image: file }]);
+  });
+
   it('cuts a long name in the title', async () => {
     const { number } = await alone(`${'n'.repeat(250)}.txt`, PDF);
     expect((await idea(number)).suggested_title).toBe('n'.repeat(200));

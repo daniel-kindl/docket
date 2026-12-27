@@ -302,6 +302,25 @@ test('the page of an item shows its files, takes more and deletes them', async (
   await expect(others(page)).toHaveCount(2);
 });
 
+test('the menu of an item asks for files, and a paste beside the list adds none', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await attach(docket, owner, undefined, 'map.png', await picture(400, 200));
+  await open(page, docket);
+  await expect(rows(page).locator('img')).toHaveAttribute('src', '/api/ideas/files/1/preview');
+  await expect(images(page)).toHaveCount(1);
+  // The owner did not open this item, so the paste could be meant for a new one.
+  expect(await give(page.locator('body'), 'paste', [paper('pasted.pdf')])).toBe(false);
+  const asked = page.waitForEvent('filechooser');
+  await main(page).getByRole('button', { name: 'More actions' }).click();
+  await main(page).getByRole('button', { name: 'Add files' }).click();
+  await (await asked).setFiles([upload('chosen.txt', Buffer.from('chosen'))]);
+  await expect(others(page)).toHaveCount(1);
+  await expect(others(page)).toContainText('chosen.txt');
+});
+
 test('the last content of an item stays, and the page says why', async ({
   page,
   docket,

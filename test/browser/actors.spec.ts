@@ -1,5 +1,5 @@
 // Slice 18: the pages name who made each thing (R-067, AC-067).
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { KEYS, makeThings, NAMES } from '../support/makers.ts';
 import { approve, finish, requestChanges, submit, takeOver } from '../support/steps.ts';

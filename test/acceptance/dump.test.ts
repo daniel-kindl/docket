@@ -26,6 +26,7 @@ interface IdeaPage {
   versions: { version: number; text: string; links: Link[]; by: { kind: string }; at: string }[];
   actions: string[];
   suggested_title: string;
+  body: string;
 }
 
 interface Listing {
@@ -256,6 +257,9 @@ describe('R-048: an item is New, Used or Archived', () => {
       {
         number: 4,
         line: 'Item 4',
+        excerpt: 'More text',
+        image: null,
+        links: 0,
         state: 'new',
         created_by: OWNER,
         created_at: '2027-01-04T09:03:00.000Z',
@@ -265,6 +269,9 @@ describe('R-048: an item is New, Used or Archived', () => {
       {
         number: 3,
         line: 'Item 3',
+        excerpt: 'More text',
+        image: null,
+        links: 0,
         state: 'new',
         created_by: OWNER,
         created_at: '2027-01-04T09:02:00.000Z',
@@ -453,6 +460,44 @@ describe('R-049: the owner makes a task from an item', () => {
     expect((await idea(number)).suggested_title).toBe(title);
     expect((await list()).ideas[0]?.line).toBe(title);
     expect(await toTask(number, title)).toBe('HARB-1');
+  });
+});
+
+describe('the page and the row of an item have the text below its title', () => {
+  it.each([
+    ['a title and a text', 'Tide clocks\n\nThe case fits.', 'The case fits.'],
+    ['a heading', '# Tide clocks\r\nThe case fits.', 'The case fits.'],
+    ['a title alone', '\n  \nTide clocks', ''],
+    ['a list below the title', 'Tide clocks\n- one\n- two', '- one\n- two'],
+    // The title does not have all of these lines.
+    ['a link in the title', 'A [clock](https://example.com/c)\nText', null],
+    ['a word in bold', 'A **clock**\nText', null],
+    ['a list', '- one\n- two', null],
+    ['a long line', `${'a'.repeat(250)}\nText`, null],
+    ['a code block', '```\nnpm test\n```', null],
+    ['an indented block', '    npm test\nText', null],
+    // Without their first line, these are something else.
+    ['a table', 'a | b\n--- | ---\n1 | 2', null],
+    ['a title with a line below it', 'Tide clocks\n===\nText', null],
+    ['a reference', '[one]: https://example.com/one\n[One][one]', null],
+  ])('from %s', async (_name, content, body) => {
+    await open();
+    const number = await add(content);
+    const { text, body: found } = await idea(number);
+    expect(found).toBe(body ?? text);
+    expect((await list()).ideas[0]).toMatchObject({ excerpt: body ?? text, links: 0, image: null });
+  });
+
+  it('and the row is short, or has the address of the first link', async () => {
+    await open();
+    await add(`Long\n${'a'.repeat(299)}\u{1F41F}end`);
+    await add('Named\nhttps://example.com/one\nhttps://example.com/two');
+    await add('https://example.com/only');
+    expect((await list()).ideas).toMatchObject([
+      { line: 'example.com/only', excerpt: '', links: 1 },
+      { line: 'Named', excerpt: 'example.com/one', links: 2 },
+      { line: 'Long', excerpt: 'a'.repeat(299), links: 0 },
+    ]);
   });
 });
 
