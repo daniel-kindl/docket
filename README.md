@@ -47,7 +47,13 @@ With [Tailscale](https://tailscale.com) on the server, your devices reach Docket
 sudo tailscale serve --bg 8420
 ```
 
+If `ports` in `compose.yaml` names an address, such as `192.0.2.10:8420:8420`, use `http://192.0.2.10:8420` in the place of `8420`.
+
 The first time, Tailscale asks you to turn on HTTPS for your network. The name of the server is then in the public list of certificates. The command prints the address, such as `https://<server>.<network>.ts.net`. Add it to `DOCKET_ORIGINS` and run `docker compose up -d` again. Each address has its own login.
+
+### On the phone
+
+You need the HTTPS address. On Android, open it in Chrome, select **Install and create shortcut** in the menu and then **Install**. Docket is then in the share menu for text, links, images and files. **Share image** in Chrome gives only the address of the image, so share the image itself from your gallery. What you share opens as a new idea, and **Save** puts it into the Dump. A share that you did not save or cancel stays on the phone and opens again with Docket.
 
 ### Update
 

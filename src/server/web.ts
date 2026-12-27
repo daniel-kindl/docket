@@ -30,7 +30,7 @@ const STATUS: Partial<Record<ErrorCode, 400 | 403 | 404 | 413 | 415 | 503>> = {
 };
 const HEADERS = {
   'content-security-policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'cross-origin-resource-policy': 'same-origin',
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
@@ -211,10 +211,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     idea: number | undefined,
     name: string,
     doer: Doer,
+    request?: string,
   ): Promise<{ number: number; file: number }> => {
-    const { number, file } = await ideaFiles.receiveAny(body, limit, (upload) =>
-      rules.ideas.addFile(idea, name, upload, doer),
+    const { number, file, isNew } = await ideaFiles.receiveAny(body, limit, (upload) =>
+      rules.ideas.addFile(idea, name, upload, doer, request),
     );
+    if (!isNew) {
+      return { number, file };
+    }
     const done = { ...whoIs(doer), id: String(number), result: 'ok' };
     if (idea === undefined) {
       log({ ...done, action: 'create_idea' });
@@ -344,6 +348,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.body(asset.bytes, 200, { 'content-type': asset.type });
   });
 
+  // The browser reads the manifest without the cookie, and looks for a new version of each.
+  for (const [path, { type, bytes }] of ui.fixed) {
+    app.get(path, (c) => {
+      c.header('cache-control', 'no-cache');
+      return c.body(bytes, 200, { 'content-type': type });
+    });
+  }
+
   // The owner: a session and no key.
 
   app.use(async (c, next) => {
@@ -392,7 +404,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     const token = getCookie(c, cookieName(origin));
     if (login && (token === undefined || !access.useSession(token, origin.origin))) {
       if (!c.req.path.startsWith('/api/')) {
-        return c.redirect('/login');
+        // The page after the login still says that a share did not arrive.
+        return c.redirect(c.req.query('not-shared') === undefined ? '/login' : '/login?not-shared');
       }
       log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
       return refuse(c, 401, 'unauthorized', 'Log in first.');
@@ -552,9 +565,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(rules.ideas.list(state, limit));
   });
   app.post('/api/ideas', async (c) => {
-    const { content } = await readBody(c, webInputs.idea);
-    const number = rules.ideas.create(content.text, content.links, { kind: 'owner' });
-    ok('create_idea', String(number));
+    const { content, request } = await readBody(c, webInputs.idea);
+    const { number, isNew } = rules.ideas.createOnce(content.text, content.links, request);
+    if (isNew) {
+      ok('create_idea', String(number));
+    }
     return c.json({ number }, 201);
   });
   app.get('/api/ideas/:number', (c) => c.json(rules.ideas.page(pathNumber(c))));
@@ -613,9 +628,10 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   /** The files of the items. */
   const addOwnFile = async (c: Context, idea: number | undefined): Promise<Response> => {
-    const { name } = readInput(webInputs.image, c.req.query());
+    const { name, request } = readInput(webInputs.ideaFile, c.req.query());
     const { body } = c.req.raw;
-    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, { kind: 'owner' });
+    const doer: Doer = { kind: 'owner' };
+    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, doer, request);
     return c.json(idea === undefined ? { number, file } : { file }, 201);
   };
   app.post('/api/ideas/files', async (c) => addOwnFile(c, undefined));

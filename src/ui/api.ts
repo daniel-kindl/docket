@@ -40,8 +40,12 @@ export async function send(method: string, path: string, body?: unknown): Promis
   });
 }
 
-export async function sendFile(path: string, file: File): Promise<unknown> {
-  return call(`${path}?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+export async function sendFile(path: string, file: File, request?: string): Promise<unknown> {
+  const search = new URLSearchParams({
+    name: file.name,
+    ...(request === undefined ? {} : { request }),
+  });
+  return call(`${path}?${search.toString()}`, { method: 'POST', body: file });
 }
 
 async function call(path: string, request: RequestInit): Promise<unknown> {
@@ -58,6 +62,10 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
       error?.message ?? 'Docket does not answer.',
       error?.current,
     );
+  }
+  // The connection ended within the answer.
+  if (answer === null) {
+    throw new ApiError(0, 'Docket does not answer.');
   }
   return answer;
 }

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -13,6 +14,14 @@ export default defineConfig({
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 700,
     rolldownOptions: {
+      input: {
+        index: join(import.meta.dirname, 'src/ui/index.html'),
+        worker: join(import.meta.dirname, 'src/ui/worker/worker.ts'),
+      },
+      output: {
+        // The browser knows the worker by its address, and a worker is for the pages below it.
+        entryFileNames: ({ name }) => (name === 'worker' ? 'worker.js' : 'assets/[name]-[hash].js'),
+      },
       onLog: (level, log) => {
         // Libraries mark files for React servers. A build for the browser has only one side.
         const isServerMark = log.code === 'MODULE_LEVEL_DIRECTIVE';

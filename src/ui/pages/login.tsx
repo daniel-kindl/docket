@@ -18,7 +18,7 @@ export function LoginPage(): JSX.Element {
           path="/api/login"
           label="Log in"
           onDone={() => {
-            navigate('/');
+            navigate(`/${location.search}`);
           }}
         >
           <Field label="Password" name="password" type="password" autoComplete="current-password" />

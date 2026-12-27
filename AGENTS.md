@@ -51,6 +51,8 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `skills/`                                | The skills for agents, in the version of the app                                                                              |
 | `scripts/skills.ts`, `tool-errors.ts`    | Compares the skills with the tools, and the codes that each tool can return. The tests fail on a code that is not in the list |
 | `Dockerfile`, `compose.yaml`             | The image, and an example for a home server                                                                                   |
+| `src/ui/worker/`, `src/ui/shares.ts`     | The worker of the browser, which takes what the phone shares, and its storage. No offline use, and no copy of a page          |
+| `src/ui/public/`                         | The manifest and the icons of the installed app                                                                               |
 | `src/ui/`                                | React pages                                                                                                                   |
 | `src/ui/nav.tsx`, `pages/board.tsx`      | The sidebar and the bar on the phone; the board with its dragging                                                             |
 | `test/support/docket.ts`                 | Starts the built server on a free port with an empty data folder, a clock that the test moves and an empty pretended internet |

@@ -783,6 +783,13 @@ const MIGRATIONS = [
   CREATE INDEX tasks_by_due ON tasks (due) WHERE due IS NOT NULL;
   CREATE INDEX tasks_by_completion ON tasks (category, since);
   `,
+  `
+  -- Which request of the browser made it. A repeated one, after a lost answer, makes no other.
+  ALTER TABLE ideas ADD COLUMN request TEXT;
+  ALTER TABLE idea_files ADD COLUMN request TEXT;
+  CREATE UNIQUE INDEX ideas_by_request ON ideas (request) WHERE request IS NOT NULL;
+  CREATE UNIQUE INDEX idea_files_by_request ON idea_files (request) WHERE request IS NOT NULL;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

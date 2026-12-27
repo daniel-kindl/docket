@@ -13,6 +13,7 @@ import type { ProjectList } from '../shared/schemas.ts';
 import { client, followChanges, queries, send } from './api.ts';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
+import { firstShare, type Share } from './shares.ts';
 import { QuickTask } from './quick.tsx';
 import { ViewButton } from './view-button.tsx';
 
@@ -207,8 +208,11 @@ function useSearchKey(): void {
   }, [navigate]);
 }
 
+/** The worker opens this address when the browser did not keep a share. */
+const isNotShared = (): boolean => new URLSearchParams(location.search).has('not-shared');
+
 export function Shell({ children }: { children: ReactNode }): JSX.Element {
-  const [path] = useLocation();
+  const [path, navigate] = useLocation();
   const { data } = useQuery(queries.home);
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
@@ -224,7 +228,21 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
     setSaved(undefined);
   }
   /** What a save of an idea did not store, when the owner closed the dialog during it. */
-  const [refused, setRefused] = useState<{ key: number; text: string }[]>([]);
+  const [refused, setRefused] = useState<{ key: number; text: string }[]>(() =>
+    isNotShared() ? [{ key: 1, text: 'The shared content did not arrive. Share it again.' }] : [],
+  );
+  const [share, setShare] = useState<Share>();
+  const showShare = useCallback(() => {
+    firstShare().then(setShare, () => {
+      setShare(undefined);
+    });
+  }, []);
+  useEffect(() => {
+    showShare();
+    if (isNotShared()) {
+      navigate('/dump', { replace: true });
+    }
+  }, [showShare, navigate]);
   const withLogout = data?.login === true;
   return (
     <div className="shell">
@@ -276,9 +294,21 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           <Below withLogout={withLogout} />
         )}
       </nav>
-      <Dialog title="Add idea" isOpen={isAdding} onChange={setIsAdding}>
+      <Dialog
+        title="Add idea"
+        isOpen={isAdding || share !== undefined}
+        onChange={(isOpen) => {
+          if (!isOpen) {
+            setIsAdding(false);
+            setShare(undefined);
+          }
+        }}
+      >
         {(close) => (
           <IdeaForm
+            key={share?.revision ?? ''}
+            share={share}
+            onShareDone={showShare}
             close={close}
             onSaved={(number) => {
               setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
