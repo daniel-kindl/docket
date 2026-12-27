@@ -318,6 +318,12 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes });
       await openTask(page, docket, id);
+      if (width === 360) {
+        for (const name of [/^HARB-1/, 'Harbor']) {
+          const link = page.getByRole('main').getByRole('link', { name });
+          expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        }
+      }
       const check = async (): Promise<void> => {
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

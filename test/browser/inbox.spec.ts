@@ -136,6 +136,12 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       link: 'https://example.org/release',
     },
     {
+      question: 'Ship [this build][build]?\n\n[build]: /tasks/HARB-1',
+      headline: 'Ship this build?',
+      rest: [],
+      link: '/tasks/HARB-1',
+    },
+    {
       question:
         'Ship [this build][build]?\n\n```\n[build]: https://example.org/wrong\n```\n\n[build]: https://example.org/release',
       headline: 'Ship this build?',
@@ -159,6 +165,11 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     ).toContainText(headline);
     if (link !== undefined) {
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
+    }
+    if (question === '[Question]: Proceed?') {
+      await sheet.getByRole('button', { name: 'Write an answer' }).click();
+      await expect(page.getByRole('dialog')).toContainText(question);
+      await page.keyboard.press('Escape');
     }
     for (const part of rest) {
       await expect(sheet.locator('.content')).toContainText(part);

@@ -124,9 +124,12 @@ const allNodes = (nodes: MarkdownNode[]): MarkdownNode[] =>
 export const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 'definition' })[] =>
   allNodes(nodes).filter((node) => node.type === 'definition');
 
+/** A web address, or a page of Docket. */
+const ADDRESS = /^(?:https?:|mailto:|\/(?:tasks|dump|projects|views)\/)/i;
+
 /**
  * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.
- * When it is not the web address of a link in the text, this makes plain words of it.
+ * When it is not where a link of the text leads, this makes plain words of it.
  */
 export function withoutHidden(text: string): string {
   const { children } = fromMarkdown(text);
@@ -137,7 +140,7 @@ export function withoutHidden(text: string): string {
   );
   // Of two addresses with the same name, Markdown uses the first.
   const starts = findDefinitions(children)
-    .filter(({ identifier, url }) => !(used.delete(identifier) && /^(https?|mailto):/i.test(url)))
+    .filter(({ identifier, url }) => !(used.delete(identifier) && ADDRESS.test(url)))
     .map(({ position }) => position?.start.offset ?? 0);
   return starts.reduceRight((all, at) => `${all.slice(0, at)}\\${all.slice(at)}`, text);
 }
