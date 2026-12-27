@@ -80,7 +80,9 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
 }
 
 /** Small letters without their accents, as the index compares them. */
-const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const plain = (text: string): string =>
+  // Together again at the end, because the index leaves the letters of Hangul whole.
+  text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC').toLowerCase();
 
 /** The end of the first letters of a word that are as long as this start of it. */
 function endOf(word: string, start: string): number {

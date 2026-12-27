@@ -294,6 +294,7 @@ test('the owner deletes a task after a confirmation', async ({ page, docket, own
   await dialog.getByRole('button', { name: 'Delete task' }).click();
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
   await expect(page.getByText('Wrong one')).toHaveCount(0);
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('list', { name: 'Deleted' })).toContainText('Task');
 });
 

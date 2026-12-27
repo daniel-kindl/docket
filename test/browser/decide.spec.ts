@@ -181,9 +181,12 @@ test('AC-042: two open pages follow a change and a restart', async ({
   const asked = await ask(owner, agent, 'Pick a map');
   await Promise.all([
     expect(home.getByRole('region', { name: asked })).toBeVisible({ timeout: 2_000 }),
-    expect(project.getByRole('link', { name: /Pick a map/ })).toContainText('Needs you', {
-      timeout: 2_000,
-    }),
+    expect(project.locator('main [data-task]').filter({ hasText: 'Pick a map' })).toContainText(
+      'Needs you',
+      {
+        timeout: 2_000,
+      },
+    ),
   ]);
 
   // The change happens after the restart, before the pages can be connected again.
@@ -191,9 +194,12 @@ test('AC-042: two open pages follow a change and a restart', async ({
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'Vector' });
   await Promise.all([
     expect(home.getByText('Inbox is clear')).toBeVisible({ timeout: 10_000 }),
-    expect(project.getByRole('link', { name: /Pick a map/ })).not.toContainText('Needs you', {
-      timeout: 10_000,
-    }),
+    expect(project.locator('main [data-task]').filter({ hasText: 'Pick a map' })).not.toContainText(
+      'Needs you',
+      {
+        timeout: 10_000,
+      },
+    ),
   ]);
   await agent.use('next_task');
   await expect(home.getByRole('list', { name: 'At work', exact: true })).toContainText(
