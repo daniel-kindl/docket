@@ -369,7 +369,13 @@ describe('the column Needs you', () => {
     const [first, done] = await waiting();
     expect((await cardOf(first, 'HARB')).status).toEqual({ name: 'Ready', category: 'ready' });
     expect((await cardOf(done, 'HARB')).status).toBeNull();
-    expect((await cardOf(first)).status).toBeNull();
+    // Also over all projects, each task with the statuses of its own project.
+    await owner.project('Lantern', 'LANT');
+    const other = await taskIn('active', 'LANT');
+    await claude.use('ask_owner', { claim_id: other.claim, question: 'Which lamp?' });
+    expect((await cardOf(first)).status).toEqual({ name: 'Ready', category: 'ready' });
+    expect((await cardOf(done)).status).toBeNull();
+    expect((await cardOf(other.id)).status).toBeNull();
   });
 
   it('offers the other categories for a task with a question', async () => {
@@ -397,6 +403,39 @@ describe('the column Needs you', () => {
       expect((await move(id, 'waiting', 'Why'))[0]).toBe(400);
     }
     expect((await move('HARB-99', 'waiting'))[0]).toBe(404);
+  });
+
+  it('has the sort of a saved view, as each column has', async () => {
+    const [first, done, second] = await waiting();
+    const made = await owner.post('/api/views', {
+      name: 'By title',
+      scope: 'all',
+      layout: 'board',
+      sort: { by: 'title', descending: true },
+    });
+    expect(made.status, made.text).toBe(201);
+    const { columns } = (await read('/api/views/1')) as Board;
+    const waits = columns.find((column) => column.waits);
+    // "A task in review", "A task in done" and "A task in active".
+    expect(waits?.cards.map(({ id }) => id)).toEqual([second, done, first]);
+  });
+
+  it('keeps a task with a question when it is dragged to its own category', async () => {
+    const [first] = await waiting();
+    const later = await addStatus('ready', 'Later');
+    const before = await task(first);
+    for (const column of ['ready', later]) {
+      const answer = await owner.post(`/api/tasks/${first}/column`, { column, from: 'waiting' });
+      expect(answer.status, answer.text).toBe(403);
+      expect(answer.text).toContain('answer');
+      expect(await task(first)).toEqual(before);
+    }
+    const away = await owner.post(`/api/tasks/${first}/column`, {
+      column: 'backlog',
+      from: 'waiting',
+    });
+    expect(away.status, away.text).toBe(200);
+    expect(await ids('Backlog')).toEqual([first]);
   });
 
   it('is not a target for several tasks at once', async () => {
@@ -676,7 +715,7 @@ describe('the effect of a move on a board', () => {
     expect(await cardOf(done.id, 'HARB')).toMatchObject({
       status: { name: 'Shipped', category: 'done' },
     });
-    expect((await cardOf(done.id)).status).toBeNull();
+    expect((await cardOf(done.id)).status).toEqual({ name: 'Shipped', category: 'done' });
   });
 
   it('moves a task of an archived project', async () => {

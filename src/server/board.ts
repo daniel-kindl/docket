@@ -54,7 +54,7 @@ function movesOfWaiting(places: Place[], category: Category): BoardMove[] {
   );
 }
 
-interface Row {
+interface CardRow {
   id: string;
   title: string;
   category: Category;
@@ -71,8 +71,15 @@ interface Row {
   milestone: string | null;
   checks: number;
   checked: number;
-  waits: 0 | 1;
+}
+
+/** A row of a board of statuses or categories. */
+interface Row extends CardRow {
   total: number;
+  waits: 0 | 1;
+  status_name: string;
+  /** How many statuses its category has in its project. */
+  choices: number;
 }
 
 const HAS_QUESTION = `EXISTS (
@@ -127,7 +134,10 @@ function readRows(db: Db, by: 'category' | 'status', { where, values, order }: C
            row_number() OVER (PARTITION BY ${WAITS}, CASE WHEN ${WAITS} THEN 0 ELSE ${by} END
              ORDER BY ${order === undefined || order === null ? '' : `${order},`} ${CARD_ORDER}) AS place
          FROM tasks WHERE ${where})
-       SELECT ${CARD_FIELDS}, waits, total
+       SELECT ${CARD_FIELDS}, waits, total,
+         (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
+         (SELECT count(*) FROM statuses AS other WHERE other.project = tasks.project
+            AND other.category = tasks.category) AS choices
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
        ${CARD_JOINS}
@@ -138,7 +148,7 @@ function readRows(db: Db, by: 'category' | 'status', { where, values, order }: C
 }
 
 function toCard(
-  row: Omit<Row, 'total' | 'waits'>,
+  row: CardRow,
   now: string,
   moves: BoardMove[],
   status: BoardCard['status'] = null,
@@ -198,9 +208,7 @@ export function readColumns(
     const column = columns.get(id);
     if (row.waits === 1) {
       // The mark of the card says the category, but not which of its statuses.
-      const own = places.filter(({ category }) => category === row.category);
-      const name = own.length > 1 ? own.find((place) => place.column === id)?.name : undefined;
-      const status = name === undefined ? null : { name, category: row.category };
+      const status = row.choices > 1 ? { name: row.status_name, category: row.category } : null;
       needsYou.total += 1;
       needsYou.cards.push(toCard(row, now, movesOfWaiting(open, row.category), status));
     } else if (column !== undefined) {
@@ -415,7 +423,7 @@ export function readGroups(
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
   const rows = new Map(
     db
-      .prepare<[string], Omit<Row, 'total' | 'waits'>>(
+      .prepare<[string], CardRow>(
         `SELECT ${CARD_FIELDS} FROM tasks ${CARD_JOINS}
          WHERE tasks.id IN (SELECT value FROM json_each(?))`,
       )
