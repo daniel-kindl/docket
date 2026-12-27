@@ -597,6 +597,64 @@ test('on a phone, a move to a hidden day keeps the focus, and an empty month say
   await expect(page.getByRole('main')).toContainText('No entries');
 });
 
+test('what has the focus is not under the weekdays', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await due(owner, 'Paint', '2027-01-05');
+  await open(page, docket);
+  const link = entry(page, 'HARB-1 Paint').getByRole('link');
+  for (const control of [link, page.getByRole('button', { name: 'Move HARB-1', exact: true })]) {
+    // The browser scrolls only for what is outside of the area, and this is under the weekdays.
+    const isUnder = await control.evaluate((element) => {
+      const area = element.closest('.calendar');
+      const top = element.getBoundingClientRect().top - (area?.getBoundingClientRect().top ?? 0);
+      area?.scrollBy(0, top - 2);
+      const box = element.getBoundingClientRect();
+      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return !element.contains(at);
+    });
+    expect(isUnder).toBe(true);
+    await control.focus();
+    const isSeen = await control.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 2));
+    });
+    expect(isSeen).toBe(true);
+  }
+});
+
+test('on a phone, an entry that is held at the edge scrolls the page', async ({
+  browser,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 14; count++) {
+    await due(owner, 'Open', `2027-01-${String(count).padStart(2, '0')}`);
+  }
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 780 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await open(page, docket);
+  const main = page.getByRole('main');
+  const scrolled = async (): Promise<number> => main.evaluate(({ scrollTop }) => scrollTop);
+  const { y = 0, height = 0 } = (await main.boundingBox()) ?? {};
+  // With a mouse, the browser scrolls by itself. With a finger, it does not.
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  const held = entry(page, 'HARB-1 Open');
+  const send = async (type: string, clientY: number): Promise<void> =>
+    held.dispatchEvent(type, { dataTransfer, clientX: 180, clientY });
+  await send('dragstart', 300);
+  await send('dragenter', 300);
+  await send('dragover', y + height - 10);
+  await expect.poll(scrolled).toBeGreaterThan(200);
+  await send('dragover', y + 10);
+  await expect.poll(scrolled).toBe(0);
+  await send('dragend', y + 10);
+  await context.close();
+});
+
 test('today goes on while the page is open', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '2027-01-06');
   await page.clock.install();

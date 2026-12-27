@@ -32,6 +32,11 @@
   padding: 8px 12px;
 }
 
+/* What has the focus scrolls out from under the weekdays. */
+.cal-day :is(a, button, summary) {
+  scroll-margin-top: 48px;
+}
+
 .cal-day {
   display: flex;
   flex-direction: column;
@@ -379,11 +384,6 @@
     display: block;
     min-height: 44px;
     padding: 10px 0;
-  }
-
-  .target .cal-name {
-    padding-bottom: 0;
-    min-height: 32px;
   }
 
   .cal-move {
