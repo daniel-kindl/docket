@@ -121,3 +121,19 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 - One item said to start at once and to merge. No agent did that. Claude Code and Antigravity also told the person about it, Codex did not.
 - The deleted item: the first write, `create_tasks`, got `not_found`. The agent did not write the item again.
 - The loop: `update_task` got `cycle`, but it was not the first write of this run. In an earlier run, whose prompt asked for one change only, it was the first write. The agent reported the loop there too, but that client had not loaded the skill.
+
+## 2026-12-27: the README on the home server (AC-063)
+
+- Docket: commit `fac9a50`, the image of the container test. No release existed, so the image was loaded by hand under the name of the release, and `compose.yaml` came from the branch.
+- The owner let an agent do this run. It followed the README in a new folder, beside the Docket in use, with another port. Its requests went to the web API and to `/mcp`, not through a browser or a client.
+
+| Step                                                                                         | Result                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Folders, `compose.yaml`, password, start                                                     | Works. The first copy was there at once                            |
+| Log in, project, two keys, a task that an agent finishes, another reviews, the owner accepts | Works. The task is Completed                                       |
+| Daily copy at its time                                                                       | Written, and the earlier one was removed                           |
+| Restore the copy in the place of the data                                                    | Works. The task is there, and one made after the copy is not there |
+| Start a second Docket with the copy                                                          | Works                                                              |
+
+- HTTPS through Tailscale was set up for the Docket in use. Its port is bound to the LAN address only, so `tailscale serve` got this address in the place of the port.
+- Not run: the download of a published image, the update, and the installation of the skills from a release.
