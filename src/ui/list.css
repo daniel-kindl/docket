@@ -217,13 +217,7 @@
   font-size: 18px;
 }
 
-.board-list @media (min-width: 801px) and (max-width: 1240px) {
-  .task-row {
-    grid-template-columns: 24px 88px minmax(0, 1fr) 136px 96px 80px 24px;
-  }
-}
-
-.selection.below {
+.board-list .selection.below {
   border-radius: 0 0 16px 16px;
 }
 
@@ -239,6 +233,12 @@
 /* So that the bar does not cover what has the focus. */
 .shell > main:has(.selection.below) {
   scroll-padding-bottom: 160px;
+}
+
+@media (min-width: 801px) and (max-width: 1240px) {
+  .task-row {
+    grid-template-columns: 24px 88px minmax(0, 1fr) 136px 96px 80px 24px;
+  }
 }
 
 @media (max-width: 800px) {
