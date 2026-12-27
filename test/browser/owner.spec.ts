@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 
 interface Fixtures {
@@ -228,12 +228,37 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
   };
   expect(await shape('You')).toMatchObject({ round: true });
   expect(await shape('Agent Claude')).toEqual({ round: false, text: '' });
-  const logo = activity.getByRole('img', { name: 'Agent Claude' }).first().locator('img');
-  await expect(logo).toHaveJSProperty('naturalWidth', 248);
+
   expect(await shape('Docket')).toEqual({ round: false, text: '' });
   await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
     'Claude #1',
   );
+});
+
+test('an agent has the logo of its product, or letters without one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const products = {
+    Claude: 'claude',
+    'Codex 2': 'codex',
+    Antigravity: 'antigravity',
+    agy_2: 'antigravity',
+  };
+  for (const name of [...Object.keys(products), 'Magyar']) {
+    await owner.key(name);
+  }
+  await login(page, docket);
+  await page.goto(`${docket.origin}/keys`);
+  const badge = (name: string): Locator => page.getByRole('img', { name: `Agent ${name}` });
+  for (const [name, product] of Object.entries(products)) {
+    const logo = badge(name).locator('img');
+    await expect(logo).toHaveAttribute('src', new RegExp(product));
+    await expect(logo).not.toHaveJSProperty('naturalWidth', 0);
+  }
+  await expect(badge('Magyar')).toHaveText('MA');
+  await expect(badge('Magyar').locator('img')).toHaveCount(0);
 });
 
 test('AC-057 in part: text of an agent runs no script and loads nothing from elsewhere', async ({

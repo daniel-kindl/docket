@@ -231,4 +231,4 @@ A one-time address works once, for ten minutes, without the key. Whoever has it 
 
 Apache-2.0
 
-The logos in `src/ui/logos` are trademarks of Anthropic, OpenAI and Google. The license does not cover them.
+The logos in `src/ui/logos` are trademarks of Anthropic, OpenAI and Google. The license does not cover them. The file of the Codex logo is from Lobe Icons (MIT).

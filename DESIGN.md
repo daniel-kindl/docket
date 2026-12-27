@@ -47,7 +47,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 ## Actors
 
 - The owner is a filled circle.
-- An agent is a square badge with the logo of its product, followed by the name of its key. The name of the key tells the product: Claude, Codex or Antigravity. Any other agent has the first two letters of the name. A claim number follows as `#3`.
+- An agent is a square badge with the logo of its product, followed by the name of its key. The name of the key tells the product: Claude, Codex or Antigravity (also `agy`). Any other agent has the first two letters of the name. A claim number follows as `#3`.
 - Docket itself is a gear.
 
 ## Pages

@@ -43,7 +43,7 @@ import codex from './logos/codex.svg';
 const LOGOS = [
   { words: /claude/i, image: claude },
   { words: /codex/i, image: codex },
-  { words: /antigravity|\bagy\b/i, image: antigravity },
+  { words: /antigravity|(?:^|[^a-z])agy(?![a-z])/i, image: antigravity },
 ];
 
 export function ActorIcon({ actor }: { actor: Actor }): JSX.Element {
