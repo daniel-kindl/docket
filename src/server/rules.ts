@@ -49,6 +49,7 @@ import {
   type TimeReport,
   type ToolInput,
   type ToolName,
+  type ViewGroup,
   type ViewPage,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, requireWorkingKey, type AgentKey } from './access.ts';
@@ -396,6 +397,9 @@ function lastReopening(moves: Move[]): Reasoned | null {
   });
   return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
+
+/** What the address of a board says: the columns, and what the tasks are filtered by. */
+type BoardAddress = Filter & { group?: ViewGroup | undefined };
 
 /** What the address of a calendar says. */
 interface CalendarAddress {

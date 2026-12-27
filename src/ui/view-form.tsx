@@ -11,10 +11,9 @@ import type {
   ProjectStatus,
   ViewFilter,
   ViewPage,
-  ViewScope,
 } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
-import { actorName, CATEGORY_NAMES, PRIORITY_NAMES } from './format.ts';
+import { actorName, CATEGORY_NAMES, CLAIM_NAMES, GROUP_NAMES, PRIORITY_NAMES } from './format.ts';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const DAYS = {
@@ -30,15 +29,6 @@ const DAYS = {
 };
 const DUE_WORDS = { overdue: 'Overdue', none: 'No date', ...DAYS };
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
-const CLAIMS = { none: 'No claim', held: 'Held', stale: 'Stale' };
-/** What the columns of a board can be. Empty is by status or category. */
-const GROUPS = {
-  '': 'Status',
-  priority: 'Priority',
-  label: 'Label',
-  milestone: 'Milestone',
-  project: 'Project',
-};
 const SORTS = {
   priority: 'Priority',
   due: 'Due date',
@@ -95,8 +85,8 @@ function toChoice(value: ViewFilter['due']): DayChoice {
   return { word: BETWEEN, from: value.from ?? '', to: value.to ?? '' };
 }
 
-function toState(view: ViewPage | undefined, preset: ViewScope | undefined): State {
-  const scope = view?.scope ?? preset ?? 'all';
+function toState(view: ViewPage | undefined): State {
+  const scope = view?.scope ?? 'all';
   const filter = view?.filter ?? {};
   const creators = filter.created_by ?? [];
   return {
@@ -576,7 +566,7 @@ function FilterFields({
       <Select
         label="Claim"
         value={state.claim}
-        options={{ '': 'Any', ...CLAIMS }}
+        options={{ '': 'Any', ...CLAIM_NAMES }}
         onChange={(claim) => {
           set({ claim });
         }}
@@ -587,17 +577,15 @@ function FilterFields({
 
 export function ViewForm({
   view,
-  scope,
   close,
   onDone,
 }: {
   view?: ViewPage;
-  scope?: ViewScope;
   close: () => void;
   onDone: (view: number) => void;
 }): JSX.Element {
   // The page can load the view again while the owner writes. The form stays as it is.
-  const [base] = useState(() => ({ view, state: toState(view, scope) }));
+  const [base] = useState(() => ({ view, state: toState(view) }));
   const [state, setState] = useState(base.state);
   const projects = useQuery(queries.projects);
   const keys = useQuery(queries.keys);
@@ -652,7 +640,7 @@ export function ViewForm({
         <Select
           label="Group by"
           value={state.group}
-          options={GROUPS}
+          options={GROUP_NAMES}
           onChange={(group) => {
             set({ group });
           }}

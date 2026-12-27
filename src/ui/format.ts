@@ -161,3 +161,14 @@ export function formatSize(bytes: number): string {
   const [size, unit] = bytes < 999_950 ? [bytes / 1_000, 'kB'] : [bytes / 1_000_000, 'MB'];
   return `${Math.round(size * 10) / 10}\u00a0${unit}`;
 }
+
+/** What the columns of a board can be. Empty is by status or category. */
+export const GROUP_NAMES = {
+  '': 'Status',
+  priority: 'Priority',
+  label: 'Label',
+  milestone: 'Milestone',
+  project: 'Project',
+};
+
+export const CLAIM_NAMES = { none: 'No claim', held: 'Held', stale: 'Stale' };

@@ -6,7 +6,12 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { use, useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import {
@@ -17,15 +22,15 @@ import {
   type BoardColumn,
   type ColumnId,
 } from '../../shared/schemas.ts';
-import { ApiError, queries, send } from '../api.ts';
+import { ApiError, boardIn, queries, send } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, CardMarks, CategoryIcon, inOrder, useFolding } from '../columns.tsx';
 import { followEdge } from '../drag.ts';
+import { FilterForm } from '../filter-form.tsx';
 import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
-import { ActorIcon, Field, FormEnd, Pending } from '../parts.tsx';
+import { ActorIcon, DialogButton, Field, FormEnd, Pending } from '../parts.tsx';
 import { WriteTaskContext } from '../quick.tsx';
-import { ViewButton } from '../view-button.tsx';
 import { NewTask } from './projects.tsx';
 import '../board.css';
 
@@ -51,7 +56,7 @@ const cardAt = (columns: BoardColumn[], column: ColumnId, id: string): BoardCard
   columns.find((other) => other.column === column)?.cards.find((card) => card.id === id);
 
 /** The board with the cards where the owner put them. */
-function place(board: Board, moves: Placed[]): Board {
+function place(board: Columns, moves: Placed[]): Columns {
   let { columns } = board;
   for (const { id, from, to } of moves) {
     const card = cardAt(columns, from, id);
@@ -359,14 +364,17 @@ interface Move {
   comment?: string;
 }
 
+/** A board of a page or of a saved view. */
+type Columns = Omit<Board, 'total'>;
+
 /** The columns of a board with their dragging, below the head of its page. */
 export function BoardView({
   query,
   head,
   newTask,
 }: {
-  query: UseQueryResult<Board>;
-  head: (board: Board) => ReactNode;
+  query: UseQueryResult<Columns>;
+  head: (board: Columns) => ReactNode;
   /** The button below the cards of Ready. */
   newTask?: ReactNode;
 }): JSX.Element {
@@ -388,7 +396,7 @@ export function BoardView({
   const [placed, setPlaced] = useState(() => new Map<string, Placed>());
   const [asked, setAsked] = useState<Asked>();
   /** The board as it was when the drag began. A card that leaves the page would end the drag. */
-  const [held, setHeld] = useState<Board>();
+  const [held, setHeld] = useState<Columns>();
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
   const focusRef = useRef<{ column: ColumnId; card?: string }>(undefined);
@@ -570,21 +578,29 @@ export function BoardView({
   );
 }
 
-const LIST = '?layout=list';
+/** The address of a board with its filter and its layout. */
+function addressOf(path: string, filter: string, isList: boolean): string {
+  const params = new URLSearchParams(filter);
+  if (isList) {
+    params.set('layout', 'list');
+  }
+  return params.size === 0 ? path : `${path}?${params.toString()}`;
+}
 
-/** The same tasks as columns or as rows, and the boards of the projects. */
+/** The same tasks as columns or as rows, the boards of the projects, and the filter. */
 function BoardHead({
   project,
+  filter,
   isList,
 }: {
   project: Board['project'];
+  filter: string;
   isList: boolean;
 }): JSX.Element {
-  const isPhone = useIsPhone();
   const [path, navigate] = useLocation();
   const { data } = useQuery(queries.projects);
   const title = project?.name ?? (isList ? 'List' : 'Board');
-  const layout = isList ? LIST : '';
+  const fields = new URLSearchParams(filter).size;
   return (
     <>
       <title>{`${title} · Docket`}</title>
@@ -592,24 +608,27 @@ function BoardHead({
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
         <div className="segments" role="group" aria-label="Layout">
-          <Link href={path} aria-current={isList ? undefined : 'true'}>
+          <Link href={addressOf(path, filter, false)} aria-current={isList ? undefined : 'true'}>
             <Icon name="board" />
             Board
           </Link>
-          <Link href={path + LIST} aria-current={isList ? 'true' : undefined}>
+          <Link href={addressOf(path, filter, true)} aria-current={isList ? 'true' : undefined}>
             <Icon name="list" />
             List
           </Link>
         </div>
         {data !== undefined && (
           <div className="chips" role="group" aria-label="Projects">
-            <Link href={`/board${layout}`} aria-current={project === null ? 'true' : undefined}>
+            <Link
+              href={addressOf('/board', filter, isList)}
+              aria-current={project === null ? 'true' : undefined}
+            >
               All
             </Link>
             {data.projects.map(({ key, name, color }) => (
               <Link
                 key={key}
-                href={`/projects/${key}/board${layout}`}
+                href={addressOf(`/projects/${key}/board`, filter, isList)}
                 aria-current={project?.key === key ? 'true' : undefined}
               >
                 <span className="dot" data-color={color} />
@@ -623,24 +642,56 @@ function BoardHead({
             Project
           </Link>
         )}
-        {!isPhone && (
-          <ViewButton
-            scope={project === null ? 'all' : { projects: [project.key] }}
-            onDone={(view) => {
-              navigate(`/views/${view}`);
-            }}
-          />
+        {fields > 0 && (
+          <Link href={addressOf(path, '', isList)} className="button plain">
+            Clear
+          </Link>
         )}
+        <DialogButton
+          label={
+            <>
+              <Icon name="filter" />
+              Filter
+              {fields > 0 && <span className="fields">{fields}</span>}
+            </>
+          }
+          title="Filter"
+        >
+          {(close) => (
+            <FilterForm
+              address={filter}
+              project={project?.key}
+              isList={isList}
+              close={close}
+              onShow={(next) => {
+                close();
+                navigate(addressOf(path, next, isList));
+              }}
+              onSaved={(view) => {
+                close();
+                navigate(`/views/${view}`);
+              }}
+            />
+          )}
+        </DialogButton>
       </header>
     </>
   );
 }
 
 export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element {
-  const query = useQuery(queries.board(projectKey));
-  const isList = new URLSearchParams(useSearch()).get('layout') === 'list';
+  const search = useSearch();
+  const filter = boardIn(search);
+  const query = useQuery({
+    ...queries.board(projectKey, filter),
+    // The board of before stays until the filtered one is there.
+    placeholderData: keepPreviousData,
+  });
+  const isList = new URLSearchParams(search).get('layout') === 'list';
   const writeTask = use(WriteTaskContext);
-  const head = ({ project }: Board): JSX.Element => <BoardHead project={project} isList={isList} />;
+  const head = ({ project }: Columns): JSX.Element => (
+    <BoardHead project={project} filter={filter} isList={isList} />
+  );
   const newTask =
     projectKey === undefined ? (
       <button type="button" className="end-task" onClick={writeTask}>
