@@ -223,7 +223,9 @@ describe('R-034: a view stores its group', () => {
     ] as const) {
       const board = (await read(path)) as { by: string; columns: Column[] };
       expect(board.by).toBe(by);
-      expect(board.columns.every(({ category }) => category !== null)).toBe(true);
+      expect(board.columns.filter(({ category }) => category === null)).toMatchObject([
+        { column: 'waiting', name: 'Needs you' },
+      ]);
       expect(board.columns.flatMap(({ cards }) => cards)).toMatchObject([{ status: null }]);
     }
   });
@@ -307,7 +309,7 @@ describe('the board by label', () => {
     const empty = await page(view);
     expect(empty.by).toBe('label');
     expect(empty.columns).toEqual([
-      { column: '', name: 'No label', category: null, total: 0, cards: [] },
+      { column: '', name: 'No label', category: null, waits: false, total: 0, cards: [] },
     ]);
     const both = await labelled('Both', ['Zulu', 'alpha']);
     const beta = await labelled('Beta one', ['Beta']);

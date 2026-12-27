@@ -1,12 +1,12 @@
 // The list layout of a search and of a view (SPEC.md, R-036): a table on the desktop, rows on the
 // phone. The server sorts, and the address keeps the sort. The owner selects tasks here.
-import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react';
+import { useRef, type JSX, type MouseEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { TaskRow, ViewSort } from '../shared/schemas.ts';
 import { formatDay, PRIORITY_NAMES } from './format.ts';
 import { useIsPhone } from './nav.tsx';
 import { ActorIcon, FIRST_TASKS, MOST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
-import { SelectionBar } from './selection.tsx';
+import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
 /** The names of the sortable fields, in the order of the columns. */
@@ -48,27 +48,6 @@ function useSorting(): Sorting {
       navigate(rest === '' ? path : `${path}?${rest}`);
     },
   };
-}
-
-interface Picking {
-  selected: Set<string>;
-  pick: (id: string, isChecked: boolean, isRange: boolean) => void;
-}
-
-function Pick({ id, selected, pick }: Picking & { id: string }): JSX.Element {
-  return (
-    <label className="pick">
-      <input
-        type="checkbox"
-        aria-label={`Select ${id}`}
-        checked={selected.has(id)}
-        onChange={({ target, nativeEvent }) => {
-          // A change of a checkbox comes from a click, which also the keyboard makes.
-          pick(id, target.checked, (nativeEvent as globalThis.MouseEvent).shiftKey);
-        }}
-      />
-    </label>
-  );
 }
 
 function PickAll({
@@ -262,42 +241,14 @@ export function ListView({
   onMore: (limit: number) => void;
 }): JSX.Element {
   const isPhone = useIsPhone();
-  const [selected, setSelected] = useState(() => new Set<string>());
-  const [announced, setAnnounced] = useState('');
-  /** Where a range starts. */
-  const anchorRef = useRef('');
   const allRef = useRef<HTMLInputElement | null>(null);
-  const hadRef = useRef(false);
   const ids = tasks.map(({ id }) => id);
-  const chosen = ids.filter((id) => selected.has(id));
-  // A task that left the list leaves the selection, and does not come back to it.
-  if (chosen.length !== selected.size) {
-    setSelected(new Set(chosen));
-  }
-  // The bar can leave with the control that has the focus.
-  useEffect(() => {
-    if (hadRef.current && chosen.length === 0 && document.activeElement === document.body) {
+  const { chosen, setSelected, announced, picking, bar } = useSelection(ids, {
+    className: isPhone ? 'selection below' : 'selection',
+    onEmpty: () => {
       allRef.current?.focus();
-    }
-    hadRef.current = chosen.length > 0;
-  }, [chosen.length]);
-
-  const pick = (id: string, isChecked: boolean, isRange: boolean): void => {
-    const from = isRange ? ids.indexOf(anchorRef.current) : -1;
-    const to = ids.indexOf(id);
-    const range = from === -1 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
-    const next = new Set(selected);
-    for (const other of range) {
-      if (isChecked) {
-        next.add(other);
-      } else {
-        next.delete(other);
-      }
-    }
-    anchorRef.current = id;
-    setSelected(next);
-  };
-  const picking = { selected, pick };
+    },
+  });
   const all = (
     <PickAll
       tasks={ids.length}
@@ -306,20 +257,7 @@ export function ListView({
         allRef.current = element;
       }}
       onChange={(isChecked) => {
-        setSelected(new Set(isChecked ? ids : []));
-      }}
-    />
-  );
-  const bar = chosen.length > 0 && (
-    <SelectionBar
-      className={isPhone ? 'selection below' : 'selection'}
-      tasks={chosen}
-      onChange={(changed) => {
-        const count = changed === 1 ? '1 task' : `${changed ?? 0} tasks`;
-        setAnnounced(changed === null ? '' : `${count} changed`);
-      }}
-      onClear={() => {
-        setSelected(new Set());
+        setSelected(isChecked ? ids : []);
       }}
     />
   );

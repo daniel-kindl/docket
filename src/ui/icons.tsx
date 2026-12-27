@@ -29,6 +29,7 @@ const SHAPES = {
   list: <path d="M3 5.5h14M3 10h14M3 14.5h14" />,
   logout: <path d="M8 4H4.5v12H8M8 10h8.5M13.5 7l3 3-3 3" />,
   more: <path d="M5 10h.01M10 10h.01M15 10h.01" />,
+  open: <path d="M8 5l5 5-5 5" />,
   priority: <path d="M4 16v-3M10 16V9M16 16V5" />,
   question: <path d="M4 4.5h12v8.5H9.5L6 16v-3H4z" />,
   roadmap: <path d="M3 5h8M6 10h9M9 15h8" />,

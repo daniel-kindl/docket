@@ -127,6 +127,102 @@
   border-bottom: 0;
 }
 
+/* The list layout of a board */
+
+.board-list {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin: 0 16px 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--lift-high);
+}
+
+.board-list > section {
+  padding: 8px 12px;
+}
+
+.board-list h2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.board-list h2 > button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--control-height);
+  margin-left: -8px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.board-list h2 > button:hover {
+  background: var(--hover);
+}
+
+.board-list h2 [aria-expanded='true'] > .glyph {
+  rotate: 90deg;
+}
+
+.task-row {
+  display: grid;
+  grid-template-columns: 24px 96px minmax(0, 1fr) 184px minmax(0, 148px) 88px 24px;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.task-row:hover {
+  background: var(--hover);
+}
+
+.task-row.picked {
+  background: var(--selected);
+}
+
+.task-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.task-id .dot {
+  margin: 0;
+}
+
+.task-goal,
+.task-due {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.board-list .high > .card-title {
+  font-size: 16px;
+}
+
+.board-list .urgent > .card-title {
+  font-size: 18px;
+}
+
+.board-list .selection.below {
+  border-radius: 0 0 16px 16px;
+}
+
 .selection.below {
   position: sticky;
   bottom: 0;
@@ -136,20 +232,76 @@
   background: var(--panel);
 }
 
-.selection.below .chosen {
-  flex-basis: 100%;
-}
-
-.selection.below > .button {
-  flex: 1;
-}
-
 /* So that the bar does not cover what has the focus. */
 .shell > main:has(.selection.below) {
   scroll-padding-bottom: 160px;
 }
 
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .task-row {
+    grid-template-columns: 24px 88px minmax(0, 1fr) 136px 96px 80px 24px;
+  }
+}
+
+/* Beside the sidebar, a narrow page has no room for the columns. */
+@media (max-width: 1000px) {
+  .task-row {
+    grid-template:
+      'pick id due actor' auto
+      'pick title title title' auto
+      'pick marks marks marks' auto
+      'pick goal goal goal' auto / 44px 1fr auto auto;
+    gap: 2px 8px;
+    padding: 8px 12px 8px 0;
+  }
+
+  .task-row > .pick {
+    grid-area: pick;
+  }
+
+  .task-row > .task-id {
+    grid-area: id;
+  }
+
+  .task-row > .card-title {
+    grid-area: title;
+    padding-right: 0;
+  }
+
+  .task-row > .task-marks {
+    grid-area: marks;
+  }
+
+  .task-row > .task-goal {
+    grid-area: goal;
+  }
+
+  .task-row > .task-due {
+    grid-area: due;
+  }
+
+  .task-row > .task-actor {
+    grid-area: actor;
+  }
+}
+
 @media (max-width: 800px) {
+  .selection.below .chosen {
+    flex-basis: 100%;
+  }
+
+  .selection.below > .button {
+    flex: 1;
+  }
+
+  .board-list {
+    margin: 0 12px 12px;
+  }
+
+  .board-list > section {
+    padding: 4px 0;
+  }
+
   /* The bar is below the list, so the head needs no room for it. */
   .list-head {
     min-height: 0;

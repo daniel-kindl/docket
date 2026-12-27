@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import type { JSX } from 'react';
+import { createContext, type JSX } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
 import { Dialog, Field, Pending, SendForm } from './parts.tsx';
+
+/** Opens the dialog for a new task, which the frame has. */
+export const WriteTaskContext = createContext<() => void>(() => undefined);
 
 export function QuickTaskForm({
   data,

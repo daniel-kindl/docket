@@ -15,7 +15,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
-import { QuickTask } from './quick.tsx';
+import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { ViewButton } from './view-button.tsx';
 
 /** The same width as in the styles. */
@@ -440,7 +440,9 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             </button>
           </div>
         )}
-        <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
+        <WriteTaskContext value={writeTask}>
+          <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
+        </WriteTaskContext>
       </main>
     </div>
   );

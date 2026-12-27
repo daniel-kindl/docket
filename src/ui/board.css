@@ -22,6 +22,15 @@
   flex: 0 0 40px;
 }
 
+.board-column.needs-you {
+  background: var(--turn-surface);
+}
+
+.needs-you h2,
+.needs-you h2 > .muted {
+  color: var(--turn);
+}
+
 .board-column.over {
   background: var(--selected);
   outline: 2px solid var(--accent);
@@ -44,7 +53,7 @@
 
 .board-column ul {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
@@ -56,7 +65,7 @@
   display: grid;
   flex: none;
   gap: 4px;
-  padding: 8px 12px 12px;
+  padding: 10px 12px 12px;
   border: 1px solid transparent;
   border-radius: 12px;
   background: var(--panel);
@@ -72,7 +81,8 @@
   border-color: var(--control-border);
 }
 
-.card.waiting {
+/* On a grouped board, no column says that a card waits. */
+.board-column:not(.needs-you) > ul > .waiting {
   border-color: var(--turn);
 }
 
@@ -87,7 +97,59 @@
 }
 
 .card-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
   text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The size of a title follows the priority. */
+.high > .card-title {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.27;
+}
+
+.urgent > .card-title {
+  font-size: 22px;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.low > .card-title {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.card-head .dot {
+  margin: 0 4px 0 0;
+}
+
+.card-marks {
+  margin-top: 4px;
+}
+
+.approved {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.done-bar {
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.done-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 
 .card-status {
@@ -163,10 +225,6 @@
   color: var(--ink);
 }
 
-.category.done {
-  color: var(--turn);
-}
-
 .category .fill {
   fill: currentcolor;
   stroke: none;
@@ -180,13 +238,154 @@
   padding: 8px 16px;
 }
 
+/* The head of the board and its list */
+
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+
+.segments > a,
+.chips > a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.segments > a {
+  justify-content: center;
+}
+
+.segments > a > .glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.segments > a:hover,
+.chips > a:hover {
+  color: var(--ink);
+}
+
+.segments > [aria-current],
+.chips > [aria-current] {
+  background: var(--raised);
+  box-shadow:
+    inset 0 -3px 0 var(--accent),
+    var(--lift);
+  color: var(--ink);
+}
+
+.chips {
+  display: flex;
+  flex: 1 1 160px;
+  min-width: 0;
+  gap: 4px;
+  overflow: auto hidden;
+  /* Room for the shadow and for the ring of the focus. */
+  margin: -4px;
+  padding: 4px;
+}
+
+.chips .dot {
+  margin: 0;
+}
+
+.end-task {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
+  min-height: var(--control-height);
+  margin: 0 8px 12px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.end-task:hover {
+  background: var(--hover);
+}
+
 @media (max-width: 800px) {
+  .board-top > h1 {
+    flex: 1;
+  }
+
+  .segments,
+  .chips {
+    order: 1;
+    flex-basis: calc(100% + 8px);
+  }
+
+  .segments {
+    flex-basis: 100%;
+  }
+
+  .segments > a {
+    flex: 1;
+  }
+
+  .segments > a,
+  .chips > a {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chips > a:not([aria-current]) {
+    background: var(--hover);
+  }
+
+  /* The columns are one below the other, and the page scrolls. */
+  .board {
+    flex: none;
+    flex-direction: column;
+    overflow: visible;
+    padding: 0 12px 16px;
+  }
+
   .board-column {
-    flex: 0 0 min(328px, 100% - 80px);
+    flex: none;
+    max-width: none;
+  }
+
+  .board-column ul {
+    overflow: visible;
   }
 
   .board-column.folded {
-    flex-basis: 48px;
+    flex: none;
+    align-items: stretch;
+    min-height: 52px;
+    justify-content: center;
+  }
+
+  .unfold {
+    align-items: center;
+    justify-content: end;
+    padding: 0 12px;
+  }
+
+  .folded h2 {
+    margin: 0;
+    padding: 4px 44px 4px 12px;
+    overflow-wrap: anywhere;
+    writing-mode: horizontal-tb;
   }
 
   .column-head {
@@ -215,10 +414,12 @@
     padding-right: 40px;
   }
 
+  /* A title of one line is high enough for a finger, because it goes over the line above it. */
   .card-title {
     display: block;
     min-width: 44px;
-    min-height: 44px;
+    margin-top: -28px;
+    padding-top: 28px;
   }
 }
 

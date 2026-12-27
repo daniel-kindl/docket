@@ -1,6 +1,7 @@
 // A board: its columns, its cards in their order, and where each card can go (SPEC.md, R-035).
 import {
   PRIORITIES,
+  WAITING,
   type BoardCard,
   type BoardColumn,
   type BoardMove,
@@ -18,7 +19,7 @@ import { minutesBetween } from './view.ts';
 
 /** A column of statuses or categories, without its cards. */
 export interface Place {
-  column: Category | number;
+  column: Category | number | typeof WAITING;
   name: string;
   category: Category;
 }
@@ -39,13 +40,21 @@ export function needsComment(from: Category, to: Category): boolean {
 const isCapped = (category: Category): boolean =>
   category === 'completed' || category === 'cancelled';
 
-function movesFrom(places: Place[], column: Place['column'], category: Category): BoardMove[] {
+function movesFrom(places: Place[], { column, category }: Place): BoardMove[] {
   return places
     .filter((place) => place.column !== column && !entersDone(category, place.category))
     .map((place) => ({ column: place.column, comment: needsComment(category, place.category) }));
 }
 
-interface Row {
+/** From the column "Needs you", a card goes to another category. */
+function movesOfWaiting(places: Place[], category: Category): BoardMove[] {
+  return movesFrom(
+    places.filter((place) => place.category !== category),
+    { column: WAITING, name: '', category },
+  );
+}
+
+interface CardRow {
   id: string;
   title: string;
   category: Category;
@@ -58,16 +67,35 @@ interface Row {
   holder: string | null;
   holder_claim: number | null;
   handed_by: string | null;
-  total: number;
+  color: number;
+  milestone: string | null;
+  checks: number;
+  checked: number;
 }
 
+/** A row of a board of statuses or categories. */
+interface Row extends CardRow {
+  total: number;
+  waits: 0 | 1;
+  status_name: string;
+  /** How many statuses its category has in its project. */
+  choices: number;
+}
+
+const HAS_QUESTION = `EXISTS (
+  SELECT 1 FROM questions WHERE questions.task = tasks.id AND questions.ended_at IS NULL)`;
+
+/** The tasks of the column "Needs you". */
+const WAITS = `(category = 'done' OR ${HAS_QUESTION})`;
+
 /**
- * The newest finished tasks come first, the longest in the step in Active, Review and Done, and
- * the others in the order in which `next_task` takes them.
+ * The newest finished tasks come first, the longest in the step in Active, Review and Needs you,
+ * and the others in the order in which `next_task` takes them.
  */
 const CARD_ORDER = `
+  CASE WHEN ${WAITS} THEN since END,
   CASE WHEN category IN ('backlog', 'ready') THEN returned END DESC,
-  CASE WHEN category IN ('active', 'review', 'done') THEN since END,
+  CASE WHEN category IN ('active', 'review') THEN since END,
   CASE WHEN category IN ('completed', 'cancelled') THEN since END DESC,
   CASE WHEN category IN ('completed', 'cancelled') THEN tasks.row END DESC,
   ${WORK_ORDER}`;
@@ -85,23 +113,31 @@ const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
   holders.name AS holder, claims.number AS holder_claim,
   CASE WHEN category = 'done' THEN (
     SELECT keys.name FROM handovers JOIN keys ON keys.number = handovers.key
-    WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by`;
+    WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by,
+  projects.color, milestones.name AS milestone, json_array_length(checklist) AS checks,
+  (SELECT count(*) FROM json_each(checklist) WHERE value ->> 'done') AS checked`;
 
 const CARD_JOINS = `
+  JOIN projects ON projects.key = tasks.project
+  LEFT JOIN milestones ON milestones.number = tasks.milestone
   LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
   LEFT JOIN keys AS holders ON holders.number = claims.key
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
-/** One query for all cards. `by` says what a column is. */
+/** One query for all cards. `by` says what a column is, besides the one of the waiting tasks. */
 function readRows(db: Db, by: 'category' | 'status', { where, values, order }: Cards): Row[] {
   return db
     .prepare<(string | number)[], Row>(
       `WITH ranked AS (
-         SELECT tasks.row, count(*) OVER (PARTITION BY ${by}) AS total,
-           row_number() OVER (PARTITION BY ${by}
+         SELECT tasks.row, ${WAITS} AS waits,
+           count(*) OVER (PARTITION BY ${WAITS}, ${by}) AS total,
+           row_number() OVER (PARTITION BY ${WAITS}, CASE WHEN ${WAITS} THEN 0 ELSE ${by} END
              ORDER BY ${order === undefined || order === null ? '' : `${order},`} ${CARD_ORDER}) AS place
          FROM tasks WHERE ${where})
-       SELECT ${CARD_FIELDS}, total
+       SELECT ${CARD_FIELDS}, waits, total,
+         (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
+         (SELECT count(*) FROM statuses AS other WHERE other.project = tasks.project
+            AND other.category = tasks.category) AS choices
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
        ${CARD_JOINS}
@@ -112,7 +148,7 @@ function readRows(db: Db, by: 'category' | 'status', { where, values, order }: C
 }
 
 function toCard(
-  row: Omit<Row, 'total'>,
+  row: CardRow,
   now: string,
   moves: BoardMove[],
   status: BoardCard['status'] = null,
@@ -122,6 +158,9 @@ function toCard(
   return {
     id: row.id,
     title: row.title,
+    color: row.color,
+    milestone: row.milestone,
+    checked: row.checks === 0 ? null : { done: row.checked, total: row.checks },
     holder:
       holder === null || holder_claim === null
         ? null
@@ -138,7 +177,10 @@ function toCard(
   };
 }
 
-/** Puts the tasks of the board into its columns. */
+/**
+ * Puts the tasks of the board into its columns. The tasks that wait for the owner have a column
+ * together, in the place of Done (SPEC.md, R-035).
+ */
 export function readColumns(
   db: Db,
   now: string,
@@ -146,22 +188,36 @@ export function readColumns(
   by: 'category' | 'status',
   cards: Cards,
 ): BoardColumn[] {
+  const isDone = ({ category }: Place): boolean => category === 'done';
+  const open = places.filter((place) => !isDone(place));
+  const needsYou: BoardColumn = {
+    column: WAITING,
+    name: 'Needs you',
+    category: null,
+    waits: true,
+    total: 0,
+    cards: [],
+  };
   const columns = new Map<Place['column'], BoardColumn>(
-    places.map((place) => [place.column, { ...place, total: 0, cards: [] }]),
+    open.map((place) => [place.column, { ...place, waits: false, total: 0, cards: [] }]),
   );
   // Each card of one column can go to the same places.
-  const moves = new Map(
-    places.map(({ column, category }) => [column, movesFrom(places, column, category)]),
-  );
+  const moves = new Map(open.map((place) => [place.column, movesFrom(open, place)]));
   for (const row of readRows(db, by, cards)) {
     const id = by === 'category' ? row.category : row.status;
     const column = columns.get(id);
-    if (column !== undefined) {
+    if (row.waits === 1) {
+      // The mark of the card says the category, but not which of its statuses.
+      const status = row.choices > 1 ? { name: row.status_name, category: row.category } : null;
+      needsYou.total += 1;
+      needsYou.cards.push(toCard(row, now, movesOfWaiting(open, row.category), status));
+    } else if (column !== undefined) {
       column.total = row.total;
       column.cards.push(toCard(row, now, moves.get(id) ?? []));
     }
   }
-  return [...columns.values()];
+  const before = open.filter(({ category }) => !isCapped(category)).length;
+  return [...columns.values()].toSpliced(before, 0, needsYou);
 }
 
 /** A task of a grouped board, before it is known whether it has a card. */
@@ -367,7 +423,7 @@ export function readGroups(
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
   const rows = new Map(
     db
-      .prepare<[string], Omit<Row, 'total'>>(
+      .prepare<[string], CardRow>(
         `SELECT ${CARD_FIELDS} FROM tasks ${CARD_JOINS}
          WHERE tasks.id IN (SELECT value FROM json_each(?))`,
       )
@@ -382,6 +438,7 @@ export function readGroups(
     column,
     name,
     category: null,
+    waits: false,
     total,
     cards: members.flatMap((member) => {
       const row = rows.get(member.id);
