@@ -14,6 +14,11 @@
   background: var(--background);
 }
 
+/* What has the focus scrolls out from under the head, which can have two lines. */
+.list-head ~ * :is(a, button, input) {
+  scroll-margin-top: 112px;
+}
+
 .selection {
   display: flex;
   flex-wrap: wrap;

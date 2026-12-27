@@ -2072,6 +2072,7 @@ th {
   }
 
   .menu > a,
+  .menu > .to-search,
   .menu .boards a,
   .menu .boards button {
     min-height: 44px;
@@ -2106,6 +2107,14 @@ th {
     margin: auto 0 0;
     padding: 24px 16px max(24px, env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0;
+  }
+
+  dialog.find {
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
   }
 
   .top > :is(h1, h2) {
