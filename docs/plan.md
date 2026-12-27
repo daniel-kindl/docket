@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.11, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.12, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -54,7 +54,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Until Docket holds its own work, this file has the state. Slices 1 to 14, 16 and 17 are done. The code of slice 15 is done. Its run on the phone (AC-046) is missing. Of slice 18, one run of the owner is missing: UC-1 on the phone (AC-044). [runs.md](runs.md) has the results of the runs and measurements. After slice 9 the owner can move the later slices into Docket.
+- All slices are done. [runs.md](runs.md) has the results of the runs and measurements.
 
 ## Slices
 

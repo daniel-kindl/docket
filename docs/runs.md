@@ -152,3 +152,20 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | "Share image" on a picture in Chrome | Only the address arrives. Android sent no file                            |
 
 - In the dark mode of the phone, the bar with the buttons of Android stays light.
+
+## 2026-12-27: the phone over HTTPS (AC-044, AC-046)
+
+- Docket: commit `b34c7de` on the home server, in use, without a login. The phone opened its HTTPS address of Tailscale.
+- Phone: Pixel 9a, Android 17, Chrome 159, dark theme. The owner let an agent do this run on their phone.
+
+| Step                                                   | Result                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Install                                                | Works. Chrome also offers it by itself, in a bar on the page            |
+| Share a page from Chrome                               | Works. The item has the title and the link                              |
+| Take a screenshot, share it from Google Photos         | Works. The stored file has the same bytes                               |
+| Create a project and a task in the installed app       | Works                                                                   |
+| An agent takes the task, another one asks for a change | Works. These calls went to `/mcp` from a script with two keys           |
+| The first agent corrects it, the review approves it    | Works. The task came to "Waiting for you" on the phone without a reload |
+| Read the summary and complete the task on the phone    | Works. The task is Completed                                            |
+
+- The test data was deleted and the keys were revoked.
