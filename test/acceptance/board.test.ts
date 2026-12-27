@@ -577,7 +577,9 @@ describe.each(BOARDS)('R-004 and Table 2 on the board of %s', (kind) => {
         const [refused, words] = await move(id, 'done');
         expect(refused, words).toBe(403);
         expect(words).toContain('Done');
-        expect([after.category, after.since, after.activity]).toEqual([
+        const last = await task(id);
+        expect(last).toEqual(after);
+        expect([last.category, last.since, last.activity]).toEqual([
           before.category,
           before.since,
           before.activity,

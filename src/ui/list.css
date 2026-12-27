@@ -235,29 +235,14 @@
   scroll-padding-bottom: 160px;
 }
 
-@media (min-width: 801px) and (max-width: 1240px) {
+@media (min-width: 1001px) and (max-width: 1240px) {
   .task-row {
     grid-template-columns: 24px 88px minmax(0, 1fr) 136px 96px 80px 24px;
   }
 }
 
-@media (max-width: 800px) {
-  .selection.below .chosen {
-    flex-basis: 100%;
-  }
-
-  .selection.below > .button {
-    flex: 1;
-  }
-
-  .board-list {
-    margin: 0 12px 12px;
-  }
-
-  .board-list > section {
-    padding: 4px 0;
-  }
-
+/* Beside the sidebar, a narrow page has no room for the columns. */
+@media (max-width: 1000px) {
   .task-row {
     grid-template:
       'pick id due actor' auto
@@ -295,6 +280,24 @@
 
   .task-row > .task-actor {
     grid-area: actor;
+  }
+}
+
+@media (max-width: 800px) {
+  .selection.below .chosen {
+    flex-basis: 100%;
+  }
+
+  .selection.below > .button {
+    flex: 1;
+  }
+
+  .board-list {
+    margin: 0 12px 12px;
+  }
+
+  .board-list > section {
+    padding: 4px 0;
   }
 
   /* The bar is below the list, so the head needs no room for it. */
