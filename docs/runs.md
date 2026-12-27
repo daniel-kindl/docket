@@ -137,3 +137,18 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 
 - HTTPS through Tailscale was set up for the Docket in use. Its port is bound to the LAN address only, so `tailscale serve` got this address in the place of the port.
 - Not run: the download of a published image, the update, and the installation of the skills from a release.
+
+## 2026-12-27: installation and shares on a phone (AC-046)
+
+- Docket: the files of commit `fac9a50`, on the desktop, with an empty database and without a login. The phone reached it as `localhost` over USB, so this run did not use HTTPS. Its service worker also wrote down the form that Android sent.
+- Phone: Pixel 9a, Android 17, Chrome 159. An agent used it, with an invented picture.
+
+| Step                                 | Result                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| Install from the menu of Chrome      | Works. The entry is "Install and create shortcut", then "Install"         |
+| Share a page from Chrome             | Works. The form has the title and the address, and the item gets its link |
+| Share a picture from Google Photos   | Works. The stored file has the same bytes as the picture                  |
+| Two shares before the first is saved | Works. The form shows the second one after the first is saved             |
+| "Share image" on a picture in Chrome | Only the address arrives. Android sent no file                            |
+
+- In the dark mode of the phone, the bar with the buttons of Android stays light.

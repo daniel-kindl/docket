@@ -53,7 +53,7 @@ The first time, Tailscale asks you to turn on HTTPS for your network. The name o
 
 ### On the phone
 
-You need the HTTPS address. On Android, open it in Chrome and select **Install app** in the menu. Docket is then in the share menu for text, links, images and files. What you share opens as a new idea, and **Save** puts it into the Dump. A share that you did not save or cancel stays on the phone and opens again with Docket.
+You need the HTTPS address. On Android, open it in Chrome, select **Install and create shortcut** in the menu and then **Install**. Docket is then in the share menu for text, links, images and files. **Share image** in Chrome gives only the address of the image, so share the image itself from your gallery. What you share opens as a new idea, and **Save** puts it into the Dump. A share that you did not save or cancel stays on the phone and opens again with Docket.
 
 ### Update
 
