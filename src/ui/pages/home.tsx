@@ -203,6 +203,11 @@ function CompletedBy({ by, at }: { by: Actor; at: string }): JSX.Element {
   );
 }
 
+/** A long question is still the headline, but it must stay easy to read. */
+function headlineSize({ length }: string): string {
+  return length > 300 ? 'long' : length > 120 ? '' : 'asked';
+}
+
 function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** The answer that the owner writes. It starts with the suggested one that they selected. */
@@ -238,11 +243,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
               {task.title}
             </h2>
           ) : (
-            <h2
-              className={headline.length > 120 ? 'title' : 'title asked'}
-              ref={headingRef}
-              tabIndex={-1}
-            >
+            <h2 className={`title ${headlineSize(headline)}`} ref={headingRef} tabIndex={-1}>
               <Inline text={headline} />
             </h2>
           )}

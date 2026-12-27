@@ -99,7 +99,12 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     { question: '# of piers?', headline: '# of piers?', rest: [] },
     { question: 'Which map?\n- Vector\n- Satellite', headline: 'Which map?', rest: ['Satellite'] },
     { question: 'Which map?\n\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },
-    { question: long, headline: 'Read the sensor', rest: [long] },
+    { question: long, headline: long, rest: [] },
+    {
+      question: 'Ship ![blue](https://example.org/a) or ![red](https://example.org/b)?',
+      headline: 'Ship blue or red?',
+      rest: [],
+    },
   ];
   await login(page, docket);
   for (const { question, headline, rest } of cases) {
@@ -107,6 +112,9 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     await page.goto(`${docket.origin}/waiting/${id}`);
     const sheet = page.getByRole('region', { name: id });
     await expect(sheet.getByRole('heading', { name: headline, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Questions' }).locator('[aria-current=true]'),
+    ).toContainText(headline);
     for (const part of rest) {
       await expect(sheet.locator('.content')).toContainText(part);
     }
@@ -193,4 +201,16 @@ test('who is at work and with what stays on the page at each width', async ({
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over).toBeLessThanOrEqual(0);
   }
+});
+
+test('R-044: the running timer is large enough for a finger', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Measure the depth');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(docket.origin);
+  const box = await page.getByRole('link', { name: `Timer ${id}` }).boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
 });

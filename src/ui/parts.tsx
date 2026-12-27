@@ -116,15 +116,18 @@ export function Markdown({ text }: { text: string }): JSX.Element {
 /** At the start of a text, these would make a list, a quote or a heading of it. */
 const BLOCK = /^(?=[#>+-]|\*\s)/;
 
+const withoutBlock = (text: string): string =>
+  text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2');
+
 /** Markdown inside a heading: words only, with no blocks. */
 export function Inline({ text }: { text: string }): JSX.Element {
   return (
     <ReactMarkdown
       components={{ ...MARKDOWN, p: ({ children }) => <>{children}</> }}
-      allowedElements={['p', 'a', 'code', 'em', 'strong']}
+      allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
       unwrapDisallowed
     >
-      {text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2')}
+      {withoutBlock(text)}
     </ReactMarkdown>
   );
 }
@@ -133,8 +136,12 @@ export function Inline({ text }: { text: string }): JSX.Element {
 export function PlainText({ text }: { text: string }): JSX.Element | null {
   return text === '' ? null : (
     <span className="excerpt muted">
-      <ReactMarkdown allowedElements={[]} unwrapDisallowed>
-        {text}
+      <ReactMarkdown
+        components={{ img: ({ alt }) => <>{alt}</> }}
+        allowedElements={['img']}
+        unwrapDisallowed
+      >
+        {withoutBlock(text)}
       </ReactMarkdown>
     </span>
   );
@@ -842,17 +849,14 @@ function FormDialog({
   );
 }
 
-/** A longer question is a text to read, and not a headline. */
-const HEADLINE = 300;
-
 /** Where a paragraph ends: at an empty line, or where a list or another block starts. */
 const PARAGRAPH_END = /\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+[.)]|```|~~~))/;
 
-/** The first paragraph of a question is its headline. Without one, the headline is empty. */
+/** The first paragraph of a question is its headline. A table or a code block cannot be one. */
 export function splitQuestion(text: string): { headline: string; rest: string } {
   const end = PARAGRAPH_END.exec(text);
   const headline = end === null ? text : text.slice(0, end.index);
-  return headline.length > HEADLINE || /^(?:```|~~~|\|)/.test(headline)
+  return /^(?:```|~~~|\|)/.test(headline)
     ? { headline: '', rest: text }
     : { headline, rest: end === null ? '' : text.slice(end.index).trim() };
 }

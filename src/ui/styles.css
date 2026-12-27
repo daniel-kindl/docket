@@ -967,6 +967,14 @@ dialog h2 {
   line-height: 1.1;
 }
 
+.decision .title.long {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  text-wrap: wrap;
+}
+
 .decision .lead .prose {
   font-size: 18px;
   line-height: 1.55;
@@ -1808,6 +1816,12 @@ th {
     height: 1px;
     overflow: hidden;
     padding: 0;
+  }
+
+  .background a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .decision.clear {
