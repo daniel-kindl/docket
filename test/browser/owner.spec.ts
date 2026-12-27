@@ -36,7 +36,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 }
 
 /** Brings one task to Done through MCP. */
@@ -82,7 +82,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   docket,
 }) => {
   await login(page, docket);
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  await expect(page.getByText('Inbox is clear')).toBeVisible();
 
   await page.getByRole('link', { name: 'Keys' }).click();
   await page.getByLabel('Name').fill('Claude');
@@ -133,7 +133,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(task).toContainText('Second pair of eyes');
   await expect(task).toContainText('Approved');
   await task.getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  await expect(page.getByText('Inbox is clear')).toBeVisible();
 
   await docket.restart();
   await page.goto(`${docket.origin}/tasks/HARB-1`);
@@ -163,7 +163,7 @@ test('the queue is oldest first, and an agent at work is shown', async ({
   await expect(queue.nth(0)).toContainText(first);
   await expect(queue.nth(0)).toContainText('1 h 42 min');
   await expect(queue.nth(1)).toContainText(second);
-  const working = page.getByRole('list', { name: 'Working now' });
+  const working = page.getByRole('list', { name: 'At work', exact: true });
   await expect(working).toContainText('In progress');
   await expect(working.getByRole('img', { name: 'Agent Antigravity' })).toBeVisible();
 });
@@ -192,7 +192,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(docket.origin);
-    await expect(page.getByRole('list', { name: 'Working now' })).toContainText('Stale');
+    await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
     await page.goto(`${docket.origin}/projects/HARB`);
     await expect(row).toContainText('Stale');
     const { violations } = await new AxeBuilder({ page }).analyze();
@@ -367,5 +367,5 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
   await complete.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  await expect(page.getByText('Inbox is clear')).toBeVisible();
 });

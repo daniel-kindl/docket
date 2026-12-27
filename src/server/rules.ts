@@ -125,6 +125,7 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   id: string;
   project: string;
   project_name: string;
+  project_color: number;
   title: string;
   description: string;
   category: Category;
@@ -158,7 +159,8 @@ interface Claim {
 }
 
 const TASKS = `
-  SELECT tasks.id, tasks.project, projects.name AS project_name, title, tasks.description, category,
+  SELECT tasks.id, tasks.project, projects.name AS project_name,
+    projects.color AS project_color, title, tasks.description, category,
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
     priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
@@ -1172,7 +1174,7 @@ export class Rules {
     };
     return {
       ...toRow(row, now),
-      project: { key: row.project, name: row.project_name },
+      project: { key: row.project, name: row.project_name, color: row.project_color },
       status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
       description: row.description,
@@ -1331,9 +1333,7 @@ export class Rules {
       waiting: questions.length + done.length,
       questions,
       done,
-      working: all
-        .filter((row) => row.category === 'active' || row.category === 'review')
-        .map((row) => toRow(row, now.toISOString())),
+      working: tasks((row) => row.category === 'active' || row.category === 'review'),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,
       completed: tasks((row) => row.category === 'completed'),

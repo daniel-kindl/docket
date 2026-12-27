@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -157,11 +157,15 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
 
   const section = (id: string): Locator => page.getByRole('region', { name: id });
   const open = async (list: string, title: string): Promise<void> => {
-    await page.getByRole('list', { name: list }).getByRole('button', { name: title }).click();
+    await page
+      .getByRole('list', { name: list, exact: true })
+      .getByRole('button', { name: title })
+      .click();
   };
   await open('Questions', 'Pick a color');
-  await section(asked).getByLabel('Answer').fill('Blue');
-  await section(asked).getByRole('button', { name: 'Answer' }).click();
+  await section(asked).getByRole('button', { name: 'Write an answer' }).click();
+  await page.getByRole('dialog').getByLabel('Answer').fill('Blue');
+  await page.getByRole('dialog').getByRole('button', { name: 'Answer' }).click();
   await expect(page.getByRole('list', { name: 'Questions' })).toHaveCount(0);
 
   await open('Done', 'Show tide times');
@@ -202,7 +206,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
 
   docket.advance(7 * 24 * 60 + 1);
   await page.goto(docket.origin);
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Completed by agents' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Reopened by agents' })).toHaveCount(0);
 });

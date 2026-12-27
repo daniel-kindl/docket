@@ -460,6 +460,16 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     }
   });
 
+  it('has a color in the pages, and agents do not get it', async () => {
+    await owner.project('Anchor', 'ANCH');
+    const id = await owner.task('ANCH', 'Pick a color');
+    const context = (await claude.use('start_task', { task: id })).data as unknown as Context;
+    expect(context.task?.project).toEqual({ key: 'ANCH', name: 'Anchor' });
+    const project = { key: 'ANCH', name: 'Anchor', color: 2 };
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ project });
+    expect(await read('/api/home')).toMatchObject({ working: [{ id, project }] });
+  });
+
   it('comes in parts when it is long, without a second claim', async () => {
     const description = 'Line "one"\n'.repeat(2_800).slice(0, 30_000);
     await saveProject({ project: 'HARB', description });

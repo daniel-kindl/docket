@@ -1,0 +1,250 @@
+// Slice 20: the Inbox shows what the owner must know to decide, and who is at work.
+import { expect, test as base, type Page } from '@playwright/test';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { approve, finish, submit } from '../support/steps.ts';
+
+interface Fixtures {
+  docket: Docket;
+  owner: Owner;
+  agent: Agent;
+}
+
+const test = base.extend<Fixtures>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start();
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    const owner = await docket.login();
+    await owner.project('Harbor', 'HARB');
+    await use(owner);
+  },
+  agent: async ({ docket, owner }, use) => {
+    await use(await Agent.connect(docket, (await owner.key('Claude')).key));
+  },
+});
+
+async function login(page: Page, docket: Docket): Promise<void> {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+}
+
+async function claim(owner: Owner, agent: Agent, title: string): Promise<[string, string]> {
+  const id = await owner.task('HARB', title, 'Read the `sensor` first.');
+  return [id, (await agent.use('start_task', { task: id })).data.claim_id];
+}
+
+async function ask(
+  owner: Owner,
+  agent: Agent,
+  question: string,
+  options: string[] = [],
+): Promise<string> {
+  const [id, claimId] = await claim(owner, agent, 'Read the sensor');
+  await agent.use('ask_owner', { claim_id: claimId, question, options });
+  return id;
+}
+
+async function handOver(owner: Owner, agent: Agent, title: string): Promise<string> {
+  const [id, claimId] = await claim(owner, agent, title);
+  await submit(agent, claimId);
+  await approve(agent, id);
+  expect((await finish(agent, claimId)).ok).toBe(true);
+  return id;
+}
+
+test('the question is the headline, and a suggested answer waits for a confirmation', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await ask(owner, agent, 'Read it *every 8* minutes?', ['Every 8 minutes', 'Twice']);
+  await login(page, docket);
+  const entry = page.getByRole('list', { name: 'Questions' }).getByRole('button');
+  await expect(entry).toContainText('Read the sensor');
+  await expect(entry).toContainText('Read it every 8 minutes?');
+  const sheet = page.getByRole('region', { name: id });
+  await expect(
+    sheet.getByRole('heading', { name: 'Read it every 8 minutes?', exact: true }),
+  ).toBeVisible();
+  await expect(sheet).toContainText('Claude #1 asks');
+  await expect(sheet).toContainText('Read the sensor first.');
+
+  const dialog = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Twice' }).click();
+  await expect(dialog.getByLabel('Answer')).toHaveValue('Twice');
+  await expect(dialog).toContainText('Read it every 8 minutes?');
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(sheet.getByRole('button', { name: 'Twice' })).toBeFocused();
+  await sheet.getByRole('button', { name: 'Write an answer' }).click();
+  await expect(dialog.getByLabel('Answer')).toHaveValue('');
+  await dialog.getByLabel('Answer').fill('Ask the harbor');
+  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+  expect((await agent.use('next_task')).data).toMatchObject({
+    task: { id },
+    owner_reply: { text: 'Ask the harbor' },
+  });
+});
+
+test('no part of a question is lost', async ({ page, docket, owner, agent }) => {
+  const long = 'word '.repeat(80).trim();
+  const cases = [
+    { question: '1. or 2. of these?', headline: '1. or 2. of these?', rest: [] },
+    { question: '# of piers?', headline: '# of piers?', rest: [] },
+    { question: 'Which map?\n- Vector\n- Satellite', headline: 'Which map?', rest: ['Satellite'] },
+    { question: 'Which map?\n\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },
+    { question: long, headline: long, rest: [] },
+    {
+      question: 'Ship ![blue](https://example.org/a) or ![red](https://example.org/b)?',
+      headline: 'Ship blue or red?',
+      rest: [],
+    },
+    {
+      question: 'Ship [this build][build]?\n\n[build]: https://example.org/release',
+      headline: 'Ship this build?',
+      rest: [],
+      link: 'https://example.org/release',
+    },
+    {
+      question: '[build]: https://example.org/release\n\nShip [this build][build]?',
+      headline: 'Ship this build?',
+      rest: [],
+      link: 'https://example.org/release',
+    },
+    {
+      question:
+        'Ship [this build][build]?\n\n```\n[build]: https://example.org/wrong\n```\n\n[build]: https://example.org/release',
+      headline: 'Ship this build?',
+      rest: ['https://example.org/wrong'],
+      link: 'https://example.org/release',
+    },
+    {
+      question: '```\nmap.load()\n```\nKeep it?',
+      headline: 'Read the sensor',
+      rest: ['map.load()', 'Keep it?'],
+    },
+  ];
+  await login(page, docket);
+  for (const { question, headline, rest, link } of cases) {
+    const id = await ask(owner, agent, question);
+    await page.goto(`${docket.origin}/waiting/${id}`);
+    const sheet = page.getByRole('region', { name: id });
+    await expect(sheet.getByRole('heading', { name: headline, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Questions' }).locator('[aria-current=true]'),
+    ).toContainText(headline);
+    if (link !== undefined) {
+      await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
+    }
+    for (const part of rest) {
+      await expect(sheet.locator('.content')).toContainText(part);
+    }
+  }
+
+  // The list of a phone has no open entry, so none is the current one.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(docket.origin);
+  const queue = page.getByRole('list', { name: 'Questions' });
+  await expect(queue.getByRole('listitem')).toHaveCount(cases.length);
+  await expect(queue.locator('[aria-current=true]')).toHaveCount(0);
+});
+
+test('the menu has what the owner needs less often, and works with the keyboard', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await handOver(owner, agent, 'Draw the map');
+  await login(page, docket);
+  const sheet = page.getByRole('region', { name: id });
+  const more = sheet.getByRole('button', { name: 'More actions' });
+  const cancel = sheet.getByRole('button', { name: 'Cancel task' });
+  await expect(sheet.getByRole('link', { name: 'Open task' })).toHaveAttribute(
+    'href',
+    `/tasks/${id}`,
+  );
+  await expect(cancel).toHaveCount(0);
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(cancel).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await sheet.getByRole('heading', { name: 'Draw the map' }).click();
+  await expect(cancel).toHaveCount(0);
+
+  await more.click();
+  await cancel.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await cancel.click();
+  await dialog.getByLabel('Reason').fill('Not this year');
+  await dialog.getByRole('button', { name: 'Cancel task' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+});
+
+test('the owner reopens a task from the list of what agents did', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'Order rope');
+  await agent.use('cancel_task', { task: id, reason: 'Enough rope' });
+  await login(page, docket);
+  const list = page.getByRole('list', { name: 'Cancelled by agents' });
+  await expect(list).toContainText(`Cancelled ${id}`);
+  await expect(list).toContainText('Enough rope');
+  await expect(list.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+  await list.getByRole('button', { name: `Reopen ${id}` }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page).toHaveURL(`${docket.origin}/`);
+});
+
+test('who is at work and with what stays on the page at each width', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const [id, claimId] = await claim(owner, agent, 'Show the tides');
+  await agent.use('log_progress', { claim_id: claimId, note: 'The source gives **seven** days' });
+  await handOver(owner, agent, 'Draw the map');
+  await login(page, docket);
+  const working = page.getByRole('list', { name: 'At work', exact: true });
+  for (const width of [1440, 1100, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await working.scrollIntoViewIfNeeded();
+    await expect(working).toContainText('Claude');
+    await expect(working).toContainText('Active');
+    await expect(working).toContainText('The source gives seven days');
+    await expect(working.getByRole('link')).toHaveAttribute('href', `/tasks/${id}`);
+    await expect(working.getByRole('link')).toBeInViewport();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(over).toBeLessThanOrEqual(0);
+  }
+});
+
+test('R-044: the running timer is large enough for a finger', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Measure the depth');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(docket.origin);
+  const box = await page.getByRole('link', { name: `Timer ${id}` }).boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+});

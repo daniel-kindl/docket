@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -99,7 +99,7 @@ test('the message about a new task does not come back', async ({ page }) => {
   await message.click();
   await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
   await page.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await expect(message).toHaveCount(0);
 });
 

@@ -1,24 +1,34 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { BackupState, Task, TaskRow } from '../../shared/schemas.ts';
-import { leave, queries } from '../api.ts';
-import { formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
+import type { Actor, BackupState, Home, Task } from '../../shared/schemas.ts';
+import { leave, queries, send } from '../api.ts';
+import { actorName, formatDay, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
+import { Icon } from '../icons.tsx';
+import { useIsPhone } from '../nav.tsx';
 import {
   ActorIcon,
   ActorLabel,
-  Ask,
+  AnswerDialog,
+  Findings,
   Images,
+  Inline,
   Markdown,
   Pending,
+  PlainText,
+  PriorityMark,
+  Progress,
   Proof,
   PullRequests,
+  QuestionFacts,
   Reason,
+  splitQuestion,
   TaskActions,
   TextChange,
   Time,
 } from '../parts.tsx';
 
+/** The questions or the Done tasks. Each entry shows what the owner must know to choose one. */
 function Queue({
   name,
   tasks,
@@ -29,129 +39,285 @@ function Queue({
   selected: string | undefined;
 }): JSX.Element | null {
   const [, navigate] = useLocation();
-  if (tasks.length === 0) {
-    return null;
-  }
-  return (
-    <div>
-      <h2 className="group">
-        {name} <span className="muted">{tasks.length}</span>
-      </h2>
-      <ul aria-label={name}>
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <button
-              type="button"
-              className="item"
-              aria-current={task.id === selected}
-              onClick={() => {
-                navigate(`/waiting/${task.id}`);
-              }}
-            >
-              <span className="line muted">
+  return tasks.length === 0 ? null : (
+    <ul aria-label={name}>
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <button
+            type="button"
+            className="item waits"
+            aria-current={task.id === selected}
+            onClick={() => {
+              navigate(`/waiting/${task.id}`);
+            }}
+          >
+            <span className={task.question === null ? 'kind' : 'kind asked'}>
+              <Icon name={task.question === null ? 'check' : 'question'} />
+            </span>
+            <span className="gist">
+              <span className="meta">
+                <span className="dot" data-color={task.project.color} />
                 <span>{task.id}</span>
-                <span>{formatMinutes(task.minutes)}</span>
+                {task.priority === 'urgent' && <PriorityMark priority={task.priority} />}
+                <span className="end">{formatMinutes(task.minutes)}</span>
               </span>
               <span className="strong">{task.title}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+              <PlainText text={task.question?.text ?? task.handover?.summary ?? ''} />
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function Working({ tasks }: { tasks: TaskRow[] }): JSX.Element {
+function ReopenButton({ id }: { id: string }): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => send('POST', `/api/tasks/${id}/reopen`),
+  });
   return (
-    <div className="working">
-      <h2 className="group">
-        Working now <span className="muted">{tasks.length}</span>
-      </h2>
-      <ul aria-label="Working now">
+    <>
+      <button
+        type="button"
+        className="button"
+        aria-label={`Reopen ${id}`}
+        disabled={isPending}
+        onClick={() => {
+          mutate();
+        }}
+      >
+        Reopen
+      </button>
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
+const ENDINGS: {
+  name: string;
+  list: 'cancelled' | 'reopened' | 'completed';
+  of: (task: Task) => { by: Actor; reason?: string } | null;
+}[] = [
+  { name: 'Cancelled', list: 'cancelled', of: ({ cancellation }) => cancellation },
+  { name: 'Reopened', list: 'reopened', of: ({ reopening }) => reopening },
+  { name: 'Completed', list: 'completed', of: ({ completion }) => completion },
+];
+
+/** What agents ended or reopened in the last seven days. It waits for nobody. */
+function ByAgents({
+  data,
+  selected,
+}: {
+  data: Home;
+  selected: string | undefined;
+}): JSX.Element | null {
+  const [, navigate] = useLocation();
+  if (ENDINGS.every(({ list }) => data[list].length === 0)) {
+    return null;
+  }
+  return (
+    <section>
+      <h2 className="group">By agents this week</h2>
+      {ENDINGS.filter(({ list }) => data[list].length > 0).map(({ name, list, of }) => (
+        <ul key={list} aria-label={`${name} by agents`}>
+          {data[list].map((task) => {
+            const ending = of(task);
+            return (
+              <li key={task.id} className="ending">
+                <button
+                  type="button"
+                  className="item"
+                  aria-current={task.id === selected}
+                  onClick={() => {
+                    navigate(`/waiting/${task.id}`);
+                  }}
+                >
+                  {ending !== null && <ActorIcon actor={ending.by} />}
+                  <span className="gist">
+                    <span className="strong">
+                      {name} {task.id}
+                    </span>
+                    <span>{task.title}</span>
+                    <PlainText text={ending?.reason ?? ''} />
+                  </span>
+                </button>
+                {task.actions.includes('reopen') && <ReopenButton id={task.id} />}
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </section>
+  );
+}
+
+function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
+  return (
+    <section>
+      <h2 className="group">At work</h2>
+      <ul aria-label="At work">
         {tasks.map((task) => (
           <li key={task.id}>
-            <Link href={`/tasks/${task.id}`} className="item agent-line">
-              {task.holder !== null && <ActorIcon actor={task.holder} />}
-              <span className="cut">
-                <span className="muted">{task.id}</span> {task.title}
+            <Link href={`/tasks/${task.id}`} className="item gist">
+              <span className="meta">
+                {task.holder !== null && (
+                  <>
+                    <ActorIcon actor={task.holder} />
+                    <span className="cut">{actorName(task.holder)}</span>
+                  </>
+                )}
+                <span>{task.status.name}</span>
+                <span>{formatMinutes(task.minutes)}</span>
+                {task.stale && <span className="danger">Stale</span>}
               </span>
-              {task.stale ? (
-                <span className="danger">Stale</span>
-              ) : (
-                <span className="muted">
-                  {task.status.name} {formatMinutes(task.minutes)}
-                </span>
-              )}
+              <span className="strong">{task.title}</span>
+              <Progress steps={task.steps} />
+              <PlainText text={task.notes[0]?.text ?? ''} />
             </Link>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
+}
+
+/** Why an entry is in the list of what agents did. */
+function Ending({ task }: { task: Task }): JSX.Element {
+  return (
+    <>
+      {task.cancellation !== null && <Reason label="Cancelled" value={task.cancellation} />}
+      {task.reopening !== null && <Reason label="Reopened" value={task.reopening} />}
+      {task.completion !== null && <CompletedBy {...task.completion} />}
+    </>
+  );
+}
+
+function CompletedBy({ by, at }: { by: Actor; at: string }): JSX.Element {
+  return (
+    <span className="fact muted">
+      Completed by <ActorLabel actor={by} /> <Time at={at} />
+    </span>
+  );
+}
+
+/** A long question is still the headline, but it must stay easy to read. */
+function headlineSize({ length }: string): string {
+  return length > 300 ? 'long' : length > 120 ? '' : 'asked';
 }
 
 function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  /** The answer that the owner writes. It starts with the suggested one that they selected. */
+  const [answer, setAnswer] = useState<string>();
   useEffect(() => {
     // On the phone, the list is gone now, and the focus must not stay on it.
     if (isOpened && matchMedia('(max-width: 800px)').matches) {
       headingRef.current?.focus();
     }
   }, [isOpened, task.id]);
+  const { question, project } = task;
+  const { headline, rest, definitions } = splitQuestion(question?.text ?? '');
+  const onDone = (): void => {
+    leave(`/waiting/${task.id}`, '/');
+  };
   return (
     <section className="decision" aria-label={task.id}>
       <div className="content">
         <Link href="/" className="back">
+          <Icon name="back" />
           Back
         </Link>
         <div>
-          <div className="muted">
-            {task.id} · {task.project.name}
+          <div className="meta">
+            <span className="dot" data-color={project.color} />
+            <span>{project.name}</span>
+            <span>{task.id}</span>
+            {headline !== '' && <span>{task.title}</span>}
+            {task.due !== null && <span>Due {formatDay(task.due)}</span>}
           </div>
-          <h2 className="title" ref={headingRef} tabIndex={-1}>
-            {task.title}
-          </h2>
+          {headline === '' ? (
+            <h2 className={`title ${task.priority}`} ref={headingRef} tabIndex={-1}>
+              {task.title}
+            </h2>
+          ) : (
+            <h2 className={`title ${headlineSize(headline)}`} ref={headingRef} tabIndex={-1}>
+              <Inline text={headline} definitions={definitions} />
+            </h2>
+          )}
           <TextChange task={task} />
         </div>
-        {task.cancellation !== null && <Reason label="Cancelled" value={task.cancellation} />}
-        {task.reopening !== null && <Reason label="Reopened" value={task.reopening} />}
-        {task.completion !== null && (
-          <span className="fact muted">
-            Completed by <ActorLabel actor={task.completion.by} /> <Time at={task.completion.at} />
-          </span>
-        )}
-        {task.question === null ? (
-          <Proof task={task} />
+        <Ending task={task} />
+        {question === null ? (
+          <Proof task={task}>
+            <Images images={task.images} />
+          </Proof>
         ) : (
-          <Ask
-            key={task.question.number}
-            task={task}
-            question={task.question}
-            onDone={() => {
-              leave(`/waiting/${task.id}`, '/');
-            }}
-          />
+          <>
+            <QuestionFacts question={question} />
+            {rest !== '' && <Markdown text={rest} />}
+            <Findings findings={question.findings} />
+            {question.options.length > 0 && (
+              <div className="answers">
+                {[...new Set(question.options)].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setAnswer(option);
+                    }}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
+        {(question !== null || task.handover === null) && <Images images={task.images} />}
         <PullRequests pulls={task.pull_requests} />
-        <Images images={task.images} />
-
-        {task.description !== '' && (
-          <details>
-            <summary>Description</summary>
-            <Markdown text={task.description} />
-          </details>
-        )}
+        {task.description !== '' &&
+          (question === null ? (
+            <details>
+              <summary>Description</summary>
+              <Markdown text={task.description} />
+            </details>
+          ) : (
+            <section>
+              <h3>Task</h3>
+              <Markdown text={task.description} />
+            </section>
+          ))}
       </div>
       <div className="bar">
-        <TaskActions
-          task={task}
-          onDone={() => {
-            leave(`/waiting/${task.id}`, '/');
-          }}
-        />
-        <Link href={`/tasks/${task.id}`} className="button">
-          Open task
-        </Link>
+        {question !== null && (
+          <>
+            <button
+              type="button"
+              className={question.options.length === 0 ? 'button main' : 'button'}
+              onClick={() => {
+                setAnswer('');
+              }}
+            >
+              Write an answer
+            </button>
+            <AnswerDialog
+              key={question.number}
+              task={task.id}
+              question={question}
+              answer={answer}
+              onClose={() => {
+                setAnswer(undefined);
+              }}
+              onDone={onDone}
+            />
+          </>
+        )}
+        <TaskActions task={task} onDone={onDone} withMenu />
       </div>
     </section>
   );
@@ -176,11 +342,33 @@ function BackupStatus({ backup }: { backup: BackupState | null }): JSX.Element {
   );
 }
 
+/** The timer, and what works for the owner in the background. */
+function State({ data: { timer, github, backup } }: { data: Home }): JSX.Element {
+  return (
+    <div className="background">
+      {timer !== null && (
+        <Link href={`/tasks/${timer.task}`}>
+          Timer {timer.task} {formatMinutes(timer.minutes)}
+        </Link>
+      )}
+      {github !== null && (
+        <span
+          role="status"
+          aria-label="GitHub"
+          className={github === 'missing' ? 'muted' : 'danger'}
+        >
+          {GITHUB_PROBLEMS[github]}
+        </span>
+      )}
+      <BackupStatus backup={backup} />
+    </div>
+  );
+}
+
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
+  const isPhone = useIsPhone();
   const [shown, setShown] = useState<string>();
-  const problem = data?.github ?? null;
-  const timer = data?.timer ?? null;
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
   const found = [
     ...waiting,
@@ -193,55 +381,40 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   if (task !== undefined && task.id !== shown) {
     setShown(task.id);
   }
+  // On the phone, no entry is open while the list is on the page.
+  const selected = isPhone ? undefined : task?.id;
   return (
-    <>
+    <div className={found === undefined ? 'split' : 'split opened'}>
       <title>Inbox · Docket</title>
       <header className="top">
         <h1>Inbox</h1>
-        {timer !== null && (
-          <Link href={`/tasks/${timer.task}`}>
-            Timer {timer.task} {formatMinutes(timer.minutes)}
-          </Link>
-        )}
-        {problem !== null && (
-          <span
-            role="status"
-            aria-label="GitHub"
-            className={problem === 'missing' ? 'muted' : 'danger'}
-          >
-            {GITHUB_PROBLEMS[problem]}
-          </span>
-        )}
-        {data !== undefined && <BackupStatus backup={data.backup} />}
       </header>
       {data === undefined ? (
         <Pending error={error} />
       ) : (
-        <div className={`split ${found === undefined ? '' : 'opened'}`}>
+        <>
+          {task === undefined && (
+            <div className="decision clear">
+              <h2 className="title">Inbox is clear</h2>
+              <Link href="/board" className="button main">
+                Open the board
+              </Link>
+            </div>
+          )}
           <div className="queue">
-            {waiting.length === 0 ? (
-              <div className="empty">
-                <h2>Nothing waits for you</h2>
-                <Link href="/projects" className="button">
-                  Open a project
-                </Link>
-              </div>
-            ) : (
-              <>
-                <Queue name="Questions" tasks={data.questions} selected={task?.id} />
-                <Queue name="Done" tasks={data.done} selected={task?.id} />
-              </>
-            )}
-            <Queue name="Cancelled by agents" tasks={data.cancelled} selected={task?.id} />
-            <Queue name="Reopened by agents" tasks={data.reopened} selected={task?.id} />
-            <Queue name="Completed by agents" tasks={data.completed} selected={task?.id} />
-            {data.working.length > 0 && <Working tasks={data.working} />}
+            <Queue name="Questions" tasks={data.questions} selected={selected} />
+            <Queue name="Done" tasks={data.done} selected={selected} />
+            <ByAgents data={data} selected={selected} />
           </div>
           {task !== undefined && (
             <Decision key={task.id} task={task} isOpened={found !== undefined} />
           )}
-        </div>
+          <aside className="side" aria-label="State">
+            {data.working.length > 0 && <AtWork tasks={data.working} />}
+            <State data={data} />
+          </aside>
+        </>
       )}
-    </>
+    </div>
   );
 }

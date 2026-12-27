@@ -1663,7 +1663,8 @@ export interface ProjectMilestone extends ListedMilestone {
 export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
 export interface Task extends TaskRow {
-  project: { key: string; name: string };
+  /** The color is for the pages only. Agents do not get it. */
+  project: Pick<Project, 'key' | 'name' | 'color'>;
   /** The statuses that the task can have in its category. Empty when there is only one. */
   status_choices: StatusName[];
   /** Grows with each change of the title, the description or the checklist. */
@@ -1735,7 +1736,8 @@ export interface Home {
   questions: Task[];
   /** The oldest first. */
   done: Task[];
-  working: TaskRow[];
+  /** What agents work on or review, the oldest first. */
+  working: Task[];
   /** What agents cancelled in the last seven days, the oldest first. */
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */

@@ -474,6 +474,15 @@ nav > [role='status'] a {
   filter: brightness(1.08);
 }
 
+.button.quiet {
+  border-color: transparent;
+  background: none;
+}
+
+.button.quiet:hover {
+  background: var(--hover);
+}
+
 .button.option {
   height: auto;
   text-align: left;
@@ -720,35 +729,135 @@ dialog h2 {
   gap: 0 12px;
 }
 
+/* A small line with the project, the ID and the time */
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.meta > span {
+  min-width: 0;
+}
+
+.meta .dot {
+  margin: 0;
+}
+
+.meta .end {
+  margin-left: auto;
+}
+
+.priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 650;
+}
+
+.priority .glyph {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3.4;
+}
+
+.priority.urgent {
+  color: var(--danger);
+}
+
+.gist {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.way {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.way > span {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.way > .passed {
+  background: var(--accent);
+}
+
+.way > .current {
+  background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%);
+}
+
 /* Inbox */
 
 .split {
   display: grid;
   flex: 1;
-  grid-template-columns: 336px minmax(0, 1fr);
+  grid-template:
+    'head sheet side' auto
+    'queue sheet side' minmax(0, 1fr) / 336px minmax(0, 1fr) 272px;
   min-height: 0;
+}
+
+.split > .top {
+  grid-area: head;
 }
 
 .queue {
   display: flex;
+  grid-area: queue;
   flex-direction: column;
+  gap: 4px;
   min-width: 0;
   overflow: auto;
-  padding: 0 12px;
+  padding: 0 12px 12px;
+}
+
+.side {
+  display: flex;
+  grid-area: side;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: auto;
+  padding: 20px 12px 12px 0;
+}
+
+.background {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 12px;
+  font-size: 12px;
 }
 
 .group {
   padding: 12px 12px 4px;
-  font-size: 12px;
-}
-
-.group .muted {
-  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .item {
   display: grid;
-  gap: 4px;
   width: 100%;
   padding: 12px;
   border: 0;
@@ -773,41 +882,128 @@ dialog h2 {
   outline-offset: -2px;
 }
 
-.working {
-  margin-top: auto;
-  padding-bottom: 12px;
+.item.waits {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
 }
 
-.agent-line {
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.empty {
+.kind {
   display: grid;
-  gap: 16px;
-  justify-items: start;
-  padding: 24px 16px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--selected);
+  color: var(--accent);
 }
 
-.empty h2 {
-  font-size: 17px;
+.kind.asked {
+  background: var(--turn-surface);
+  color: var(--turn);
+}
+
+.ending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ending > .button {
+  margin-right: 12px;
+}
+
+.ending > .item {
+  flex: 1;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
 }
 
 .decision {
   display: flex;
+  grid-area: sheet;
   flex-direction: column;
   min-width: 0;
   overflow: auto;
-  margin: 0 12px 12px 0;
+  margin: 12px 12px 12px 0;
   border-radius: 16px;
   background: var(--panel);
   box-shadow: var(--lift-high);
 }
 
+.decision.clear {
+  gap: 16px;
+  place-content: center;
+  align-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
 .decision .content {
   flex: 1 0 auto;
+  width: 100%;
+  max-width: 740px;
+  margin: 0 auto;
+  padding: 32px 40px;
+}
+
+.decision .title {
+  margin-top: 12px;
+  font-size: 30px;
+}
+
+.decision .title.urgent {
+  font-size: 38px;
+  line-height: 1.12;
+}
+
+.decision .title.asked {
+  font-size: clamp(30px, 3.1vw, 44px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.decision .title.long {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  text-wrap: wrap;
+}
+
+.decision .lead .prose {
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+/* One picture is the proof. It gets the whole width. */
+.decision .images:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.decision .images:has(> :only-child) img {
+  max-height: 480px;
+}
+
+.answers {
+  display: grid;
+  gap: 8px;
+}
+
+.answers .button {
+  justify-content: start;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  box-shadow: var(--lift);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .bar {
@@ -820,6 +1016,38 @@ dialog h2 {
   padding: 12px 24px;
   border-top: 1px solid var(--line);
   background: var(--panel);
+}
+
+.more-actions {
+  position: relative;
+  margin-left: auto;
+}
+
+.popup {
+  display: grid;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 1;
+  min-width: 180px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--lift-high);
+}
+
+.more-actions .glyph {
+  stroke-width: 3;
+}
+
+.popup .button {
+  justify-content: start;
+  border-color: transparent;
+}
+
+.popup .button:hover {
+  background: var(--hover);
 }
 
 .back {
@@ -1368,6 +1596,25 @@ th {
 
 /* Phone */
 
+@media (min-width: 801px) {
+  .phone-only {
+    display: none;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 1240px) {
+  .split {
+    grid-template:
+      'head sheet' auto
+      'queue sheet' minmax(0, 1fr)
+      'side sheet' fit-content(40%) / 312px minmax(0, 1fr);
+  }
+
+  .side {
+    padding: 0 12px;
+  }
+}
+
 @media (max-width: 800px) {
   :root {
     --control-height: 44px;
@@ -1516,40 +1763,81 @@ th {
   }
 
   .split {
-    display: block;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
   }
 
-  .queue {
-    min-height: 100%;
+  .queue,
+  .side {
+    gap: 0;
+    overflow: visible;
+    padding: 0 12px 12px;
+  }
+
+  .side {
+    flex: 1;
   }
 
   .item {
     min-height: 44px;
-    padding: 12px 16px;
   }
 
-  .item,
-  .item[aria-current='true'] {
+  .item.waits {
     margin-bottom: 8px;
     background: var(--panel);
     box-shadow: var(--lift);
+  }
+
+  .item.waits .strong {
+    font-size: 16px;
   }
 
   .wide-only {
     display: none;
   }
 
-  .split > .decision,
-  .split.opened > .queue {
+  .split > .decision:not(.clear),
+  .split.opened > :not(.decision, .top) {
     display: none;
+  }
+
+  /* Only for a screen reader: the headline of the entry is the title that one sees. */
+  .split.opened > .top {
+    position: absolute;
+    width: 1px;
+    min-height: 0;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .background a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .decision.clear {
+    margin: 0 12px 12px;
+    padding: 40px 24px;
   }
 
   .split.opened > .decision {
     display: flex;
-    min-height: 100%;
+    flex: 1;
     margin: 0;
     overflow: visible;
     border-radius: 0;
+  }
+
+  .decision .content {
+    padding: 16px;
+  }
+
+  .decision .title.urgent,
+  .decision .title.asked {
+    font-size: 32px;
   }
 
   .content {
@@ -1567,8 +1855,13 @@ th {
   .back {
     display: inline-flex;
     align-items: center;
+    align-self: start;
+    gap: 4px;
     min-height: 44px;
     margin: -12px 0;
+    color: var(--muted);
+    font-weight: 600;
+    text-decoration: none;
   }
 
   .steps {
