@@ -212,6 +212,25 @@ test('the button waits also for choices that the page knows', async ({ page, doc
   await expect(show('tasks')).toBeDisabled();
   answer.resolve(undefined);
   await expect(show('2 tasks')).toBeEnabled();
+
+  // An answer that failed leaves the number of before in the memory of the page.
+  await choice(page, 'Priority', 'Urgent').uncheck();
+  await expect(show('5 tasks')).toBeEnabled();
+  await page.route('**/api/board?*', async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'failed', message: 'The tide is out.' } }),
+    });
+  });
+  await owner.task('HARB', 'Oil the crane', '', { priority: 'urgent' });
+  await expect(show('6 tasks')).toBeEnabled();
+  await choice(page, 'Priority', 'Urgent').check();
+  await expect(dialog(page).getByRole('alert')).toHaveText('The tide is out.');
+  await expect(show('tasks')).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+  await expect(dialog(page)).toBeVisible();
 });
 
 test('an address that the owner wrote opens in the dialog and is saved', async ({
