@@ -11,8 +11,8 @@ import {
   isCurrent,
   newId,
   removeShare,
-  type KnownShare,
   type Share,
+  type ShareContent,
 } from './shares.ts';
 
 /** Opens the dialog from a page, so that the frame says what was saved. */
@@ -20,6 +20,10 @@ export const AddIdeaContext = createContext<() => void>(() => undefined);
 
 const DRAFT = 'docket-idea';
 const CHANGED = 'This share changed in another window. Load the page again.';
+
+/** Docket said no, so it stored nothing. A lost or broken answer does not say that. */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500;
 
 interface Chosen {
   key: number;
@@ -57,8 +61,8 @@ export function IdeaForm({
   );
   const [item, setItem] = useState(share?.item);
   const keyRef = useRef(share?.files.length ?? 0);
-  /** The share as the browser has it. */
-  const shareRef = useRef<KnownShare | undefined>(share);
+  /** The share as the form has it. */
+  const shareRef = useRef<ShareContent | undefined>(share);
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -67,21 +71,33 @@ export function IdeaForm({
   /** Why the browser does not have the share as the form shows it. */
   const [storeProblem, setStoreProblem] = useState<string>();
 
-  const keepShare = async (change: Partial<Omit<Share, 'number' | 'revision'>>): Promise<void> => {
-    const before = shareRef.current;
-    if (before === undefined) {
+  /** The changes run one by one, each on what the browser stored before. */
+  const storeRef = useRef(Promise.resolve());
+  const revisionRef = useRef(share?.revision ?? '');
+
+  const storeShare = async (): Promise<void> => {
+    const current = shareRef.current;
+    if (current === undefined) {
       return;
     }
     const revision = newId();
-    shareRef.current = { ...before, ...change, revision };
     try {
-      if (!(await changeShare(before, { ...change, revision }))) {
+      // All of it, so that a change that failed before is not lost.
+      if (await changeShare(revisionRef.current, { ...current, revision })) {
+        revisionRef.current = revision;
+        setStoreProblem(undefined);
+      } else {
         setStoreProblem(CHANGED);
       }
     } catch {
-      // The next change and the save go on without what the browser has.
-      shareRef.current = { ...shareRef.current, revision: undefined };
       setStoreProblem('The browser did not store this share. Save it before you leave.');
+    }
+  };
+  const keepShare = async (change: Partial<ShareContent>): Promise<void> => {
+    if (shareRef.current !== undefined) {
+      shareRef.current = { ...shareRef.current, ...change };
+      storeRef.current = storeRef.current.then(storeShare);
+      await storeRef.current;
     }
   };
   const takeOut = async ({ key, file }: Chosen): Promise<void> => {
@@ -95,7 +111,8 @@ export function IdeaForm({
     if (ended !== undefined) {
       shareRef.current = undefined;
       try {
-        await removeShare(ended);
+        await storeRef.current;
+        await removeShare(ended.number, revisionRef.current);
       } catch {
         shareRef.current = ended;
         setStoreProblem('The browser did not remove this share. Try again.');
@@ -120,7 +137,11 @@ export function IdeaForm({
   };
 
   const save = async ({ text, files }: { text: string; files: Chosen[] }): Promise<boolean> => {
-    if (shareRef.current !== undefined && !(await isCurrent(shareRef.current).catch(() => true))) {
+    await storeRef.current;
+    if (
+      shareRef.current !== undefined &&
+      !(await isCurrent(shareRef.current.number, revisionRef.current).catch(() => true))
+    ) {
       throw new Error(CHANGED);
     }
     let number = item;
@@ -153,8 +174,8 @@ export function IdeaForm({
         await takeOut(one);
       } catch (refused) {
         problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
-        // The item can exist without an answer. The next file must not make another one.
-        if (number === undefined && refused instanceof ApiError && refused.status === 0) {
+        // Without a clear refusal, the item can exist. The next file must not make another one.
+        if (number === undefined && !isRefusal(refused)) {
           break;
         }
       }

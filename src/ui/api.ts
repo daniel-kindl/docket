@@ -63,6 +63,10 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
       error?.current,
     );
   }
+  // The connection ended within the answer.
+  if (answer === null) {
+    throw new ApiError(0, 'Docket does not answer.');
+  }
   return answer;
 }
 

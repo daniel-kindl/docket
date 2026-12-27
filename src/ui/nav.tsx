@@ -306,7 +306,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       >
         {(close) => (
           <IdeaForm
-            key={share?.number ?? 0}
+            key={share?.revision ?? ''}
             share={share}
             onShareDone={showShare}
             close={close}

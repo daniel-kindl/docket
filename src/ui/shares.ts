@@ -20,8 +20,7 @@ export interface Share {
   item?: number;
 }
 
-/** The share that a page has. Without a revision, the browser refused a change of the page. */
-export type KnownShare = Omit<Share, 'revision'> & { revision: string | undefined };
+export type ShareContent = Omit<Share, 'revision'>;
 
 export const newId = (): string => crypto.randomUUID();
 
@@ -82,28 +81,24 @@ export async function firstShare(): Promise<Share | undefined> {
   return share;
 }
 
-const isSame = (known: KnownShare, stored: Share | undefined): boolean =>
-  known.revision === undefined || stored?.revision === known.revision;
-
-/** Whether no other page changed, saved or cancelled the share. */
-export async function isCurrent(known: KnownShare): Promise<boolean> {
-  return isSame(
-    known,
-    await run('readonly', (store) => store.get(known.number) as IDBRequest<MaybeShare>),
-  );
+/** Whether no other page changed, saved or cancelled the share since this revision. */
+export async function isCurrent(number: number, revision: string): Promise<boolean> {
+  const stored = await run('readonly', (store) => store.get(number) as IDBRequest<MaybeShare>);
+  return stored?.revision === revision;
 }
 
-/** Runs a change of the share, when no other page changed it. Returns whether it did. */
+/** Runs a change of the share, when it still has this revision. Returns whether it did. */
 async function runOn(
-  known: KnownShare,
-  change: (store: IDBObjectStore, stored: Share) => void,
+  number: number,
+  revision: string,
+  change: (store: IDBObjectStore) => void,
 ): Promise<boolean> {
   let isDone = false;
   await run('readwrite', (store) => {
-    const reading = store.get(known.number) as IDBRequest<MaybeShare>;
+    const reading = store.get(number) as IDBRequest<MaybeShare>;
     reading.onsuccess = () => {
-      if (reading.result !== undefined && isSame(known, reading.result)) {
-        change(store, reading.result);
+      if (reading.result?.revision === revision) {
+        change(store);
         isDone = true;
       }
     };
@@ -112,15 +107,15 @@ async function runOn(
   return isDone;
 }
 
-export async function changeShare(known: KnownShare, change: Partial<Share>): Promise<boolean> {
-  return runOn(known, (store, stored) => {
-    store.put({ ...stored, ...change });
+export async function changeShare(revision: string, share: Share): Promise<boolean> {
+  return runOn(share.number, revision, (store) => {
+    store.put(share);
   });
 }
 
 /** A share that another page changed stays. */
-export async function removeShare(known: KnownShare): Promise<void> {
-  await runOn(known, (store) => {
-    store.delete(known.number);
+export async function removeShare(number: number, revision: string): Promise<void> {
+  await runOn(number, revision, (store) => {
+    store.delete(number);
   });
 }

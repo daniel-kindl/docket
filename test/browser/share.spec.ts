@@ -487,3 +487,52 @@ test('the form says when the browser does not remove a share', async ({ page, do
   await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });
+
+test('a broken answer to the first file makes no second item', async ({ page, docket, owner }) => {
+  const bytes = await picture(20, 20);
+  await open(page, docket);
+  await share(page, {
+    files: ['first.png', 'second.png'].map((name) => ({ name, type: 'image/png', bytes })),
+  });
+  await page.route('**/api/ideas/files?*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: '{"num' });
+  });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
+  await page.unroute('**/api/ideas/files?*');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    files: [{ name: 'first.png' }, { name: 'second.png' }],
+  });
+});
+
+test('a page that could not store its change deletes nothing of another page', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket);
+  await share(page, { text: 'Shared' });
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function put(this: IDBObjectStore) {
+      this.transaction.abort();
+      return {} as IDBRequest<IDBValidKey>;
+    };
+  });
+  await field(page).fill('Not stored');
+  await expect(dialogOf(page).getByRole('alert')).toContainText('did not store this share');
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump`);
+  await field(other).fill('Shared, with a note');
+  // The change is in the storage when a third page has it.
+  const third = await page.context().newPage();
+  await expect(async () => {
+    await third.goto(`${docket.origin}/dump`);
+    await expect(field(third)).toHaveValue('Shared, with a note', { timeout: 500 });
+  }).toPass();
+  await button(page, 'Cancel').click();
+  // The form goes on with what the browser has now.
+  await expect(field(page)).toHaveValue('Shared, with a note');
+});
