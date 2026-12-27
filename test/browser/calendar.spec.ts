@@ -278,6 +278,11 @@ test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async
   // Only today and the days with something are there.
   await expect(calendar(page).locator('[data-date="2027-01-04"]')).toBeVisible();
   await expect(calendar(page).locator('[data-date="2027-01-06"]')).toBeHidden();
+  // In a week, a day is as high as what it has too.
+  await page.getByRole('link', { name: 'Week', exact: true }).tap();
+  await expect(calendar(page).locator('[data-date="2027-01-15"]')).toHaveCount(0);
+  const today = await calendar(page).locator('[data-date="2027-01-04"]').boundingBox();
+  expect(today?.height).toBeLessThan(100);
   await context.close();
 });
 

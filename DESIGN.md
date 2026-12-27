@@ -57,7 +57,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 - **Inbox:** the queue on the left, the selected entry in the middle, the agents at work on the right. The question of an agent is the headline of its entry. On the phone, the list opens an entry as its own page.
 - **Task:** the content in the sheet, the facts beside it.
 - **Board:** the size of a title follows the priority. Backlog, Completed and Cancelled are folded. The column "Needs you" has the color of `turn`. The list is on the same page.
-- **Plan:** the roadmap and the calendar.
+- **Plan:** the roadmap and the calendar. On the roadmap, the time line is between the names of the projects and Now, Next and Later. A ring in the color of the project shows the progress. Without room for the time line, each project has a list. In the calendar, a due task and a target have the color of the project, and a target has a flag too. On the phone, the calendar has only today and the days with something.
 - **Dump:** the list on the left, the open idea on the right.
 - **Settings:** keys, connections and the archive.
 
