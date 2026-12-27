@@ -719,6 +719,45 @@ test('the focus on a group leaves the time line in its place', async ({ page, do
   expect(await left(card(page, 'Pier'))).toBe(before);
 });
 
+test('what has the focus is not under the axis', async ({ page, docket, owner, agent }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (const [index, key] of ['GATE', 'KEEL', 'MAST', 'OARS'].entries()) {
+    await owner.project(`Shed ${index}`, key);
+  }
+  for (const key of ['HARB', 'ANCH', 'BUOY', 'GATE', 'KEEL', 'MAST', 'OARS']) {
+    await save(agent, key, `Now ${key}`, { horizon: 'now' });
+    await save(agent, key, `Day ${key}`, { target: '2027-01-15' });
+  }
+  await open(page, docket);
+  await page.getByRole('button', { name: 'Move Now OARS' }).focus();
+  for (let count = 0; count < 30; count++) {
+    const isSeen = await page.evaluate(() => {
+      const element = document.activeElement;
+      const box = element?.getBoundingClientRect();
+      if (element === null || box === undefined || element.closest('.road') === null) {
+        return null;
+      }
+      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return at !== null && element.contains(at);
+    });
+    expect(isSeen).not.toBe(false);
+    await page.keyboard.press('Shift+Tab');
+  }
+});
+
+test('a drag works on a small desktop too', async ({ page, docket, agent }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  const line = await part(page, 'Harbor', 'Time line').boundingBox();
+  const feb = await left(tick(page, '2027-02-01'));
+  await drag(page, 'Quay', { x: feb + 12, y: (line?.y ?? 0) + 10 });
+  await expect(card(page, 'Quay')).toContainText('3 Feb 2027');
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
+  await page.reload();
+  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
+});
+
 test('a project without a milestone has a row with its name', async ({ page, docket, agent }) => {
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);

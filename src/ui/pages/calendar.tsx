@@ -6,15 +6,7 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type JSX,
-} from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type {
   Calendar,
@@ -28,6 +20,7 @@ import { followEdge } from '../drag.ts';
 import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
+import { useIsPhone } from '../nav.tsx';
 import { Field, Pending } from '../parts.tsx';
 import { PlanHead } from '../plan-head.tsx';
 import { KINDS } from '../time.tsx';
@@ -238,7 +231,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
 /** The three totals of a day. Waiting shows only where nothing else does. */
 function totalsOf({ agents, owner, waiting }: CalendarDay['total']): string[] {
   const work = [
-    ...(agents > 0 ? [formatWork(agents)] : []),
+    ...(agents > 0 ? [`Agents ${formatWork(agents)}`] : []),
     ...(owner > 0 ? [`You ${formatWork(owner)}`] : []),
   ];
   return work.length > 0 ? work : [waiting > 0 ? `Waiting ${formatWork(waiting)}` : formatWork(0)];
@@ -408,6 +401,7 @@ export function CalendarView({
     (key) => key,
   );
   const areaRef = useRef<HTMLElement>(null);
+  const isPhone = useIsPhone();
   /** The days as they were when the drag began. A card that leaves the page would end the drag. */
   const [held, setHeld] = useState<Calendar>();
   const [asked, setAsked] = useState<Found>();
@@ -415,23 +409,19 @@ export function CalendarView({
   const [problem, setProblem] = useState('');
   const focusRef = useMoveFocus(areaRef, asked !== undefined);
   const shown = place(held ?? calendar, moves);
-  const days = shown.weeks.flat().filter((day) => day !== null);
+  const { span, period } = calendar;
+  // The phone hides the days of the month before and after.
+  const days = shown.weeks
+    .flat()
+    .filter((day) => day !== null)
+    .filter(({ date }) => !isPhone || (date >= period.from && date <= period.to));
   const isEmpty = days.every(({ entries, time }) => entries.length === 0 && time.length === 0);
 
-  // On a narrow screen, it opens at the day of the address, sideways only.
-  const { span, date } = calendar;
-  useLayoutEffect(() => {
-    const area = areaRef.current;
-    const day = area?.querySelector<HTMLElement>(`[data-date="${date}"]`);
-    if (area !== null && day !== null && day !== undefined) {
-      area.scrollLeft = day.offsetLeft;
-    }
-  }, [span, date]);
-
   useEffect(() => {
-    const area = areaRef.current;
-    return area === null ? undefined : followEdge(area, { vertical: true });
-  }, []);
+    // On the phone, the page scrolls.
+    const area = isPhone ? areaRef.current?.closest('main') : areaRef.current;
+    return area === null || area === undefined ? undefined : followEdge(area, { vertical: true });
+  }, [isPhone]);
 
   /** Sends a move, and shows the entry on its new day at once. */
   const move = async (entry: Movable, to: string): Promise<Error | null> => {

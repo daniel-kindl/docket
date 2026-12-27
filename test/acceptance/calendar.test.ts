@@ -443,6 +443,15 @@ describe('R-033: the tracked time of each day', () => {
     // R-033: the total of the day keeps the three apart too.
     expect(day(data, '2027-01-04').total).toEqual({ agents: 30, owner: 50, waiting: 50 });
     expect(day(data, '2027-01-05').total).toEqual({ agents: 0, owner: 0, waiting: 0 });
+    // A review is a part of what agents did.
+    const third = await task('Checked work');
+    const { claim_id: other } = await use<{ claim_id: string }>('start_task', { task: third });
+    docket.advance(10);
+    await use('submit_for_review', { claim_id: other, revision: 'abc1234' });
+    docket.advance(20);
+    await use('log_progress', { claim_id: other, note: 'Still open' });
+    const { total } = day(await calendar('?span=week'), '2027-01-04');
+    expect(total.agents).toBe(60);
     await expectAsTimePage('?span=week');
   });
 

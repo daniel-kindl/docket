@@ -575,6 +575,28 @@ test('the focus stays in the calendar when an entry leaves its days', async ({
   await expect(next).toBeFocused();
 });
 
+test('on a phone, a move to a hidden day keeps the focus, and an empty month says so', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await due(owner, 'Far', '2027-04-02');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, docket);
+  await page.getByRole('button', { name: 'Move HARB-1', exact: true }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  // The month shows this day, but not on a phone.
+  await dialog.getByLabel('Date').fill('2026-12-31');
+  await dialog.getByLabel('Date').press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(calendar(page)).toBeFocused();
+  await expect(page.getByRole('main')).toContainText('No entries');
+  await page.goto(`${docket.origin}/plan/calendar?date=2027-03-15`);
+  await expect(title(page)).toHaveText('March 2027');
+  await expect(page.getByRole('main')).toContainText('No entries');
+});
+
 test('today goes on while the page is open', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '2027-01-06');
   await page.clock.install();
@@ -607,11 +629,11 @@ test('the time of agents, of the owner and of waiting stay apart in a day', asyn
   await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
   await open(page, docket);
   const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
-  await expect(total).toHaveText('1\u00a0h 10\u00a0min');
+  await expect(total).toHaveText('Agents 1\u00a0h 10\u00a0min');
   await owner.post(`/api/tasks/${other}/start-timer`);
   docket.advance(20);
   await owner.post(`/api/tasks/${other}/stop-timer`);
-  await expect(total).toHaveText('1\u00a0h 10\u00a0minYou 20\u00a0min');
+  await expect(total).toHaveText('Agents 1\u00a0h 10\u00a0minYou 20\u00a0min');
   await total.press('Enter');
   await expect(time(page, '4 Jan 2027')).toContainText('Waiting 20\u00a0min');
 });

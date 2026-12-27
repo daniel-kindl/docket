@@ -148,9 +148,13 @@
   padding: 8px 0 16px;
 }
 
-/* A focused card scrolls out from under the names, the groups and the axis. */
+/* What has the focus scrolls out from under the axis, the names and the groups. */
+.road :is(li, a, button) {
+  scroll-margin-block: 64px 8px;
+}
+
 .dated :is(li, a, button) {
-  scroll-margin: 64px calc(3 * var(--group)) 8px var(--names);
+  scroll-margin-inline: var(--names) calc(3 * var(--group));
 }
 
 .horizon {

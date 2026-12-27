@@ -117,8 +117,9 @@ export function useMoveFocus(
       return;
     }
     const area = areaRef.current;
+    const moved = area?.querySelector<HTMLElement>(`[data-move="${key}"]`);
     // It can be outside of what the area shows now.
-    (area?.querySelector<HTMLElement>(`[data-move="${key}"]`) ?? area)?.focus();
+    (moved?.checkVisibility() === true ? moved : area)?.focus();
     focusRef.current = undefined;
   });
   return focusRef;
