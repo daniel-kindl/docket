@@ -1,11 +1,11 @@
 // One item of the Dump beside the list (SPEC.md, R-049 and R-071). The server says what the owner
 // can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX, type RefObject } from 'react';
+import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { Link } from 'wouter';
 import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
 import { ApiError, queries, send, sendFile } from '../api.ts';
-import { hasFiles, pastedFiles } from '../attach.tsx';
+import { useGivenFiles } from '../attach.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
@@ -319,10 +319,6 @@ function Versions({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
   );
 }
 
-/** A paste or a drop in a dialog is for the dialog. */
-const isForPage = ({ target }: Event): boolean =>
-  !(target instanceof Element && target.closest('dialog') !== null);
-
 /** The files of an item. The page of an item takes pasted and dropped ones. */
 function Files({
   idea,
@@ -359,39 +355,7 @@ function Files({
     }
     mutate(added);
   };
-  const take = useEffectEvent(add);
-
-  useEffect(() => {
-    if (!takesAll) {
-      return undefined;
-    }
-    const paste = (event: ClipboardEvent): void => {
-      const added = event.clipboardData === null ? [] : pastedFiles(event.clipboardData);
-      if (added.length > 0 && isForPage(event)) {
-        event.preventDefault();
-        take(added);
-      }
-    };
-    const over = (event: DragEvent): void => {
-      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
-        event.preventDefault();
-      }
-    };
-    const drop = (event: DragEvent): void => {
-      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
-        event.preventDefault();
-        take([...event.dataTransfer.files]);
-      }
-    };
-    window.addEventListener('paste', paste);
-    window.addEventListener('dragover', over);
-    window.addEventListener('drop', drop);
-    return () => {
-      window.removeEventListener('paste', paste);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('drop', drop);
-    };
-  }, [takesAll]);
+  useGivenFiles(takesAll, add);
 
   const isImage = ({ type }: Idea['files'][number]): boolean => type.startsWith('image/');
   const others = files.filter((file) => !isImage(file));

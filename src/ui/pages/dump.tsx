@@ -5,7 +5,7 @@ import { use, useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useSearch } from 'wouter';
 import type { IdeaRow } from '../../shared/schemas.ts';
 import { leave, queries } from '../api.ts';
-import { hasFiles } from '../attach.tsx';
+import { hasFiles, useGivenFiles } from '../attach.tsx';
 import { formatMinutes, IDEA_STATE_NAMES } from '../format.ts';
 import '../head.css';
 import { AddIdeaContext } from '../idea-form.tsx';
@@ -88,6 +88,8 @@ function Empty({ state }: { state: string | null }): JSX.Element {
 function Ideas({ state, opened }: { state: string | null; opened?: string }): JSX.Element {
   const [limit, setLimit] = useState(PAGE);
   const [shown, setShown] = useState<string>();
+  /** The address and the list can have it for a moment longer. */
+  const [deleted, setDeleted] = useState<string>();
   const isPhone = useIsPhone();
   const { data, error } = useQuery({
     ...queries.ideas(state, limit),
@@ -96,8 +98,8 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
   });
   // A new item comes first, but it must not replace what the owner reads. On the phone, no item is
   // open while the list is on the page.
-  const first = data?.ideas[0]?.number;
-  const read = opened ?? shown ?? first?.toString();
+  const first = data?.ideas.map(({ number }) => number.toString()).find((one) => one !== deleted);
+  const read = opened ?? (shown === deleted ? undefined : shown) ?? first;
   if (read !== shown && read !== undefined) {
     setShown(read);
   }
@@ -161,7 +163,7 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
           isOpened={opened !== undefined}
           back={back}
           onDeleted={() => {
-            setShown(undefined);
+            setDeleted(current);
             leave(`/dump/${current}`, back);
           }}
         />
@@ -175,6 +177,8 @@ export function DumpPage({ opened }: { opened?: string }): JSX.Element {
   const addIdea = use(AddIdeaContext);
   const state = new URLSearchParams(useSearch()).get('state');
   const isOpened = opened !== undefined;
+  // An opened item takes them for itself.
+  useGivenFiles(!isOpened, addIdea);
   // The page has one main title: the item that the address names, else the Dump.
   const Heading = isOpened ? 'h2' : 'h1';
   return (
