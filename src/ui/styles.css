@@ -1481,7 +1481,7 @@ th {
 
   .menu a[aria-current] {
     background: var(--hover);
-    box-shadow: none;
+    box-shadow: inset 4px 0 0 var(--accent);
   }
 
   .boards {
