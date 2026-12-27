@@ -247,18 +247,33 @@ test('a found milestone gets the focus also on the open page of its project', as
     const goal = { name: `Goal ${count}x`, horizon: 'now' };
     expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   }
+  // The browser can draw before the dialog closes. Here it always does.
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (draw) => {
+      queueMicrotask(() => {
+        draw(performance.now());
+      });
+      return 0;
+    };
+  });
   await open(page, docket, '/projects/HARB');
   const row = page.locator('#milestone-30');
   await expect(row).toBeAttached();
-  // The second time, the address is already the one of the row.
-  for (const time of ['first', 'second']) {
+  // After the first time, the address is already the one of the row.
+  for (const time of ['click', 'click again', 'Enter', 'Enter again']) {
     await page.getByRole('main').evaluate((main) => {
       main.scrollTo(0, 0);
     });
     await expect(row, time).not.toBeInViewport();
     await page.getByRole('navigation').getByRole('button', { name: 'Search' }).click();
     await input(page).fill('goal 30x');
-    await results(page).first().click();
+    await expect(results(page).first()).toContainText('Goal 30x');
+    if (time.startsWith('Enter')) {
+      await page.keyboard.press('Enter');
+    } else {
+      await results(page).first().click();
+    }
+    await expect(dialog(page)).toHaveCount(0);
     await expect(row, time).toBeFocused();
     await expect(row, time).toBeInViewport();
   }
