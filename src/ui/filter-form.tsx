@@ -134,7 +134,7 @@ export function FilterForm({
 }): JSX.Element {
   const [draft, setDraft] = useState(address);
   const [isSaving, setIsSaving] = useState(false);
-  const { data, error, isFetching } = useQuery({
+  const { data, error, isSuccess, isPlaceholderData, fetchStatus } = useQuery({
     ...queries.board(project, draft),
     placeholderData: keepPreviousData,
   });
@@ -167,8 +167,9 @@ export function FilterForm({
       />
     );
   }
-  // Until the answer is here, the number is of other choices or of an earlier time.
-  const total = isFetching ? undefined : data?.total;
+  // Until the server has answered, the number is of other choices or of an earlier time.
+  const isKnown = isSuccess && !isPlaceholderData && fetchStatus === 'idle';
+  const total = isKnown ? data.total : undefined;
   const due = params.get('due');
   const dueWords = Object.fromEntries(
     Object.entries(DUE_WORDS).filter(([word]) => DUE_CHOICES.includes(word) || word === due),
@@ -177,7 +178,7 @@ export function FilterForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isFetching) {
+        if (isKnown) {
           onShow(draft);
         }
       }}
@@ -201,7 +202,7 @@ export function FilterForm({
         </p>
       )}
       <div className="buttons filter-end">
-        <button type="submit" className="button main" aria-disabled={isFetching}>
+        <button type="submit" className="button main" aria-disabled={!isKnown}>
           {total === undefined ? 'Show tasks' : `Show ${total} ${total === 1 ? 'task' : 'tasks'}`}
         </button>
         <button type="button" className="button" onClick={close}>
