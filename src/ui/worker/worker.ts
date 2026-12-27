@@ -10,9 +10,11 @@ declare const self: ServiceWorkerGlobalScope;
  */
 function join(title: string, text: string, url: string): string {
   const body = text.trim().replace(/\s+(https?:\/\/\S+)$/i, '\n$1');
-  // The address within a line is no link, so it does not count.
-  const isRepeated = body.split('\n').some((line) => line.trim() === url.trim());
-  return [body.includes(title.trim()) ? '' : title.trim(), body, isRepeated ? '' : url.trim()]
+  // Only a complete line counts. An address within a line is no link, and a short title can be a
+  // part of another word.
+  const lines = body.split('\n').map((line) => line.trim());
+  const unlessRepeated = (part: string): string => (lines.includes(part.trim()) ? '' : part.trim());
+  return [unlessRepeated(title), body, unlessRepeated(url)]
     .filter((part) => part !== '')
     .join('\n');
 }

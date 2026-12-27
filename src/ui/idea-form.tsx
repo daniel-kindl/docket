@@ -66,7 +66,9 @@ export function IdeaForm({
     (share?.files ?? []).map((one, index) => ({ ...one, key: index + 1 })),
   );
   const [item, setItem] = useState(share?.item);
-  const [isUnclear, setIsUnclear] = useState(share?.isUnclear === true);
+  /** The ID of the request that perhaps made the item, because its answer was lost. */
+  const [unclear, setUnclear] = useState(share?.unclear);
+  const isUnclear = unclear !== undefined;
   const keyRef = useRef(share?.files.length ?? 0);
   /** The share as the form has it. */
   const shareRef = useRef<ShareContent | undefined>(share);
@@ -159,8 +161,8 @@ export function IdeaForm({
     const exists = async (made: number): Promise<void> => {
       number = made;
       setItem(made);
-      setIsUnclear(false);
-      await keepShare({ item: made, isUnclear: false });
+      setUnclear(undefined);
+      await keepShare({ item: made, unclear: undefined });
       // The owner can have written more in another page.
       if (share === undefined && localStorage.getItem(DRAFT) === text) {
         localStorage.removeItem(DRAFT);
@@ -168,15 +170,18 @@ export function IdeaForm({
       onSaved(made);
     };
     /** Until the answer, the item can exist. Then another text or first file would make a second. */
-    const create = async (request: () => Promise<unknown>): Promise<void> => {
+    const create = async (
+      id: string | undefined,
+      request: () => Promise<unknown>,
+    ): Promise<void> => {
       const isRetry = canExist;
       if (share !== undefined) {
-        await keepShare({ isUnclear: true });
+        await keepShare({ unclear: id });
         // The other page can send another text, so this one must send nothing.
         if (isOldRef.current) {
           throw new Error(CHANGED);
         }
-        setIsUnclear(true);
+        setUnclear(id);
       }
       canExist = true;
       try {
@@ -185,8 +190,8 @@ export function IdeaForm({
       } catch (refused) {
         if (isRefusal(refused, isRetry)) {
           canExist = false;
-          setIsUnclear(false);
-          await keepShare({ isUnclear: false });
+          setUnclear(undefined);
+          await keepShare({ unclear: undefined });
         }
         throw refused;
       }
@@ -194,14 +199,17 @@ export function IdeaForm({
     // Without a text, the first file makes the item.
     if (number === undefined && (text.trim() !== '' || files.length === 0)) {
       const input = { content: text, request: shareRef.current?.request };
-      await create(async () => send('POST', '/api/ideas', input));
+      await create(input.request, async () => send('POST', '/api/ideas', input));
     }
     const problems = new Map<number, string>();
-    for (const one of files) {
+    // The unclear file goes first. Another one could be refused, and that says nothing about it.
+    const isFirst = ({ request }: Chosen): boolean => isUnclear && request === unclear;
+    const inOrder = [...files.filter(isFirst), ...files.filter((one) => !isFirst(one))];
+    for (const one of inOrder) {
       const { key, file, request } = one;
       try {
         if (number === undefined) {
-          await create(async () => sendFile('/api/ideas/files', file, request));
+          await create(request, async () => sendFile('/api/ideas/files', file, request));
         } else {
           await sendFile(`/api/ideas/${number}/files`, file, request);
         }

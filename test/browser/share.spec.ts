@@ -154,6 +154,12 @@ test('a title or an address that the text repeats is there once', async ({ page,
   await expect(field(page)).toHaveValue('Tide clocks\nhttps://example.com/clock');
 });
 
+test('a title that is only a part of a word in the text stays', async ({ page, docket }) => {
+  await open(page, docket);
+  await share(page, { title: 'Tide', text: 'Tidewater clocks' });
+  await expect(field(page)).toHaveValue('Tide\nTidewater clocks');
+});
+
 test('a shared image and a PDF become one item with the same bytes', async ({
   page,
   docket,
@@ -598,6 +604,43 @@ test('an ended login after a lost answer does not unlock the share', async ({
   await button(page, 'Save').click();
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
+
+test('a refused file does not unlock the share of a file with a lost answer', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const bytes = await picture(20, 20);
+  await open(page, docket);
+  await share(page, {
+    files: [
+      { name: 'large.png', type: 'image/png', bytes },
+      { name: 'screen.png', type: 'image/png', bytes },
+    ],
+  });
+  await page.route('**/api/ideas/files?name=large.png*', async (route) => {
+    await route.fulfill({ status: 413, json: { error: { message: 'The file is too large.' } } });
+  });
+  await page.route('**/api/ideas/files?name=screen.png*', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
+  await page.unroute('**/api/ideas/files?name=screen.png*');
+  await page.route('**/api/ideas/files?name=screen.png*', async (route) => {
+    await page.context().clearCookies();
+    await route.continue({ headers: { ...route.request().headers(), cookie: '' } });
+  });
+  await button(page, 'Save').click();
+  await login(page);
+  await expect(chosen(page)).toHaveCount(2);
+  await expect(field(page)).not.toBeEditable();
+  await page.unroute('**/api/ideas/files?name=screen.png*');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1, ideas: [{ files: 2 }] });
 });
 
 test('a change of another page just before the save stops it', async ({ page, docket, owner }) => {
