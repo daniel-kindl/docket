@@ -848,6 +848,7 @@ for (const [width, scheme] of [
     await page.setViewportSize({ width, height: 800 });
     const id = await due(owner, 'x'.repeat(200), '2027-01-04');
     await target(agent, 'y'.repeat(100), '2027-01-04');
+    await target(agent, 'Pier', '2027-01-05');
     await owner.post(`/api/tasks/${id}/start-timer`);
     docket.advance(15);
     await owner.post(`/api/tasks/${id}/stop-timer`);
@@ -865,6 +866,7 @@ for (const [width, scheme] of [
       const controls = [
         ...(await page.getByRole('main').getByRole('button').all()),
         ...(await page.getByRole('main').getByRole('link').all()),
+        calendar(page).getByLabel('Time on 4 Jan 2027:'),
       ];
       for (const control of controls) {
         expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
