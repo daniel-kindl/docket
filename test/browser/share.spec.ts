@@ -199,7 +199,7 @@ test('shares that are not saved stay, also what the owner writes, and come one b
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({
     total: 1,
-    ideas: [{ text: 'First, with a note' }],
+    ideas: [{ line: 'First, with a note' }],
   });
 });
 
