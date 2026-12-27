@@ -10,6 +10,8 @@ export interface Share {
   item?: number;
 }
 
+type MaybeShare = Share | undefined;
+
 const STORE = 'shares';
 
 async function open(): Promise<IDBDatabase> {
@@ -59,8 +61,30 @@ export async function firstShare(): Promise<Share | undefined> {
   return share;
 }
 
-export async function changeShare(share: Share): Promise<void> {
-  await run('readwrite', (store) => store.put(share));
+/**
+ * Whether the browser still has the share as this page knows it. Another page can have saved or
+ * cancelled it.
+ */
+export async function hasShare({ number, item }: Share): Promise<boolean> {
+  const stored = await run('readonly', (store) => store.get(number) as IDBRequest<MaybeShare>);
+  return stored !== undefined && stored.item === item;
+}
+
+/** Changes a share, but not one that another page saved or cancelled. */
+export async function changeShare(
+  { number, item }: Share,
+  change: Partial<Omit<Share, 'number'>>,
+): Promise<void> {
+  await run('readwrite', (store) => {
+    const reading = store.get(number) as IDBRequest<MaybeShare>;
+    reading.onsuccess = () => {
+      const stored = reading.result;
+      if (stored !== undefined && stored.item === item) {
+        store.put({ ...stored, ...change });
+      }
+    };
+    return reading;
+  });
 }
 
 export async function removeShare(number: number): Promise<void> {

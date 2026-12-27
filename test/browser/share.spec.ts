@@ -107,6 +107,23 @@ async function share(page: Page, { files = [], ...texts }: Shared): Promise<void
   ]);
 }
 
+/** Makes the storage of a later version, which this one cannot open. */
+async function breakStorage(page: Page): Promise<void> {
+  await page.evaluate(
+    async () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('docket-shares', 99);
+        opening.onsuccess = () => {
+          opening.result.close();
+          resolve();
+        };
+        opening.onerror = () => {
+          reject(new Error('The storage did not open.'));
+        };
+      }),
+  );
+}
+
 test('a shared page becomes an item with its link', async ({ page, docket, owner }) => {
   await open(page, docket);
   // Chrome puts the address into the text.
@@ -244,21 +261,107 @@ test('after a refused file, a reload sends only this file again, to the same ite
 
 test('a share that the browser cannot keep is reported', async ({ page, docket }) => {
   await open(page, docket);
-  // The storage of a later version, which this one cannot open.
-  await page.evaluate(
-    async () =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open('docket-shares', 99);
-        opening.onsuccess = () => {
-          opening.result.close();
-          resolve();
-        };
-        opening.onerror = () => {
-          reject(new Error('The storage did not open.'));
-        };
-      }),
-  );
+  await breakStorage(page);
   await share(page, { text: 'Lost' });
   await expect(page.getByRole('alert')).toContainText('The shared content did not arrive.');
   await expect(page).toHaveURL(`${docket.origin}/dump`);
+});
+
+test('the login keeps the message about a share that did not arrive', async ({ page, docket }) => {
+  await open(page, docket);
+  await breakStorage(page);
+  await page.context().clearCookies();
+  await share(page, { text: 'Lost' });
+  await login(page);
+  await expect(page.getByRole('alert')).toContainText('The shared content did not arrive.');
+});
+
+test('an address that only starts like the one in the text stays', async ({ page, docket }) => {
+  await open(page, docket);
+  await share(page, { text: 'See https://example.com/abc', url: 'https://example.com/a' });
+  await expect(field(page)).toHaveValue('See\nhttps://example.com/abc\nhttps://example.com/a');
+});
+
+test('two pages save a share once', async ({ page, docket, owner }) => {
+  await open(page, docket);
+  await share(page, { text: 'Only once' });
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump`);
+  await expect(field(other)).toHaveValue('Only once');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  // What this page writes must not bring the share back.
+  await field(other).fill('Only once, or twice');
+  await button(other, 'Save').click();
+  await expect(dialogOf(other).getByRole('alert')).toContainText('changed in another window');
+  await other.reload();
+  await expect(other.getByRole('heading', { name: 'Dump' })).toBeVisible();
+  await expect(dialogOf(other)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
+
+test('files that the owner adds to a share or removes stay so, also during a save', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const bytes = await picture(20, 20);
+  const png = (name: string): { name: string; mimeType: string; buffer: Buffer } => ({
+    name,
+    mimeType: 'image/png',
+    buffer: bytes,
+  });
+  const input = dialogOf(page).locator('input[type=file]');
+  await open(page, docket);
+  await share(page, {
+    files: ['first.png', 'removed.png'].map((name) => ({ name, type: 'image/png', bytes })),
+  });
+  await button(page, 'Remove removed.png').click();
+  await input.setInputFiles(png('added.png'));
+  await expect(chosen(page)).toHaveCount(2);
+  await page.reload();
+  await expect(chosen(page)).toHaveText([/first\.png/, /added\.png/]);
+
+  let go = (): void => undefined;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route('**/api/ideas/*/files?name=added.png', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, 'Save').click();
+  await expect(chosen(page)).toHaveText([/added\.png/]);
+  // The button waits for the save, but a drop does not.
+  const drop = await page.evaluateHandle((content) => {
+    const data = new DataTransfer();
+    const file = Uint8Array.from(atob(content), (sign) => sign.charCodeAt(0));
+    data.items.add(new File([file], 'late.png', { type: 'image/png' }));
+    return data;
+  }, bytes.toString('base64'));
+  await dialogOf(page).locator('form').dispatchEvent('drop', { dataTransfer: drop });
+  await expect(chosen(page)).toHaveCount(2);
+  go();
+  await expect(chosen(page)).toHaveText([/late\.png/]);
+  await page.reload();
+  await expect(chosen(page)).toHaveText([/late\.png/]);
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    files: [{ name: 'first.png' }, { name: 'added.png' }, { name: 'late.png' }],
+  });
+});
+
+test('the form says when the browser stores no change of a share', async ({ page, docket }) => {
+  await open(page, docket);
+  await share(page, { text: 'Shared' });
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function put(this: IDBObjectStore) {
+      this.transaction.abort();
+      return {} as IDBRequest<IDBValidKey>;
+    };
+  });
+  await field(page).fill('Shared, with a note');
+  await expect(dialogOf(page).getByRole('alert')).toContainText('did not store this share');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
 });

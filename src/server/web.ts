@@ -400,7 +400,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     const token = getCookie(c, cookieName(origin));
     if (login && (token === undefined || !access.useSession(token, origin.origin))) {
       if (!c.req.path.startsWith('/api/')) {
-        return c.redirect('/login');
+        // The page after the login still says that a share did not arrive.
+        return c.redirect(c.req.query('not-shared') === undefined ? '/login' : '/login?not-shared');
       }
       log({ actor: 'unknown', action: 'request', result: 'unauthorized' });
       return refuse(c, 401, 'unauthorized', 'Log in first.');

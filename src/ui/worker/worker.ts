@@ -10,7 +10,8 @@ declare const self: ServiceWorkerGlobalScope;
  */
 function join(title: string, text: string, url: string): string {
   const body = text.trim().replace(/\s+(https?:\/\/\S+)$/i, '\n$1');
-  return [body.includes(title.trim()) ? '' : title.trim(), body, body.includes(url) ? '' : url]
+  const isRepeated = body.split(/\s+/).includes(url.trim());
+  return [body.includes(title.trim()) ? '' : title.trim(), body, isRepeated ? '' : url.trim()]
     .filter((part) => part !== '')
     .join('\n');
 }
