@@ -735,7 +735,7 @@ function context(task: Task, about: About): Record<string, unknown> {
       priority: task.priority,
       due: task.due,
       milestone: task.milestone,
-      project: task.project,
+      project: { key: task.project.key, name: task.project.name },
       created_by: task.created_by,
       created_at: task.created_at,
       holder: task.holder,

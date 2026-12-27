@@ -18,7 +18,7 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
     await use(owner);
   },
   claude: async ({ docket, owner }, use) => {
@@ -155,7 +155,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     await page.goto(docket.origin);
     await page
       .getByRole('list', { name: `${label} by agents` })
-      .getByRole('button')
+      .getByRole('button', { name: `${label} ${id}` })
       .click();
     const fact = page.getByRole('region', { name: id }).getByText(`${label} by`);
     await expect(fact.locator('.actor .cut'), label).toHaveText('Codex');

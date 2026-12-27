@@ -31,7 +31,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 }
 
 async function claim(owner: Owner, agent: Agent, title: string): Promise<[string, string]> {
@@ -75,22 +75,25 @@ test('AC-040 in part: the owner decides everything on the home page', async ({
   await expect(question).toContainText('Which map do you want?');
   await expect(question).toContainText('Notifications are off');
   await question.getByRole('button', { name: 'Satellite' }).click();
-  const field = question.getByLabel('Answer');
+  const dialog = page.getByRole('dialog');
+  const field = dialog.getByLabel('Answer');
   await expect(field).toHaveValue('Satellite');
   await field.fill('Satellite, with names');
-  await question.getByRole('button', { name: 'Answer', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
 
   const first = page.getByRole('region', { name: back });
   await first.getByRole('button', { name: 'Send back' }).click();
-  const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Comment').fill('The names are missing');
   await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(dialog).toHaveCount(0);
 
   await page.getByRole('region', { name: good }).getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  await expect(page.getByText('Inbox is clear')).toBeVisible();
 
-  await page.getByRole('list', { name: 'Cancelled by agents' }).getByRole('button').click();
+  await page
+    .getByRole('list', { name: 'Cancelled by agents' })
+    .getByRole('button', { name: `Cancelled ${gone}` })
+    .click();
   const cancelled = page.getByRole('region', { name: gone });
   await expect(cancelled).toContainText('Nobody needs it');
   await cancelled.getByRole('button', { name: 'Reopen' }).click();
@@ -183,15 +186,18 @@ test('AC-042: two open pages follow a change and a restart', async ({
   await docket.restart();
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'Vector' });
   await Promise.all([
-    expect(home.getByText('Nothing waits for you')).toBeVisible({ timeout: 10_000 }),
+    expect(home.getByText('Inbox is clear')).toBeVisible({ timeout: 10_000 }),
     expect(project.getByRole('link', { name: /Pick a map/ })).not.toContainText('Needs you', {
       timeout: 10_000,
     }),
   ]);
   await agent.use('next_task');
-  await expect(home.getByRole('list', { name: 'Working now' })).toContainText('Pick a map', {
-    timeout: 2_000,
-  });
+  await expect(home.getByRole('list', { name: 'At work', exact: true })).toContainText(
+    'Pick a map',
+    {
+      timeout: 2_000,
+    },
+  );
   await Promise.all(contexts.map(async (context) => context.close()));
 });
 

@@ -47,7 +47,7 @@ async function open(page: Page, docket: Docket, path = '/board'): Promise<void> 
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -363,7 +363,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
-  await expect(nav.getByRole('link', { name: 'Inbox' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Keys' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Board', exact: true }).tap();
   await page.getByRole('button', { name: `Move ${id}` }).tap();

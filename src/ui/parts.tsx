@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -9,9 +9,11 @@ import type {
   LinkedTask,
   OwnerAction,
   OwnerForm,
+  Priority,
   PullRequest,
   Question,
   Reasoned,
+  Step,
   Task,
   IdeaLink,
   TaskLink,
@@ -29,6 +31,7 @@ import {
   PULL_WARNINGS,
   IDEA_STATE_NAMES,
 } from './format.ts';
+import { Icon } from './icons.tsx';
 
 // Actors: round for the owner, square for an agent, a gear for Docket.
 
@@ -107,6 +110,33 @@ export function Markdown({ text }: { text: string }): JSX.Element {
     <div className="prose">
       <ReactMarkdown components={MARKDOWN}>{text}</ReactMarkdown>
     </div>
+  );
+}
+
+/** At the start of a text, these would make a list, a quote or a heading of it. */
+const BLOCK = /^(?=[#>+-]|\*\s)/;
+
+/** Markdown inside a heading: words only, with no blocks. */
+export function Inline({ text }: { text: string }): JSX.Element {
+  return (
+    <ReactMarkdown
+      components={{ ...MARKDOWN, p: ({ children }) => <>{children}</> }}
+      allowedElements={['p', 'a', 'code', 'em', 'strong']}
+      unwrapDisallowed
+    >
+      {text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2')}
+    </ReactMarkdown>
+  );
+}
+
+/** The first words of a Markdown text without its marks, for a list. */
+export function PlainText({ text }: { text: string }): JSX.Element | null {
+  return text === '' ? null : (
+    <span className="excerpt muted">
+      <ReactMarkdown allowedElements={[]} unwrapDisallowed>
+        {text}
+      </ReactMarkdown>
+    </span>
   );
 }
 
@@ -375,6 +405,29 @@ export function DialogButton({
 
 // Tasks
 
+/** Bars and a word. A task with the usual priority has no mark. */
+export function PriorityMark({ priority }: { priority: Priority }): JSX.Element | null {
+  return priority === 'normal' ? null : (
+    <span className={`priority ${priority}`}>
+      <Icon name="priority" />
+      {PRIORITY_NAMES[priority]}
+    </span>
+  );
+}
+
+/** How far the work is, from Ready to Done. The words next to it say the same. */
+export function Progress({ steps }: { steps: Step[] }): JSX.Element {
+  return (
+    <span className="way" aria-hidden="true">
+      {steps
+        .filter(({ category }) => category !== 'backlog' && category !== 'completed')
+        .map(({ category, state }) => (
+          <span key={category} className={state} />
+        ))}
+    </span>
+  );
+}
+
 /** What is special about a task. A normal task has none of these. */
 export function TaskMarks({
   task: { priority, due, stale, blocked, needs_you },
@@ -588,21 +641,189 @@ const FORMS: Record<
   },
 };
 
-function TextAction({
+/** The entries that are not needed often. The caller closes it, and Escape or a click elsewhere. */
+function MoreActions({
+  buttonRef,
+  className,
+  children,
+}: {
+  className: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  children: (close: () => void) => ReactNode;
+}): JSX.Element {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const closeOutside = ({ target }: Event): void => {
+      if (target instanceof Node && areaRef.current?.contains(target) !== true) {
+        setIsOpen(false);
+      }
+    };
+    const closeOnEscape = ({ key }: KeyboardEvent): void => {
+      if (key === 'Escape') {
+        setIsOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [isOpen, buttonRef]);
+  return (
+    <div className={`more-actions ${className}`} ref={areaRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="button quiet"
+        aria-label="More actions"
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
+      >
+        <Icon name="more" />
+      </button>
+      {isOpen && (
+        <div className="popup">
+          {children(() => {
+            setIsOpen(false);
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the owner can do with a task. With a menu, only the next steps are buttons: to accept or to
+ * send back a Done task, and to reopen a cancelled one.
+ */
+export function TaskActions({
   task,
-  form,
   onDone,
+  withMenu = false,
 }: {
   task: Task;
+  onDone?: () => void;
+  withMenu?: boolean;
+}): JSX.Element {
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const [form, setForm] = useState<OwnerForm>();
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (action: OwnerAction) => send('POST', `/api/tasks/${task.id}/${action}`),
+    onSuccess: () => onDone?.(),
+  });
+  const isNext = (name: OwnerAction | OwnerForm): boolean =>
+    !withMenu || name === 'reopen' || (task.category === 'done' && name !== 'cancel');
+  const actionButton = (action: OwnerAction, close?: () => void): JSX.Element => (
+    <button
+      key={action}
+      type="button"
+      className={task.category === 'done' ? 'button main' : 'button'}
+      disabled={isPending}
+      onClick={() => {
+        close?.();
+        mutate(action);
+      }}
+    >
+      {task.category === 'done' && <Icon name="check" />}
+      {ACTIONS[action]}
+    </button>
+  );
+  const formButton = (name: OwnerForm, close?: () => void): JSX.Element => (
+    <button
+      key={name}
+      type="button"
+      className="button"
+      onClick={() => {
+        close?.();
+        // The entry of the menu is gone when the dialog closes, so the focus returns to its button.
+        if (close !== undefined) {
+          moreRef.current?.focus();
+        }
+        setForm(name);
+      }}
+    >
+      {FORMS[name].label}
+    </button>
+  );
+  const later = {
+    actions: task.actions.filter((action) => !isNext(action)),
+    forms: task.forms.filter((name) => !isNext(name)),
+  };
+  return (
+    <>
+      {task.actions.filter(isNext).map((action) => actionButton(action))}
+      {task.forms.filter(isNext).map((name) => formButton(name))}
+      {withMenu && (
+        <Link href={`/tasks/${task.id}`} className="button quiet wide-only">
+          Open task
+        </Link>
+      )}
+      {withMenu && (
+        <MoreActions
+          buttonRef={moreRef}
+          className={later.actions.length + later.forms.length === 0 ? 'phone-only' : ''}
+        >
+          {(close) => (
+            <>
+              <Link href={`/tasks/${task.id}`} className="button phone-only">
+                Open task
+              </Link>
+              {later.actions.map((action) => actionButton(action, close))}
+              {later.forms.map((name) => formButton(name, close))}
+            </>
+          )}
+        </MoreActions>
+      )}
+      {task.forms.map((name) => (
+        <FormDialog
+          key={name}
+          task={task.id}
+          form={name}
+          isOpen={form === name}
+          onChange={(isOpen) => {
+            setForm(isOpen ? name : undefined);
+          }}
+          onDone={onDone}
+        />
+      ))}
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
+function FormDialog({
+  task,
+  form,
+  isOpen,
+  onChange,
+  onDone,
+}: {
+  task: string;
   form: OwnerForm;
-  onDone?: (() => void) | undefined;
+  isOpen: boolean;
+  onChange: (isOpen: boolean) => void;
+  onDone: (() => void) | undefined;
 }): JSX.Element {
   const { path, label, field, name, isRequired } = FORMS[form];
   return (
-    <DialogButton label={label} title={`${label}: ${task.id}`}>
+    <Dialog title={`${label}: ${task}`} isOpen={isOpen} onChange={onChange}>
       {(close) => (
         <SendForm
-          path={`/api/tasks/${task.id}/${path}`}
+          path={`/api/tasks/${task}/${path}`}
           label={label}
           tone={form === 'cancel' ? 'danger' : 'main'}
           cancelLabel="Back"
@@ -617,39 +838,102 @@ function TextAction({
           </Field>
         </SendForm>
       )}
-    </DialogButton>
+    </Dialog>
   );
 }
 
-export function TaskActions({ task, onDone }: { task: Task; onDone?: () => void }): JSX.Element {
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async (action: OwnerAction) => send('POST', `/api/tasks/${task.id}/${action}`),
-    onSuccess: () => onDone?.(),
-  });
+/** A longer question is a text to read, and not a headline. */
+const HEADLINE = 300;
+
+/** Where a paragraph ends: at an empty line, or where a list or another block starts. */
+const PARAGRAPH_END = /\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+[.)]|```|~~~))/;
+
+/** The first paragraph of a question is its headline. Without one, the headline is empty. */
+export function splitQuestion(text: string): { headline: string; rest: string } {
+  const end = PARAGRAPH_END.exec(text);
+  const headline = end === null ? text : text.slice(0, end.index);
+  return headline.length > HEADLINE || /^(?:```|~~~|\|)/.test(headline)
+    ? { headline: '', rest: text }
+    : { headline, rest: end === null ? '' : text.slice(end.index).trim() };
+}
+
+/** Who asks and when, and whether the owner got a notification. */
+export function QuestionFacts({
+  question: { by, at, notification },
+}: {
+  question: Question;
+}): JSX.Element {
   return (
-    <>
-      {task.actions.map((action) => (
-        <button
-          key={action}
-          type="button"
-          className={task.category === 'done' ? 'button main' : 'button'}
-          disabled={isPending}
-          onClick={() => {
-            mutate(action);
-          }}
-        >
-          {ACTIONS[action]}
-        </button>
-      ))}
-      {task.forms.map((form) => (
-        <TextAction key={form} task={task} form={form} onDone={onDone} />
-      ))}
-      {error !== null && (
-        <span className="danger" role="alert">
-          {error.message}
+    <div className="facts">
+      <span className="fact">
+        <ActorLabel actor={by} /> asks
+      </span>
+      <span className="muted">
+        <Time at={at} />
+      </span>
+      {NOTIFICATION_NAMES[notification] !== '' && (
+        <span className={notification === 'failed' ? 'danger' : 'muted'}>
+          {NOTIFICATION_NAMES[notification]}
         </span>
       )}
-    </>
+    </div>
+  );
+}
+
+/** What the last review found, when Docket itself asks after too many failed ones. */
+export function Findings({ findings }: { findings: string[] }): JSX.Element | null {
+  return findings.length === 0 ? null : (
+    <ul className="findings" aria-label="Findings">
+      {[...new Set(findings)].map((finding) => (
+        <li key={finding}>{finding}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The owner can change a suggested answer before they send it. */
+export function AnswerDialog({
+  task,
+  question,
+  answer,
+  onClose,
+  onDone,
+}: {
+  task: string;
+  question: Question;
+  /** What the field has at first. Without it, the dialog is closed. */
+  answer: string | undefined;
+  onClose: () => void;
+  onDone: () => void;
+}): JSX.Element {
+  return (
+    <Dialog
+      title={`Answer: ${task}`}
+      isOpen={answer !== undefined}
+      onChange={(isOpen) => {
+        if (!isOpen) {
+          onClose();
+        }
+      }}
+    >
+      {(close) => (
+        <SendForm
+          path={`/api/tasks/${task}/answer`}
+          label="Answer"
+          cancelLabel="Back"
+          onCancel={close}
+          onDone={() => {
+            close();
+            onDone();
+          }}
+        >
+          <input type="hidden" name="question" value={question.number} />
+          <Field label="Answer" name="text">
+            <textarea name="text" rows={4} required defaultValue={answer} />
+          </Field>
+        </SendForm>
+      )}
+    </Dialog>
   );
 }
 
@@ -664,28 +948,12 @@ export function Ask({
   onDone?: () => void;
 }): JSX.Element {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const { number, by, at, text, options, findings, notification } = question;
+  const { number, text, options } = question;
   return (
     <>
-      <div className="facts">
-        <ActorLabel actor={by} />
-        <span className="muted">
-          <Time at={at} />
-        </span>
-        {NOTIFICATION_NAMES[notification] !== '' && (
-          <span className={notification === 'failed' ? 'danger' : 'muted'}>
-            {NOTIFICATION_NAMES[notification]}
-          </span>
-        )}
-      </div>
+      <QuestionFacts question={question} />
       <Markdown text={text} />
-      {findings.length > 0 && (
-        <ul className="findings" aria-label="Findings">
-          {[...new Set(findings)].map((finding) => (
-            <li key={finding}>{finding}</li>
-          ))}
-        </ul>
-      )}
+      <Findings findings={question.findings} />
       <SendForm
         path={`/api/tasks/${task.id}/answer`}
         label="Answer"
@@ -720,7 +988,14 @@ export function Ask({
 }
 
 /** What was handed over: who did it, who approved it, and how the owner can check it. */
-export function Proof({ task }: { task: Task }): JSX.Element | null {
+export function Proof({
+  task,
+  children,
+}: {
+  task: Task;
+  /** What comes after the summary. */
+  children?: ReactNode;
+}): JSX.Element | null {
   const { handover } = task;
   if (handover === null) {
     return null;
@@ -729,14 +1004,20 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
   return (
     <>
       <div className="facts">
-        <ActorLabel actor={by} />
         <span className="fact">
-          <span className="success">Approved</span> by {review.reviewer}{' '}
+          <ActorLabel actor={by} /> finished
+        </span>
+        <span className="fact">
+          <span className="success">Approved</span> by{' '}
+          {review.reviewer !== actorName(review.by) && `${review.reviewer} `}
           <ActorLabel actor={review.by} />
         </span>
         {revision !== null && <code>{revision}</code>}
       </div>
-      <Markdown text={summary} />
+      <div className="lead">
+        <Markdown text={summary} />
+      </div>
+      {children}
       <section>
         <h3>How to check</h3>
         <Markdown text={how_to_check} />
