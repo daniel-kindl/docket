@@ -1040,6 +1040,11 @@ dialog h2 {
   background: var(--panel);
 }
 
+/* What has the focus scrolls out from under the bar, which can have two lines. */
+.decision .content :is(a, button, summary, input, textarea, select) {
+  scroll-margin-bottom: 120px;
+}
+
 .more-actions {
   position: relative;
   margin-left: auto;
@@ -1154,6 +1159,11 @@ dialog h2 {
 .cards .muted {
   display: block;
   font-size: 13px;
+}
+
+/* Without a text, it takes no room. */
+.files > :empty {
+  position: absolute;
 }
 
 /* Task */
@@ -1723,6 +1733,10 @@ summary .entry {
 }
 
 .show-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   padding: 8px 16px;
 }
 
@@ -2045,6 +2059,10 @@ th {
     height: 1px;
     overflow: hidden;
     padding: 0;
+  }
+
+  .split.opened > .top > :not(h1, h2) {
+    display: none;
   }
 
   .background a {

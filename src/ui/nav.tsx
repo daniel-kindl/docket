@@ -271,9 +271,10 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
     setIsWriting(true);
   }, []);
   useShortcut('N', writeTask);
-  const [isAdding, setIsAdding] = useState(false);
-  const addIdea = useCallback(() => {
-    setIsAdding(true);
+  /** The files that a new idea starts with, while its form is open. */
+  const [adding, setAdding] = useState<File[]>();
+  const addIdea = useCallback((files: File[] = []) => {
+    setAdding(files);
   }, []);
   useShortcut('I', addIdea);
   const [saved, setSaved] = useState<{ href: string; text: string; path: string }>();
@@ -319,7 +320,9 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
               aria-label="Add idea"
               aria-keyshortcuts="Alt+I"
               title="Add idea (Alt I)"
-              onClick={addIdea}
+              onClick={() => {
+                addIdea();
+              }}
             >
               <Icon name="dump" />
             </button>
@@ -406,10 +409,10 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       />
       <Dialog
         title="Add idea"
-        isOpen={isAdding || share !== undefined}
+        isOpen={adding !== undefined || share !== undefined}
         onChange={(isOpen) => {
           if (!isOpen) {
-            setIsAdding(false);
+            setAdding(undefined);
             setShare(undefined);
           }
         }}
@@ -418,6 +421,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           <IdeaForm
             key={share?.revision ?? ''}
             share={share}
+            files={adding}
             onShareDone={showShare}
             close={close}
             onSaved={(number) => {

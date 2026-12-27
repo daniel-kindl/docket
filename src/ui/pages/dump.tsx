@@ -1,10 +1,11 @@
 // The Dump (SPEC.md, R-048): its items, and beside them the one that the owner reads. The address
 // keeps the state, and the server selects.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { use, useState, type JSX } from 'react';
+import { use, useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useSearch } from 'wouter';
 import type { IdeaRow } from '../../shared/schemas.ts';
 import { leave, queries } from '../api.ts';
+import { hasFiles } from '../attach.tsx';
 import { formatMinutes, IDEA_STATE_NAMES } from '../format.ts';
 import '../head.css';
 import { AddIdeaContext } from '../idea-form.tsx';
@@ -70,7 +71,13 @@ function Empty({ state }: { state: string | null }): JSX.Element {
     <div className="decision clear">
       <h2 className="title">{state === null ? 'The Dump is empty' : 'No ideas'}</h2>
       {state === null && (
-        <button type="button" className="button main" onClick={addIdea}>
+        <button
+          type="button"
+          className="button main"
+          onClick={() => {
+            addIdea();
+          }}
+        >
           Add idea
         </button>
       )}
@@ -95,13 +102,22 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
     setShown(read);
   }
   const current = isPhone ? opened : read;
+  const listRef = useRef<HTMLUListElement>(null);
+  const beforeRef = useRef(opened);
+  useEffect(() => {
+    // On the phone, the owner came back to the list. The focus is where it was.
+    if (isPhone && opened === undefined && beforeRef.current !== undefined) {
+      listRef.current?.querySelector<HTMLElement>(`[data-idea="${beforeRef.current}"]`)?.focus();
+    }
+    beforeRef.current = opened;
+  }, [isPhone, opened]);
   const back = withState('/dump', state);
   return (
     <>
       <div className="queue">
         {(data === undefined || error !== null) && <Pending error={error} />}
         {data !== undefined && data.ideas.length > 0 && (
-          <ul aria-label="Ideas">
+          <ul aria-label="Ideas" ref={listRef}>
             {data.ideas.map((idea) => (
               <li key={idea.number}>
                 <Row
@@ -115,6 +131,9 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
         )}
         {data !== undefined && data.ideas.length < data.total && limit < MOST && (
           <div className="show-more">
+            <span className="muted">
+              {data.ideas.length} of {data.total}
+            </span>
             <button
               type="button"
               className="button"
@@ -155,7 +174,26 @@ export function DumpPage({ opened }: { opened?: string }): JSX.Element {
       <title>{isOpened ? `Idea ${opened} · Docket` : 'Dump · Docket'}</title>
       <header className="top">
         <Heading>Dump</Heading>
-        <button type="button" className="drop" onClick={addIdea}>
+        <button
+          type="button"
+          className="drop"
+          onClick={() => {
+            addIdea();
+          }}
+          onDragOver={(event) => {
+            if (hasFiles(event.dataTransfer)) {
+              event.preventDefault();
+            }
+          }}
+          onDrop={(event) => {
+            if (hasFiles(event.dataTransfer)) {
+              event.preventDefault();
+              // An opened idea must not take them too.
+              event.stopPropagation();
+              addIdea([...event.dataTransfer.files]);
+            }
+          }}
+        >
           <Icon name="add" />
           Text, link or file
         </button>

@@ -173,6 +173,7 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await expect(rows(page).first()).toContainText('You');
   await expect(rows(page).first()).toContainText('0 min');
   await expect(rows(page).first()).toContainText('Second line');
+  await expect(main(page)).toContainText('50 of 51');
   await main(page).getByRole('button', { name: 'Show more' }).click();
   await expect(rows(page)).toHaveCount(51);
   await expect(main(page).getByRole('button', { name: 'Show more' })).toHaveCount(0);
@@ -266,9 +267,49 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await rows(page).click();
   await expect(page.getByRole('heading', { name: 'First', level: 1 })).toBeFocused();
   await expect(rows(page)).toBeHidden();
+  // Before the title, only the way back takes the focus, and not what the page hides.
+  await page.keyboard.press('Shift+Tab');
+  await expect(main(page).getByRole('link', { name: 'Dump' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(main(page).locator(':focus')).toHaveCount(0);
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
-  await expect(rows(page)).toBeVisible();
+  await expect(rows(page)).toBeFocused();
+});
+
+test('what has the focus is not under the bar of an idea', async ({ page, docket, owner }) => {
+  const links = Array.from({ length: 14 }, (_, index) => `https://example.com/${index}`);
+  await add(owner, `Links\n${links.join('\n')}`);
+  for (const [width, height] of [
+    [1280, 700],
+    [360, 740],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, docket, '/dump/1');
+    const control = page.getByRole('link', { name: 'https://example.com/11', exact: true });
+    // The browser scrolls only for what is outside of the area, and this is under the bar.
+    const isSeen = async (): Promise<boolean> =>
+      control.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const at = document.elementFromPoint(x + width / 2, y + height / 2);
+        return element.contains(at);
+      });
+    await control.evaluate((element) => {
+      const bar = element.closest('.decision')?.querySelector('.bar');
+      const top = bar?.getBoundingClientRect().top ?? 0;
+      const area = document.querySelector(innerWidth > 800 ? '.decision' : 'main');
+      area?.scrollBy(0, element.getBoundingClientRect().top - top - 2);
+    });
+    expect(await isSeen(), `${width} px`).toBe(false);
+    await control.focus();
+    expect(await isSeen(), `${width} px`).toBe(true);
+  }
+});
+
+test('an idea without words has its number as the title', async ({ page, docket, owner }) => {
+  await add(owner, '---');
+  await open(page, docket, '/dump/1');
+  await expect(page.getByRole('heading', { name: 'Idea 1', level: 1 })).toBeVisible();
 });
 
 test('an empty Dump has the way to a first item', async ({ page, docket, owner }) => {

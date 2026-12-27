@@ -321,6 +321,26 @@ test('the menu of an item asks for files, and a paste beside the list adds none'
   await expect(others(page)).toContainText('chosen.txt');
 });
 
+test('a file that is dropped on the way to a new idea starts one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.post('/api/ideas', { content: 'Papers' });
+  await open(page, docket, '/dump/1');
+  const way = main(page).getByRole('button', { name: 'Text, link or file' });
+  expect(await give(way, 'drop', [paper('tides.pdf')])).toBe(true);
+  await expect(chosen(page)).toContainText('tides.pdf');
+  await give(addDialog(page).getByLabel('Idea'), 'drop', [paper('more.pdf')]);
+  await expect(chosen(page)).toHaveCount(2);
+  await save(page);
+  await expect(addDialog(page)).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 2, ideas: [{ files: 2 }, { files: 0 }] });
+  // The next one starts empty.
+  await openDialog(page);
+  await expect(chosen(page)).toHaveCount(0);
+});
+
 test('the last content of an item stays, and the page says why', async ({
   page,
   docket,
@@ -465,9 +485,11 @@ test('a refusal on the page of an item stays when more files come during the upl
   await give(page.locator('body'), 'drop', [paper('empty.pdf', Buffer.alloc(0))]);
   await sent;
   await give(page.locator('body'), 'drop', [paper('good.pdf')]);
+  await expect(main(page).getByText('Uploading')).toBeVisible();
   release();
   await expect(others(page)).toHaveCount(1);
   await expect(others(page)).toContainText('good.pdf');
+  await expect(main(page).getByText('Uploading')).toHaveCount(0);
   await expect(main(page).getByRole('alert')).toHaveText('empty.pdf: The file is empty.');
 });
 

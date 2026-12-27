@@ -413,6 +413,9 @@ function Files({
           target.value = '';
         }}
       />
+      <p className="muted" role="status">
+        {isPending ? 'Uploading' : ''}
+      </p>
       {problems.length > 0 && (
         <div className="danger" role="alert">
           {problems.map(({ key, text }) => (
@@ -589,7 +592,7 @@ export function IdeaSheet({
           </div>
           {/* Takes the focus when the last tag or note is deleted. */}
           <Heading className="title" ref={headingRef} tabIndex={-1}>
-            {idea.suggested_title}
+            {idea.suggested_title === '' ? `Idea ${idea.number}` : idea.suggested_title}
           </Heading>
         </div>
         {body !== '' && (

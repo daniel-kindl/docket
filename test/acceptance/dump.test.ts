@@ -479,6 +479,8 @@ describe('the page and the row of an item have the text below its title', () => 
     // Without their first line, these are something else.
     ['a table', 'a | b\n--- | ---\n1 | 2', null],
     ['a title with a line below it', 'Tide clocks\n===\nText', null],
+    ['a line that looks like a definition', 'Plan\n[todo]: call', null],
+    ['a source', 'Sources\n[1]: https://example.com/a', null],
     ['a reference', '[one]: https://example.com/one\n[One][one]', null],
   ])('from %s', async (_name, content, body) => {
     await open();
