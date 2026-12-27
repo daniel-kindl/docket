@@ -97,15 +97,7 @@ export function ProjectStatuses({
                   .map((status) => (
                     <li key={status.status}>
                       <DialogButton
-                        label={
-                          <>
-                            {status.name}
-                            {/* The first statuses are of Docket, and need no maker. */}
-                            {status.created_by.kind !== 'system' && (
-                              <ActorLabel actor={status.created_by} />
-                            )}
-                          </>
-                        }
+                        label={status.name}
                         name={`Edit status ${status.name}`}
                         title={`Edit status ${status.name}`}
                         className="status-name"
@@ -118,6 +110,10 @@ export function ProjectStatuses({
                           />
                         )}
                       </DialogButton>
+                      {/* The first statuses are of Docket, and need no maker. */}
+                      {status.created_by.kind !== 'system' && (
+                        <ActorLabel actor={status.created_by} />
+                      )}
                     </li>
                   ))}
               </ul>

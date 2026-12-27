@@ -250,7 +250,12 @@
 }
 
 .statuses li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .status-name {
@@ -273,9 +278,9 @@
   background: var(--selected);
 }
 
-.status-name .actor {
+.statuses .actor {
+  margin-right: 8px;
   color: var(--muted);
-  font-weight: 450;
 }
 
 @media (max-width: 800px) {
