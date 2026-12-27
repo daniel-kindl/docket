@@ -47,7 +47,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 ## Actors
 
 - The owner is a filled circle.
-- An agent is a square badge with the first two letters of its key name, followed by the name. A claim number follows as `#3`.
+- An agent is a square badge with the logo of its product, followed by the name of its key. The name of the key tells the product: Claude, Codex or Antigravity. Any other agent has the first two letters of the name. A claim number follows as `#3`.
 - Docket itself is a gear.
 
 ## Pages
@@ -66,8 +66,9 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 - 2026-12-25, approved: the Mix. The home page of direction A (Inbox), the task page of direction C (Desk), the board of direction B (Stream).
 - 2026-12-25, approved: round for the owner, square for agents, a gear for Docket.
 - 2026-12-25, rejected: direction B for the home page (one column of open decisions) and direction C for the home page (three columns with a drawer).
-- 2026-12-25, rejected: product logos and generated pictures for agents.
+- 2026-12-25, rejected: generated pictures for agents. Product logos were rejected too, until 2026-12-27.
 - 2026-12-27, superseded: the Mix of 2026-12-25, its compact layout and its quiet character, with Onest as the font.
 - 2026-12-27, approved: the direction "Pro" for all pages, with two ideas of the direction "Bold": the question as the headline, and the title size by priority on the board.
 - 2026-12-27, rejected: the direction "Bold" as the base.
 - 2026-12-27, approved: "Inbox" as the name of the home page. The roadmap and the calendar are one page, "Plan".
+- 2026-12-27, approved: the official product logo in the badge of an agent.

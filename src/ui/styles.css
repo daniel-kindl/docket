@@ -633,6 +633,15 @@ dialog h2 {
   border-radius: 6px;
 }
 
+.icon.agent:has(img) {
+  border: 1px solid var(--control-border);
+}
+
+.icon.agent img {
+  width: 16px;
+  height: 16px;
+}
+
 .icon.system svg {
   width: 18px;
   height: 18px;

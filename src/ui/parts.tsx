@@ -33,18 +33,29 @@ import {
   IDEA_STATE_NAMES,
 } from './format.ts';
 import { Icon } from './icons.tsx';
+import antigravity from './logos/antigravity.png';
+import claude from './logos/claude.svg';
+import codex from './logos/codex.svg';
 
-// Actors: round for the owner, square for an agent, a gear for Docket.
+// Actors: round for the owner, a square with the logo for an agent, a gear for Docket.
+
+/** The product of an agent, by the name that the owner gave its key. */
+const LOGOS = [
+  { words: /claude/i, image: claude },
+  { words: /codex/i, image: codex },
+  { words: /antigravity|\bagy\b/i, image: antigravity },
+];
 
 export function ActorIcon({ actor }: { actor: Actor }): JSX.Element {
   const name = actorName(actor);
+  const logo = LOGOS.find(({ words }) => words.test(name))?.image;
   switch (actor.kind) {
     case 'owner':
       return <span className="icon owner" role="img" aria-label={name} />;
     case 'agent':
       return (
         <span className="icon agent" role="img" aria-label={`Agent ${name}`}>
-          {name.slice(0, 2).toUpperCase()}
+          {logo === undefined ? name.slice(0, 2).toUpperCase() : <img src={logo} alt="" />}
         </span>
       );
     case 'system':

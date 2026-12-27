@@ -227,7 +227,9 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
     }));
   };
   expect(await shape('You')).toMatchObject({ round: true });
-  expect(await shape('Agent Claude')).toEqual({ round: false, text: 'CL' });
+  expect(await shape('Agent Claude')).toEqual({ round: false, text: '' });
+  const logo = activity.getByRole('img', { name: 'Agent Claude' }).first().locator('img');
+  await expect(logo).toHaveJSProperty('naturalWidth', 248);
   expect(await shape('Docket')).toEqual({ round: false, text: '' });
   await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
     'Claude #1',
