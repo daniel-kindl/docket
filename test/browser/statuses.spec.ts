@@ -77,6 +77,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await expect(review(page).first()).toContainText('Playtest');
 
   await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Status', exact: true }).click();
   const change = page.getByRole('dialog', { name: `Status of ${id}` });
   await expect(change.getByLabel('Status')).toHaveValue(/\d+/);
@@ -103,6 +104,8 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   // With one status, there is nothing to choose.
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Status', exact: true })).toHaveCount(0);
 });
 
@@ -160,6 +163,7 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     await page.goto(`${docket.origin}/tasks/${id}`);
     await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
     await fits('task');
+    await page.getByRole('button', { name: 'More actions' }).click();
     await open('Status');
   }
 });

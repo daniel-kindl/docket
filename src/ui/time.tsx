@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
 import type { Task, TimeEntry, TimeKind } from '../shared/schemas.ts';
 import { send } from './api.ts';
@@ -7,30 +7,12 @@ import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './part
 
 export const KINDS = Object.keys(TIME_KINDS) as TimeKind[];
 
-export function TimerButton({ task }: { task: Task }): JSX.Element {
-  const { mutate, isPending, error } = useMutation({
+/** Starts or stops the timer of a task. */
+export function useTimer(task: Task): UseMutationResult<unknown, Error, void> {
+  return useMutation({
     mutationFn: async () =>
       send('POST', `/api/tasks/${task.id}/${task.timer_runs ? 'stop' : 'start'}-timer`),
   });
-  return (
-    <>
-      <button
-        type="button"
-        className="button"
-        disabled={isPending}
-        onClick={() => {
-          mutate();
-        }}
-      >
-        {task.timer_runs ? 'Stop timer' : 'Start timer'}
-      </button>
-      {error !== null && (
-        <span className="danger" role="alert">
-          {error.message}
-        </span>
-      )}
-    </>
-  );
 }
 
 /** Sends only what the owner changed, because the form has no seconds. */
@@ -105,35 +87,35 @@ function OwnEntry({ entry }: { entry: TimeEntry }): JSX.Element {
   );
 }
 
-export function TaskTime({ task }: { task: Task }): JSX.Element {
+export function TimeTotals({ task }: { task: Task }): JSX.Element {
   return (
-    <section className="stack">
-      <h2>Time</h2>
-      <ul className="facts" aria-label="Time">
-        {KINDS.map((kind) => (
-          <li key={kind} aria-label={TIME_KINDS[kind]}>
-            <span className="muted">{TIME_KINDS[kind]}</span> {formatWork(task.time[kind])}
+    <ul aria-label="Time">
+      {KINDS.map((kind) => (
+        <li key={kind} className="line" aria-label={TIME_KINDS[kind]}>
+          <span className="muted">{TIME_KINDS[kind]}</span> {formatWork(task.time[kind])}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function TimeEntries({ entries }: { entries: TimeEntry[] }): JSX.Element | null {
+  return entries.length === 0 ? null : (
+    <details open={entries.some(({ own }) => own)}>
+      <summary>Time entries</summary>
+      <ul className="entries" aria-label="Time entries">
+        {entries.map((entry) => (
+          <li key={entry.number} className="facts">
+            <ActorLabel actor={entry.by} />
+            <span>{TIME_KINDS[entry.kind]}</span>
+            <span>{formatWork(entry.minutes)}</span>
+            <span className="muted">
+              <Time at={entry.from} /> – {entry.to === null ? 'now' : <Time at={entry.to} />}
+            </span>
+            {entry.own && <OwnEntry entry={entry} />}
           </li>
         ))}
       </ul>
-      {task.time_entries.length > 0 && (
-        <details open={task.time_entries.some(({ own }) => own)}>
-          <summary>Entries</summary>
-          <ul className="entries" aria-label="Time entries">
-            {task.time_entries.map((entry) => (
-              <li key={entry.number} className="facts">
-                <ActorLabel actor={entry.by} />
-                <span>{TIME_KINDS[entry.kind]}</span>
-                <span>{formatWork(entry.minutes)}</span>
-                <span className="muted">
-                  <Time at={entry.from} /> – {entry.to === null ? 'now' : <Time at={entry.to} />}
-                </span>
-                {entry.own && <OwnEntry entry={entry} />}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
+    </details>
   );
 }

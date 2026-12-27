@@ -121,7 +121,10 @@ test('AC-067: each page names the maker, also after a key got another name', asy
       for (const path of [`/tasks/HARB-${index + 1}`, `/projects/${KEYS[maker]}`]) {
         await page.goto(docket.origin + path);
         await expect(page.getByRole('heading', { level: 1 })).toContainText(`by ${maker}`);
-        const label = page.getByText('Created by').locator('.actor').first();
+        const fact = page.getByRole('complementary', { name: 'Facts' }).locator('dl > div');
+        const label = path.startsWith('/tasks/')
+          ? fact.filter({ hasText: 'Created by' }).locator('.actor')
+          : page.getByText('Created by').locator('.actor').first();
         await expect(label, path).toHaveText((names[maker] ?? '').split(', ')[1] ?? '');
       }
     }
@@ -187,6 +190,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     'Codex',
     'Claude #2',
   ]);
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');
@@ -210,7 +214,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await expect(history.first()).toBeVisible();
   const entries = await history.evaluateAll((items) =>
     items.map((item) =>
-      [item.querySelector('.actor .cut'), item.querySelector(':scope > div')]
+      [item.querySelector('.actor .cut'), item.querySelector('.what')]
         .map((part) => part?.textContent)
         .join(': '),
     ),

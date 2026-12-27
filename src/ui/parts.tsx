@@ -1,18 +1,14 @@
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { fromMarkdown } from 'mdast-util-from-markdown';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Added,
   RelatedIdea,
   Actor,
-  LinkedTask,
-  OwnerAction,
-  OwnerForm,
   Priority,
   PullRequest,
-  Question,
   Reasoned,
   Step,
   Task,
@@ -25,7 +21,6 @@ import {
   actorName,
   formatDay,
   formatTime,
-  NOTIFICATION_NAMES,
   PRIORITY_NAMES,
   PULL_CHECKS,
   PULL_STATES,
@@ -117,8 +112,17 @@ export function Markdown({ text }: { text: string }): JSX.Element {
 /** At the start of a text, these would make a list, a quote or a heading of it. */
 const BLOCK = /^(?=[#>+-]|\*\s)/;
 
-const withoutBlock = (text: string): string =>
+export const withoutBlock = (text: string): string =>
   text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2');
+
+/**
+ * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.
+ * When the whole text is like that, this makes plain words of it.
+ */
+export const withoutHidden = (text: string): string =>
+  fromMarkdown(text).children.every(({ type }) => type === 'definition')
+    ? text.replace(/^(\s*)\[/gm, '$1\\[')
+    : text;
 
 /** Markdown inside a heading: words only, with no blocks. */
 export function Inline({
@@ -145,11 +149,11 @@ export function PlainText({ text }: { text: string }): JSX.Element | null {
   return text === '' ? null : (
     <span className="excerpt muted">
       <ReactMarkdown
-        components={{ img: ({ alt }) => <>{alt}</> }}
+        components={{ img: ({ alt }) => <>{alt === undefined || alt === '' ? 'Image' : alt}</> }}
         allowedElements={['img']}
         unwrapDisallowed
       >
-        {withoutBlock(text)}
+        {withoutHidden(withoutBlock(text))}
       </ReactMarkdown>
     </span>
   );
@@ -230,7 +234,7 @@ export function FormEnd({
   isPending: boolean;
   onCancel?: (() => void) | undefined;
   cancelLabel?: string | undefined;
-  tone?: 'main' | 'danger' | undefined;
+  tone?: 'main' | 'danger' | 'plain' | undefined;
   /** More about the error. */
   children?: ReactNode;
 }): JSX.Element {
@@ -275,7 +279,7 @@ export function SendForm({
   onDone?: (answer: unknown) => void;
   onCancel?: () => void;
   cancelLabel?: string;
-  tone?: 'main' | 'danger';
+  tone?: 'main' | 'danger' | 'plain';
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
@@ -630,399 +634,6 @@ export function Images<One extends Shown>({
   );
 }
 
-const ACTIONS: Record<OwnerAction, string> = {
-  release: 'Move to Ready',
-  complete: 'Complete',
-  reopen: 'Reopen',
-};
-
-const FORMS: Record<
-  OwnerForm,
-  { path: string; label: string; field: string; name: string; isRequired: boolean }
-> = {
-  send_back: {
-    path: 'send-back',
-    label: 'Send back',
-    field: 'Comment',
-    name: 'comment',
-    isRequired: true,
-  },
-  cancel: {
-    path: 'cancel',
-    label: 'Cancel task',
-    field: 'Reason',
-    name: 'reason',
-    isRequired: false,
-  },
-};
-
-/** The entries that are not needed often. The caller closes it, and Escape or a click elsewhere. */
-function MoreActions({
-  buttonRef,
-  className,
-  children,
-}: {
-  className: string;
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  children: (close: () => void) => ReactNode;
-}): JSX.Element {
-  const areaRef = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  useEffect(() => {
-    if (!isOpen) {
-      return undefined;
-    }
-    const closeOutside = ({ target }: Event): void => {
-      if (target instanceof Node && areaRef.current?.contains(target) !== true) {
-        setIsOpen(false);
-      }
-    };
-    const closeOnEscape = ({ key }: KeyboardEvent): void => {
-      if (key === 'Escape') {
-        setIsOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('focusin', closeOutside);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('focusin', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [isOpen, buttonRef]);
-  return (
-    <div className={`more-actions ${className}`} ref={areaRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className="button quiet"
-        aria-label="More actions"
-        aria-expanded={isOpen}
-        onClick={() => {
-          setIsOpen(!isOpen);
-        }}
-      >
-        <Icon name="more" />
-      </button>
-      {isOpen && (
-        <div className="popup">
-          {children(() => {
-            setIsOpen(false);
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * What the owner can do with a task. With a menu, only the next steps are buttons: to accept or to
- * send back a Done task, and to reopen a cancelled one.
- */
-export function TaskActions({
-  task,
-  onDone,
-  withMenu = false,
-}: {
-  task: Task;
-  onDone?: () => void;
-  withMenu?: boolean;
-}): JSX.Element {
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const [form, setForm] = useState<OwnerForm>();
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async (action: OwnerAction) => send('POST', `/api/tasks/${task.id}/${action}`),
-    onSuccess: () => onDone?.(),
-  });
-  const isNext = (name: OwnerAction | OwnerForm): boolean =>
-    !withMenu || name === 'reopen' || (task.category === 'done' && name !== 'cancel');
-  const actionButton = (action: OwnerAction, close?: () => void): JSX.Element => (
-    <button
-      key={action}
-      type="button"
-      className={task.category === 'done' ? 'button main' : 'button'}
-      disabled={isPending}
-      onClick={() => {
-        close?.();
-        mutate(action);
-      }}
-    >
-      {task.category === 'done' && <Icon name="check" />}
-      {ACTIONS[action]}
-    </button>
-  );
-  const formButton = (name: OwnerForm, close?: () => void): JSX.Element => (
-    <button
-      key={name}
-      type="button"
-      className="button"
-      onClick={() => {
-        close?.();
-        // The entry of the menu is gone when the dialog closes, so the focus returns to its button.
-        if (close !== undefined) {
-          moreRef.current?.focus();
-        }
-        setForm(name);
-      }}
-    >
-      {FORMS[name].label}
-    </button>
-  );
-  const later = {
-    actions: task.actions.filter((action) => !isNext(action)),
-    forms: task.forms.filter((name) => !isNext(name)),
-  };
-  return (
-    <>
-      {task.actions.filter(isNext).map((action) => actionButton(action))}
-      {task.forms.filter(isNext).map((name) => formButton(name))}
-      {withMenu && (
-        <Link href={`/tasks/${task.id}`} className="button quiet wide-only">
-          Open task
-        </Link>
-      )}
-      {withMenu && (
-        <MoreActions
-          buttonRef={moreRef}
-          className={later.actions.length + later.forms.length === 0 ? 'phone-only' : ''}
-        >
-          {(close) => (
-            <>
-              <Link href={`/tasks/${task.id}`} className="button phone-only">
-                Open task
-              </Link>
-              {later.actions.map((action) => actionButton(action, close))}
-              {later.forms.map((name) => formButton(name, close))}
-            </>
-          )}
-        </MoreActions>
-      )}
-      {task.forms.map((name) => (
-        <FormDialog
-          key={name}
-          task={task.id}
-          form={name}
-          isOpen={form === name}
-          onChange={(isOpen) => {
-            setForm(isOpen ? name : undefined);
-          }}
-          onDone={onDone}
-        />
-      ))}
-      {error !== null && (
-        <span className="danger" role="alert">
-          {error.message}
-        </span>
-      )}
-    </>
-  );
-}
-
-function FormDialog({
-  task,
-  form,
-  isOpen,
-  onChange,
-  onDone,
-}: {
-  task: string;
-  form: OwnerForm;
-  isOpen: boolean;
-  onChange: (isOpen: boolean) => void;
-  onDone: (() => void) | undefined;
-}): JSX.Element {
-  const { path, label, field, name, isRequired } = FORMS[form];
-  return (
-    <Dialog title={`${label}: ${task}`} isOpen={isOpen} onChange={onChange}>
-      {(close) => (
-        <SendForm
-          path={`/api/tasks/${task}/${path}`}
-          label={label}
-          tone={form === 'cancel' ? 'danger' : 'main'}
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={() => {
-            close();
-            onDone?.();
-          }}
-        >
-          <Field label={field} name={name}>
-            <textarea name={name} rows={4} required={isRequired} />
-          </Field>
-        </SendForm>
-      )}
-    </Dialog>
-  );
-}
-
-type Node = ReturnType<typeof fromMarkdown>['children'][number];
-
-/** The places that links of the whole text can name, such as `[build]: https://example.org`. */
-function findDefinitions(nodes: Node[]): Node[] {
-  return nodes.flatMap((node) =>
-    node.type === 'definition' ? [node] : 'children' in node ? findDefinitions(node.children) : [],
-  );
-}
-
-/**
- * The first paragraph of a question is its headline. Without one, for example when the question
- * starts with a code block, the headline is empty.
- */
-export function splitQuestion(question: string): {
-  headline: string;
-  rest: string;
-  definitions: string;
-} {
-  const text = withoutBlock(question);
-  const { children } = fromMarkdown(text);
-  const textOf = ({ position }: Node): string =>
-    text.slice(position?.start.offset, position?.end.offset);
-  const definitions = findDefinitions(children).map(textOf).join('\n\n');
-  const shown = children.filter(({ type }) => type !== 'definition');
-  const [first] = shown;
-  if (first === undefined || (first.type !== 'paragraph' && first.type !== 'heading')) {
-    return { headline: '', rest: question, definitions };
-  }
-  const rest = [
-    text.slice(0, first.position?.start.offset),
-    text.slice(first.position?.end.offset),
-  ].join('');
-  return { headline: textOf(first), rest: shown.length === 1 ? '' : rest, definitions };
-}
-
-/** Who asks and when, and whether the owner got a notification. */
-export function QuestionFacts({
-  question: { by, at, notification },
-}: {
-  question: Question;
-}): JSX.Element {
-  return (
-    <div className="facts">
-      <span className="fact">
-        <ActorLabel actor={by} /> asks
-      </span>
-      <span className="muted">
-        <Time at={at} />
-      </span>
-      {NOTIFICATION_NAMES[notification] !== '' && (
-        <span className={notification === 'failed' ? 'danger' : 'muted'}>
-          {NOTIFICATION_NAMES[notification]}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** What the last review found, when Docket itself asks after too many failed ones. */
-export function Findings({ findings }: { findings: string[] }): JSX.Element | null {
-  return findings.length === 0 ? null : (
-    <ul className="findings" aria-label="Findings">
-      {[...new Set(findings)].map((finding) => (
-        <li key={finding}>{finding}</li>
-      ))}
-    </ul>
-  );
-}
-
-/** The owner can change a suggested answer before they send it. */
-export function AnswerDialog({
-  task,
-  question,
-  answer,
-  onClose,
-  onDone,
-}: {
-  task: string;
-  question: Question;
-  /** What the field has at first. Without it, the dialog is closed. */
-  answer: string | undefined;
-  onClose: () => void;
-  onDone: () => void;
-}): JSX.Element {
-  return (
-    <Dialog
-      title={`Answer: ${task}`}
-      isOpen={answer !== undefined}
-      onChange={(isOpen) => {
-        if (!isOpen) {
-          onClose();
-        }
-      }}
-    >
-      {(close) => (
-        <SendForm
-          path={`/api/tasks/${task}/answer`}
-          label="Answer"
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={() => {
-            close();
-            onDone();
-          }}
-        >
-          <input type="hidden" name="question" value={question.number} />
-          <Markdown text={question.text} />
-          <Field label="Answer" name="text">
-            <textarea name="text" rows={4} required defaultValue={answer} />
-          </Field>
-        </SendForm>
-      )}
-    </Dialog>
-  );
-}
-
-/** A question with its suggested answers. One of them fills the field, which the owner can edit. */
-export function Ask({
-  task,
-  question,
-  onDone,
-}: {
-  task: Task;
-  question: Question;
-  onDone?: () => void;
-}): JSX.Element {
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const { number, text, options } = question;
-  return (
-    <>
-      <QuestionFacts question={question} />
-      <Markdown text={text} />
-      <Findings findings={question.findings} />
-      <SendForm
-        path={`/api/tasks/${task.id}/answer`}
-        label="Answer"
-        {...(onDone === undefined ? {} : { onDone })}
-      >
-        <input type="hidden" name="question" value={number} />
-        {options.length > 0 && (
-          <div className="buttons">
-            {[...new Set(options)].map((option) => (
-              <button
-                key={option}
-                type="button"
-                className="button option"
-                onClick={() => {
-                  if (fieldRef.current !== null) {
-                    fieldRef.current.value = option;
-                    fieldRef.current.focus();
-                  }
-                }}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        )}
-        <Field label="Answer" name="text">
-          <textarea ref={fieldRef} name="text" rows={3} required />
-        </Field>
-      </SendForm>
-    </>
-  );
-}
-
 /** What was handed over: who did it, who approved it, and how the owner can check it. */
 export function Proof({
   task,
@@ -1083,30 +694,6 @@ export function Links({ links }: { links: (TaskLink | IdeaLink)[] }): JSX.Elemen
             </li>
           );
         })}
-      </ul>
-    </section>
-  );
-}
-
-export function LinkedTasks({
-  title,
-  tasks,
-}: {
-  title: string;
-  tasks: LinkedTask[];
-}): JSX.Element | null {
-  return tasks.length === 0 ? null : (
-    <section>
-      <h2>{title}</h2>
-      <ul className="links">
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <Link href={`/tasks/${task.id}`}>
-              {task.id} {task.title}
-            </Link>{' '}
-            <span className="muted">{task.status.name}</span>
-          </li>
-        ))}
       </ul>
     </section>
   );
