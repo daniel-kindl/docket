@@ -51,6 +51,9 @@ export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition
   values: conditions.flatMap(({ values }) => values),
 });
 
+/** A word as the index has it. */
+const WORDS = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+
 /** The rows of each index that have a word. */
 const TASKS_WITH_WORD = 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)';
 const IDEAS_WITH_WORD = 'ideas.number IN (SELECT idea FROM idea_search WHERE idea_search MATCH ?)';
@@ -70,6 +73,30 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
     })),
     'AND',
   );
+}
+
+/** Small letters without their accents, as the index compares them. */
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Where the words of a title begin with a word of the query. */
+export function matchesIn(title: string, query: string | undefined): [number, number][] {
+  const starts = (query?.match(WORDS) ?? []).map(plain).filter((start) => start !== '');
+  return [...title.matchAll(WORDS)].flatMap(({ 0: word, index }): [number, number][] => {
+    const found = starts.filter((start) => plain(word).startsWith(start));
+    if (found.length === 0) {
+      return [];
+    }
+    const longest = Math.max(...found.map(({ length }) => length));
+    let end = 0;
+    // A letter can be several characters, and an accent can be one of its own.
+    for (const letter of word.match(/\P{M}\p{M}*/gu) ?? []) {
+      if (plain(word.slice(0, end)).length >= longest) {
+        break;
+      }
+      end += letter.length;
+    }
+    return [[index, index + end]];
+  });
 }
 
 /** The task that a text names by its ID, if it is one. */

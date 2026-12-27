@@ -300,6 +300,7 @@ nav {
 nav > a,
 .boards a,
 .boards button,
+.to-search,
 .menu > a {
   display: flex;
   flex: none;
@@ -319,6 +320,7 @@ nav > a,
 nav > a:hover,
 .boards a:hover,
 .boards button:hover,
+.to-search:hover,
 .menu > a:hover {
   background: var(--hover);
 }
@@ -1164,6 +1166,105 @@ dialog h2 {
 /* Without a text, it takes no room. */
 .files > :empty {
   position: absolute;
+}
+
+/* Search */
+
+.find {
+  padding: 0;
+  margin-top: 12dvh;
+  max-height: 72dvh;
+}
+
+.find[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.find > h2 {
+  display: none;
+}
+
+.find > form {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.find input,
+.find input:focus {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 17px;
+}
+
+/* The whole line is the field. */
+.find > form:has(input:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.find > p {
+  padding: 16px 20px 0;
+}
+
+.find [role='listbox'] {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.find h3 {
+  padding: 12px 12px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.find [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.find [role='option']:hover {
+  background: var(--hover);
+}
+
+.find [aria-selected='true'] {
+  background: var(--hover);
+  box-shadow: var(--selection);
+}
+
+.find [role='option'] > span:last-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.find [role='option'] .muted {
+  font-size: 12px;
+}
+
+.find .dot {
+  margin: 0 4px;
+}
+
+mark {
+  border-radius: 4px;
+  background: var(--turn-surface);
+  color: var(--turn);
 }
 
 /* Task */

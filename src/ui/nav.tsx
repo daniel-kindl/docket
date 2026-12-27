@@ -16,6 +16,7 @@ import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { SearchDialog } from './search-dialog.tsx';
 import { ViewButton } from './view-button.tsx';
 
 /** The same widths as in the styles. */
@@ -167,16 +168,31 @@ function DumpLink(): JSX.Element {
   );
 }
 
-function LastLinks({ onClick }: { onClick?: () => void }): JSX.Element {
+function LastLinks({
+  onClick,
+  onSearch,
+}: {
+  onClick?: () => void;
+  onSearch: () => void;
+}): JSX.Element {
   return (
     <>
       <NavLink href="/time" icon="time" onClick={onClick}>
         Time
       </NavLink>
-      <NavLink href="/search" icon="search" onClick={onClick}>
+      <button
+        type="button"
+        className="to-search"
+        aria-keyshortcuts="/"
+        onClick={() => {
+          onClick?.();
+          onSearch();
+        }}
+      >
+        <Icon name="search" />
         Search
         <kbd aria-hidden="true">/</kbd>
-      </NavLink>
+      </button>
     </>
   );
 }
@@ -226,9 +242,8 @@ function Below({
   );
 }
 
-/** The key `/` goes to the search, when no field takes it and no dialog is open. */
-function useSearchKey(): void {
-  const [, navigate] = useLocation();
+/** The key `/` opens the search, when no field takes it and no dialog is open. */
+function useSearchKey(onOpen: () => void): void {
   useEffect(() => {
     const open = (event: KeyboardEvent): void => {
       const { key, ctrlKey, metaKey, altKey, target } = event;
@@ -242,10 +257,10 @@ function useSearchKey(): void {
         return;
       }
       event.preventDefault();
-      // The field is there on the search page only.
+      // The page of the search has a field of its own.
       const field = document.getElementById('search');
       if (field === null) {
-        navigate('/search');
+        onOpen();
       } else {
         field.focus();
       }
@@ -254,7 +269,7 @@ function useSearchKey(): void {
     return () => {
       window.removeEventListener('keydown', open);
     };
-  }, [navigate]);
+  }, [onOpen]);
 }
 
 /** The worker opens this address when the browser did not keep a share. */
@@ -265,7 +280,11 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const { data } = useQuery(queries.home);
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
-  useSearchKey();
+  const [isSearching, setIsSearching] = useState(false);
+  const search = useCallback(() => {
+    setIsSearching(true);
+  }, []);
+  useSearchKey(search);
   const [isWriting, setIsWriting] = useState(false);
   const writeTask = useCallback(() => {
     setIsWriting(true);
@@ -382,7 +401,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
               {(close) => (
                 <div className="menu">
                   <PlanLink onClick={close} />
-                  <LastLinks onClick={close} />
+                  <LastLinks onClick={close} onSearch={search} />
                   <Below withLogout={withLogout} onClick={close} />
                   <button type="button" className="button" onClick={close}>
                     Close
@@ -395,11 +414,12 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           <>
             <PlanLink />
             <DumpLink />
-            <LastLinks />
+            <LastLinks onSearch={search} />
             <Below withLogout={withLogout} />
           </>
         )}
       </nav>
+      <SearchDialog isOpen={isSearching} onChange={setIsSearching} />
       <QuickTask
         isOpen={isWriting}
         onChange={setIsWriting}

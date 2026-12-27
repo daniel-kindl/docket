@@ -366,11 +366,13 @@ export function SendForm({
 /** A dialog that is open while the page says so. The browser keeps the focus inside. */
 export function Dialog({
   title,
+  className,
   isOpen,
   onChange,
   children,
 }: {
   title: string;
+  className?: string;
   isOpen: boolean;
   /** Also when the browser closes it, for example with Escape. */
   onChange: (isOpen: boolean) => void;
@@ -388,6 +390,7 @@ export function Dialog({
   return (
     <dialog
       ref={dialogRef}
+      className={className}
       aria-label={title}
       onClose={({ currentTarget }) => {
         // The event comes late, so the dialog can be open again.
