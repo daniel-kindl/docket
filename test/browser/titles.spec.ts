@@ -83,17 +83,16 @@ test('R-051: the page of an item gets the title, and shows a hostile one as text
 }) => {
   await add(owner, 'http://harbor.test/chart\nhttp://harbor.test/tides');
   await open(page, docket, '/dump/1');
-  const links = page.getByRole('main').getByRole('listitem');
+  const links = page.getByRole('list', { name: 'Links' }).getByRole('listitem');
   await expect(links.getByRole('link')).toHaveText([
     'http://harbor.test/chart',
     'http://harbor.test/tides',
   ]);
   await site.answer('Harbor chart');
-  await expect(links.first().getByRole('link')).toHaveText('Harbor chart');
-  await expect(links.first()).toHaveText('Harbor chart harbor.test');
+  await expect(links.first().getByRole('link')).toHaveText('Harbor chart harbor.test');
   await expect(links.first().getByRole('link')).toHaveAttribute('href', 'http://harbor.test/chart');
   await site.answer(WRITTEN);
-  await expect(links.last().getByRole('link')).toHaveText(HOSTILE);
+  await expect(links.last().getByRole('link')).toContainText(HOSTILE);
   await expect(page.getByRole('main').locator('img')).toHaveCount(0);
 });
 
@@ -125,6 +124,7 @@ test('R-071: an edit of the text sends no links, also with titles', async ({
   await site.answer('Harbor chart');
   await open(page, docket, '/dump/1');
   await expect(page.getByRole('link', { name: 'Harbor chart' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Edit' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Text').fill('Other words');

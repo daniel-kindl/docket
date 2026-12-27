@@ -433,7 +433,7 @@ nav > [role='status'] a {
   padding: 12px 16px;
 }
 
-.top h1 {
+.top > :is(h1, h2) {
   min-width: 0;
   font-size: 22px;
   font-weight: 700;
@@ -1040,6 +1040,11 @@ dialog h2 {
   background: var(--panel);
 }
 
+/* What has the focus scrolls out from under the bar, which can have two lines. */
+.decision .content :is(a, button, summary, input, textarea, select) {
+  scroll-margin-bottom: 120px;
+}
+
 .more-actions {
   position: relative;
   margin-left: auto;
@@ -1074,6 +1079,91 @@ dialog h2 {
 
 .back {
   display: none;
+}
+
+/* Dump */
+
+.two .gist > .strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.split.two {
+  grid-template:
+    'head sheet' auto
+    'queue sheet' minmax(0, 1fr) / 336px minmax(0, 1fr);
+}
+
+.two > .top {
+  padding-bottom: 8px;
+}
+
+.two .chips {
+  flex-basis: 100%;
+  gap: 0;
+}
+
+.two .chips > a {
+  padding: 0 10px;
+}
+
+.thumbnail {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--muted);
+}
+
+.thumbnail > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.two .item.waits {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.cards {
+  display: grid;
+  gap: 8px;
+}
+
+.cards a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.cards a:hover {
+  border-color: var(--control-border);
+}
+
+.cards a > span {
+  min-width: 0;
+}
+
+.cards .muted {
+  display: block;
+  font-size: 13px;
+}
+
+/* Without a text, it takes no room. */
+.files > :empty {
+  position: absolute;
 }
 
 /* Task */
@@ -1411,6 +1501,35 @@ dialog h2 {
   overflow: hidden;
 }
 
+/* The way to add something. */
+.drop {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px dashed var(--control-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.drop:hover {
+  background: var(--hover);
+}
+
+.drop.file {
+  justify-content: center;
+  min-height: 56px;
+}
+
+.drop.file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .file input {
   position: absolute;
   inset: 0;
@@ -1614,6 +1733,10 @@ summary .entry {
 }
 
 .show-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   padding: 8px 16px;
 }
 
@@ -1884,7 +2007,7 @@ th {
     border-radius: 20px 20px 0 0;
   }
 
-  .top h1 {
+  .top > :is(h1, h2) {
     font-size: 28px;
   }
 
@@ -1915,7 +2038,7 @@ th {
     box-shadow: var(--lift);
   }
 
-  .item.waits .strong {
+  .item.waits .gist > .strong {
     font-size: 16px;
   }
 
@@ -1936,6 +2059,10 @@ th {
     height: 1px;
     overflow: hidden;
     padding: 0;
+  }
+
+  .split.opened > .top > :not(h1, h2) {
+    display: none;
   }
 
   .background a {

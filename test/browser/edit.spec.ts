@@ -325,6 +325,12 @@ for (const scheme of ['light', 'dark'] as const) {
         }
       }
       const check = async (): Promise<void> => {
+        // A control that is half under the bar looks too small. At the end, the bar covers nothing.
+        await page.evaluate(() => {
+          for (const area of document.querySelectorAll('main, .decision')) {
+            area.scrollTo(0, area.scrollHeight);
+          }
+        });
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
           .analyze();

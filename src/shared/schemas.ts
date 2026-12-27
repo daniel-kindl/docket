@@ -1578,6 +1578,12 @@ export interface IdeaRow {
   number: number;
   /** The first line with text, or else the first address. */
   line: string;
+  /** The start of the text below that line, else the first address. It is Markdown. */
+  excerpt: string;
+  /** The number of the first image with a preview. */
+  image: number | null;
+  /** How many links the item has. */
+  links: number;
   state: IdeaState;
   created_by: Actor;
   created_at: string;
@@ -1643,8 +1649,10 @@ export interface IdeaPage extends CurrentIdea {
   /** In the order in which they were added. */
   files: IdeaFile[];
   actions: IdeaAction[];
-  /** For a task from this item. */
+  /** The title of the page, and of a task from this item. */
   suggested_title: string;
+  /** The text without the line that is the title. */
+  body: string;
 }
 
 /** An item as a task that is linked with it has it. */

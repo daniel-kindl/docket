@@ -1,5 +1,5 @@
 // Slice 18: the pages name who made each thing (R-067, AC-067).
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { KEYS, makeThings, NAMES } from '../support/makers.ts';
 import { approve, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
@@ -49,8 +49,8 @@ const PAGES: Record<string, number> = {
 };
 
 /** Each actor of the page that is next to a text such as "Task by Claude", as `maker: name`. */
-async function readActors(page: Page): Promise<string[]> {
-  return page.getByRole('main').evaluate((main) =>
+async function readActors(area: Locator): Promise<string[]> {
+  return area.evaluate((main) =>
     [...main.querySelectorAll('.actor')].flatMap((label) => {
       const thing = label.closest('li, figure, summary, .heading, .top');
       const maker = /by (Owner|Claude|Codex)/.exec(thing?.textContent ?? '')?.[1];
@@ -97,7 +97,11 @@ test('AC-067: each page names the maker, also after a key got another name', asy
       const expected = Object.entries(counts).flatMap(([maker, times]) =>
         Array.from({ length: times }, () => `${maker}: ${names[maker] ?? ''}`),
       );
-      await expect.poll(async () => (await readActors(page)).sort(), path).toEqual(expected.sort());
+      // The Dump has its list and an item beside it.
+      const area = page.locator(
+        path === '/dump' ? '.queue' : path.startsWith('/dump/') ? '.decision' : 'main',
+      );
+      await expect.poll(async () => (await readActors(area)).sort(), path).toEqual(expected.sort());
     };
     for (const [path, times] of Object.entries(PAGES)) {
       await see(path, { Owner: times, Claude: times, Codex: times });
@@ -107,7 +111,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     for (const [index, view] of views.entries()) {
       await see(`/views/${view}`, { [NAMES[index] ?? '']: 1 });
     }
-    const ofItem = page.getByText('Created by').locator('.actor').first();
+    const ofItem = page.locator('.decision .meta .actor').first();
     await page.goto(`${docket.origin}/dump/1`);
     await expect(ofItem).toHaveText('You');
     // The view of one key.

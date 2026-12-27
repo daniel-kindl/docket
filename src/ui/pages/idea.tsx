@@ -1,12 +1,15 @@
-// One item of the Dump (SPEC.md, R-049 and R-071). The server says what the owner can do with it.
+// One item of the Dump beside the list (SPEC.md, R-049 and R-071). The server says what the owner
+// can do with it.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { Link } from 'wouter';
 import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
-import { ApiError, leave, queries, send, sendFile } from '../api.ts';
-import { AddFiles, hasFiles, pastedFiles } from '../attach.tsx';
+import { ApiError, queries, send, sendFile } from '../api.ts';
+import { useGivenFiles } from '../attach.tsx';
+import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { Icon } from '../icons.tsx';
 import {
   ActorLabel,
   AddedList,
@@ -15,8 +18,8 @@ import {
   Field,
   FormEnd,
   Images,
-  Links,
   Markdown,
+  OutsideLink,
   Pending,
   RelatedIdeas,
   SendForm,
@@ -171,54 +174,86 @@ function ArchiveButton({
   );
 }
 
-function Actions({ idea }: { idea: Idea }): JSX.Element {
-  const { number, actions } = idea;
+/** The next steps are buttons, and the menu has the rest. */
+function Actions({
+  idea,
+  onAddFiles,
+  onDeleted,
+}: {
+  idea: Idea;
+  onAddFiles: () => void;
+  onDeleted: () => void;
+}): JSX.Element {
+  const { number, actions, versions } = idea;
+  const items: MenuItem[] = [
+    ...(actions.includes('edit')
+      ? [
+          {
+            label: 'Edit',
+            title: `Edit Idea ${number}`,
+            dialog: (close: () => void) => <EditForm idea={idea} close={close} />,
+          },
+          { label: 'Add files', onSelect: onAddFiles },
+        ]
+      : []),
+    ...(versions.length > 0
+      ? [
+          {
+            label: 'Earlier versions',
+            title: 'Earlier versions',
+            dialog: (close: () => void) => <Versions idea={idea} close={close} />,
+          },
+        ]
+      : []),
+    ...(actions.includes('delete')
+      ? [
+          {
+            label: 'Delete',
+            title: `Delete Idea ${number}`,
+            dialog: (close: () => void) => (
+              <SendForm
+                method="DELETE"
+                path={`/api/ideas/${number}`}
+                label="Delete idea"
+                tone="danger"
+                cancelLabel="Back"
+                onCancel={close}
+                onDone={onDeleted}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
   return (
-    <>
-      {actions.map((action) => {
-        switch (action) {
-          case 'make_task':
-            return <MakeTask key={action} idea={idea} />;
-          case 'edit':
-            return (
-              <DialogButton key={action} label="Edit" title={`Edit Idea ${number}`}>
-                {(close) => <EditForm idea={idea} close={close} />}
-              </DialogButton>
-            );
-          case 'archive':
-          case 'restore':
-            return <ArchiveButton key={action} number={number} action={action} />;
-          case 'delete':
-            return (
-              <DialogButton key={action} label="Delete" title={`Delete Idea ${number}`}>
-                {(close) => (
-                  <SendForm
-                    method="DELETE"
-                    path={`/api/ideas/${number}`}
-                    label="Delete idea"
-                    tone="danger"
-                    cancelLabel="Back"
-                    onCancel={close}
-                    onDone={() => {
-                      leave(`/dump/${number}`, '/dump');
-                    }}
-                  />
-                )}
-              </DialogButton>
-            );
-        }
-      })}
-    </>
+    <div className="bar">
+      {actions.includes('make_task') && <MakeTask idea={idea} />}
+      {(['archive', 'restore'] as const)
+        .filter((action) => actions.includes(action))
+        .map((action) => (
+          <ArchiveButton key={action} number={number} action={action} />
+        ))}
+      <MoreActions items={items} />
+    </div>
   );
 }
 
 /** Brings an earlier version back. It names the version of now that the page shows. */
-function RestoreVersion({ idea, version }: { idea: Idea; version: number }): JSX.Element {
+function RestoreVersion({
+  idea,
+  version,
+  onDone,
+}: {
+  idea: Idea;
+  version: number;
+  onDone: () => void;
+}): JSX.Element {
   const { mutate, isPending, error } = useMutation({
     mutationFn: async () =>
       send('POST', `/api/ideas/${idea.number}/versions/${version}/restore`, {
         version: idea.version,
       }),
+    onSuccess: onDone,
   });
   return (
     <div className="buttons">
@@ -242,10 +277,9 @@ function RestoreVersion({ idea, version }: { idea: Idea; version: number }): JSX
   );
 }
 
-function Versions({ idea }: { idea: Idea }): JSX.Element {
+function Versions({ idea, close }: { idea: Idea; close: () => void }): JSX.Element {
   return (
-    <section>
-      <h2>Earlier versions</h2>
+    <div className="stack versions">
       {idea.versions.map(({ version, text, links, by, at }) => (
         <details key={version}>
           <summary>
@@ -271,19 +305,31 @@ function Versions({ idea }: { idea: Idea }): JSX.Element {
               </>
             )}
           </dl>
-          {idea.actions.includes('edit') && <RestoreVersion idea={idea} version={version} />}
+          {idea.actions.includes('edit') && (
+            <RestoreVersion idea={idea} version={version} onDone={close} />
+          )}
         </details>
       ))}
-    </section>
+      <div className="buttons">
+        <button type="button" className="button" onClick={close}>
+          Close
+        </button>
+      </div>
+    </div>
   );
 }
 
-/** A paste or a drop in a dialog is for the dialog. */
-const isForPage = ({ target }: Event): boolean =>
-  !(target instanceof Element && target.closest('dialog') !== null);
-
-/** The files of an item. The page takes chosen, pasted and dropped ones. */
-function Files({ idea }: { idea: Idea }): JSX.Element {
+/** The files of an item. The page of an item takes pasted and dropped ones. */
+function Files({
+  idea,
+  takesAll,
+  inputRef,
+}: {
+  idea: Idea;
+  /** Beside the list, a paste or a drop could be meant for a new item. */
+  takesAll: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+}): JSX.Element {
   const { number, files } = idea;
   const [problems, setProblems] = useState<{ key: number; text: string }[]>([]);
   const keyRef = useRef(0);
@@ -309,36 +355,7 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
     }
     mutate(added);
   };
-  const take = useEffectEvent(add);
-
-  useEffect(() => {
-    const paste = (event: ClipboardEvent): void => {
-      const added = event.clipboardData === null ? [] : pastedFiles(event.clipboardData);
-      if (added.length > 0 && isForPage(event)) {
-        event.preventDefault();
-        take(added);
-      }
-    };
-    const over = (event: DragEvent): void => {
-      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
-        event.preventDefault();
-      }
-    };
-    const drop = (event: DragEvent): void => {
-      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
-        event.preventDefault();
-        take([...event.dataTransfer.files]);
-      }
-    };
-    window.addEventListener('paste', paste);
-    window.addEventListener('dragover', over);
-    window.addEventListener('drop', drop);
-    return () => {
-      window.removeEventListener('paste', paste);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('drop', drop);
-    };
-  }, []);
+  useGivenFiles(takesAll, add);
 
   const isImage = ({ type }: Idea['files'][number]): boolean => type.startsWith('image/');
   const others = files.filter((file) => !isImage(file));
@@ -346,11 +363,23 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
     <DeletePart path={`/api/ideas/files/${file}`} label="Delete file" name={name} />
   );
   return (
-    <section className="stack">
-      <div className="line">
-        <h2>Files</h2>
-        <AddFiles onFiles={add} disabled={isPending} />
-      </div>
+    <div className="stack files">
+      {/* The menu opens it. */}
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        hidden
+        aria-label="Add files"
+        onChange={({ target }) => {
+          add([...(target.files ?? [])]);
+          // The same file can be selected again, also after an error.
+          target.value = '';
+        }}
+      />
+      <p className="muted" role="status">
+        {isPending ? 'Uploading' : ''}
+      </p>
       {problems.length > 0 && (
         <div className="danger" role="alert">
           {problems.map(({ key, text }) => (
@@ -360,16 +389,14 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
       )}
       <Images images={files.filter(isImage)} path="/api/ideas/files">
         {({ file, name, by, at }) => (
-          <>
-            <span className="cut">{name}</span>
-            <span className="line">
+          <span className="line">
+            <span className="meta">
+              <span>{name}</span>
               <ActorLabel actor={by} />
-              {remove(file, name)}
-            </span>
-            <span className="muted">
               <Time at={at} />
             </span>
-          </>
+            {remove(file, name)}
+          </span>
         )}
       </Images>
       {others.length > 0 && (
@@ -390,7 +417,7 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -398,18 +425,6 @@ function Files({ idea }: { idea: Idea }): JSX.Element {
 function Additions({ idea }: { idea: Idea }): JSX.Element {
   return (
     <>
-      <AddedList
-        title="Tags"
-        items={idea.tags}
-        itemKey={({ tag }) => tag}
-        removal={({ tag }) => ({
-          path: `/api/ideas/${idea.number}/tags?tag=${encodeURIComponent(tag)}`,
-          label: 'Delete tag',
-          name: tag,
-        })}
-      >
-        {({ tag }) => <span className="tag">{tag}</span>}
-      </AddedList>
       <AddedList
         title="Notes"
         items={idea.notes}
@@ -443,42 +458,123 @@ function Additions({ idea }: { idea: Idea }): JSX.Element {
         )}
       </AddedList>
       <RelatedIdeas ideas={idea.ideas} />
+      <AddedList
+        title="Tags"
+        items={idea.tags}
+        itemKey={({ tag }) => tag}
+        removal={({ tag }) => ({
+          path: `/api/ideas/${idea.number}/tags?tag=${encodeURIComponent(tag)}`,
+          label: 'Delete tag',
+          name: tag,
+        })}
+      >
+        {({ tag }) => <span className="tag">{tag}</span>}
+      </AddedList>
     </>
   );
 }
 
-export function IdeaPage({ number }: { number: string }): JSX.Element {
+/** Each link as a card with its title and its host. */
+function LinkCards({ links }: { links: Idea['links'] }): JSX.Element {
+  return (
+    <ul className="cards" aria-label="Links">
+      {links.map(({ url, label, title }) => {
+        const name = label === '' ? (title ?? '') : label;
+        return (
+          <li key={`${url} ${label}`}>
+            <OutsideLink href={url}>
+              <Icon name="link" />
+              <span>
+                {name === '' ? url : <bdi className="strong">{name}</bdi>}
+                {name !== '' && <span className="muted"> {new URL(url).host}</span>}
+              </span>
+            </OutsideLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function IdeaSheet({
+  number,
+  isOpened,
+  back,
+  onDeleted,
+}: {
+  number: string;
+  /** The address names the item. Else it is only the first of the list. */
+  isOpened: boolean;
+  /** The address of the list. */
+  back: string;
+  onDeleted: () => void;
+}): JSX.Element {
   const { data: idea, error } = useQuery(queries.idea(number));
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isThere = idea !== undefined;
+  useEffect(() => {
+    // On the phone, the list is gone now, and the focus must not stay on it.
+    if (isOpened && isThere && matchMedia('(max-width: 800px)').matches) {
+      headingRef.current?.focus();
+    }
+  }, [isOpened, isThere]);
+  const Heading = isOpened ? 'h1' : 'h2';
+  const backLink = (
+    <Link href={back} className="back">
+      <Icon name="back" />
+      Dump
+    </Link>
+  );
   // An item that was deleted a moment ago is still in the memory of the page.
   if (idea === undefined || (error instanceof ApiError && error.status === 404)) {
-    return <Pending error={error} />;
-  }
-  return (
-    <>
-      <title>{`Idea ${idea.number} · Docket`}</title>
-      <header className="top">
-        <Link href="/dump">Dump</Link>
-        {/* Takes the focus when the last tag or note is deleted. */}
-        <h1 tabIndex={-1}>Idea {idea.number}</h1>
-        <span className="muted">{IDEA_STATE_NAMES[idea.state]}</span>
-        <span className="space" />
-        <Actions idea={idea} />
-      </header>
-      <div className="content page">
-        {idea.text !== '' && <Markdown text={idea.text} />}
-        {idea.links.length > 0 && <Links links={idea.links} />}
-        <Files idea={idea} />
-        <Additions idea={idea} />
-        {idea.versions.length > 0 && <Versions idea={idea} />}
-        <span className="fact muted">
-          Created by <ActorLabel actor={idea.created_by} /> <Time at={idea.created_at} />
-        </span>
-        {idea.versions.length > 0 && (
-          <span className="fact muted">
-            Changed by <ActorLabel actor={idea.changed_by} /> <Time at={idea.changed_at} />
-          </span>
-        )}
+    return (
+      <div className="decision">
+        <div className="content">
+          {backLink}
+          <Pending error={error} />
+        </div>
       </div>
-    </>
+    );
+  }
+  const { state, created_by, created_at, changed_by, changed_at, versions, body, links } = idea;
+  return (
+    <section className="decision" aria-label={`Idea ${idea.number}`}>
+      <div className="content">
+        {backLink}
+        <div>
+          <div className="meta">
+            <ActorLabel actor={created_by} />
+            <Time at={created_at} />
+            <span>Idea {idea.number}</span>
+            {state !== 'new' && <span className="strong">{IDEA_STATE_NAMES[state]}</span>}
+            {versions.length > 0 && (
+              <span className="fact">
+                Changed by <ActorLabel actor={changed_by} /> <Time at={changed_at} />
+              </span>
+            )}
+          </div>
+          {/* Takes the focus when the last tag or note is deleted. */}
+          <Heading className="title" ref={headingRef} tabIndex={-1}>
+            {idea.suggested_title === '' ? `Idea ${idea.number}` : idea.suggested_title}
+          </Heading>
+        </div>
+        {body !== '' && (
+          <div className="lead">
+            <Markdown text={body} />
+          </div>
+        )}
+        {links.length > 0 && <LinkCards links={links} />}
+        <Files idea={idea} takesAll={isOpened} inputRef={inputRef} />
+        <Additions idea={idea} />
+      </div>
+      <Actions
+        idea={idea}
+        onAddFiles={() => {
+          inputRef.current?.click();
+        }}
+        onDeleted={onDeleted}
+      />
+    </section>
   );
 }

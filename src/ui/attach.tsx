@@ -1,5 +1,6 @@
 // Files that the owner chooses, pastes or drops.
-import type { JSX } from 'react';
+import { useEffect, useEffectEvent, type JSX } from 'react';
+import { Icon } from './icons.tsx';
 
 export function AddFiles({
   onFiles,
@@ -9,8 +10,11 @@ export function AddFiles({
   disabled?: boolean;
 }): JSX.Element {
   return (
-    <label className="button file">
-      Add files
+    <label className="drop file">
+      <Icon name="link" />
+      <span>
+        Paste, drop or <u>choose files</u>
+      </span>
       <input
         type="file"
         multiple
@@ -37,3 +41,44 @@ export function pastedFiles(data: DataTransfer): File[] {
 }
 
 export const hasFiles = (data: DataTransfer): boolean => data.types.includes('Files');
+
+/** A paste or a drop in a dialog is for the dialog. */
+const isForPage = ({ target }: Event): boolean =>
+  !(target instanceof Element && target.closest('dialog') !== null);
+
+/** The files that the owner pastes or drops anywhere on a page. */
+export function useGivenFiles(isActive: boolean, onFiles: (files: File[]) => void): void {
+  const take = useEffectEvent(onFiles);
+
+  useEffect(() => {
+    if (!isActive) {
+      return undefined;
+    }
+    const paste = (event: ClipboardEvent): void => {
+      const added = event.clipboardData === null ? [] : pastedFiles(event.clipboardData);
+      if (added.length > 0 && isForPage(event)) {
+        event.preventDefault();
+        take(added);
+      }
+    };
+    const over = (event: DragEvent): void => {
+      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
+        event.preventDefault();
+      }
+    };
+    const drop = (event: DragEvent): void => {
+      if (event.dataTransfer !== null && hasFiles(event.dataTransfer) && isForPage(event)) {
+        event.preventDefault();
+        take([...event.dataTransfer.files]);
+      }
+    };
+    window.addEventListener('paste', paste);
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('paste', paste);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, [isActive]);
+}

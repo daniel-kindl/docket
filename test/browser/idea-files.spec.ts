@@ -193,12 +193,12 @@ test('chosen files show, can be taken out, and are saved with the text at once',
   const dialog = await openDialog(page);
   await dialog.getByLabel('Idea').fill('Two papers');
   await dialog
-    .getByLabel('Add files')
+    .getByLabel('choose files')
     .setInputFiles([
       upload('one.txt', Buffer.alloc(1_500, 'a')),
       upload('no.txt', Buffer.from('no')),
     ]);
-  await dialog.getByLabel('Add files').setInputFiles([upload('two.txt', Buffer.from('two'))]);
+  await dialog.getByLabel('choose files').setInputFiles([upload('two.txt', Buffer.from('two'))]);
   await expect(chosen(page)).toHaveCount(3);
   await expect(chosen(page).first()).toContainText('one.txt');
   await expect(chosen(page).first()).toContainText('1.5 kB');
@@ -228,7 +228,7 @@ for (const text of ['With a text', '']) {
     const dialog = await openDialog(page);
     await dialog.getByLabel('Idea').fill(text);
     await dialog
-      .getByLabel('Add files')
+      .getByLabel('choose files')
       .setInputFiles([upload('empty.txt', Buffer.alloc(0)), upload('full.txt', PDF)]);
     const sent: string[] = [];
     page.on('request', (request) => {
@@ -300,6 +300,51 @@ test('the page of an item shows its files, takes more and deletes them', async (
   await main(page).getByRole('button', { name: 'Delete file tides.pdf' }).click();
   await dialog.getByRole('button', { name: 'Delete file' }).click();
   await expect(others(page)).toHaveCount(2);
+});
+
+test('the menu of an item asks for files, and a paste beside the list starts another', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await attach(docket, owner, undefined, 'map.png', await picture(400, 200));
+  await open(page, docket);
+  await expect(rows(page).locator('img')).toHaveAttribute('src', '/api/ideas/files/1/preview');
+  await expect(images(page)).toHaveCount(1);
+  // The owner did not open this item, so what they paste or drop is a new one.
+  for (const event of ['paste', 'drop'] as const) {
+    expect(await give(page.locator('body'), event, [paper('given.pdf')])).toBe(true);
+    await expect(chosen(page)).toContainText('given.pdf');
+    await addDialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(addDialog(page)).toBeHidden();
+  }
+  await expect(others(page)).toHaveCount(0);
+  const asked = page.waitForEvent('filechooser');
+  await main(page).getByRole('button', { name: 'More actions' }).click();
+  await main(page).getByRole('button', { name: 'Add files' }).click();
+  await (await asked).setFiles([upload('chosen.txt', Buffer.from('chosen'))]);
+  await expect(others(page)).toHaveCount(1);
+  await expect(others(page)).toContainText('chosen.txt');
+});
+
+test('a file that is dropped on the way to a new idea starts one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.post('/api/ideas', { content: 'Papers' });
+  await open(page, docket, '/dump/1');
+  const way = main(page).getByRole('button', { name: 'Text, link or file' });
+  expect(await give(way, 'drop', [paper('tides.pdf')])).toBe(true);
+  await expect(chosen(page)).toContainText('tides.pdf');
+  await give(addDialog(page).getByLabel('Idea'), 'drop', [paper('more.pdf')]);
+  await expect(chosen(page)).toHaveCount(2);
+  await save(page);
+  await expect(addDialog(page)).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 2, ideas: [{ files: 2 }, { files: 0 }] });
+  // The next one starts empty.
+  await openDialog(page);
+  await expect(chosen(page)).toHaveCount(0);
 });
 
 test('the last content of an item stays, and the page says why', async ({
@@ -384,8 +429,8 @@ for (const [colorScheme, width] of [
     await expectClean('list');
     // The phone has no shortcut in its bar.
     const dialog = await openDialog(page);
-    await dialog.getByLabel('Add files').setInputFiles([upload(long, PDF)]);
-    await dialog.getByLabel('Add files').setInputFiles([upload('empty.txt', Buffer.alloc(0))]);
+    await dialog.getByLabel('choose files').setInputFiles([upload(long, PDF)]);
+    await dialog.getByLabel('choose files').setInputFiles([upload('empty.txt', Buffer.alloc(0))]);
     await expectClean('dialog');
     await save(page);
     await expect(dialog.getByRole('alert')).toContainText('empty.txt');
@@ -446,9 +491,11 @@ test('a refusal on the page of an item stays when more files come during the upl
   await give(page.locator('body'), 'drop', [paper('empty.pdf', Buffer.alloc(0))]);
   await sent;
   await give(page.locator('body'), 'drop', [paper('good.pdf')]);
+  await expect(main(page).getByText('Uploading')).toBeVisible();
   release();
   await expect(others(page)).toHaveCount(1);
   await expect(others(page)).toContainText('good.pdf');
+  await expect(main(page).getByText('Uploading')).toHaveCount(0);
   await expect(main(page).getByRole('alert')).toHaveText('empty.pdf: The file is empty.');
 });
 

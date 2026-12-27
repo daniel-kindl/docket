@@ -15,8 +15,8 @@ import {
   type ShareContent,
 } from './shares.ts';
 
-/** Opens the dialog from a page, so that the frame says what was saved. */
-export const AddIdeaContext = createContext<() => void>(() => undefined);
+/** Opens the dialog from a page, also with files, so that the frame says what was saved. */
+export const AddIdeaContext = createContext<(files?: File[]) => void>(() => undefined);
 
 const DRAFT = 'docket-idea';
 const CHANGED = 'This share changed in another window. Load the page again.';
@@ -46,6 +46,7 @@ interface Chosen {
  */
 export function IdeaForm({
   share,
+  files,
   onShareDone,
   close,
   onSaved,
@@ -53,6 +54,8 @@ export function IdeaForm({
 }: {
   /** What the phone shared. It stays in the browser until it is saved or cancelled. */
   share?: Share | undefined;
+  /** What the owner dropped to open the form. */
+  files?: File[] | undefined;
   /** Runs when the share is saved or cancelled, in place of `close`. */
   onShareDone: () => void;
   close: () => void;
@@ -63,13 +66,16 @@ export function IdeaForm({
 }): JSX.Element {
   const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
   const [chosen, setChosen] = useState<Chosen[]>(() =>
-    (share?.files ?? []).map((one, index) => ({ ...one, key: index + 1 })),
+    (share?.files ?? (files ?? []).map((file) => ({ file }))).map((one, index) => ({
+      ...one,
+      key: index + 1,
+    })),
   );
   const [item, setItem] = useState(share?.item);
   /** The ID of the request that perhaps made the item, because its answer was lost. */
   const [unclear, setUnclear] = useState(share?.unclear);
   const isUnclear = unclear !== undefined;
-  const keyRef = useRef(share?.files.length ?? 0);
+  const keyRef = useRef(chosen.length);
   /** The share as the form has it. */
   const shareRef = useRef<ShareContent | undefined>(share);
   /** Files came while a save was running. They wait for the next one. */

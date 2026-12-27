@@ -51,9 +51,16 @@ async function open(page: Page, docket: Docket, path: string): Promise<void> {
 }
 
 const main = (page: Page): Locator => page.getByRole('main');
+const sheet = (page: Page): Locator => page.getByRole('region', { name: 'Idea 1' });
 const restore = (page: Page, version: number): Locator =>
   main(page).getByRole('button', { name: `Restore version ${version}` });
-const agent = (page: Page): Locator => main(page).getByRole('img', { name: 'Agent Claude' });
+const agent = (page: Page): Locator => sheet(page).getByRole('img', { name: 'Agent Claude' });
+
+/** Opens an entry of the menu of an item. */
+async function choose(page: Page, name: string): Promise<void> {
+  await main(page).getByRole('button', { name: 'More actions' }).click();
+  await main(page).getByRole('button', { name, exact: true }).click();
+}
 
 test('AC-071: the owner restores a version that an agent replaced, with the keyboard', async ({
   page,
@@ -65,9 +72,13 @@ test('AC-071: the owner restores a version that an agent replaced, with the keyb
   await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'By the owner' });
   await claude.use('save_idea', { idea: 1, version: 2, text: 'Changed by the agent' });
   await open(page, docket, '/dump');
-  await expect(agent(page)).toBeVisible();
+  await expect(
+    page.locator('[data-idea]').getByRole('img', { name: 'Agent Claude' }),
+  ).toBeVisible();
   await page.goto(`${docket.origin}/dump/1`);
   // At the item, who made and who changed it, and at the version that the agent wrote.
+  await expect(agent(page)).toHaveCount(2);
+  await choose(page, 'Earlier versions');
   await expect(agent(page)).toHaveCount(3);
 
   const version = main(page).locator('summary', { hasText: 'Version 2' });
@@ -76,9 +87,10 @@ test('AC-071: the owner restores a version that an agent replaced, with the keyb
   await page.keyboard.press('Tab');
   await expect(restore(page, 2)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(main(page).getByRole('heading', { name: 'Earlier versions' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'By the owner' })).toBeVisible();
+  await choose(page, 'Earlier versions');
   await expect(main(page).locator('summary', { hasText: 'Version 3' })).toBeVisible();
-  await expect(main(page).getByRole('paragraph').filter({ hasText: 'By the owner' })).toBeVisible();
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
     version: 4,
     text: 'By the owner',
@@ -91,6 +103,7 @@ test('a restore of an old version shows the conflict', async ({ page, docket, ow
   // Without live updates, the page keeps the version that it read.
   await page.route('**/api/events', (route) => route.abort());
   await open(page, docket, '/dump/1');
+  await choose(page, 'Earlier versions');
   await main(page).getByText('Version 1').click();
   await owner.send('PATCH', '/api/ideas/1', { version: 2, text: 'Third' });
   await restore(page, 1).click();
@@ -108,6 +121,7 @@ test('a phone restores a version, on a clean page', async ({ browser, docket, cl
   });
   const page = await context.newPage();
   await open(page, docket, '/dump/1');
+  await choose(page, 'Earlier versions');
   await main(page).getByText('Version 1').tap();
   expect((await restore(page, 1).boundingBox())?.height).toBeGreaterThanOrEqual(44);
   const overflow = await page.evaluate(
@@ -119,6 +133,7 @@ test('a phone restores a version, on a clean page', async ({ browser, docket, cl
     .analyze();
   expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
   await restore(page, 1).tap();
+  await choose(page, 'Earlier versions');
   await expect(main(page).locator('summary', { hasText: 'Version 2' })).toBeVisible();
   await context.close();
 });

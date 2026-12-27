@@ -58,6 +58,7 @@ const main = (page: Page): Locator => page.getByRole('main');
 const section = (page: Page, name: string): Locator =>
   main(page)
     .locator('section')
+    .filter({ hasNot: page.locator('section') })
     .filter({ has: page.getByRole('heading', { name, exact: true }) });
 
 /** An item with each kind of addition. */
