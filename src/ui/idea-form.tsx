@@ -21,9 +21,15 @@ export const AddIdeaContext = createContext<() => void>(() => undefined);
 const DRAFT = 'docket-idea';
 const CHANGED = 'This share changed in another window. Load the page again.';
 
-/** Docket said no, so it stored nothing. A lost or broken answer does not say that. */
-const isRefusal = (error: unknown): boolean =>
-  error instanceof ApiError && error.status >= 400 && error.status < 500;
+/** The content is wrong, so Docket refuses it each time. */
+const WRONG_CONTENT = [400, 413, 415];
+/**
+ * Whether Docket stored nothing. A lost or broken answer does not say that. After one, a refusal
+ * for another reason, such as an ended login, says nothing about the first try.
+ */
+const isRefusal = (error: unknown, isRetry: boolean): boolean =>
+  error instanceof ApiError &&
+  (isRetry ? WRONG_CONTENT.includes(error.status) : error.status >= 400 && error.status < 500);
 
 interface Chosen {
   key: number;
@@ -75,6 +81,8 @@ export function IdeaForm({
   /** The changes run one by one, each on what the browser stored before. */
   const storeRef = useRef(Promise.resolve());
   const revisionRef = useRef(share?.revision ?? '');
+  /** Another page changed the share, so this form is old. */
+  const isOldRef = useRef(false);
 
   const storeShare = async (): Promise<void> => {
     const current = shareRef.current;
@@ -88,6 +96,7 @@ export function IdeaForm({
         revisionRef.current = revision;
         setStoreProblem(undefined);
       } else {
+        isOldRef.current = true;
         setStoreProblem(CHANGED);
       }
     } catch {
@@ -146,6 +155,7 @@ export function IdeaForm({
       throw new Error(CHANGED);
     }
     let number = item;
+    let canExist = isUnclear;
     const exists = async (made: number): Promise<void> => {
       number = made;
       setItem(made);
@@ -159,15 +169,22 @@ export function IdeaForm({
     };
     /** Until the answer, the item can exist. Then another text or first file would make a second. */
     const create = async (request: () => Promise<unknown>): Promise<void> => {
+      const isRetry = canExist;
       if (share !== undefined) {
-        setIsUnclear(true);
         await keepShare({ isUnclear: true });
+        // The other page can send another text, so this one must send nothing.
+        if (isOldRef.current) {
+          throw new Error(CHANGED);
+        }
+        setIsUnclear(true);
       }
+      canExist = true;
       try {
         const made = (await request()) as { number: number };
         await exists(made.number);
       } catch (refused) {
-        if (isRefusal(refused)) {
+        if (isRefusal(refused, isRetry)) {
+          canExist = false;
           setIsUnclear(false);
           await keepShare({ isUnclear: false });
         }
@@ -191,8 +208,8 @@ export function IdeaForm({
         await takeOut(one);
       } catch (refused) {
         problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
-        // Without a clear refusal, the item can exist. The next file must not make another one.
-        if (number === undefined && !isRefusal(refused)) {
+        // The next file must not make another item.
+        if (number === undefined && (canExist || isOldRef.current)) {
           break;
         }
       }

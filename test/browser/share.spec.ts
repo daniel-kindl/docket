@@ -574,3 +574,61 @@ test('after a clear refusal, the owner can change the share', async ({ page, doc
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'Short' });
 });
+
+test('an ended login after a lost answer does not unlock the share', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const bytes = await picture(20, 20);
+  await open(page, docket);
+  await share(page, { files: [{ name: 'screen.png', type: 'image/png', bytes }] });
+  await page.route('**/api/ideas/files?*', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
+  await page.unroute('**/api/ideas/files?*');
+  await page.context().clearCookies();
+  await button(page, 'Save').click();
+  await login(page);
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(field(page)).not.toBeEditable();
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
+
+test('a change of another page just before the save stops it', async ({ page, docket, owner }) => {
+  await open(page, docket);
+  await share(page, { text: 'Shared' });
+  // The other page writes after this one looked, and before it writes itself.
+  await page.evaluate(() => {
+    const original = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction');
+    const start = original?.value as (
+      this: IDBDatabase,
+      name: string,
+      mode: IDBTransactionMode,
+    ) => IDBTransaction;
+    IDBDatabase.prototype.transaction = function other(this: IDBDatabase, _name, mode) {
+      if (mode === 'readwrite') {
+        Object.defineProperty(IDBDatabase.prototype, 'transaction', original ?? {});
+        const store = start.call(this, 'shares', 'readwrite').objectStore('shares');
+        const reading = store.getAll() as IDBRequest<object[]>;
+        reading.onsuccess = () => {
+          store.put({ ...reading.result[0], text: 'From another page', revision: 'other' });
+        };
+      }
+      return start.call(this, 'shares', mode ?? 'readonly');
+    };
+  });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('changed in another window');
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
+  await page.reload();
+  await expect(field(page)).toHaveValue('From another page');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
