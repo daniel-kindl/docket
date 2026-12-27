@@ -169,26 +169,26 @@ const MOVES = ['pushState', 'replaceState', 'popstate'];
 /** A link from the search names a row. It gets the focus, also when the page was open before. */
 function useNamed(rowRef: RefObject<HTMLElement | null>, id: string): void {
   useEffect(() => {
-    let frame = 0;
+    let dialog: Element | null = null;
     const show = (): void => {
-      if (window.location.hash === `#${id}`) {
+      dialog?.removeEventListener('close', show);
+      // An open dialog, such as the search, keeps the focus, and gives it back when it closes.
+      dialog = document.querySelector('dialog[open]');
+      if (dialog !== null) {
+        dialog.addEventListener('close', show);
+      } else if (window.location.hash === `#${id}`) {
         rowRef.current?.focus();
         rowRef.current?.scrollIntoView({ block: 'center' });
       }
     };
-    // The dialog of the search closes first, and gives the focus back.
-    const showLater = (): void => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(show);
-    };
     show();
     for (const move of MOVES) {
-      window.addEventListener(move, showLater);
+      window.addEventListener(move, show);
     }
     return () => {
-      cancelAnimationFrame(frame);
+      dialog?.removeEventListener('close', show);
       for (const move of MOVES) {
-        window.removeEventListener(move, showLater);
+        window.removeEventListener(move, show);
       }
     };
   }, [rowRef, id]);
