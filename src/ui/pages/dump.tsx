@@ -107,7 +107,13 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
   useEffect(() => {
     // On the phone, the owner came back to the list. The focus is where it was.
     if (isPhone && opened === undefined && beforeRef.current !== undefined) {
-      listRef.current?.querySelector<HTMLElement>(`[data-idea="${beforeRef.current}"]`)?.focus();
+      const row = `[data-idea="${beforeRef.current}"]`;
+      // It can be in another list now.
+      const place =
+        listRef.current?.querySelector<HTMLElement>(row) ??
+        listRef.current?.querySelector<HTMLElement>('[data-idea]') ??
+        document.querySelector<HTMLElement>('main h1');
+      place?.focus();
     }
     beforeRef.current = opened;
   }, [isPhone, opened]);
@@ -129,20 +135,22 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
             ))}
           </ul>
         )}
-        {data !== undefined && data.ideas.length < data.total && limit < MOST && (
+        {data !== undefined && data.ideas.length < data.total && (
           <div className="show-more">
             <span className="muted">
               {data.ideas.length} of {data.total}
             </span>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setLimit(Math.min(limit + PAGE, MOST));
-              }}
-            >
-              Show more
-            </button>
+            {limit < MOST && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setLimit(Math.min(limit + PAGE, MOST));
+                }}
+              >
+                Show more
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -173,7 +181,7 @@ export function DumpPage({ opened }: { opened?: string }): JSX.Element {
     <div className={isOpened ? 'split two opened' : 'split two'}>
       <title>{isOpened ? `Idea ${opened} · Docket` : 'Dump · Docket'}</title>
       <header className="top">
-        <Heading>Dump</Heading>
+        <Heading tabIndex={-1}>Dump</Heading>
         <button
           type="button"
           className="drop"

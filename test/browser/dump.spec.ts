@@ -275,6 +275,13 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
   await expect(rows(page)).toBeFocused();
+
+  // An item that left the list has no place there.
+  await rows(page).click();
+  await main(page).getByRole('button', { name: 'Restore' }).click();
+  await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
+  await main(page).getByRole('link', { name: 'Dump' }).click();
+  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeFocused();
 });
 
 test('what has the focus is not under the bar of an idea', async ({ page, docket, owner }) => {

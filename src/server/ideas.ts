@@ -199,8 +199,8 @@ const EXCERPT_LENGTH = 300;
 
 /**
  * The text below the title. The line that is the title is left out only when the title has all of
- * it, and when the rest means the same without it. A line below it can make it the head of a table,
- * and `[name]: text` is a paragraph below a line but else a definition, which nobody sees.
+ * it, and when nothing changes for the rest. A line below it can make it the head of a table. And
+ * without it, a line such as `[name]: text` can become a definition, which nobody sees.
  */
 function bodyOf(text: string, title: string): string {
   const start = text.replace(/^\s*\n/, '');
@@ -208,7 +208,7 @@ function bodyOf(text: string, title: string): string {
   const line = start.slice(0, end).trimEnd();
   const isTitle = /^\S/.test(line) && line.replace(/^#{1,6}\s+/, '') === title;
   const rest = start.slice(end + 1);
-  const isAlone = !/^\s*[-=|:][-=|:\s]*(?:\n|$)/.test(rest) && !/^\s*\[[\s\S]*?\]:/.test(rest);
+  const isAlone = !/^\s*[-=|:][-=|:\s]*(?:\n|$)/.test(rest) && !rest.includes(']:');
   return isTitle && isAlone && !line.startsWith('[') ? rest.replace(/^(?:\s*\n)+/, '') : text;
 }
 
