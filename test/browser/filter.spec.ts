@@ -114,6 +114,7 @@ test('the keyboard groups the board, and a card still moves', async ({ page, doc
   await choice(page, 'Group by', 'Status').focus();
   await page.keyboard.press('ArrowRight');
   await expect(choice(page, 'Group by', 'Priority')).toBeChecked();
+  await expect(dialog(page).getByRole('button', { name: 'Show 4 tasks' })).toBeEnabled();
   await page.keyboard.press('Enter');
   const high = page.getByRole('region', { name: 'High', exact: true });
   await expect(high.getByRole('listitem')).toHaveCount(2);
@@ -189,6 +190,28 @@ test('the button waits for the number of the new choices', async ({ page, docket
   const show = dialog(page).getByRole('button', { name: 'Show 1 task', exact: true });
   await show.click();
   await expect(page).toHaveURL(`${docket.origin}/board?priorities=urgent`);
+});
+
+test('the button waits also for choices that the page knows', async ({ page, docket, owner }) => {
+  await open(page, docket);
+  await button(page).click();
+  const show = (name: string): Locator =>
+    dialog(page).getByRole('button', { name: `Show ${name}`, exact: true });
+  await choice(page, 'Priority', 'Urgent').check();
+  await expect(show('1 task')).toBeEnabled();
+  await choice(page, 'Priority', 'Urgent').uncheck();
+  await expect(show('4 tasks')).toBeEnabled();
+  await owner.task('HARB', 'Fix the rope', '', { priority: 'urgent' });
+  await expect(show('5 tasks')).toBeEnabled();
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/api/board?*', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await choice(page, 'Priority', 'Urgent').check();
+  await expect(show('tasks')).toBeDisabled();
+  answer.resolve(undefined);
+  await expect(show('2 tasks')).toBeEnabled();
 });
 
 test('an address that the owner wrote opens in the dialog and is saved', async ({
