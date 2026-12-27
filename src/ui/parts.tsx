@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -134,7 +135,7 @@ export function Inline({
       allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
       unwrapDisallowed
     >
-      {`${withoutBlock(text)}\n\n${definitions}`}
+      {`${text}\n\n${definitions}`}
     </ReactMarkdown>
   );
 }
@@ -856,26 +857,39 @@ function FormDialog({
   );
 }
 
-/** Where a paragraph ends: at an empty line, or where a list or another block starts. */
-const PARAGRAPH_END = /\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+[.)]|```|~~~))/;
+type Node = ReturnType<typeof fromMarkdown>['children'][number];
 
-/** Such as `[build]: https://example.org`. It shows nothing itself, but a link can need it. */
-const DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S.*$/gm;
+/** The places that links of the whole text can name, such as `[build]: https://example.org`. */
+function findDefinitions(nodes: Node[]): Node[] {
+  return nodes.flatMap((node) =>
+    node.type === 'definition' ? [node] : 'children' in node ? findDefinitions(node.children) : [],
+  );
+}
 
-/** The first paragraph of a question is its headline. A table or a code block cannot be one. */
-export function splitQuestion(text: string): {
+/**
+ * The first paragraph of a question is its headline. Without one, for example when the question
+ * starts with a code block, the headline is empty.
+ */
+export function splitQuestion(question: string): {
   headline: string;
   rest: string;
   definitions: string;
 } {
-  const definitions = (text.match(DEFINITION) ?? []).join('\n');
-  const end = PARAGRAPH_END.exec(text);
-  const headline = end === null ? text : text.slice(0, end.index);
-  if (/^(?:```|~~~|\|)/.test(headline)) {
-    return { headline: '', rest: text, definitions };
+  const text = withoutBlock(question);
+  const { children } = fromMarkdown(text);
+  const textOf = ({ position }: Node): string =>
+    text.slice(position?.start.offset, position?.end.offset);
+  const definitions = findDefinitions(children).map(textOf).join('\n\n');
+  const shown = children.filter(({ type }) => type !== 'definition');
+  const [first] = shown;
+  if (first === undefined || (first.type !== 'paragraph' && first.type !== 'heading')) {
+    return { headline: '', rest: question, definitions };
   }
-  const rest = end === null ? '' : text.slice(end.index).trim();
-  return { headline, rest: rest.replace(DEFINITION, '').trim() === '' ? '' : rest, definitions };
+  const rest = [
+    text.slice(0, first.position?.start.offset),
+    text.slice(first.position?.end.offset),
+  ].join('');
+  return { headline: textOf(first), rest: shown.length === 1 ? '' : rest, definitions };
 }
 
 /** Who asks and when, and whether the owner got a notification. */

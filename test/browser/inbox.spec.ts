@@ -109,10 +109,29 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       question: 'Ship [this build][build]?\n\n[build]: https://example.org/release',
       headline: 'Ship this build?',
       rest: [],
+      link: 'https://example.org/release',
+    },
+    {
+      question: '[build]: https://example.org/release\n\nShip [this build][build]?',
+      headline: 'Ship this build?',
+      rest: [],
+      link: 'https://example.org/release',
+    },
+    {
+      question:
+        'Ship [this build][build]?\n\n```\n[build]: https://example.org/wrong\n```\n\n[build]: https://example.org/release',
+      headline: 'Ship this build?',
+      rest: ['https://example.org/wrong'],
+      link: 'https://example.org/release',
+    },
+    {
+      question: '```\nmap.load()\n```\nKeep it?',
+      headline: 'Read the sensor',
+      rest: ['map.load()', 'Keep it?'],
     },
   ];
   await login(page, docket);
-  for (const { question, headline, rest } of cases) {
+  for (const { question, headline, rest, link } of cases) {
     const id = await ask(owner, agent, question);
     await page.goto(`${docket.origin}/waiting/${id}`);
     const sheet = page.getByRole('region', { name: id });
@@ -120,14 +139,13 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     await expect(
       page.getByRole('list', { name: 'Questions' }).locator('[aria-current=true]'),
     ).toContainText(headline);
+    if (link !== undefined) {
+      await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
+    }
     for (const part of rest) {
       await expect(sheet.locator('.content')).toContainText(part);
     }
   }
-  await expect(page.getByRole('main').getByRole('link', { name: 'this build' })).toHaveAttribute(
-    'href',
-    'https://example.org/release',
-  );
 
   // The list of a phone has no open entry, so none is the current one.
   await page.setViewportSize({ width: 390, height: 800 });
