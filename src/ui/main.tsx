@@ -8,7 +8,7 @@ import {
   type LazyExoticComponent,
 } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Route, Switch } from 'wouter';
+import { Redirect, Route, Switch, useSearch } from 'wouter';
 import { client } from './api.ts';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
@@ -42,6 +42,12 @@ const ProjectPage = lazyPage(async () => (await import('./pages/projects.tsx')).
 const ProjectsPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectsPage);
 const TimePage = lazyPage(async () => (await import('./pages/time.tsx')).TimePage);
 
+/** An address of before, which a bookmark can have. */
+function Moved({ to }: { to: string }): JSX.Element {
+  const search = useSearch();
+  return <Redirect to={search === '' ? to : `${to}?${search}`} replace />;
+}
+
 function App(): JSX.Element {
   return (
     <Switch>
@@ -59,11 +65,17 @@ function App(): JSX.Element {
               <Route path="/board">
                 <BoardPage key="" />
               </Route>
-              <Route path="/roadmap">
+              <Route path="/plan">
                 <RoadmapPage />
               </Route>
-              <Route path="/calendar">
+              <Route path="/plan/calendar">
                 <CalendarPage />
+              </Route>
+              <Route path="/roadmap">
+                <Moved to="/plan" />
+              </Route>
+              <Route path="/calendar">
+                <Moved to="/plan/calendar" />
               </Route>
               <Route path="/views/:number">
                 {({ number }) => <ViewPage key={number} number={number} />}

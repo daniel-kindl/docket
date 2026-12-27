@@ -1918,14 +1918,14 @@ export interface Roadmap {
   range: Period;
   /** The projects that are not archived, in the order of the lists. */
   rows: {
-    project: { key: string; name: string };
+    project: { key: string; name: string; color: number };
     /** By target date, then Now, Next and Later. */
     milestones: RoadmapMilestone[];
   }[];
 }
 
 /** What a day of the calendar shows, and what the owner can do with it. */
-export type CalendarEntry = { project: string; actions: 'move'[] } & (
+export type CalendarEntry = { project: string; color: number; actions: 'move'[] } & (
   | { kind: 'target'; milestone: number; name: string; state: MilestoneState }
   | { kind: 'due'; task: string; title: string }
   | { kind: 'completed'; task: string; title: string }
@@ -1943,6 +1943,8 @@ export interface CalendarDay {
   /** The targets, then the due tasks, then the completed ones. */
   entries: CalendarEntry[];
   time: CalendarTime[];
+  /** The minutes of all its projects: of the agents, of the owner's timer, and of waiting. */
+  total: { agents: number; owner: number; waiting: number };
 }
 
 export interface Calendar {

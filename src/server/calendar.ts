@@ -1,6 +1,12 @@
 // The days of the calendar (SPEC.md, R-037): which ones a month or a week shows, and the due dates
 // and completions on them. The rules add the targets and the tracked time.
-import type { Calendar, CalendarEntry, CalendarSpan, Period } from '../shared/schemas.ts';
+import type {
+  Calendar,
+  CalendarDay,
+  CalendarEntry,
+  CalendarSpan,
+  Period,
+} from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { listOrder, type Condition } from './find.ts';
@@ -70,11 +76,14 @@ interface TaskRow {
   id: string;
   title: string;
   project: string;
+  color: number;
   day: string;
 }
 
 /** An entry and the day that it is on. */
 export type Placed = [string, CalendarEntry];
+
+const COLOR = '(SELECT color FROM projects WHERE projects.key = tasks.project) AS color';
 
 /** The tasks that are due on the shown days. A finished one is not due any more. */
 export function readDue(
@@ -85,16 +94,16 @@ export function readDue(
 ): Placed[] {
   return db
     .prepare<(string | number)[], TaskRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, ${COLOR}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, day }) => [
+    .map(({ id, title, project, color, day }) => [
       day,
-      { kind: 'due', project, task: id, title, actions: ['move'] },
+      { kind: 'due', project, color, task: id, title, actions: ['move'] },
     ]);
 }
 
@@ -113,15 +122,26 @@ export function readCompleted(
   const start = (date: string): string => new Date(days.startOf(date)).toISOString();
   return db
     .prepare<(string | number)[], TaskRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day, ${COLOR}
        FROM tasks
        WHERE tasks.category = 'completed' AND tasks.since >= ? AND tasks.since < ?
          AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(start(first), start(days.add(last, 1)), ...chosen.values)
-    .map(({ id, title, project, day }) => [
+    .map(({ id, title, project, color, day }) => [
       days.toLocal(day).slice(0, 10),
-      { kind: 'completed', project, task: id, title, actions: [] },
+      { kind: 'completed', project, color, task: id, title, actions: [] },
     ]);
+}
+
+/** The time of a day over its projects. The three kinds of SPEC.md, R-033, stay apart. */
+export function totalOf(time: CalendarDay['time']): CalendarDay['total'] {
+  const total = { agents: 0, owner: 0, waiting: 0 };
+  for (const { minutes } of time) {
+    total.agents += minutes.working + minutes.review;
+    total.owner += minutes.timer;
+    total.waiting += minutes.waiting;
+  }
+  return total;
 }

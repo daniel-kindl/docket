@@ -18,18 +18,30 @@ import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { ViewButton } from './view-button.tsx';
 
-/** The same width as in the styles. */
+/** The same widths as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');
+/** Beside the sidebar, a time line has no room here. */
+const NARROW = window.matchMedia('(max-width: 1100px)');
 
-function followWidth(notify: () => void): () => void {
-  PHONE.addEventListener('change', notify);
-  return () => {
-    PHONE.removeEventListener('change', notify);
-  };
+function useMatches(query: MediaQueryList): boolean {
+  const follow = useCallback(
+    (notify: () => void) => {
+      query.addEventListener('change', notify);
+      return () => {
+        query.removeEventListener('change', notify);
+      };
+    },
+    [query],
+  );
+  return useSyncExternalStore(follow, () => query.matches);
+}
+
+export function useIsNarrow(): boolean {
+  return useMatches(NARROW);
 }
 
 export function useIsPhone(): boolean {
-  return useSyncExternalStore(followWidth, () => PHONE.matches);
+  return useMatches(PHONE);
 }
 
 function NavLink({
@@ -137,16 +149,12 @@ function Views({ list, onClick }: { list: ProjectList; onClick?: () => void }): 
   );
 }
 
-function PlanLinks({ onClick }: { onClick?: () => void }): JSX.Element {
+function PlanLink({ onClick }: { onClick?: () => void }): JSX.Element {
+  const [path] = useLocation();
   return (
-    <>
-      <NavLink href="/roadmap" icon="roadmap" onClick={onClick}>
-        Roadmap
-      </NavLink>
-      <NavLink href="/calendar" icon="calendar" onClick={onClick}>
-        Calendar
-      </NavLink>
-    </>
+    <NavLink href="/plan" icon="roadmap" isCurrent={path.startsWith('/plan')} onClick={onClick}>
+      Plan
+    </NavLink>
   );
 }
 
@@ -370,7 +378,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             >
               {(close) => (
                 <div className="menu">
-                  <PlanLinks onClick={close} />
+                  <PlanLink onClick={close} />
                   <LastLinks onClick={close} />
                   <Below withLogout={withLogout} onClick={close} />
                   <button type="button" className="button" onClick={close}>
@@ -382,7 +390,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           </>
         ) : (
           <>
-            <PlanLinks />
+            <PlanLink />
             <DumpLink />
             <LastLinks />
             <Below withLogout={withLogout} />

@@ -146,7 +146,7 @@ export const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 
 
 /** A web address, or a page of Docket. */
 const ADDRESS =
-  /^(?:https?:|mailto:|\/(?:tasks|waiting|board|roadmap|calendar|views|search|dump|projects|time|keys)(?:[/?#]|$))/i;
+  /^(?:https?:|mailto:|\/(?:tasks|waiting|board|plan|roadmap|calendar|views|search|dump|projects|time|keys)(?:[/?#]|$))/i;
 
 /**
  * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.

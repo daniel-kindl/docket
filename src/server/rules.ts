@@ -61,7 +61,7 @@ import {
   type Cards,
   type Place,
 } from './board.ts';
-import { gridOf, readCompleted, readDue, recordedDays, type Placed } from './calendar.ts';
+import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } from './calendar.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -1537,8 +1537,8 @@ export class Rules {
     return {
       today,
       range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
-      rows: projects.map(({ key, name }) => ({
-        project: { key, name },
+      rows: projects.map(({ key, name, color }) => ({
+        project: { key, name, color },
         milestones: milestones
           .filter(({ project }) => project === key)
           .map(({ project: _, ...milestone }) => milestone),
@@ -1564,14 +1564,20 @@ export class Rules {
     };
     const order = view?.selection.order ?? null;
     const recorded = recordedDays(shown, today);
+    const colors = new Map(this.projectsOf(scope).map(({ key, color }) => [key, color]));
     const targets = this.projects.milestones
-      .targets(
-        this.projectsOf(scope).map(({ key }) => key),
-        shown,
-      )
+      .targets([...colors.keys()], shown)
       .map(({ milestone, project, name, state, target }): Placed => [
         target,
-        { kind: 'target', project, milestone, name, state, actions: ['move'] },
+        {
+          kind: 'target',
+          project,
+          color: colors.get(project) ?? 1,
+          milestone,
+          name,
+          state,
+          actions: ['move'],
+        },
       ]);
     const entries = new Map<string, CalendarEntry[]>();
     for (const [day, entry] of [
@@ -1584,10 +1590,13 @@ export class Rules {
       list.push(entry);
     }
     const time = this.time.byDay(recorded, this.timeProjects(scope), now.getTime());
-    const toDay = (day: string | null): CalendarDay | null =>
-      day === null
-        ? null
-        : { date: day, entries: entries.get(day) ?? [], time: time.get(day) ?? [] };
+    const toDay = (date: string | null): CalendarDay | null => {
+      if (date === null) {
+        return null;
+      }
+      const own = time.get(date) ?? [];
+      return { date, entries: entries.get(date) ?? [], time: own, total: totalOf(own) };
+    };
     return { today, ...grid, weeks: weeks.map((week) => week.map(toDay)) };
   }
 

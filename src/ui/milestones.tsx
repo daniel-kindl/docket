@@ -1,8 +1,9 @@
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX } from 'react';
-import type { ProjectMilestone } from '../shared/schemas.ts';
-import { send } from './api.ts';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
+import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
+import { Icon } from './icons.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
 
 interface Fields {
@@ -28,10 +29,13 @@ function when({ horizon, target }: Fields): object {
 function MilestoneForm({
   path,
   milestone,
+  projects,
   close,
 }: {
   path: string;
   milestone?: ProjectMilestone;
+  /** The choice of its project, which decides the path. */
+  projects?: ReactNode;
   close: () => void;
 }): JSX.Element {
   // The page can load again while the owner writes. The form stays as it is.
@@ -81,6 +85,7 @@ function MilestoneForm({
       }}
     >
       <Field label="Name" maxLength={100} {...field('name')} />
+      {projects}
       <Field label="Description" name="description">
         <textarea rows={8} maxLength={30_000} {...field('description')} />
       </Field>
@@ -105,6 +110,55 @@ function MilestoneForm({
         onCancel={close}
       />
     </form>
+  );
+}
+
+const pathOf = (project: string): string => `/api/projects/${project}/milestones`;
+
+/** Adds a milestone to a project that the owner chooses. */
+function PlanForm({ data, close }: { data: ProjectList; close: () => void }): JSX.Element {
+  const [project, setProject] = useState(data.last_used ?? data.projects[0]?.key ?? '');
+  return (
+    <MilestoneForm
+      path={pathOf(project)}
+      close={close}
+      projects={
+        <Field label="Project" name="project">
+          <select
+            name="project"
+            value={project}
+            onChange={({ target }) => {
+              setProject(target.value);
+            }}
+          >
+            {data.projects.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      }
+    />
+  );
+}
+
+/** The button of the plan. Without a project, there is nothing to add a milestone to. */
+export function NewMilestone(): JSX.Element | null {
+  const { data } = useQuery(queries.projects);
+  return data === undefined || data.projects.length === 0 ? null : (
+    <DialogButton
+      label={
+        <>
+          <Icon name="add" />
+          New milestone
+        </>
+      }
+      title="New milestone"
+      className="button first"
+    >
+      {(close) => <PlanForm data={data} close={close} />}
+    </DialogButton>
   );
 }
 
@@ -211,7 +265,7 @@ export function ProjectMilestones({
   project: string;
   milestones: ProjectMilestone[];
 }): JSX.Element {
-  const path = `/api/projects/${project}/milestones`;
+  const path = pathOf(project);
   return (
     <section aria-label="Milestones">
       <div className="heading">

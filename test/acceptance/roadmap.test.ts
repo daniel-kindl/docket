@@ -31,7 +31,7 @@ interface Milestone {
 interface Roadmap {
   today: string;
   range: { from: string; to: string };
-  rows: { project: { key: string; name: string }; milestones: Milestone[] }[];
+  rows: { project: { key: string; name: string; color: number }; milestones: Milestone[] }[];
 }
 
 async function ok(answer: Promise<Answer>): Promise<unknown> {
@@ -103,10 +103,10 @@ describe('the roadmap', () => {
     const data = await roadmap();
     expect(data.today).toBe('2027-01-04');
     expect(data.rows.map(({ project }) => project)).toEqual([
-      { key: 'BUOY', name: 'Buoy' },
-      { key: 'HARB', name: 'Harbor' },
-      { key: 'ANCH', name: 'Anchor' },
-      { key: 'NONE', name: 'Empty' },
+      { key: 'BUOY', name: 'Buoy', color: 3 },
+      { key: 'HARB', name: 'Harbor', color: 1 },
+      { key: 'ANCH', name: 'Anchor', color: 2 },
+      { key: 'NONE', name: 'Empty', color: 4 },
     ]);
     expect(shown(data)[3]).toEqual(['NONE', []]);
     // Those with a date in its order, then Now, Next and Later.

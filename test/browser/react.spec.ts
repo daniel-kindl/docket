@@ -123,13 +123,13 @@ test('React has no warning on any page', async ({ page }) => {
     await expect(page.getByRole('status').filter({ hasText: 'moved to three' })).toBeVisible();
     // The roadmap and the dialog of a move.
     await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
-    await page.goto(`${docket.origin}/roadmap`);
+    await page.goto(`${docket.origin}/plan`);
     await page.getByRole('button', { name: 'Move same' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // The calendar, both layouts and the dialog of a move.
-    await page.goto(`${docket.origin}/calendar?date=2027-02-15`);
+    await page.goto(`${docket.origin}/plan/calendar?date=2027-02-15`);
     await page.getByRole('button', { name: 'Move same' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');

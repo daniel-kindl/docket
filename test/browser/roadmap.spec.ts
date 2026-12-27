@@ -45,9 +45,9 @@ const test = base.extend<Fixtures>({
 });
 
 // The dates are days: the zone of the browser must not move them.
-test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 1280, height: 800 } });
+test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 1600, height: 800 } });
 
-async function open(page: Page, docket: Docket, path = '/roadmap'): Promise<void> {
+async function open(page: Page, docket: Docket, path = '/plan'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -137,9 +137,9 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
   await save(agent, 'BUOY', 'Lamp', { horizon: 'next' });
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/roadmap`);
-  await expect(page.getByRole('heading', { name: 'Roadmap', level: 1 })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/plan`);
+  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
   await expect(roadmap(page).getByRole('heading', { level: 2 })).toHaveText([
     'Harbor',
     'Anchor',
@@ -149,22 +149,22 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
   await expect(part(page, 'Anchor', 'Now').getByRole('listitem')).toContainText(['Rope']);
   await expect(part(page, 'Buoy', 'Next').getByRole('listitem')).toContainText(['Lamp']);
-  for (const text of ['Pier', 'Open', '15 Feb 2027', '0 of 0']) {
+  for (const text of ['Pier', '15 Feb 2027', '0 of 0']) {
     await expect(card(page, 'Pier')).toContainText(text);
   }
   await expect(card(page, 'Chain')).toContainText('Reached');
   await expect(roadmap(page).locator('[data-today="2027-01-04"]')).toHaveText('Today');
   await expectBetween(page, 'Pier', '2027-02-01', '2027-03-01');
   await expectBetween(page, 'Chain', '2027-05-01', '2027-06-01');
-  await expect(page.getByRole('link', { name: 'Month', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Months', exact: true })).toHaveAttribute(
     'aria-current',
     'true',
   );
 
-  await page.getByRole('link', { name: 'Quarter', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/roadmap?scale=quarter`);
+  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
+  await expect(page).toHaveURL(`${docket.origin}/plan?scale=quarter`);
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Quarter', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Quarters', exact: true })).toHaveAttribute(
     'aria-current',
     'true',
   );
@@ -266,7 +266,7 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
   await nav.getByRole('button', { name: 'More' }).tap();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Roadmap' }).tap();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Plan' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Move Quay' });
   await dialog.getByLabel('When').selectOption({ label: 'Now' });
@@ -381,7 +381,7 @@ test('milestones close to each other do not hide each other', async ({ page, doc
   const line = part(page, 'Harbor', 'Time line');
   await expect(line.getByRole('listitem')).toHaveCount(5);
   expect(await overlaps(line)).toBe(0);
-  await page.getByRole('link', { name: 'Quarter', exact: true }).click();
+  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
   await expect(tick(page, '2027-02-01')).toHaveCount(0);
   expect(await overlaps(line)).toBe(0);
 });
@@ -483,7 +483,7 @@ test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent 
   await expect(page.getByRole('heading', { name: 'Harbor plan' })).toBeVisible();
   await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
   await expect(card(page, 'Chain')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Quarter', exact: true }).click();
+  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
   await expect(page).toHaveURL(`${docket.origin}/views/1?scale=quarter`);
 });
 
@@ -498,6 +498,7 @@ test('a name from an agent is text, not markup', async ({ page, docket, agent })
 for (const [width, scheme] of [
   [360, 'light'],
   [360, 'dark'],
+  [1000, 'light'],
   [1280, 'light'],
   [1280, 'dark'],
 ] as const) {
@@ -533,23 +534,22 @@ for (const [width, scheme] of [
   });
 }
 
-test('a short time line fills the area, and takes a drop at its end', async ({
+test('a short time line reaches the groups, and takes a drop at its end', async ({
   page,
   docket,
   agent,
 }) => {
   await page.setViewportSize({ width: 1920, height: 800 });
   await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await open(page, docket, '/roadmap?scale=quarter');
+  await open(page, docket, '/plan?scale=quarter');
   const line = part(page, 'Harbor', 'Time line');
   await expect(line).toBeVisible();
-  const area = await roadmap(page).boundingBox();
   const box = await line.boundingBox();
-  const end = (area?.x ?? 0) + (area?.width ?? 0);
+  const end = await left(part(page, 'Harbor', 'Now'));
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThanOrEqual(end - 1);
   // The server has no day there, and the drop still sets the one under the pointer.
   await drag(page, 'Pier', { x: end - 30, y: (box?.y ?? 0) + 10 });
-  await expect(card(page, 'Pier')).toContainText('2029');
+  await expect(card(page, 'Pier')).toContainText('2028');
 });
 
 test('a change of an agent counts after a move of the owner', async ({ page, docket, agent }) => {
@@ -655,6 +655,109 @@ test('a refusal of a move that a later one replaced stays silent', async ({
   await expect(announced(page, 'Quay moved to Next')).toBeAttached();
 });
 
+test('the old address of the roadmap leads to the plan, with its scale', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket, '/roadmap?scale=quarter');
+  await expect(page).toHaveURL(`${docket.origin}/plan?scale=quarter`);
+  await expect(page.getByRole('link', { name: 'Quarters' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+});
+
+test('the owner adds a milestone on the plan', async ({ page, docket, owner }) => {
+  await owner.task('ANCH', 'Oil the chain');
+  await open(page, docket);
+  await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New milestone' });
+  // The project that was used last.
+  await expect(dialog.getByLabel('Project')).toHaveValue('ANCH');
+  await dialog.getByLabel('Project').selectOption({ label: 'Buoy' });
+  await dialog.getByLabel('Name').fill('Lamp');
+  await dialog.getByLabel('Target date').fill('2027-02-10');
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(part(page, 'Buoy', 'Time line').getByRole('listitem')).toContainText(['Lamp']);
+});
+
+test('without room for the time line, the milestones are a list by month', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await save(agent, 'HARB', 'Mole', { target: '2027-02-20' });
+  await save(agent, 'HARB', 'Slip', { target: '2027-03-01' });
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  const labels = row(page, 'Harbor').locator('.goal-label');
+  await expect(labels).toHaveText(['Feb 2027', 'Mar 2027', 'Later']);
+  await page.getByRole('link', { name: 'Quarters' }).click();
+  await expect(labels).toHaveText(['Q1 2027', 'Later']);
+  await page.getByRole('button', { name: 'Move Quay' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move Quay' });
+  await dialog.getByLabel('When').selectOption({ label: 'Now' });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(labels).toHaveText(['Q1 2027', 'Now']);
+  await expect(page.getByRole('button', { name: 'Move Quay' })).toBeFocused();
+  // The time line comes back with the room, and opens at today.
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await expect(roadmap(page).locator('[data-today]')).toBeInViewport();
+});
+
+test('the focus on a group leaves the time line in its place', async ({ page, docket, agent }) => {
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await expect(card(page, 'Pier')).toBeVisible();
+  const before = await left(card(page, 'Pier'));
+  await page.getByRole('button', { name: 'Move Quay' }).focus();
+  await card(page, 'Quay').scrollIntoViewIfNeeded();
+  expect(await left(card(page, 'Pier'))).toBe(before);
+});
+
+test('what has the focus is not under the axis', async ({ page, docket, owner, agent }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (const [index, key] of ['GATE', 'KEEL', 'MAST', 'OARS'].entries()) {
+    await owner.project(`Shed ${index}`, key);
+  }
+  for (const key of ['HARB', 'ANCH', 'BUOY', 'GATE', 'KEEL', 'MAST', 'OARS']) {
+    await save(agent, key, `Now ${key}`, { horizon: 'now' });
+    await save(agent, key, `Day ${key}`, { target: '2027-01-15' });
+  }
+  await open(page, docket);
+  await page.getByRole('button', { name: 'Move Now OARS' }).focus();
+  for (let count = 0; count < 30; count++) {
+    const isSeen = await page.evaluate(() => {
+      const element = document.activeElement;
+      const box = element?.getBoundingClientRect();
+      if (element === null || box === undefined || element.closest('.road') === null) {
+        return null;
+      }
+      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return at !== null && element.contains(at);
+    });
+    expect(isSeen).not.toBe(false);
+    await page.keyboard.press('Shift+Tab');
+  }
+});
+
+test('a drag works on a small desktop too', async ({ page, docket, agent }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  const line = await part(page, 'Harbor', 'Time line').boundingBox();
+  const feb = await left(tick(page, '2027-02-01'));
+  await drag(page, 'Quay', { x: feb + 12, y: (line?.y ?? 0) + 10 });
+  await expect(card(page, 'Quay')).toContainText('3 Feb 2027');
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
+  await page.reload();
+  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
+});
+
 test('a project without a milestone has a row with its name', async ({ page, docket, agent }) => {
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
@@ -672,7 +775,7 @@ for (const from of ['view', 'board'] as const) {
   }) => {
     await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
     await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-    await owner.post('/api/views', { name: 'Plan', scope: 'all', layout: 'roadmap' });
+    await owner.post('/api/views', { name: 'Goals', scope: 'all', layout: 'roadmap' });
     const context = await browser.newContext({
       viewport: { width: 360, height: 800 },
       hasTouch: true,
@@ -685,7 +788,7 @@ for (const from of ['view', 'board'] as const) {
       await open(page, docket, '/board');
       await expect(page.getByRole('region', { name: 'Ready', exact: true })).toBeVisible();
       await page.getByRole('navigation').getByRole('button', { name: 'More' }).tap();
-      await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Roadmap' }).tap();
+      await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Plan' }).tap();
     }
     for (const name of ['Pier', 'Quay']) {
       const own = await card(page, name).boundingBox();
