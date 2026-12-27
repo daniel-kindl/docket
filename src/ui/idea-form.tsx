@@ -60,6 +60,7 @@ export function IdeaForm({
     (share?.files ?? []).map((one, index) => ({ ...one, key: index + 1 })),
   );
   const [item, setItem] = useState(share?.item);
+  const [isUnclear, setIsUnclear] = useState(share?.isUnclear === true);
   const keyRef = useRef(share?.files.length ?? 0);
   /** The share as the form has it. */
   const shareRef = useRef<ShareContent | undefined>(share);
@@ -148,26 +149,42 @@ export function IdeaForm({
     const exists = async (made: number): Promise<void> => {
       number = made;
       setItem(made);
-      await keepShare({ item: made });
+      setIsUnclear(false);
+      await keepShare({ item: made, isUnclear: false });
       // The owner can have written more in another page.
       if (share === undefined && localStorage.getItem(DRAFT) === text) {
         localStorage.removeItem(DRAFT);
       }
       onSaved(made);
     };
+    /** Until the answer, the item can exist. Then another text or first file would make a second. */
+    const create = async (request: () => Promise<unknown>): Promise<void> => {
+      if (share !== undefined) {
+        setIsUnclear(true);
+        await keepShare({ isUnclear: true });
+      }
+      try {
+        const made = (await request()) as { number: number };
+        await exists(made.number);
+      } catch (refused) {
+        if (isRefusal(refused)) {
+          setIsUnclear(false);
+          await keepShare({ isUnclear: false });
+        }
+        throw refused;
+      }
+    };
     // Without a text, the first file makes the item.
     if (number === undefined && (text.trim() !== '' || files.length === 0)) {
       const input = { content: text, request: shareRef.current?.request };
-      const made = (await send('POST', '/api/ideas', input)) as { number: number };
-      await exists(made.number);
+      await create(async () => send('POST', '/api/ideas', input));
     }
     const problems = new Map<number, string>();
     for (const one of files) {
       const { key, file, request } = one;
       try {
         if (number === undefined) {
-          const made = (await sendFile('/api/ideas/files', file, request)) as { number: number };
-          await exists(made.number);
+          await create(async () => sendFile('/api/ideas/files', file, request));
         } else {
           await sendFile(`/api/ideas/${number}/files`, file, request);
         }
@@ -282,7 +299,7 @@ export function IdeaForm({
           rows={8}
           value={content}
           // A save has the text of its start. The text of an item that exists changes on its page.
-          readOnly={isPending || item !== undefined}
+          readOnly={isPending || isUnclear || item !== undefined}
           onChange={({ target }) => {
             setContent(target.value);
             writeDraft(target.value);
@@ -300,7 +317,7 @@ export function IdeaForm({
                 type="button"
                 className="button"
                 aria-label={`Remove ${one.file.name}`}
-                disabled={isPending}
+                disabled={isPending || isUnclear}
                 onClick={() => {
                   void takeOut(one);
                 }}

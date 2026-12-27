@@ -18,6 +18,8 @@ export interface Share {
   files: SharedFile[];
   /** The item, when the server has a part of the share. */
   item?: number;
+  /** A save sent it, but got no clear answer. Only the same save again shows what exists. */
+  isUnclear?: boolean;
 }
 
 export type ShareContent = Omit<Share, 'revision'>;

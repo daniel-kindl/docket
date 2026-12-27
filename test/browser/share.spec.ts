@@ -536,3 +536,41 @@ test('a page that could not store its change deletes nothing of another page', a
   // The form goes on with what the browser has now.
   await expect(field(page)).toHaveValue('Shared, with a note');
 });
+
+test('after a lost answer, the text and the files stay as they were sent', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const bytes = await picture(20, 20);
+  await open(page, docket);
+  await share(page, { files: [{ name: 'screen.png', type: 'image/png', bytes }] });
+  await expect(field(page)).toBeEditable();
+  await page.route('**/api/ideas/files?*', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
+  // A text would make a second item, and so would another first file.
+  await expect(field(page)).not.toBeEditable();
+  await expect(button(page, 'Remove screen.png')).toBeDisabled();
+  await page.unroute('**/api/ideas/files?*');
+  await page.reload();
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(field(page)).not.toBeEditable();
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
+});
+
+test('after a clear refusal, the owner can change the share', async ({ page, docket, owner }) => {
+  await open(page, docket);
+  await share(page, { text: 'x'.repeat(30_001) });
+  await button(page, 'Save').click();
+  await expect(dialogOf(page).getByRole('alert')).toBeVisible();
+  await field(page).fill('Short');
+  await button(page, 'Save').click();
+  await expect(dialogOf(page)).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'Short' });
+});
