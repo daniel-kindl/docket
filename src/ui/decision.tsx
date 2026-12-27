@@ -12,8 +12,10 @@ import {
   Dialog,
   DialogButton,
   Field,
+  findDefinitions,
   Inline,
   Markdown,
+  type MarkdownNode,
   Reason,
   SendForm,
   TextChange,
@@ -22,14 +24,8 @@ import {
   withoutHidden,
 } from './parts.tsx';
 
-type Node = ReturnType<typeof fromMarkdown>['children'][number];
-
-/** The places that links of the whole text can name, such as `[build]: https://example.org`. */
-function findDefinitions(nodes: Node[]): Node[] {
-  return nodes.flatMap((node) =>
-    node.type === 'definition' ? [node] : 'children' in node ? findDefinitions(node.children) : [],
-  );
-}
+/** In more than one line, these start a real heading, or a list or a quote that goes on. */
+const REAL_BLOCK = /^(?:#{2,6}\s|([>*+-]).*\n\s*\1|\d+[.)].*\n\s*\d+[.)])/;
 
 /**
  * The first paragraph of a question is its headline. Without one, for example when the question
@@ -40,16 +36,17 @@ function splitQuestion(question: string): {
   rest: string;
   definitions: string;
 } {
-  // In more than one line, a mark at the start makes a real list, quote or heading.
-  const text = withoutHidden(question.includes('\n') ? question : withoutBlock(question));
+  const text = withoutHidden(
+    REAL_BLOCK.test(question) && question.includes('\n') ? question : withoutBlock(question),
+  );
   const { children } = fromMarkdown(text);
-  const textOf = ({ position }: Node): string =>
+  const textOf = ({ position }: MarkdownNode): string =>
     text.slice(position?.start.offset, position?.end.offset);
   const definitions = findDefinitions(children).map(textOf).join('\n\n');
   const shown = children.filter(({ type }) => type !== 'definition');
   const [first] = shown;
   if (first?.type !== 'paragraph' && first?.type !== 'heading') {
-    return { headline: '', rest: question, definitions };
+    return { headline: '', rest: text, definitions };
   }
   const rest = [
     text.slice(0, first.position?.start.offset),

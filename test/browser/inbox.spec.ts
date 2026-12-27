@@ -98,6 +98,17 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     { question: '1. or 2. of these?', headline: '1. or 2. of these?', rest: [] },
     { question: '[Question]: Proceed?', headline: '[Question]: Proceed?', rest: [] },
     { question: '## Which map?\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },
+    {
+      question: '[Question]: Proceed?\nIt blocks the release.',
+      headline: '[Question]: Proceed? It blocks the release.',
+      rest: [],
+    },
+    { question: 'Proceed?\n\n[Note]: urgent', headline: 'Proceed?', rest: ['[Note]: urgent'] },
+    {
+      question: '# of piers?\nWe count both.',
+      headline: '# of piers? We count both.',
+      rest: [],
+    },
     { question: '# of piers?', headline: '# of piers?', rest: [] },
     { question: 'Which map?\n- Vector\n- Satellite', headline: 'Which map?', rest: ['Satellite'] },
     { question: 'Which map?\n\nThe old one is slow.', headline: 'Which map?', rest: ['slow'] },

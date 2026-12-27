@@ -115,14 +115,32 @@ const BLOCK = /^(?=[#>+-]|\*\s)/;
 export const withoutBlock = (text: string): string =>
   text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2');
 
+export type MarkdownNode = ReturnType<typeof fromMarkdown>['children'][number];
+
+const allNodes = (nodes: MarkdownNode[]): MarkdownNode[] =>
+  nodes.flatMap((node) => [node, ...('children' in node ? allNodes(node.children) : [])]);
+
+/** The places that links of a text can name, such as `[build]: https://example.org`. */
+export const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 'definition' })[] =>
+  allNodes(nodes).filter((node) => node.type === 'definition');
+
 /**
  * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.
- * When the whole text is like that, this makes plain words of it.
+ * When no link uses the address, this makes plain words of it.
  */
-export const withoutHidden = (text: string): string =>
-  fromMarkdown(text).children.every(({ type }) => type === 'definition')
-    ? text.replace(/^(\s*)\[/gm, '$1\\[')
-    : text;
+export function withoutHidden(text: string): string {
+  const { children } = fromMarkdown(text);
+  const used = new Set(
+    allNodes(children).flatMap((node) =>
+      node.type === 'linkReference' || node.type === 'imageReference' ? [node.identifier] : [],
+    ),
+  );
+  // Of two addresses with the same name, Markdown uses the first.
+  const starts = findDefinitions(children)
+    .filter(({ identifier }) => !used.delete(identifier))
+    .map(({ position }) => position?.start.offset ?? 0);
+  return starts.reduceRight((all, at) => `${all.slice(0, at)}\\${all.slice(at)}`, text);
+}
 
 /** Markdown inside a heading: words only, with no blocks. */
 export function Inline({

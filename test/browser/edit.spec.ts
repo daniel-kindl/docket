@@ -169,6 +169,45 @@ test('the owner takes over the current text of a refused edit', async ({
   expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('Theirs');
 });
 
+test('the current text of a refused edit stays when another field is wrong', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task', 'First');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByRole('form', { name: /^Edit/ });
+  await form.getByLabel('Description').fill('Mine');
+  await form.getByRole('button', { name: 'Add item' }).click();
+  await form.getByLabel('Item 1', { exact: true }).fill('My item');
+  const changes = { description: 'Theirs', checklist: [{ text: 'Their item' }] };
+  await agent.use('update_task', { task: id, version: 1, changes });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('changed');
+  await form.getByLabel('Blocked by').fill('HARB-99');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'HARB-99' })).toBeVisible();
+  await expect(form.getByText('Theirs')).toBeVisible();
+
+  await form.locator('.conflict .line', { hasText: 'Their item' }).getByRole('button').click();
+  await expect(form.getByLabel('Item 1', { exact: true })).toHaveValue('Their item');
+  await expect(form.getByRole('button', { name: 'Add item' })).toBeFocused();
+});
+
+test('editing keeps a comment that is not sent', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A task', 'First');
+  await openTask(page, docket, id);
+  await page.getByLabel('Comment').fill('Half of a thought');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByLabel('Comment')).toHaveValue('Half of a thought');
+  await page.getByRole('button', { name: 'Comment' }).click();
+  await expect(page.getByRole('list', { name: 'Comments' })).toContainText('Half of a thought');
+  await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('');
+});
+
 test('an edit that is not saved is still there after another page', async ({
   page,
   docket,

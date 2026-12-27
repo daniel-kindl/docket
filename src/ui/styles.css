@@ -1963,10 +1963,18 @@ th {
     align-self: start;
     gap: 4px;
     min-height: 44px;
-    margin: -12px 0;
+    margin: -12px 0 -7px;
     color: var(--muted);
     font-weight: 600;
     text-decoration: none;
+  }
+
+  .meta a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -12px 0;
   }
 
   .steps .actor .cut,

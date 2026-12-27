@@ -251,6 +251,10 @@ export const hasDraft = (task: string): boolean => drafts.has(task);
 /** The field that gets the focus. For the links, a new row comes with it. */
 export type EditStart = keyof Fields | 'links';
 
+/** Somebody else changed the task, and this is what it has now. */
+const isConflict = (error: Error): error is ApiError & { current: CurrentText } =>
+  error instanceof ApiError && error.current !== undefined && 'title' in error.current;
+
 let rows = 0;
 const newRow = (): string => `new-${++rows}`;
 
@@ -291,7 +295,10 @@ export function EditTask({
     if (
       isSame(fields, base.fields) &&
       isSame(toChecklist(items), toChecklist(base.items)) &&
-      isSame(links, base.links)
+      isSame(
+        links.filter(({ url, label }) => url !== '' || label !== ''),
+        base.links,
+      )
     ) {
       drafts.delete(task.id);
     } else {
@@ -349,11 +356,7 @@ export function EditTask({
       send('PATCH', `/api/tasks/${task.id}`, { version: base.version, changes }),
     onSuccess: close,
     onError: (refused) => {
-      if (
-        refused instanceof ApiError &&
-        refused.current !== undefined &&
-        'title' in refused.current
-      ) {
+      if (isConflict(refused)) {
         merge(refused.current, refused.message);
       }
     },
@@ -374,7 +377,6 @@ export function EditTask({
     if (Object.keys(changes).length === 0) {
       close();
     } else {
-      setRefusal(undefined);
       mutate(changes);
     }
   };
@@ -411,7 +413,10 @@ export function EditTask({
         ? undefined
         : { ...before, current: { ...before.current, [name]: undefined } },
     );
-    formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+    // The items have no field with the name. The button that adds one is always there.
+    formRef.current
+      ?.querySelector<HTMLElement>(name === 'checklist' ? 'fieldset .add' : `[name="${name}"]`)
+      ?.focus();
   };
 
   return (
@@ -520,7 +525,7 @@ export function EditTask({
         <button type="button" className="button" onClick={close}>
           Cancel
         </button>
-        {error !== null && refusal === undefined && (
+        {error !== null && !isConflict(error) && (
           <span className="danger" role="alert">
             {error.message}
           </span>

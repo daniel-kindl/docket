@@ -153,7 +153,15 @@ function TaskImages({ task }: { task: Task }): JSX.Element | null {
   );
 }
 
-function Comments({ task }: { task: Task }): JSX.Element {
+function Comments({
+  task,
+  draft,
+  onDraft,
+}: {
+  task: Task;
+  draft: string;
+  onDraft: (text: string) => void;
+}): JSX.Element {
   return (
     <section className="stack">
       {task.comments.length > 0 && <h2>Comments</h2>}
@@ -179,9 +187,24 @@ function Comments({ task }: { task: Task }): JSX.Element {
           ))}
         </ul>
       )}
-      <SendForm path={`/api/tasks/${task.id}/comments`} label="Comment" tone="plain">
+      <SendForm
+        path={`/api/tasks/${task.id}/comments`}
+        label="Comment"
+        tone="plain"
+        onDone={() => {
+          onDraft('');
+        }}
+      >
         <Field label="Comment" name="text">
-          <textarea name="text" rows={2} required />
+          <textarea
+            name="text"
+            rows={2}
+            required
+            value={draft}
+            onChange={({ target }) => {
+              onDraft(target.value);
+            }}
+          />
         </Field>
       </SendForm>
     </section>
@@ -262,7 +285,7 @@ function Linked({ tasks }: { tasks: LinkedTask[] }): JSX.Element {
 /** What is known about the task, beside its text. */
 function Facts({ task }: { task: Task }): JSX.Element {
   const { milestone, holder } = task;
-  const reviewer = task.reviews.at(-1)?.by;
+  const reviewer = task.steps.find(({ category }) => category === 'review')?.by ?? null;
   return (
     <dl>
       <Fact name="Status">{task.status.name}</Fact>
@@ -293,7 +316,7 @@ function Facts({ task }: { task: Task }): JSX.Element {
           <ActorLabel actor={holder} />
         </Fact>
       )}
-      {reviewer !== undefined && (
+      {reviewer !== null && (
         <Fact name="Reviewer">
           <ActorLabel actor={reviewer} />
         </Fact>
@@ -400,8 +423,11 @@ function TaskSheet({
   task,
   editRef,
   onEdit,
+  comments,
 }: {
   task: Task;
+  /** They keep a comment that is not sent while the owner edits the task. */
+  comments: JSX.Element;
   editRef: Ref<HTMLButtonElement>;
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
@@ -496,7 +522,7 @@ function TaskSheet({
         {task.checklist.length > 0 && <Checklist task={task} />}
         {task.links.length > 0 && <Links links={task.links} />}
         <TimeEntries entries={task.time_entries} />
-        <Comments task={task} />
+        {comments}
         <section className="stack">
           <h2>Activity</h2>
           <ActivityList entries={task.activity} />
@@ -545,6 +571,7 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
   const [start, setStart] = useState<EditStart | undefined>(() =>
     hasDraft(task.id) ? 'title' : undefined,
   );
+  const [comment, setComment] = useState('');
   const editRef = useRef<HTMLButtonElement>(null);
   const wasEditingRef = useRef(false);
   useEffect(() => {
@@ -557,7 +584,12 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
     <div className="task">
       <title>{`${task.id} ${task.title} · Docket`}</title>
       {start === undefined ? (
-        <TaskSheet task={task} editRef={editRef} onEdit={setStart} />
+        <TaskSheet
+          task={task}
+          editRef={editRef}
+          onEdit={setStart}
+          comments={<Comments task={task} draft={comment} onDraft={setComment} />}
+        />
       ) : (
         <EditTask
           task={task}
