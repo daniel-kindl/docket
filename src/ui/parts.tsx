@@ -120,14 +120,21 @@ const withoutBlock = (text: string): string =>
   text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2');
 
 /** Markdown inside a heading: words only, with no blocks. */
-export function Inline({ text }: { text: string }): JSX.Element {
+export function Inline({
+  text,
+  definitions = '',
+}: {
+  text: string;
+  /** Where the reference links of the text lead. */
+  definitions?: string;
+}): JSX.Element {
   return (
     <ReactMarkdown
       components={{ ...MARKDOWN, p: ({ children }) => <>{children}</> }}
       allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
       unwrapDisallowed
     >
-      {withoutBlock(text)}
+      {`${withoutBlock(text)}\n\n${definitions}`}
     </ReactMarkdown>
   );
 }
@@ -852,13 +859,23 @@ function FormDialog({
 /** Where a paragraph ends: at an empty line, or where a list or another block starts. */
 const PARAGRAPH_END = /\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+[.)]|```|~~~))/;
 
+/** Such as `[build]: https://example.org`. It shows nothing itself, but a link can need it. */
+const DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S.*$/gm;
+
 /** The first paragraph of a question is its headline. A table or a code block cannot be one. */
-export function splitQuestion(text: string): { headline: string; rest: string } {
+export function splitQuestion(text: string): {
+  headline: string;
+  rest: string;
+  definitions: string;
+} {
+  const definitions = (text.match(DEFINITION) ?? []).join('\n');
   const end = PARAGRAPH_END.exec(text);
   const headline = end === null ? text : text.slice(0, end.index);
-  return /^(?:```|~~~|\|)/.test(headline)
-    ? { headline: '', rest: text }
-    : { headline, rest: end === null ? '' : text.slice(end.index).trim() };
+  if (/^(?:```|~~~|\|)/.test(headline)) {
+    return { headline: '', rest: text, definitions };
+  }
+  const rest = end === null ? '' : text.slice(end.index).trim();
+  return { headline, rest: rest.replace(DEFINITION, '').trim() === '' ? '' : rest, definitions };
 }
 
 /** Who asks and when, and whether the owner got a notification. */

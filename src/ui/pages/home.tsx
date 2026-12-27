@@ -5,6 +5,7 @@ import type { Actor, BackupState, Home, Task } from '../../shared/schemas.ts';
 import { leave, queries, send } from '../api.ts';
 import { actorName, formatDay, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
 import { Icon } from '../icons.tsx';
+import { useIsPhone } from '../nav.tsx';
 import {
   ActorIcon,
   ActorLabel,
@@ -219,7 +220,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
     }
   }, [isOpened, task.id]);
   const { question, project } = task;
-  const { headline, rest } = splitQuestion(question?.text ?? '');
+  const { headline, rest, definitions } = splitQuestion(question?.text ?? '');
   const onDone = (): void => {
     leave(`/waiting/${task.id}`, '/');
   };
@@ -244,7 +245,7 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
             </h2>
           ) : (
             <h2 className={`title ${headlineSize(headline)}`} ref={headingRef} tabIndex={-1}>
-              <Inline text={headline} />
+              <Inline text={headline} definitions={definitions} />
             </h2>
           )}
           <TextChange task={task} />
@@ -366,6 +367,7 @@ function State({ data: { timer, github, backup } }: { data: Home }): JSX.Element
 
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
+  const isPhone = useIsPhone();
   const [shown, setShown] = useState<string>();
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
   const found = [
@@ -379,6 +381,8 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
   if (task !== undefined && task.id !== shown) {
     setShown(task.id);
   }
+  // On the phone, no entry is open while the list is on the page.
+  const selected = isPhone ? undefined : task?.id;
   return (
     <div className={found === undefined ? 'split' : 'split opened'}>
       <title>Inbox · Docket</title>
@@ -398,9 +402,9 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
             </div>
           )}
           <div className="queue">
-            <Queue name="Questions" tasks={data.questions} selected={task?.id} />
-            <Queue name="Done" tasks={data.done} selected={task?.id} />
-            <ByAgents data={data} selected={task?.id} />
+            <Queue name="Questions" tasks={data.questions} selected={selected} />
+            <Queue name="Done" tasks={data.done} selected={selected} />
+            <ByAgents data={data} selected={selected} />
           </div>
           {task !== undefined && (
             <Decision key={task.id} task={task} isOpened={found !== undefined} />

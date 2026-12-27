@@ -105,6 +105,11 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       headline: 'Ship blue or red?',
       rest: [],
     },
+    {
+      question: 'Ship [this build][build]?\n\n[build]: https://example.org/release',
+      headline: 'Ship this build?',
+      rest: [],
+    },
   ];
   await login(page, docket);
   for (const { question, headline, rest } of cases) {
@@ -119,6 +124,17 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       await expect(sheet.locator('.content')).toContainText(part);
     }
   }
+  await expect(page.getByRole('main').getByRole('link', { name: 'this build' })).toHaveAttribute(
+    'href',
+    'https://example.org/release',
+  );
+
+  // The list of a phone has no open entry, so none is the current one.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(docket.origin);
+  const queue = page.getByRole('list', { name: 'Questions' });
+  await expect(queue.getByRole('listitem')).toHaveCount(cases.length);
+  await expect(queue.locator('[aria-current=true]')).toHaveCount(0);
 });
 
 test('the menu has what the owner needs less often, and works with the keyboard', async ({

@@ -1783,8 +1783,7 @@ th {
     min-height: 44px;
   }
 
-  .item.waits,
-  .item.waits[aria-current='true'] {
+  .item.waits {
     margin-bottom: 8px;
     background: var(--panel);
     box-shadow: var(--lift);
@@ -1792,11 +1791,6 @@ th {
 
   .item.waits .strong {
     font-size: 16px;
-  }
-
-  .ending > .item[aria-current='true'] {
-    background: none;
-    box-shadow: none;
   }
 
   .wide-only {
