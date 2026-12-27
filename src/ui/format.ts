@@ -172,3 +172,14 @@ export const GROUP_NAMES = {
 };
 
 export const CLAIM_NAMES = { none: 'No claim', held: 'Held', stale: 'Stale' };
+
+export const SORT_NAMES = {
+  priority: 'Priority',
+  due: 'Due date',
+  created: 'Created',
+  since: 'Time in step',
+  title: 'Title',
+  status: 'Status',
+  project: 'Project',
+  milestone: 'Milestone',
+};

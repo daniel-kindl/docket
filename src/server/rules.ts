@@ -81,6 +81,7 @@ import {
   findTasks,
   fold,
   join,
+  orderOf,
   STALE_AFTER,
   type Condition,
   type Found,
@@ -398,8 +399,8 @@ function lastReopening(moves: Move[]): Reasoned | null {
   return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
 
-/** What the address of a board says: the columns, and what the tasks are filtered by. */
-type BoardAddress = Filter & { group?: ViewGroup | undefined };
+/** What the address of a board says: the filter, the columns and the sort. */
+type BoardAddress = Filter & { group?: ViewGroup | undefined; sort?: ViewSort | undefined };
 
 /** What the address of a calendar says. */
 interface CalendarAddress {
@@ -1468,9 +1469,9 @@ export class Rules {
   // Boards, the roadmap and the calendar
 
   /** The board of one project or of all that are not archived, with the tasks of a filter. */
-  getBoard(key?: string, { group, ...filter }: BoardAddress = {}): Board {
+  getBoard(key?: string, { group, sort, ...filter }: BoardAddress = {}): Board {
     const project = key === undefined ? null : this.projects.page(key);
-    const cards = join(
+    const condition = join(
       [
         project === null
           ? { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] }
@@ -1480,9 +1481,10 @@ export class Rules {
       'AND',
     );
     const total = this.db
-      .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${cards.where}`)
+      .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${condition.where}`)
       .pluck()
-      .get(...cards.values);
+      .get(...condition.values);
+    const cards = { ...condition, order: sort === undefined ? null : orderOf(sort) };
     return {
       project:
         project === null

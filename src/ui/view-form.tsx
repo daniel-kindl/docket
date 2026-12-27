@@ -13,7 +13,14 @@ import type {
   ViewPage,
 } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
-import { actorName, CATEGORY_NAMES, CLAIM_NAMES, GROUP_NAMES, PRIORITY_NAMES } from './format.ts';
+import {
+  actorName,
+  CATEGORY_NAMES,
+  CLAIM_NAMES,
+  GROUP_NAMES,
+  PRIORITY_NAMES,
+  SORT_NAMES,
+} from './format.ts';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const DAYS = {
@@ -29,16 +36,6 @@ const DAYS = {
 };
 const DUE_WORDS = { overdue: 'Overdue', none: 'No date', ...DAYS };
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
-const SORTS = {
-  priority: 'Priority',
-  due: 'Due date',
-  created: 'Created',
-  since: 'Time in step',
-  title: 'Title',
-  status: 'Status',
-  project: 'Project',
-  milestone: 'Milestone',
-};
 const BETWEEN = 'between';
 
 /** A word, two days, or nothing. */
@@ -659,7 +656,7 @@ export function ViewForm({
       <Select
         label="Sort"
         value={state.sort}
-        options={{ '': 'Default', ...SORTS }}
+        options={{ '': 'Default', ...SORT_NAMES }}
         onChange={(sort) => {
           set({ sort });
         }}

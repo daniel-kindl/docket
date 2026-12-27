@@ -147,9 +147,9 @@ export function sortIn(search: string): Record<string, string> {
   );
 }
 
-const BOARD_FIELDS = ['priorities', 'categories', 'due', 'claim', 'group'];
+const BOARD_FIELDS = ['priorities', 'categories', 'due', 'claim', 'group', 'sort', 'descending'];
 
-/** The filter and the columns that the address of a board has, in one order. */
+/** The filter, the columns and the sort that the address of a board has, in one order. */
 export function boardIn(search: string): string {
   const params = new URLSearchParams(search);
   const own = BOARD_FIELDS.flatMap((name) => {

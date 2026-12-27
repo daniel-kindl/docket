@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState, type JSX } from 'react';
 import { queries, send } from './api.ts';
-import { CATEGORY_NAMES, CLAIM_NAMES, GROUP_NAMES, PRIORITY_NAMES } from './format.ts';
+import { CATEGORY_NAMES, CLAIM_NAMES, GROUP_NAMES, PRIORITY_NAMES, SORT_NAMES } from './format.ts';
 import { Field, FormEnd } from './parts.tsx';
 
 const DUE_NAMES = {
@@ -16,7 +16,7 @@ const DUE_NAMES = {
 
 /** The fields of the address. The first two take several values, with commas between them. */
 const LISTS = ['priorities', 'categories'] as const;
-type FilterField = (typeof LISTS)[number] | 'due' | 'claim' | 'group';
+type FilterField = (typeof LISTS)[number] | 'due' | 'claim' | 'group' | 'sort' | 'descending';
 
 function Choices({
   title,
@@ -76,7 +76,9 @@ function SaveForm({
 }): JSX.Element {
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (name: unknown) => {
-      const { group, ...filter } = Object.fromEntries(new URLSearchParams(address));
+      const { group, sort, descending, ...filter } = Object.fromEntries(
+        new URLSearchParams(address),
+      );
       const lists = LISTS.flatMap((field) => {
         const value = filter[field];
         return value === undefined ? [] : [[field, value.split(',')] as const];
@@ -86,6 +88,7 @@ function SaveForm({
         scope: project === undefined ? 'all' : { projects: [project] },
         layout: isList ? 'list' : 'board',
         group: group ?? null,
+        sort: sort === undefined ? null : { by: sort, descending: descending === 'true' },
         filter: { ...filter, ...Object.fromEntries(lists) },
       });
       return (answer as { view: number }).view;
@@ -138,6 +141,9 @@ export function FilterForm({
     value: params.get(field) ?? '',
     onChange: (value) => {
       const next = new URLSearchParams(draft);
+      if (field === 'sort' && value === '') {
+        next.delete('descending');
+      }
       if (value === '') {
         next.delete(field);
       } else {
@@ -172,6 +178,14 @@ export function FilterForm({
       <Choices title="Due" options={{ '': 'Any', ...DUE_NAMES }} {...choices('due')} />
       <Choices title="Claim" options={{ '': 'Any', ...CLAIM_NAMES }} {...choices('claim')} />
       <Choices title="Group by" options={GROUP_NAMES} {...choices('group')} />
+      <Choices title="Sort" options={{ '': 'Default', ...SORT_NAMES }} {...choices('sort')} />
+      {params.has('sort') && (
+        <Choices
+          title="Direction"
+          options={{ '': 'Ascending', true: 'Descending' }}
+          {...choices('descending')}
+        />
+      )}
       {error !== null && (
         <p className="danger" role="alert">
           {error.message}

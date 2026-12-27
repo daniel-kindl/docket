@@ -600,7 +600,9 @@ function BoardHead({
   const [path, navigate] = useLocation();
   const { data } = useQuery(queries.projects);
   const title = project?.name ?? (isList ? 'List' : 'Board');
-  const fields = new URLSearchParams(filter).size;
+  const params = new URLSearchParams(filter);
+  params.delete('descending');
+  const fields = params.size;
   return (
     <>
       <title>{`${title} · Docket`}</title>

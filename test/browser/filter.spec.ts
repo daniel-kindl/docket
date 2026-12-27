@@ -123,6 +123,33 @@ test('the keyboard groups the board, and a card still moves', async ({ page, doc
   expect((await owner.get('/api/tasks/HARB-3')).json()).toMatchObject({ priority: 'high' });
 });
 
+test('the owner sorts the list, and saves the sort too', async ({ page, docket, owner }) => {
+  await open(page, docket, '/projects/HARB/board?layout=list');
+  await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/, /Sweep the hall/]);
+  await button(page).click();
+  await expect(dialog(page).getByRole('group', { name: 'Direction' })).toHaveCount(0);
+  await choice(page, 'Sort', 'Title').check();
+  await choice(page, 'Direction', 'Descending').check();
+  await dialog(page).getByRole('button', { name: 'Show 3 tasks' }).click();
+  await expect(cards(page)).toHaveText([/Sweep the hall/, /Paint the pier/, /Mend the net/]);
+  await expect(button(page)).toHaveText('Filter1');
+  await button(page).click();
+  await dialog(page).getByRole('button', { name: 'Save as view' }).click();
+  await dialog(page).getByLabel('Name').fill('From Z');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'From Z' })).toBeVisible();
+  expect((await owner.get('/api/views/1')).json()).toMatchObject({
+    layout: 'list',
+    saved_sort: { by: 'title', descending: true },
+  });
+  // Without a sort, there is no direction.
+  await page.goto(`${docket.origin}/board?sort=title&descending=true`);
+  await button(page).click();
+  await choice(page, 'Sort', 'Default').check();
+  await dialog(page).getByRole('button', { name: 'Show 4 tasks' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+});
+
 test('the owner saves the filter as a view', async ({ page, docket, owner }) => {
   await open(page, docket, '/projects/HARB/board?priorities=urgent,high&group=priority');
   await button(page).click();

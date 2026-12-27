@@ -85,13 +85,19 @@ describe('the filter of a board', () => {
     }
   });
 
-  it.each(['priorities=highest', 'categories=waiting', 'due=soon', 'claim=me', 'group=due', 'x=1'])(
-    'refuses %s',
-    async (search) => {
-      expect((await owner.get(`/api/board?${search}`)).status).toBe(400);
-      expect((await owner.get(`/api/projects/HARB/board?${search}`)).status).toBe(400);
-    },
-  );
+  it.each([
+    'priorities=highest',
+    'categories=waiting',
+    'due=soon',
+    'claim=me',
+    'group=due',
+    'sort=color',
+    'descending=true',
+    'x=1',
+  ])('refuses %s', async (search) => {
+    expect((await owner.get(`/api/board?${search}`)).status).toBe(400);
+    expect((await owner.get(`/api/projects/HARB/board?${search}`)).status).toBe(400);
+  });
 });
 
 describe('the group of a board', () => {
@@ -116,5 +122,20 @@ describe('the group of a board', () => {
     const grouped = await board('group=label&priorities=high', 'HARB');
     expect(idsOf(grouped)).toEqual(['HARB-2', 'HARB-2']);
     expect(grouped.total).toBe(1);
+  });
+});
+
+describe('the sort of a board', () => {
+  it('is the order of the cards in each column', async () => {
+    await owner.task('HARB', 'Bay', '', { due: '2027-02-02' });
+    await owner.task('HARB', 'Anchor', '', { due: '2027-02-03' });
+    await owner.task('HARB', 'Cove', '', { priority: 'urgent' });
+    const order = async (search: string): Promise<string[]> =>
+      (await board(search, 'HARB')).columns.flatMap(({ cards }) => cards.map(({ id }) => id));
+    expect(await order('')).toEqual(['HARB-3', 'HARB-1', 'HARB-2']);
+    expect(await order('sort=title')).toEqual(['HARB-2', 'HARB-1', 'HARB-3']);
+    expect(await order('sort=title&descending=true')).toEqual(['HARB-3', 'HARB-1', 'HARB-2']);
+    expect(await order('sort=due')).toEqual(['HARB-1', 'HARB-2', 'HARB-3']);
+    expect(await order('sort=title&group=priority')).toEqual(['HARB-3', 'HARB-2', 'HARB-1']);
   });
 });
