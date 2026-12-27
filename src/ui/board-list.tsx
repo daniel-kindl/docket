@@ -54,9 +54,12 @@ export function BoardList({
   const ref = useRef<HTMLDivElement>(null);
   const { isFolded, toggle } = useFolding();
   const groups = inOrder(columns);
-  const ids = groups.flatMap((column) =>
-    isFolded(column) ? [] : column.cards.map(({ id }) => id),
-  );
+  // A task with several labels is in several groups.
+  const ids = [
+    ...new Set(
+      groups.flatMap((column) => (isFolded(column) ? [] : column.cards.map(({ id }) => id))),
+    ),
+  ];
   const { announced, picking, bar } = useSelection(ids, {
     className: 'selection below',
     onEmpty: (last) => {

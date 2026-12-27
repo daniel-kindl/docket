@@ -182,22 +182,26 @@ test('the dialog shows what the server refuses, and each part of a filter', asyn
   expect(edited['filter']).toEqual({ ...(saved['filter'] as object), text: 'quay' });
 });
 
-test('the button on a board opens the dialog with its scope', async ({ page, docket, owner }) => {
+test('a board is saved as a view with its scope', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/projects/HARB/board');
-  await main(page).getByRole('button', { name: 'New view' }).click();
-  const dialog = dialogOf(page, 'New view');
-  await expect(dialog.getByLabel('Layout')).toHaveValue('board');
-  await expect(dialog.getByRole('group', { name: 'Projects' }).getByLabel('Harbor')).toBeChecked();
-  await dialog.getByLabel('Name').fill('Harbor board');
-  await dialog.getByRole('button', { name: 'Create view' }).click();
-  await expect(page.getByRole('heading', { name: 'Harbor board' })).toBeVisible();
-  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
-
+  const dialog = dialogOf(page, 'Filter');
+  const save = async (name: string): Promise<void> => {
+    await main(page).getByRole('button', { name: 'Filter' }).click();
+    await dialog.getByRole('button', { name: 'Save as view' }).click();
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', { name: 'Create view' }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
+  };
+  await save('Harbor board');
   await page.goto(`${docket.origin}/board`);
-  await main(page).getByRole('button', { name: 'New view' }).click();
-  await expect(dialog.getByLabel('Scope')).toHaveValue('all');
-  await expect(dialog.getByLabel('Layout')).toHaveValue('board');
+  await save('Every board');
+  expect((await owner.get('/api/views/1')).json()).toMatchObject({
+    scope: { projects: ['HARB'] },
+    layout: 'board',
+  });
+  expect((await owner.get('/api/views/2')).json()).toMatchObject({ scope: 'all', layout: 'board' });
 });
 
 test('AC-035: a drag and the Move button work on a view board', async ({ page, docket, owner }) => {

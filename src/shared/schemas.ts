@@ -1124,6 +1124,18 @@ export const webInputs = {
   viewEdit: viewForm.refine((edit) => Object.values(edit).some((value) => value !== undefined), {
     error: 'must name at least one field',
   }),
+  /** What the owner filters a board by, its columns and its sort. The lists have commas. */
+  board: z
+    .strictObject({
+      priorities: z.preprocess(splitList, filter.shape.priorities),
+      categories: z.preprocess(splitList, filter.shape.categories),
+      due: z.enum([...DAY_WORDS, 'overdue', 'none']).optional(),
+      claim: filter.shape.claim,
+      group: z.enum(GROUPS).optional(),
+      ...sortFields,
+    })
+    .refine(hasSort, NO_SORT)
+    .transform(toSort),
   calendar: z.strictObject(calendarFields),
   /** A drag in the calendar. A completion and tracked time have no kind here: they never move. */
   calendarMove: z.discriminatedUnion('kind', [
@@ -1871,6 +1883,8 @@ export interface Board {
   project: { key: string; name: string; archived: boolean } | null;
   by: BoardBy;
   columns: BoardColumn[];
+  /** How many tasks it has. One can be in several columns. */
+  total: number;
 }
 
 /** A milestone that several tasks can all get. The number null takes it away. */

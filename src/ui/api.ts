@@ -147,6 +147,23 @@ export function sortIn(search: string): Record<string, string> {
   );
 }
 
+const BOARD_FIELDS = ['priorities', 'categories', 'due', 'claim', 'group', 'sort', 'descending'];
+
+/**
+ * The filter, the columns and the sort that the address of a board has: in one order, each list
+ * without spaces, and nothing for a sort that is ascending.
+ */
+export function boardIn(search: string): string {
+  const params = new URLSearchParams(search);
+  const own = BOARD_FIELDS.flatMap((name) => {
+    const values = (params.get(name) ?? '').split(',').map((value) => value.trim());
+    const value = values.filter((entry) => entry !== '').join(',');
+    const isDefault = value === '' || (name === 'descending' && value === 'false');
+    return isDefault ? [] : [[name, value]];
+  });
+  return new URLSearchParams(own).toString();
+}
+
 export const queries = {
   login: queryOptions({
     queryKey: ['login'],
@@ -197,16 +214,16 @@ export const queries = {
       queryFn: async () =>
         (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
     }),
-  board: (project: string | undefined) =>
+  board: (project: string | undefined, address = '') =>
     queryOptions({
-      queryKey: ['board', project ?? ''],
-      queryFn: async () =>
-        (await send(
-          'GET',
+      queryKey: ['board', project ?? '', address],
+      queryFn: async () => {
+        const path =
           project === undefined
             ? '/api/board'
-            : `/api/projects/${encodeURIComponent(project)}/board`,
-        )) as Board,
+            : `/api/projects/${encodeURIComponent(project)}/board`;
+        return (await send('GET', address === '' ? path : `${path}?${address}`)) as Board;
+      },
       // The times of the cards go on.
       refetchInterval: 60_000,
     }),

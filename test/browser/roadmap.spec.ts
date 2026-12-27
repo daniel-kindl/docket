@@ -470,7 +470,7 @@ test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent 
   await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await save(agent, 'ANCH', 'Chain', { horizon: 'now' });
   await open(page, docket, '/board');
-  await page.getByRole('main').getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'New view' }).click();
   const dialog = page.getByRole('dialog', { name: 'New view' });
   await dialog.getByLabel('Name').fill('Harbor plan');
   await dialog.getByLabel('Layout').selectOption({ label: 'Roadmap' });

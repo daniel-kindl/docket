@@ -620,7 +620,7 @@ test('AC-034: the form saves a view as a calendar', async ({ page, docket, owner
   await due(owner, 'Open', '2027-01-06');
   await due(owner, 'Other', '2027-01-06', 'ANCH');
   await open(page, docket, '/board');
-  await page.getByRole('main').getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'New view' }).click();
   const dialog = page.getByRole('dialog', { name: 'New view' });
   await dialog.getByLabel('Name').fill('Harbor days');
   await dialog.getByLabel('Layout').selectOption({ label: 'Calendar' });

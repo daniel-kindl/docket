@@ -19,6 +19,7 @@ const SHAPES = {
   ),
   check: <path d="M4.5 10.5l3.6 3.6L15.5 6" />,
   dump: <path d="M10 3a5 5 0 0 0-2.6 9.3V14h5.2v-1.7A5 5 0 0 0 10 3zM8 17h4" />,
+  filter: <path d="M3 5.5h14M6 10h8M8.5 14.5h3" />,
   inbox: <path d="M3 11l2.2-6.5h9.6L17 11v4.5H3zM3 11h4l1 2h4l1-2h4" />,
   key: (
     <>

@@ -161,3 +161,39 @@ export function formatSize(bytes: number): string {
   const [size, unit] = bytes < 999_950 ? [bytes / 1_000, 'kB'] : [bytes / 1_000_000, 'MB'];
   return `${Math.round(size * 10) / 10}\u00a0${unit}`;
 }
+
+/** What the columns of a board can be. Empty is by status or category. */
+export const GROUP_NAMES = {
+  '': 'Status',
+  priority: 'Priority',
+  label: 'Label',
+  milestone: 'Milestone',
+  project: 'Project',
+};
+
+export const CLAIM_NAMES = { none: 'No claim', held: 'Held', stale: 'Stale' };
+
+export const SORT_NAMES = {
+  priority: 'Priority',
+  due: 'Due date',
+  created: 'Created',
+  since: 'Time in step',
+  title: 'Title',
+  status: 'Status',
+  project: 'Project',
+  milestone: 'Milestone',
+};
+
+/** The words for a day, as a filter takes them. */
+export const DAYS = {
+  yesterday: 'Yesterday',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  last_week: 'Last week',
+  this_week: 'This week',
+  next_week: 'Next week',
+  last_month: 'Last month',
+  this_month: 'This month',
+  next_month: 'Next month',
+};
+export const DUE_WORDS = { overdue: 'Overdue', ...DAYS, none: 'No date' };

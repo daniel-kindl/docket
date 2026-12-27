@@ -46,7 +46,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
   );
 }
 
-const toBoard = (view: ViewData): Board => ({
+const toBoard = (view: ViewData): Omit<Board, 'total'> => ({
   project: null,
   ...(view.layout === 'board'
     ? { by: view.by, columns: view.columns }
