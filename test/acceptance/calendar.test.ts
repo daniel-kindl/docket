@@ -49,6 +49,7 @@ interface Day {
   date: string;
   entries: Entry[];
   time: { key: string; name: string; minutes: Minutes }[];
+  total: { agents: number; owner: number; waiting: number };
 }
 interface Calendar {
   today: string;
@@ -214,16 +215,31 @@ describe('AC-037: the days of the two layouts', () => {
       {
         kind: 'target',
         project: 'HARB',
+        color: 1,
         milestone: pier,
         name: 'Pier',
         state: 'reached',
         actions: ['move'],
       },
-      { kind: 'due', project: 'HARB', task: open, title: 'Open', actions: ['move'] },
-      { kind: 'due', project: 'HARB', task: handed, title: 'Handed over', actions: ['move'] },
+      { kind: 'due', project: 'HARB', color: 1, task: open, title: 'Open', actions: ['move'] },
+      {
+        kind: 'due',
+        project: 'HARB',
+        color: 1,
+        task: handed,
+        title: 'Handed over',
+        actions: ['move'],
+      },
     ]);
     expect(day(month, '2027-01-04').entries).toEqual([
-      { kind: 'completed', project: 'HARB', task: finished, title: 'Finished', actions: [] },
+      {
+        kind: 'completed',
+        project: 'HARB',
+        color: 1,
+        task: finished,
+        title: 'Finished',
+        actions: [],
+      },
     ]);
     const week = await calendar('?span=week&date=2027-01-04');
     expect(shown(week)).toEqual(shown(month));
@@ -424,6 +440,9 @@ describe('R-033: the tracked time of each day', () => {
       ['ANCH', { ...nothing, timer: 50 }],
       ['HARB', { ...nothing, working: 30, waiting: 50 }],
     ]);
+    // R-033: the total of the day keeps the three apart too.
+    expect(day(data, '2027-01-04').total).toEqual({ agents: 30, owner: 50, waiting: 50 });
+    expect(day(data, '2027-01-05').total).toEqual({ agents: 0, owner: 0, waiting: 0 });
     await expectAsTimePage('?span=week');
   });
 

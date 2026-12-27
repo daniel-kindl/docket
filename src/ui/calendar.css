@@ -295,6 +295,10 @@
 
 /* The days with something are one below the other, and the page scrolls. */
 @media (max-width: 800px) {
+  .chips.last {
+    margin-left: -4px;
+  }
+
   .period-links {
     order: 1;
     flex: 1 0 100%;
@@ -315,14 +319,14 @@
     overflow: hidden;
   }
 
+  .cal-week {
+    display: block;
+  }
+
   .cal-weekdays,
   .cal-day.outside,
   .cal-day.empty:not(.today) {
     display: none;
-  }
-
-  .cal-week {
-    display: block;
   }
 
   .cal-grid .cal-day {

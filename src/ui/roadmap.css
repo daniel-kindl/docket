@@ -7,8 +7,6 @@
   min-height: 0;
   margin: 0 16px 16px;
   overflow: auto;
-  /* A focused card is not under the names or the groups. */
-  scroll-padding: 64px calc(3 * var(--group)) 8px var(--names);
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--lift);
@@ -134,9 +132,11 @@
   position: sticky;
   left: var(--names);
   grid-area: 1 / 1;
-  align-self: start;
+  align-self: center;
   width: max-content;
-  padding: 16px;
+  margin-left: 8px;
+  padding: 4px 8px;
+  background: var(--panel);
 }
 
 .dated {
@@ -146,6 +146,11 @@
   gap: 4px 0;
   align-content: start;
   padding: 8px 0 16px;
+}
+
+/* A focused card scrolls out from under the names, the groups and the axis. */
+.dated :is(li, a, button) {
+  scroll-margin: 64px calc(3 * var(--group)) 8px var(--names);
 }
 
 .horizon {

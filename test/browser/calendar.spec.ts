@@ -48,7 +48,7 @@ const test = base.extend<Fixtures>({
 // The dates are days: the zone of the browser must not move them.
 test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 1280, height: 800 } });
 
-async function open(page: Page, docket: Docket, path = '/calendar'): Promise<void> {
+async function open(page: Page, docket: Docket, path = '/plan/calendar'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -71,6 +71,10 @@ const day = (page: Page, date: string): Locator =>
   calendar(page).getByRole('list', { name: date, exact: true });
 const time = (page: Page, date: string): Locator =>
   calendar(page).getByRole('list', { name: `Time on ${date}`, exact: true });
+/** Shows the projects of the time of a day. */
+async function openTime(page: Page, date: string): Promise<void> {
+  await calendar(page).getByLabel(`Time on ${date}:`).click();
+}
 const entry = (page: Page, link: string): Locator =>
   calendar(page)
     .getByRole('listitem')
@@ -132,9 +136,10 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   docket.advance(15);
   await owner.post('/api/tasks/HARB-1/stop-timer');
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Calendar' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/calendar`);
-  await expect(page.getByRole('heading', { name: 'Calendar', level: 1 })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
+  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
   await expect(title(page)).toHaveText('January 2027');
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
   await expect(day(page, '6 Jan 2027')).toContainText('Due');
@@ -143,16 +148,19 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await expect(day(page, '4 Jan 2027')).toContainText('Completed');
   await expect(day(page, '4 Jan 2027')).toContainText('HARB-2 Finished');
   await expect(day(page, '20 Jan 2027').getByRole('listitem')).toHaveCount(0);
+  await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('You 15\u00a0min');
+  await openTime(page, '4 Jan 2027');
   await expect(time(page, '4 Jan 2027')).toContainText('Harbor');
   await expect(time(page, '4 Jan 2027')).toContainText('Your timer 15 min');
 
   await page.getByRole('link', { name: 'Week', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/calendar?span=week`);
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar?span=week`);
   await expect(day(page, '10 Jan 2027')).toBeAttached();
   await expect(day(page, '13 Jan 2027')).toHaveCount(0);
+  await openTime(page, '4 Jan 2027');
   await expect(time(page, '4 Jan 2027')).toContainText('Your timer 15 min');
   await page.getByRole('link', { name: 'Next', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/calendar?span=week&date=2027-01-11`);
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar?span=week&date=2027-01-11`);
   await page.reload();
   await expect(day(page, '13 Jan 2027').getByRole('link', { name: 'Pier' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Week', exact: true })).toHaveAttribute(
@@ -162,9 +170,9 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await page.getByRole('link', { name: 'Previous', exact: true }).click();
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toHaveCount(1);
   await page.getByRole('link', { name: 'Today', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/calendar?span=week`);
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar?span=week`);
   await page.getByRole('link', { name: 'Month', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/calendar`);
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
 
   await day(page, '6 Jan 2027').getByRole('link', { name: 'HARB-1 Open' }).click();
   await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
@@ -233,7 +241,7 @@ test('AC-037: the keyboard moves both, and the moves survive a reload', async ({
   await expect(day(page, '21 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
 });
 
-test('AC-037: a phone moves both with taps, and only the calendar scrolls sideways', async ({
+test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async ({
   browser,
   docket,
   owner,
@@ -249,7 +257,8 @@ test('AC-037: a phone moves both with taps, and only the calendar scrolls sidewa
   const page = await context.newPage();
   await open(page, docket, '/');
   await page.getByRole('navigation').getByRole('button', { name: 'More' }).tap();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Calendar' }).tap();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Calendar' }).tap();
   for (const [name, to] of [
     ['HARB-1', '2027-01-15'],
     ['Pier', '2027-01-21'],
@@ -265,7 +274,10 @@ test('AC-037: a phone moves both with taps, and only the calendar scrolls sidewa
   await expect(day(page, '21 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
   expect(await overflow(page)).toEqual([0, 0]);
   const hidden = await calendar(page).evaluate((area) => area.scrollWidth - area.clientWidth);
-  expect(hidden).toBeGreaterThan(0);
+  expect(hidden).toBe(0);
+  // Only today and the days with something are there.
+  await expect(calendar(page).locator('[data-date="2027-01-04"]')).toBeVisible();
+  await expect(calendar(page).locator('[data-date="2027-01-06"]')).toBeHidden();
   await context.close();
 });
 
@@ -286,6 +298,7 @@ test('AC-037: a completed entry and tracked time cannot be dragged', async ({
   await drag(page, 'HARB-1 Finished', day(page, '14 Jan 2027'));
   await expect(day(page, '4 Jan 2027').getByRole('listitem')).toHaveCount(1);
   await expect(day(page, '14 Jan 2027').getByRole('listitem')).toHaveCount(0);
+  await openTime(page, '4 Jan 2027');
   const row = time(page, '4 Jan 2027').getByRole('listitem');
   await expect(row).toHaveCount(1);
   expect(await row.evaluate((item) => item.closest('[draggable="true"]'))).toBeNull();
@@ -474,7 +487,7 @@ test('a move waits for an earlier one, also after the page was left', async ({
   await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
   await expect.poll(() => sent).toHaveLength(1);
   await page.getByRole('link', { name: 'Roadmap', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Roadmap' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Roadmap' })).toBeVisible();
   await page.getByRole('link', { name: 'Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Move HARB-1' }).click();
   const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
@@ -567,13 +580,44 @@ test('today goes on while the page is open', async ({ page, docket, owner }) => 
   await expect(day(page, '5 Jan 2027')).toHaveAttribute('aria-current', 'date');
 });
 
+test('the old address of the calendar leads to the plan, with what it shows', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket, '/calendar?span=week&date=2027-02-15');
+  await expect(page).toHaveURL(`${docket.origin}/plan/calendar?span=week&date=2027-02-15`);
+  await expect(title(page)).toHaveText('15 – 21 Feb 2027');
+});
+
+test('the time of agents, of the owner and of waiting stay apart in a day', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'Ask first');
+  const other = await owner.task('HARB', 'Timed');
+  const { data } = await agent.use('start_task', { task: id });
+  docket.advance(70);
+  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  await open(page, docket);
+  const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
+  await expect(total).toHaveText('1\u00a0h 10\u00a0min');
+  await owner.post(`/api/tasks/${other}/start-timer`);
+  docket.advance(20);
+  await owner.post(`/api/tasks/${other}/stop-timer`);
+  await expect(total).toHaveText('1\u00a0h 10\u00a0minYou 20\u00a0min');
+  await total.press('Enter');
+  await expect(time(page, '4 Jan 2027')).toContainText('Waiting 20\u00a0min');
+});
+
 test('a date in the address that does not exist says so, and leads to today', async ({
   page,
   docket,
   owner,
 }) => {
   await owner.task('HARB', 'A task');
-  await open(page, docket, '/calendar?date=2027-02-30');
+  await open(page, docket, '/plan/calendar?date=2027-02-30');
   await expect(page.getByRole('alert')).toContainText('date');
   await page.getByRole('main').getByRole('link', { name: 'Today' }).click();
   await expect(title(page)).toHaveText('January 2027');
@@ -683,6 +727,7 @@ test('the time of projects with one name says which is which', async ({ page, do
     docket.advance(minutes);
   }
   await open(page, docket);
+  await openTime(page, '4 Jan 2027');
   const rows = time(page, '4 Jan 2027').getByRole('listitem');
   await expect(rows.filter({ hasText: /HARB/ })).toContainText('30\u00a0min');
   await expect(rows.filter({ hasText: /PORT/ })).toContainText('45\u00a0min');
@@ -690,12 +735,12 @@ test('the time of projects with one name says which is which', async ({ page, do
 
 test('the year before the year 1 has another name', async ({ page, docket, owner }) => {
   await due(owner, 'Open', '0000-01-06');
-  await open(page, docket, '/calendar?date=0000-01-01');
+  await open(page, docket, '/plan/calendar?date=0000-01-01');
   await expect(title(page)).toHaveText('January 1 BC');
   await expect(day(page, '6 Jan 1 BC').getByRole('listitem')).toHaveCount(1);
-  await page.goto(`${docket.origin}/calendar?date=0001-01-01`);
+  await page.goto(`${docket.origin}/plan/calendar?date=0001-01-01`);
   await expect(title(page)).toHaveText('January 1');
-  await page.goto(`${docket.origin}/calendar?span=week&date=0000-12-31`);
+  await page.goto(`${docket.origin}/plan/calendar?span=week&date=0000-12-31`);
   await expect(title(page)).toContainText('BC');
 });
 

@@ -1,6 +1,12 @@
 // The days of the calendar (SPEC.md, R-037): which ones a month or a week shows, and the due dates
 // and completions on them. The rules add the targets and the tracked time.
-import type { Calendar, CalendarDay, CalendarEntry, CalendarSpan, Period } from '../shared/schemas.ts';
+import type {
+  Calendar,
+  CalendarDay,
+  CalendarEntry,
+  CalendarSpan,
+  Period,
+} from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { listOrder, type Condition } from './find.ts';

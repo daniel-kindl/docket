@@ -12,6 +12,9 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/': { path: '/', mark: 'create_tasks.title' },
   '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.summary' },
   '/board': { path: '/board', mark: 'create_tasks.title' },
+  '/plan': { path: '/plan', mark: 'save_milestone.name' },
+  '/plan/calendar': { path: '/plan/calendar', mark: 'create_tasks.title' },
+  // The addresses of before, which lead to the two above.
   '/roadmap': { path: '/roadmap', mark: 'save_milestone.name' },
   '/calendar': { path: '/calendar', mark: 'create_tasks.title' },
   '/views/:number': { path: '/views/1', mark: 'save_view.name' },

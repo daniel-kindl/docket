@@ -61,14 +61,7 @@ import {
   type Cards,
   type Place,
 } from './board.ts';
-import {
-  gridOf,
-  readCompleted,
-  readDue,
-  recordedDays,
-  totalOf,
-  type Placed,
-} from './calendar.ts';
+import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } from './calendar.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
