@@ -1423,6 +1423,18 @@ th {
     color: var(--accent);
   }
 
+  /* The current page does not depend on its color. */
+  nav > a[aria-current]::before {
+    position: absolute;
+    top: -4px;
+    left: calc(50% - 14px);
+    width: 28px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: currentcolor;
+    content: '';
+  }
+
   nav > a > .glyph,
   nav > button > .glyph {
     width: 23px;

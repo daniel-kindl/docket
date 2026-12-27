@@ -271,7 +271,7 @@ test('the board of a project takes new tasks and links to the project', async ({
   await open(page, docket, '/projects/HARB');
   await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task', exact: true }).click();
   const title = 'Zed <img src=x onerror=alert(1)> **bold**';
   await page.getByRole('dialog').getByLabel('Title').fill(title);
   await page.keyboard.press('Enter');
@@ -300,6 +300,7 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   await nav.getByRole('link', { name: 'Harbor' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
   await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAccessibleDescription('0 open');
   for (const name of ['Projects', 'Time', 'Keys']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }

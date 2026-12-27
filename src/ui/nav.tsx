@@ -36,11 +36,14 @@ function NavLink({
   href,
   icon,
   isCurrent,
+  describedBy,
   onClick,
   children,
 }: {
   href: string;
   icon?: IconName;
+  /** The element that says more than the name. */
+  describedBy?: string;
   isCurrent?: boolean;
   onClick?: (() => void) | undefined;
   children: ReactNode;
@@ -50,6 +53,7 @@ function NavLink({
     <Link
       href={href}
       aria-current={(isCurrent ?? path === href) ? 'page' : undefined}
+      aria-describedby={describedBy}
       onClick={() => {
         onClick?.();
       }}
@@ -87,11 +91,19 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
           {list.projects
             .filter((project) => project.workspace === workspace)
             .map((project) => (
-              <NavLink key={project.key} href={`/projects/${project.key}/board`} onClick={onClick}>
+              <NavLink
+                key={project.key}
+                href={`/projects/${project.key}/board`}
+                describedBy={`open-${project.key}`}
+                onClick={onClick}
+              >
                 <span className="dot" data-color={project.color} />
                 <span className="name">{project.name}</span>
                 <span className="amount" aria-hidden="true">
                   {project.open_tasks}
+                </span>
+                <span id={`open-${project.key}`} hidden>
+                  {project.open_tasks} open
                 </span>
               </NavLink>
             ))}

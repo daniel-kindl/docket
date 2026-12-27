@@ -27,7 +27,6 @@ const SHAPES = {
   ),
   list: <path d="M3 5.5h14M3 10h14M3 14.5h14" />,
   logout: <path d="M8 4H4.5v12H8M8 10h8.5M13.5 7l3 3-3 3" />,
-  projects: <path d="M3 5h5l1.5 2H17v8.5H3z" />,
   roadmap: <path d="M3 5h8M6 10h9M9 15h8" />,
   search: (
     <>
