@@ -17,24 +17,14 @@ import {
   actorName,
   CATEGORY_NAMES,
   CLAIM_NAMES,
+  DAYS,
+  DUE_WORDS,
   GROUP_NAMES,
   PRIORITY_NAMES,
   SORT_NAMES,
 } from './format.ts';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
-const DAYS = {
-  yesterday: 'Yesterday',
-  today: 'Today',
-  tomorrow: 'Tomorrow',
-  last_week: 'Last week',
-  this_week: 'This week',
-  next_week: 'Next week',
-  last_month: 'Last month',
-  this_month: 'This month',
-  next_month: 'Next month',
-};
-const DUE_WORDS = { overdue: 'Overdue', none: 'No date', ...DAYS };
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
 const BETWEEN = 'between';
 

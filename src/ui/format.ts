@@ -183,3 +183,17 @@ export const SORT_NAMES = {
   project: 'Project',
   milestone: 'Milestone',
 };
+
+/** The words for a day, as a filter takes them. */
+export const DAYS = {
+  yesterday: 'Yesterday',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  last_week: 'Last week',
+  this_week: 'This week',
+  next_week: 'Next week',
+  last_month: 'Last month',
+  this_month: 'This month',
+  next_month: 'Next month',
+};
+export const DUE_WORDS = { overdue: 'Overdue', ...DAYS, none: 'No date' };

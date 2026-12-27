@@ -171,6 +171,51 @@ test('the owner saves the filter as a view', async ({ page, docket, owner }) => 
   });
 });
 
+test('the button waits for the number of the new choices', async ({ page, docket, owner }) => {
+  expect(owner).toBeDefined();
+  await open(page, docket);
+  await button(page).click();
+  await expect(dialog(page).getByRole('button', { name: 'Show 4 tasks' })).toBeEnabled();
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/api/board?*', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await choice(page, 'Priority', 'Urgent').check();
+  await expect(dialog(page).getByRole('button', { name: 'Show tasks' })).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+  answer.resolve(undefined);
+  const show = dialog(page).getByRole('button', { name: 'Show 1 task', exact: true });
+  await show.click();
+  await expect(page).toHaveURL(`${docket.origin}/board?priorities=urgent`);
+});
+
+test('an address that the owner wrote opens in the dialog and is saved', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'Fix the rope', '', { priority: 'urgent', due: '2027-01-05' });
+  const address = 'priorities=high,%20urgent,&due=tomorrow&sort=title&descending=false';
+  await open(page, docket, `/board?${address}`);
+  await expect(cards(page)).toHaveText([/Fix the rope/]);
+  await button(page).click();
+  await expect(choice(page, 'Priority', 'High')).toBeChecked();
+  await expect(choice(page, 'Priority', 'Urgent')).toBeChecked();
+  await expect(choice(page, 'Due', 'Tomorrow')).toBeChecked();
+  await expect(choice(page, 'Sort', 'Title')).toBeChecked();
+  await expect(choice(page, 'Direction', 'Ascending')).toBeChecked();
+  await dialog(page).getByRole('button', { name: 'Save as view' }).click();
+  await dialog(page).getByLabel('Name').fill('Tomorrow');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/views/1`);
+  expect((await owner.get('/api/views/1')).json()).toMatchObject({
+    filter: { priorities: ['high', 'urgent'], due: 'tomorrow' },
+    saved_sort: { by: 'title', descending: false },
+  });
+});
+
 test('a task with two labels is one selected task in the list', async ({ page, docket, owner }) => {
   await owner.send('PATCH', '/api/tasks/HARB-1', { changes: { labels: ['map', 'night'] } });
   await open(page, docket, '/board?layout=list&group=label&priorities=urgent');

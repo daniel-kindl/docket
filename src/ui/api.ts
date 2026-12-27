@@ -149,12 +149,17 @@ export function sortIn(search: string): Record<string, string> {
 
 const BOARD_FIELDS = ['priorities', 'categories', 'due', 'claim', 'group', 'sort', 'descending'];
 
-/** The filter, the columns and the sort that the address of a board has, in one order. */
+/**
+ * The filter, the columns and the sort that the address of a board has: in one order, each list
+ * without spaces, and nothing for a sort that is ascending.
+ */
 export function boardIn(search: string): string {
   const params = new URLSearchParams(search);
   const own = BOARD_FIELDS.flatMap((name) => {
-    const value = params.get(name) ?? '';
-    return value === '' ? [] : [[name, value]];
+    const values = (params.get(name) ?? '').split(',').map((value) => value.trim());
+    const value = values.filter((entry) => entry !== '').join(',');
+    const isDefault = value === '' || (name === 'descending' && value === 'false');
+    return isDefault ? [] : [[name, value]];
   });
   return new URLSearchParams(own).toString();
 }

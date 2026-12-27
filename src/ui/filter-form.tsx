@@ -3,16 +3,18 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState, type JSX } from 'react';
 import { queries, send } from './api.ts';
-import { CATEGORY_NAMES, CLAIM_NAMES, GROUP_NAMES, PRIORITY_NAMES, SORT_NAMES } from './format.ts';
+import {
+  CATEGORY_NAMES,
+  CLAIM_NAMES,
+  DUE_WORDS,
+  GROUP_NAMES,
+  PRIORITY_NAMES,
+  SORT_NAMES,
+} from './format.ts';
 import { Field, FormEnd } from './parts.tsx';
 
-const DUE_NAMES = {
-  overdue: 'Overdue',
-  today: 'Today',
-  this_week: 'This week',
-  next_week: 'Next week',
-  none: 'No date',
-};
+/** The other words are shown when the address has one. */
+const DUE_CHOICES: string[] = ['overdue', 'today', 'this_week', 'next_week', 'none'];
 
 /** The fields of the address. The first two take several values, with commas between them. */
 const LISTS = ['priorities', 'categories'] as const;
@@ -132,7 +134,7 @@ export function FilterForm({
 }): JSX.Element {
   const [draft, setDraft] = useState(address);
   const [isSaving, setIsSaving] = useState(false);
-  const { data, error } = useQuery({
+  const { data, error, isPlaceholderData } = useQuery({
     ...queries.board(project, draft),
     placeholderData: keepPreviousData,
   });
@@ -165,7 +167,12 @@ export function FilterForm({
       />
     );
   }
-  const total = data?.total;
+  // The number of the choices before says nothing about the ones of now.
+  const total = isPlaceholderData ? undefined : data?.total;
+  const due = params.get('due');
+  const dueWords = Object.fromEntries(
+    Object.entries(DUE_WORDS).filter(([word]) => DUE_CHOICES.includes(word) || word === due),
+  );
   return (
     <form
       onSubmit={(event) => {
@@ -175,7 +182,7 @@ export function FilterForm({
     >
       <Choices title="Priority" options={PRIORITY_NAMES} isSeveral {...choices('priorities')} />
       <Choices title="Status" options={CATEGORY_NAMES} isSeveral {...choices('categories')} />
-      <Choices title="Due" options={{ '': 'Any', ...DUE_NAMES }} {...choices('due')} />
+      <Choices title="Due" options={{ '': 'Any', ...dueWords }} {...choices('due')} />
       <Choices title="Claim" options={{ '': 'Any', ...CLAIM_NAMES }} {...choices('claim')} />
       <Choices title="Group by" options={GROUP_NAMES} {...choices('group')} />
       <Choices title="Sort" options={{ '': 'Default', ...SORT_NAMES }} {...choices('sort')} />
@@ -192,7 +199,7 @@ export function FilterForm({
         </p>
       )}
       <div className="buttons filter-end">
-        <button type="submit" className="button main">
+        <button type="submit" className="button main" disabled={isPlaceholderData}>
           {total === undefined ? 'Show tasks' : `Show ${total} ${total === 1 ? 'task' : 'tasks'}`}
         </button>
         <button type="button" className="button" onClick={close}>
