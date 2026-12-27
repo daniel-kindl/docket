@@ -729,8 +729,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
   app.post('/api/tasks/:id/column', async (c) => {
-    const { column, comment } = await readBody(c, webInputs.column);
-    rules.moveToColumn(c.req.param('id'), column, comment);
+    const { column, comment, from } = await readBody(c, webInputs.column);
+    rules.moveToColumn(c.req.param('id'), column, comment, from);
     ok('move_task', c.req.param('id'));
     return c.json({});
   });

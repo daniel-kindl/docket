@@ -1697,7 +1697,7 @@ export class Rules {
    * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
    * changes, which is no move.
    */
-  moveToColumn(id: string, column: Place['column'], comment?: string): void {
+  moveToColumn(id: string, column: Place['column'], comment?: string, left?: typeof WAITING): void {
     this.change((at) => {
       const row = this.findRow(id);
       const from = row.category;
@@ -1714,6 +1714,10 @@ export class Rules {
         return;
       }
       const to = this.categoryAt(row, column);
+      if (left === WAITING && to === from && row.question !== null) {
+        const problem = `${id} stays in Needs you until you answer its question.`;
+        throw refuse('not_allowed', problem);
+      }
       if (entersDone(from, to)) {
         const problem = `${id} cannot be moved to Done. Only the hand-over of an agent leads there.`;
         throw refuse('not_allowed', problem);

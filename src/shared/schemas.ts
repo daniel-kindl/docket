@@ -1242,8 +1242,12 @@ export const webInputs = {
   period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
   project_filter: projectKey.optional(),
   move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
-  /** A category, the number of a status, or the column that only agents fill, to refuse it. */
+  /**
+   * A category, the number of a status, or the column that only agents fill, to refuse it. A drag
+   * from that column says so, because a task leaves it only for another category.
+   */
   column: z.strictObject({
+    from: z.literal(WAITING).optional(),
     column: z.union([category, statusNumber, z.literal(WAITING)]),
     comment: reply.optional(),
   }),

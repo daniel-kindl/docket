@@ -9,7 +9,14 @@ import {
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { use, useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { Board, BoardBy, BoardCard, BoardColumn, ColumnId } from '../../shared/schemas.ts';
+import {
+  WAITING,
+  type Board,
+  type BoardBy,
+  type BoardCard,
+  type BoardColumn,
+  type ColumnId,
+} from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, CardMarks, CategoryIcon, inOrder, useFolding } from '../columns.tsx';
@@ -368,7 +375,8 @@ export function BoardView({
       const task = `/api/tasks/${encodeURIComponent(id)}`;
       const { by, from, to, comment } = move;
       if (by === 'status' || by === 'category') {
-        return send('POST', `${task}/column`, { column: to, comment });
+        const left = from === WAITING ? { from } : {};
+        return send('POST', `${task}/column`, { column: to, comment, ...left });
       }
       const body = by === 'label' ? { group: by, from, to } : { group: by, to };
       return send('POST', `${task}/group`, body);

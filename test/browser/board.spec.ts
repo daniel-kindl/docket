@@ -497,6 +497,11 @@ test('the column Needs you has the questions and the Done tasks', async ({
   await expect(page.getByRole('alert')).toContainText('Only an agent');
   await expect(card(page, 'Ready', later)).toBeVisible();
 
+  // Its question holds the task, also when its category is Ready.
+  await card(page, 'Needs you', asked).dragTo(column(page, 'Ready'));
+  await expect(page.getByRole('alert')).toContainText('answer its question');
+  await expect(card(page, 'Needs you', asked)).toBeVisible();
+
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'The new one' });
   await expect(card(page, 'Ready', asked)).toBeVisible();
   await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 1');
