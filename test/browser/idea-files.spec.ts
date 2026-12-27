@@ -302,7 +302,7 @@ test('the page of an item shows its files, takes more and deletes them', async (
   await expect(others(page)).toHaveCount(2);
 });
 
-test('the menu of an item asks for files, and a paste beside the list adds none', async ({
+test('the menu of an item asks for files, and a paste beside the list starts another', async ({
   page,
   docket,
   owner,
@@ -311,8 +311,14 @@ test('the menu of an item asks for files, and a paste beside the list adds none'
   await open(page, docket);
   await expect(rows(page).locator('img')).toHaveAttribute('src', '/api/ideas/files/1/preview');
   await expect(images(page)).toHaveCount(1);
-  // The owner did not open this item, so the paste could be meant for a new one.
-  expect(await give(page.locator('body'), 'paste', [paper('pasted.pdf')])).toBe(false);
+  // The owner did not open this item, so what they paste or drop is a new one.
+  for (const event of ['paste', 'drop'] as const) {
+    expect(await give(page.locator('body'), event, [paper('given.pdf')])).toBe(true);
+    await expect(chosen(page)).toContainText('given.pdf');
+    await addDialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(addDialog(page)).toBeHidden();
+  }
+  await expect(others(page)).toHaveCount(0);
   const asked = page.waitForEvent('filechooser');
   await main(page).getByRole('button', { name: 'More actions' }).click();
   await main(page).getByRole('button', { name: 'Add files' }).click();
