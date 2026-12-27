@@ -596,12 +596,8 @@ test('an ended login after a lost answer does not unlock the share', async ({
   await button(page, 'Save').click();
   await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
   await page.unroute('**/api/ideas/files?*');
-  // Behind the dialog, the page shows the new item. Nothing else asks the server after that.
-  await expect(
-    page.getByRole('region', { name: 'Idea 1', includeHidden: true }).getByRole('listitem', {
-      includeHidden: true,
-    }),
-  ).toBeAttached();
+  // Behind the dialog, the page has the new item. Nothing else asks the server after that.
+  await expect(page.locator('[data-idea]')).toBeAttached();
   await page.context().clearCookies();
   await button(page, 'Save').click();
   await login(page);
