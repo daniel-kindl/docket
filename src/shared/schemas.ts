@@ -1504,7 +1504,7 @@ export interface TimeReport extends Period {
 }
 
 /** The time of the agents and the timer in a part of a period. */
-export interface TimeBar extends Period {
+interface TimeBar extends Period {
   minutes: TimeMinutes;
 }
 

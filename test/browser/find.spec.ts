@@ -188,7 +188,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await expect(group('Milestones').locator('mark')).toHaveText(['Přístav']);
   await expect(group('Dump').locator('mark')).toHaveText(['pristav']);
   await group('Milestones').getByRole('option').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-1`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-1`);
   await expect(dialog(page)).toHaveCount(0);
 
   await button.click();

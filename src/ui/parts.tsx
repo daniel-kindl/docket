@@ -562,20 +562,6 @@ export function TaskRowContent({
   );
 }
 
-export function TaskList({ tasks }: { tasks: TaskRow[] }): JSX.Element {
-  return (
-    <ul className="rows">
-      {tasks.map((task) => (
-        <li key={task.id}>
-          <Link href={`/tasks/${task.id}`} className="row">
-            <TaskRowContent task={task} />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** How many tasks a long list shows at first, and adds on request. */
 export const FIRST_TASKS = 50;
 

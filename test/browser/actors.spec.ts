@@ -39,8 +39,9 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
 const PAGES: Record<string, number> = {
   // Workspaces.
   '/projects': 1,
-  // Statuses, milestones.
-  '/projects/HARB': 2,
+  '/projects/HARB/milestones': 1,
+  // Statuses.
+  '/projects/HARB/settings': 1,
   // Comments, images.
   '/tasks/HARB-1': 2,
   '/dump': 1,
@@ -122,7 +123,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     ).toHaveCount(0);
     // The three tasks and the three projects of makeThings.
     for (const [index, maker] of NAMES.entries()) {
-      for (const path of [`/tasks/HARB-${index + 1}`, `/projects/${KEYS[maker]}`]) {
+      for (const path of [`/tasks/HARB-${index + 1}`, `/projects/${KEYS[maker]}/settings`]) {
         await page.goto(docket.origin + path);
         await expect(page.getByRole('heading', { level: 1 })).toContainText(`by ${maker}`);
         const fact = page.getByRole('complementary', { name: 'Facts' }).locator('dl > div');

@@ -61,17 +61,18 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit HARB' });
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
+  const edit = page.getByRole('form', { name: 'Project' });
   await edit.getByLabel('Name').fill('Harbour');
   await edit.getByLabel('Repository').fill('https://github.com/octo/harbor');
   await edit.getByLabel('Description').fill('**Tides** first.');
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'github.com/octo/harbor' })).toBeVisible();
-  await expect(page.locator('.prose strong')).toHaveText('Tides');
+  await expect(edit.getByRole('status')).toHaveText('Saved');
+  await expect(edit.getByLabel('Description')).toHaveValue('**Tides** first.');
 
-  const allows = page.getByRole('checkbox', { name: 'Agents complete tasks' });
+  const allows = page.getByRole('switch', { name: 'Agents complete tasks' });
   await allows.click();
   await expect(allows).toBeChecked();
   await page.reload();
@@ -83,6 +84,7 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   const archived = page.getByRole('list', { name: 'Archived' });
   await expect(archived.getByRole('link', { name: /Harbour/ })).toBeVisible();
   await archived.getByRole('link', { name: /Harbour/ }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
 
@@ -91,14 +93,19 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   const deleted = page.getByRole('list', { name: 'Deleted' });
   await expect(deleted.getByRole('listitem')).toContainText('Project');
 
-  await page.getByRole('button', { name: 'Edit Port' }).click();
+  const act = async (name: string, entry: string): Promise<void> => {
+    await page.getByRole('button', { name: `Actions of ${name}` }).click();
+    await page.getByRole('button', { name: entry, exact: true }).click();
+  };
+  await act('Port', 'Edit');
   await page.getByRole('dialog').getByLabel('Name').fill('Ports');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await page.getByRole('button', { name: 'Archive Ports' }).click();
+  await act('Ports', 'Archive');
   await expect(archived.getByRole('listitem')).toContainText('Ports');
   await page.getByRole('button', { name: 'Restore Ports' }).click();
   await expect(page.getByRole('heading', { name: 'Ports' })).toBeVisible();
-  await press(page, 'Delete Ports', 'Delete workspace');
+  await act('Ports', 'Delete');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Ports' })).toHaveCount(0);
   await expect(deleted.getByRole('listitem')).toHaveCount(2);
 });
@@ -227,7 +234,13 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
   await page.setViewportSize({ width: 360, height: 740 });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const path of ['/projects', '/projects/HARB', `/waiting/${id}`]) {
+    for (const path of [
+      '/projects',
+      '/projects/HARB',
+      '/projects/HARB/milestones',
+      '/projects/HARB/settings',
+      `/waiting/${id}`,
+    ]) {
       await page.goto(docket.origin + path);
       await expect(page.locator('main h1').first()).toBeVisible();
       await expect(
@@ -241,11 +254,16 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
       expect(overflow, path).toEqual([0, 0]);
       expect((await new AxeBuilder({ page }).analyze()).violations, path).toEqual([]);
     }
-    await page.goto(`${docket.origin}/projects/HARB`);
+    await page.goto(`${docket.origin}/projects/HARB/settings`);
     const address = page.getByRole('link', { name: /^github\.com/ });
     expect((await address.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await page.goto(`${docket.origin}/projects`);
-    for (const name of ['New workspace', `Edit ${workspace}`, `Delete ${workspace}`]) {
+    for (const name of ['New workspace', 'Edit', 'Delete']) {
+      if (name !== 'New workspace') {
+        const menu = page.getByRole('button', { name: `Actions of ${workspace}` });
+        expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await menu.click();
+      }
       const button = page.getByRole('button', { name, exact: true });
       expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await button.click();

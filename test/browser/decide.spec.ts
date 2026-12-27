@@ -125,7 +125,9 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   const done = await handOver(owner, agent, 'Done');
   await login(page, docket);
   await page.goto(`${docket.origin}/projects/HARB`);
-  await expect(page.getByRole('link', { name: /Failed/ })).toContainText('Needs you');
+  await expect(page.locator('main [data-task]').filter({ hasText: 'Failed' })).toContainText(
+    'Needs you',
+  );
   await page.goto(`${docket.origin}/tasks/${failed}`);
   const question = page.getByRole('region', { name: 'Question' });
   await expect(question).toContainText('Finding 3');
