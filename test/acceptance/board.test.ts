@@ -13,11 +13,13 @@ const CATEGORIES = [
   'cancelled',
 ] as const;
 type Category = (typeof CATEGORIES)[number];
-const NAMES = ['Backlog', 'Ready', 'Active', 'Review', 'Done', 'Completed', 'Cancelled'];
+/** The Done tasks and those with a question have a column together. */
+const COLUMNS = CATEGORIES.map((category) => (category === 'done' ? 'waiting' : category));
+const NAMES = ['Backlog', 'Ready', 'Active', 'Review', 'Needs you', 'Completed', 'Cancelled'];
 const BOARDS = ['all projects', 'one project'] as const;
 
 /** A column is a category on the board of all projects, and a status on the board of one. */
-type ColumnId = Category | number;
+type ColumnId = Category | 'waiting' | number;
 
 interface Card {
   id: string;
@@ -30,13 +32,18 @@ interface Card {
   blocked: boolean;
   needs_you: boolean;
   waiting: boolean;
+  color: number;
+  milestone: string | null;
+  checked: { done: number; total: number } | null;
+  status: { name: string; category: Category } | null;
   moves: { column: ColumnId; comment: boolean }[];
 }
 
 interface Column {
   column: ColumnId;
   name: string;
-  category: Category;
+  category: Category | null;
+  waits: boolean;
   total: number;
   cards: Card[];
 }
@@ -167,9 +174,12 @@ describe('R-035: the columns of a board', () => {
     const second = await owner.task('LANT', 'Sound');
     const { project, columns } = await board();
     expect(project).toBeNull();
-    expect(columns.map(({ column }) => column)).toEqual([...CATEGORIES]);
+    expect(columns.map(({ column }) => column)).toEqual(COLUMNS);
     expect(columns.map(({ name }) => name)).toEqual(NAMES);
-    expect(columns.map(({ category }) => category)).toEqual([...CATEGORIES]);
+    expect(columns.map(({ category }) => category)).toEqual(
+      CATEGORIES.map((category) => (category === 'done' ? null : category)),
+    );
+    expect(columns.filter(({ waits }) => waits).map(({ name }) => name)).toEqual(['Needs you']);
     expect(columns.map(({ total }) => total)).toEqual([0, 2, 0, 0, 0, 0, 0]);
     expect(await ids('Ready')).toEqual([first, second]);
   });
@@ -189,7 +199,7 @@ describe('R-035: the columns of a board', () => {
       'Active',
       'Review',
       'Playtest',
-      'Done',
+      'Needs you',
       'Completed',
       'Cancelled',
     ]);
@@ -199,7 +209,9 @@ describe('R-035: the columns of a board', () => {
       total: 0,
       cards: [],
     });
-    expect(columns.every(({ column }) => typeof column === 'number')).toBe(true);
+    expect(columns.filter(({ column }) => typeof column !== 'number')).toMatchObject([
+      { column: 'waiting', category: null, waits: true, total: 0 },
+    ]);
     expect(columns.flatMap(({ cards }) => cards)).toEqual([]);
   });
 
@@ -279,6 +291,124 @@ describe('what a card has', () => {
   });
 });
 
+describe('the project and the work of a card', () => {
+  it('has the color of the project, the milestone and the checklist', async () => {
+    await owner.project('Lantern', 'LANT');
+    const made = await owner.post('/api/projects/LANT/milestones', {
+      name: 'Launch',
+      target: '2027-02-01',
+    });
+    expect(made.status, made.text).toBe(201);
+    const { milestone } = made.json() as { milestone: number };
+    const id = await owner.task('LANT', 'A task');
+    const checklist = ['One', 'Two', 'Three'].map((text) => ({ text }));
+    const edited = await owner.send('PATCH', `/api/tasks/${id}`, {
+      version: 1,
+      changes: { milestone, checklist },
+    });
+    expect(edited.status, edited.text).toBe(200);
+    const plain = await owner.task('HARB', 'Plain');
+    const claim = await claimed(id);
+    expect(code(await claude.use('log_progress', { claim_id: claim, tick: [1, 3] }))).toBe('ok');
+    const { projects } = (await read('/api/projects')) as {
+      projects: { key: string; color: number }[];
+    };
+    const colorOf = (key: string): number | undefined =>
+      projects.find((project) => project.key === key)?.color;
+    expect(colorOf('LANT')).not.toBe(colorOf('HARB'));
+    for (const whole of [true, false]) {
+      expect(await cardOf(id, whole ? undefined : 'LANT')).toMatchObject({
+        color: colorOf('LANT'),
+        milestone: 'Launch',
+        checked: { done: 2, total: 3 },
+      });
+      expect(await cardOf(plain, whole ? undefined : 'HARB')).toMatchObject({
+        color: colorOf('HARB'),
+        milestone: null,
+        checked: null,
+      });
+    }
+  });
+});
+
+describe('the column Needs you', () => {
+  /** Two questions, one from Active and one from Review, and a Done task, in this order. */
+  async function waiting(): Promise<[string, string, string]> {
+    const first = await taskIn('active');
+    await claude.use('ask_owner', { claim_id: first.claim, question: 'Which map?' });
+    docket.advance(1);
+    const done = await taskIn('done');
+    docket.advance(1);
+    const second = await taskIn('review');
+    await claude.use('ask_owner', { claim_id: second.claim, question: 'Which color?' });
+    return [first.id, done.id, second.id];
+  }
+
+  it('has the Done tasks and those with a question, the longest wait first', async () => {
+    const waits = await waiting();
+    const ready = await owner.task('HARB', 'Ready one');
+    for (const key of [undefined, 'HARB']) {
+      expect(await ids('Needs you', key)).toEqual(waits);
+      expect((await columnNamed('Needs you', key)).total).toBe(3);
+      expect(await ids('Ready', key)).toEqual([ready]);
+      expect((await columnNamed('Ready', key)).total).toBe(1);
+      const cards = (await board(key)).columns.flatMap((column) => column.cards);
+      expect(cards.every(({ status }) => status === null)).toBe(true);
+    }
+  });
+
+  it('gives a task back to its column when the question is answered', async () => {
+    const [first] = await waiting();
+    await ok(`/api/tasks/${first}/answer`, { question: 1, text: 'The new one' });
+    expect(await ids('Ready')).toEqual([first]);
+    expect(await ids('Needs you')).not.toContain(first);
+  });
+
+  it('names the status of a card when its category has several', async () => {
+    await addStatus('ready', 'Later');
+    const [first, done] = await waiting();
+    expect((await cardOf(first, 'HARB')).status).toEqual({ name: 'Ready', category: 'ready' });
+    expect((await cardOf(done, 'HARB')).status).toBeNull();
+    expect((await cardOf(first)).status).toBeNull();
+  });
+
+  it('offers the other categories for a task with a question', async () => {
+    const [first] = await waiting();
+    expect((await cardOf(first)).moves).toEqual(
+      ['backlog', 'active', 'review', 'completed', 'cancelled'].map((column) => ({
+        column,
+        comment: false,
+      })),
+    );
+  });
+
+  it('takes no other task, and keeps the ones that wait already', async () => {
+    const [first, done] = await waiting();
+    const ready = await owner.task('HARB', 'Ready one');
+    const before = await task(ready);
+    const [status, text] = await move(ready, 'waiting');
+    expect(status, text).toBe(403);
+    expect(text).toContain('Needs you');
+    expect(await task(ready)).toEqual(before);
+    for (const id of [first, done]) {
+      const old = await task(id);
+      await moved(id, 'waiting');
+      expect(await task(id)).toEqual(old);
+      expect((await move(id, 'waiting', 'Why'))[0]).toBe(400);
+    }
+    expect((await move('HARB-99', 'waiting'))[0]).toBe(404);
+  });
+
+  it('is not a target for several tasks at once', async () => {
+    const [first] = await waiting();
+    const { status } = await owner.post('/api/tasks/changes', {
+      tasks: [first],
+      changes: { column: 'waiting' },
+    });
+    expect(status).toBe(400);
+  });
+});
+
 describe('the order of the cards', () => {
   it('is the work order in Backlog and Ready, with returned tasks first', async () => {
     const low = await owner.task('HARB', 'Low', '', { priority: 'low' });
@@ -302,7 +432,7 @@ describe('the order of the cards', () => {
     expect(await ids('Backlog')).toEqual([high, normal, low]);
   });
 
-  it('has the longest in the step first in Active and Review, and the oldest first in Done', async () => {
+  it('has the longest in the step first in Active and Review, and the oldest first in Needs you', async () => {
     const tasks: string[] = [];
     for (const title of ['One', 'Two', 'Three']) {
       tasks.push(await owner.task('HARB', title));
@@ -324,7 +454,7 @@ describe('the order of the cards', () => {
       await approve(claude, id);
       expect(code(await finish(claude, claims.get(id) ?? ''))).toBe('ok');
     }
-    expect(await ids('Done')).toEqual([one, two, three]);
+    expect(await ids('Needs you')).toEqual([one, two, three]);
   });
 
   it('has the newest first in Completed and Cancelled, at most 100, and counts all', async () => {
@@ -372,7 +502,9 @@ describe.each(BOARDS)('R-004 and Table 2 on the board of %s', (kind) => {
     const key = kind === 'one project' ? 'HARB' : undefined;
     const columns = (await board(key)).columns;
     const columnOf = (category: Category): ColumnId =>
-      columns.find((column) => column.category === category)?.column ?? 0;
+      category === 'done'
+        ? 'waiting'
+        : (columns.find((column) => column.category === category)?.column ?? 0);
 
     for (const to of CATEGORIES) {
       const { id, claim } = await taskIn(from);
@@ -403,6 +535,9 @@ describe.each(BOARDS)('R-004 and Table 2 on the board of %s', (kind) => {
       } else if (to === 'done') {
         expect(status, text).toBe(403);
         expect(text).toContain('Done');
+        const [refused, words] = await move(id, 'done');
+        expect(refused, words).toBe(403);
+        expect(words).toContain('Done');
         expect([after.category, after.since, after.activity]).toEqual([
           before.category,
           before.since,
@@ -516,7 +651,7 @@ describe('the effect of a move on a board', () => {
     expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('ok');
   });
 
-  it('offers the other statuses of the same category, and Done only inside Done', async () => {
+  it('offers the other statuses of the same category, but never one of Done', async () => {
     const shipped = await addStatus('done', 'Shipped');
     await addStatus('review', 'Playtest');
     const columns = (await board('HARB')).columns;
@@ -530,14 +665,18 @@ describe('the effect of a move on a board', () => {
     const [refusedStatus] = await move(ready, shipped);
     expect(refusedStatus).toBe(403);
     const done = await taskIn('done');
-    expect((await cardOf(done.id, 'HARB')).moves).toContainEqual({
-      column: shipped,
-      comment: false,
-    });
+    expect((await cardOf(done.id, 'HARB')).moves).toEqual(
+      ['Backlog', 'Ready', 'Active', 'Review', 'Playtest', 'Completed', 'Cancelled'].map(
+        (name) => ({ column: numberOf(name), comment: name === 'Ready' }),
+      ),
+    );
+    // The task page and the list change the status of a Done task.
     await moved(done.id, shipped);
     expect(await task(done.id)).toMatchObject({ category: 'done', status: { status: shipped } });
-    // Over all projects, the column is the category, so there is nothing to change inside it.
-    expect((await cardOf(done.id)).moves.map(({ column }) => column)).not.toContain('done');
+    expect(await cardOf(done.id, 'HARB')).toMatchObject({
+      status: { name: 'Shipped', category: 'done' },
+    });
+    expect((await cardOf(done.id)).status).toBeNull();
   });
 
   it('moves a task of an archived project', async () => {

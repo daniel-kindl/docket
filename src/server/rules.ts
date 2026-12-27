@@ -1,5 +1,6 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
+  WAITING,
   type Roadmap,
   type ViewScope,
   type Calendar,
@@ -1681,13 +1682,23 @@ export class Rules {
    * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
    * changes, which is no move.
    */
-  moveToColumn(id: string, column: Category | number, comment?: string): void {
+  moveToColumn(id: string, column: Place['column'], comment?: string): void {
     this.change((at) => {
       const row = this.findRow(id);
       const from = row.category;
-      const to = this.categoryAt(row, column);
       const refuse = (code: 'not_allowed' | 'invalid_input', problem: string): Refusal =>
         new Refusal(code, problem, '', id);
+      if (column === WAITING) {
+        if (from !== 'done' && row.question === null) {
+          const problem = `${id} cannot be moved to Needs you. Only an agent puts a task there, with a question or with the hand-over that leads to Done.`;
+          throw refuse('not_allowed', problem);
+        }
+        if (comment !== undefined) {
+          throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
+        }
+        return;
+      }
+      const to = this.categoryAt(row, column);
       if (entersDone(from, to)) {
         const problem = `${id} cannot be moved to Done. Only the hand-over of an agent leads there.`;
         throw refuse('not_allowed', problem);

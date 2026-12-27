@@ -468,7 +468,7 @@ describe('the columns of a board view', () => {
       'ready',
       'active',
       'review',
-      'done',
+      'waiting',
       'completed',
       'cancelled',
     ]);

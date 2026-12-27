@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.13, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.14, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -158,7 +158,7 @@ Depends on 19. The queue with the kind and the text of each entry, the question 
 Depends on 19. The content first, the facts at the side, the progress line, the activity, and the edit mode with its conflict notice.
 
 ### 22. The owner works on the new board and list
-Depends on 19. The title size by priority, the column "Needs you", the list on the same page, the filter dialog that saves a view.
+Depends on 19. In two pull requests: first the title size by priority, the column "Needs you" and the list on the same page, then the filter dialog that saves a view.
 
 ### 23. The owner plans on one page
 Depends on 19. "Plan" with the roadmap and the calendar. The old addresses lead there.

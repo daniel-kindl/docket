@@ -7,79 +7,20 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
-import { Link, useLocation } from 'wouter';
-import type {
-  Board,
-  BoardBy,
-  BoardCard,
-  BoardColumn,
-  Category,
-  ColumnId,
-} from '../../shared/schemas.ts';
+import { use, useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Link, useLocation, useSearch } from 'wouter';
+import type { Board, BoardBy, BoardCard, BoardColumn, ColumnId } from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
+import { BoardList } from '../board-list.tsx';
+import { canFold, CardMarks, CategoryIcon, inOrder, useFolding } from '../columns.tsx';
 import { followEdge } from '../drag.ts';
-import { formatMinutes } from '../format.ts';
+import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
-import { ActorIcon, Field, FormEnd, Pending, TaskMarks } from '../parts.tsx';
+import { ActorIcon, Field, FormEnd, Pending } from '../parts.tsx';
+import { WriteTaskContext } from '../quick.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { NewTask } from './projects.tsx';
 import '../board.css';
-
-const FOLDING: Category[] = ['backlog', 'completed', 'cancelled'];
-const STORAGE = 'docket.unfolded';
-/** The browser remembers which columns the owner unfolded. */
-function readUnfolded(): string[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE) ?? '[]');
-    return Array.isArray(stored) ? stored.filter((entry) => typeof entry === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-const ICONS: Record<Category, JSX.Element> = {
-  backlog: <circle cx="8" cy="8" r="6" strokeDasharray="2 2.4" />,
-  ready: <circle cx="8" cy="8" r="6" />,
-  active: (
-    <>
-      <circle cx="8" cy="8" r="6" />
-      <path className="fill" d="M8 5a3 3 0 0 1 0 6z" />
-    </>
-  ),
-  review: (
-    <>
-      <circle cx="8" cy="8" r="6" />
-      <path className="fill" d="M8 8V5a3 3 0 1 1-3 3z" />
-    </>
-  ),
-  done: (
-    <>
-      <circle cx="8" cy="8" r="6" />
-      <circle className="fill" cx="8" cy="8" r="3" />
-    </>
-  ),
-  completed: (
-    <>
-      <circle className="fill" cx="8" cy="8" r="7" />
-      <path className="cut-out" d="m5 8 2 2 4-4" />
-    </>
-  ),
-  cancelled: (
-    <>
-      <circle cx="8" cy="8" r="6" />
-      <path d="m6 6 4 4m0-4-4 4" />
-    </>
-  ),
-};
-
-function CategoryIcon({ category }: { category: Category }): JSX.Element {
-  return (
-    <svg className={`category ${category}`} viewBox="0 0 16 16" aria-hidden="true">
-      {ICONS[category]}
-    </svg>
-  );
-}
 
 /**
  * A card that is shown in another column before the server has said it. A card of a grouped board
@@ -142,9 +83,7 @@ function Card({
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { id, title, holder, handed_by, minutes, priority, due, blocked, needs_you, waiting } =
-    card;
-  const { status, moves } = card;
+  const { id, title, color, holder, handed_by, priority, waiting, checked, moves } = card;
   useEffect(() => {
     const element = ref.current;
     return element === null || !canDrag
@@ -164,7 +103,7 @@ function Card({
   return (
     <li
       ref={ref}
-      className={`card${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
+      className={`card ${priority ?? 'normal'}${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
       onClick={({ target }) => {
         // The whole card opens the task. Its link and its button do their own.
         if (target instanceof Element && target.closest('a, button') === null) {
@@ -173,6 +112,7 @@ function Card({
       }}
     >
       <div className="card-head">
+        <span className="dot" data-color={color} />
         <span className="muted">{id}</span>
         <span className="space" />
         {actor !== null && <ActorIcon actor={actor} />}
@@ -196,14 +136,12 @@ function Card({
       <Link href={`/tasks/${id}`} className="card-title" draggable={false}>
         {title}
       </Link>
-      {status !== null && (
-        <span className="card-status muted">
-          <CategoryIcon category={status.category} />
-          {status.name}
+      {checked !== null && (
+        <span className="done-bar" aria-hidden="true">
+          <span style={{ width: `${(checked.done / checked.total) * 100}%` }} />
         </span>
       )}
-      <TaskMarks task={{ priority: priority ?? 'normal', due, blocked, needs_you, stale: false }} />
-      {minutes !== null && <span className="muted">{formatMinutes(minutes)}</span>}
+      <CardMarks card={card} />
     </li>
   );
 }
@@ -215,6 +153,7 @@ function Column({
   canFold,
   onFold,
   onMove,
+  end,
 }: {
   column: BoardColumn;
   by: BoardBy;
@@ -222,10 +161,12 @@ function Column({
   canFold: boolean;
   onFold: () => void;
   onMove: (card: BoardCard) => void;
+  /** What is below the cards. */
+  end: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLElement>(null);
   const [isOver, setIsOver] = useState(false);
-  const { name, category, total, cards } = column;
+  const { name, category, waits, total, cards } = column;
   const id = column.column;
   useEffect(() => {
     const element = ref.current;
@@ -251,7 +192,7 @@ function Column({
   return (
     <section
       ref={ref}
-      className={`board-column${isFolded ? ' folded' : ''}${isOver ? ' over' : ''}`}
+      className={`board-column${waits ? ' needs-you' : ''}${isFolded ? ' folded' : ''}${isOver ? ' over' : ''}`}
       aria-label={name}
       data-column={id}
     >
@@ -305,6 +246,7 @@ function Column({
               />
             ))}
           </ul>
+          {end}
         </>
       )}
     </section>
@@ -414,9 +356,12 @@ interface Move {
 export function BoardView({
   query,
   head,
+  newTask,
 }: {
   query: UseQueryResult<Board>;
   head: (board: Board) => ReactNode;
+  /** The button below the cards of Ready. */
+  newTask?: ReactNode;
 }): JSX.Element {
   const { mutateAsync } = useMutation({
     mutationFn: async ({ id, ...move }: Move) => {
@@ -430,7 +375,8 @@ export function BoardView({
     },
   });
   const rootRef = useRef<HTMLDivElement>(null);
-  const [unfolded, setUnfolded] = useState(readUnfolded);
+  const isPhone = useIsPhone();
+  const { isFolded, toggle } = useFolding();
   const [placed, setPlaced] = useState(() => new Map<string, Placed>());
   const [asked, setAsked] = useState<Asked>();
   /** The board as it was when the drag began. A card that leaves the page would end the drag. */
@@ -451,8 +397,12 @@ export function BoardView({
   const isLoaded = data !== undefined;
   useEffect(() => {
     const element = rootRef.current;
-    return element === null || !isLoaded ? undefined : followEdge(element);
-  }, [isLoaded]);
+    // On the phone, the columns are one below the other, and the page scrolls.
+    const area = isPhone ? element?.closest('main') : element;
+    return area === null || area === undefined || !isLoaded
+      ? undefined
+      : followEdge(area, { vertical: isPhone });
+  }, [isLoaded, isPhone]);
 
   // The focus goes where the card went, or to the button that unfolds its column.
   useEffect(() => {
@@ -555,22 +505,13 @@ export function BoardView({
     [],
   );
 
-  const toggle = (column: ColumnId): void => {
-    const key = String(column);
-    const next = unfolded.includes(key)
-      ? unfolded.filter((other) => other !== key)
-      : [...unfolded, key];
-    localStorage.setItem(STORAGE, JSON.stringify(next));
-    setUnfolded(next);
-    focusRef.current = { column };
-  };
-
   // A project that was deleted a moment ago is still in the memory of the page. Any other error
   // keeps the board, which the next answer brings up to date.
   if (board === undefined || (query.error instanceof ApiError && query.error.status === 404)) {
     return <Pending error={query.error} />;
   }
   const { columns } = board;
+  const ready = columns.find(({ category }) => category === 'ready');
   return (
     <>
       {head(board)}
@@ -583,24 +524,23 @@ export function BoardView({
         {announced}
       </p>
       <div className="board" ref={rootRef}>
-        {columns.map((column) => {
-          const canFold = column.category !== null && FOLDING.includes(column.category);
-          return (
-            <Column
-              key={column.column}
-              column={column}
-              by={board.by}
-              canFold={canFold}
-              isFolded={canFold && !unfolded.includes(String(column.column))}
-              onFold={() => {
-                toggle(column.column);
-              }}
-              onMove={(card) => {
-                setAsked({ card, from: column.column });
-              }}
-            />
-          );
-        })}
+        {(isPhone ? inOrder(columns) : columns).map((column) => (
+          <Column
+            key={column.column}
+            column={column}
+            by={board.by}
+            canFold={canFold(column)}
+            isFolded={isFolded(column)}
+            onFold={() => {
+              toggle(column.column);
+              focusRef.current = { column: column.column };
+            }}
+            onMove={(card) => {
+              setAsked({ card, from: column.column });
+            }}
+            end={column === ready && newTask}
+          />
+        ))}
       </div>
       {asked !== undefined && (
         <MoveDialog
@@ -622,35 +562,66 @@ export function BoardView({
   );
 }
 
-function BoardHead({ project }: { project: Board['project'] }): JSX.Element {
+const LIST = '?layout=list';
+
+/** The same tasks as columns or as rows, and the boards of the projects. */
+function BoardHead({
+  project,
+  isList,
+}: {
+  project: Board['project'];
+  isList: boolean;
+}): JSX.Element {
   const isPhone = useIsPhone();
-  const [, navigate] = useLocation();
-  const title = project?.name ?? 'All projects';
-  const newView = !isPhone && (
-    <ViewButton
-      scope={project === null ? 'all' : { projects: [project.key] }}
-      onDone={(view) => {
-        navigate(`/views/${view}`);
-      }}
-    />
-  );
+  const [path, navigate] = useLocation();
+  const { data } = useQuery(queries.projects);
+  const title = project?.name ?? (isList ? 'List' : 'Board');
+  const layout = isList ? LIST : '';
   return (
     <>
       <title>{`${title} · Docket`}</title>
-      <header className="top">
+      <header className="top board-top">
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
-        <span className="space" />
-        {project === null ? (
-          newView
-        ) : (
-          <>
-            <Link href={`/projects/${project.key}`} className="button">
-              List
+        <div className="segments" role="group" aria-label="Layout">
+          <Link href={path} aria-current={isList ? undefined : 'true'}>
+            <Icon name="board" />
+            Board
+          </Link>
+          <Link href={path + LIST} aria-current={isList ? 'true' : undefined}>
+            <Icon name="list" />
+            List
+          </Link>
+        </div>
+        {data !== undefined && (
+          <div className="chips" role="group" aria-label="Projects">
+            <Link href={`/board${layout}`} aria-current={project === null ? 'true' : undefined}>
+              All
             </Link>
-            {newView}
-            <NewTask project={project.key} />
-          </>
+            {data.projects.map(({ key, name, color }) => (
+              <Link
+                key={key}
+                href={`/projects/${key}/board${layout}`}
+                aria-current={project?.key === key ? 'true' : undefined}
+              >
+                <span className="dot" data-color={color} />
+                {name}
+              </Link>
+            ))}
+          </div>
+        )}
+        {project !== null && (
+          <Link href={`/projects/${project.key}`} className="button">
+            Project
+          </Link>
+        )}
+        {!isPhone && (
+          <ViewButton
+            scope={project === null ? 'all' : { projects: [project.key] }}
+            onDone={(view) => {
+              navigate(`/views/${view}`);
+            }}
+          />
         )}
       </header>
     </>
@@ -659,5 +630,29 @@ function BoardHead({ project }: { project: Board['project'] }): JSX.Element {
 
 export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element {
   const query = useQuery(queries.board(projectKey));
-  return <BoardView query={query} head={({ project }) => <BoardHead project={project} />} />;
+  const isList = new URLSearchParams(useSearch()).get('layout') === 'list';
+  const writeTask = use(WriteTaskContext);
+  const head = ({ project }: Board): JSX.Element => <BoardHead project={project} isList={isList} />;
+  const newTask =
+    projectKey === undefined ? (
+      <button type="button" className="end-task" onClick={writeTask}>
+        <Icon name="add" />
+        New task
+      </button>
+    ) : (
+      <NewTask project={projectKey} className="end-task" />
+    );
+  if (!isList) {
+    return <BoardView query={query} head={head} newTask={newTask} />;
+  }
+  const { data, error } = query;
+  if (data === undefined || (error instanceof ApiError && error.status === 404)) {
+    return <Pending error={error} />;
+  }
+  return (
+    <>
+      {head(data)}
+      <BoardList columns={data.columns} newTask={newTask} />
+    </>
+  );
 }

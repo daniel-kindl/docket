@@ -223,7 +223,7 @@ test('an edit that is not saved is still there after another page', async ({
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('alert')).toContainText('changed');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
   await page.goBack();
   await expect(form.getByLabel('Description')).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
@@ -233,7 +233,7 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);

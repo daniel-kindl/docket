@@ -23,6 +23,7 @@ import {
   TaskList,
   Time,
 } from '../parts.tsx';
+import { Icon } from '../icons.tsx';
 import { ProjectMilestones } from '../milestones.tsx';
 import { ProjectStatuses } from '../statuses.tsx';
 
@@ -360,9 +361,24 @@ function MilestoneChoice({ project }: { project: string }): JSX.Element | null {
 }
 
 /** The form for a new task in this project. */
-export function NewTask({ project }: { project: string }): JSX.Element {
+export function NewTask({
+  project,
+  className = 'button',
+}: {
+  project: string;
+  className?: string;
+}): JSX.Element {
   return (
-    <DialogButton label="New task" title="New task">
+    <DialogButton
+      label={
+        <>
+          <Icon name="add" />
+          New task
+        </>
+      }
+      title="New task"
+      className={className}
+    >
       {(close) => (
         <SendForm path="/api/tasks" label="Create task" onCancel={close} onDone={close}>
           <input type="hidden" name="project" value={project} />

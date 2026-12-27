@@ -2,6 +2,9 @@
 import { z } from 'zod';
 
 /** In the order of the flow. */
+/** The name of a column in the web API. No category has it. */
+export const WAITING = 'waiting';
+
 export const CATEGORIES = [
   'backlog',
   'ready',
@@ -1231,9 +1234,9 @@ export const webInputs = {
   period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
   project_filter: projectKey.optional(),
   move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
-  /** A category, or the number of a status. */
+  /** A category, the number of a status, or the column that only agents fill, to refuse it. */
   column: z.strictObject({
-    column: z.union([category, statusNumber]),
+    column: z.union([category, statusNumber, z.literal(WAITING)]),
     comment: reply.optional(),
   }),
   /** A drag on a grouped board. A move to another project is read, so that it can be refused. */
@@ -1804,8 +1807,9 @@ export interface ProjectList {
 export type GroupMove = z.output<typeof webInputs.group>;
 
 /**
- * A column of a board: a category over all projects, a status on the board of one, and on a
- * grouped board a priority, a label or a project key.
+ * A column of a board: a category over all projects, a status on the board of one, or in the place
+ * of Done the tasks that wait for the owner. On a grouped board, a priority, a label, a milestone
+ * or a project key.
  */
 export type ColumnId = string | number;
 
@@ -1823,6 +1827,11 @@ export interface BoardMove {
 export interface BoardCard {
   id: string;
   title: string;
+  /** Which of the eight colors its project has. */
+  color: number;
+  milestone: string | null;
+  /** Of a task with a checklist. */
+  checked: { done: number; total: number } | null;
   /** The agent with the claim. */
   holder: Actor | null;
   /** Of a Done task, the agent who handed it over. */
@@ -1836,7 +1845,7 @@ export interface BoardCard {
   needs_you: boolean;
   /** Whether the task waits for the owner: for an answer or for the completion. */
   waiting: boolean;
-  /** Of a grouped board, whose column does not say it. */
+  /** Of a card whose column does not say it. */
   status: { name: string; category: Category } | null;
   moves: BoardMove[];
 }
@@ -1844,8 +1853,10 @@ export interface BoardCard {
 export interface BoardColumn {
   column: ColumnId;
   name: string;
-  /** Null on a grouped board. */
+  /** Null when the column does not have the tasks of one category. */
   category: Category | null;
+  /** Whether its tasks wait for the owner. */
+  waits: boolean;
   /** All tasks of the column, also those without a card. */
   total: number;
   cards: BoardCard[];
