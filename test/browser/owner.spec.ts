@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 
 interface Fixtures {
@@ -218,20 +218,61 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
   await page.goto(`${docket.origin}/tasks/${id}`);
   const activity = page.getByRole('list', { name: 'Activity' });
   await expect(activity).toContainText('Use the local time');
-  const shape = async (name: string): Promise<{ round: boolean; text: string }> => {
+  const shape = async (name: string): Promise<object> => {
     const icon = activity.getByRole('img', { name }).first();
     await expect(icon).toBeVisible();
     return icon.evaluate((node) => ({
       round: getComputedStyle(node).borderRadius === '50%',
       text: node.textContent,
+      logo: /(\w+)-[^/]*"\)$/.exec(getComputedStyle(node).backgroundImage)?.[1],
+      gear: node.querySelector('svg') !== null,
     }));
   };
   expect(await shape('You')).toMatchObject({ round: true });
-  expect(await shape('Agent Claude')).toEqual({ round: false, text: 'CL' });
-  expect(await shape('Docket')).toEqual({ round: false, text: '' });
+  expect(await shape('Agent Claude')).toEqual({
+    round: false,
+    text: '',
+    logo: 'claude',
+    gear: false,
+  });
+  expect(await shape('Docket')).toEqual({ round: false, text: '', logo: undefined, gear: true });
   await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
     'Claude #1',
   );
+});
+
+test('an agent has the logo of its product, or letters without one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const products = {
+    Claude: 'claude',
+    'Codex 2': 'codex',
+    Antigravity: 'antigravity',
+    agy_2: 'antigravity',
+  };
+  for (const name of [...Object.keys(products), 'Magyar']) {
+    await owner.key(name);
+  }
+  await login(page, docket);
+  await page.goto(`${docket.origin}/keys`);
+  const badge = (name: string): Locator => page.getByRole('img', { name: `Agent ${name}` });
+  for (const [name, product] of Object.entries(products)) {
+    const address = await badge(name).evaluate(
+      (node) => /url\("(.*)"\)/.exec(getComputedStyle(node).backgroundImage)?.[1] ?? '',
+    );
+    expect(address).toContain(`/${product}-`);
+    const width = await page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      return image.naturalWidth;
+    }, address);
+    expect(width).toBeGreaterThan(0);
+  }
+  await expect(badge('Magyar')).toHaveText('MA');
+  await expect(badge('Magyar')).toHaveCSS('background-image', 'none');
 });
 
 test('AC-057 in part: text of an agent runs no script and loads nothing from elsewhere', async ({
