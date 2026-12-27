@@ -18,7 +18,7 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
     await use(owner);
   },
   claude: async ({ docket, owner }, use) => {

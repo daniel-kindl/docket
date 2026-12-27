@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -108,7 +108,7 @@ test('AC-002: a task has its milestone on the page and in both forms', async ({ 
   await save({ name: 'Pier', horizon: 'now' });
   await save({ name: 'Quay', horizon: 'later' });
   await project(page);
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   const add = page.getByRole('dialog', { name: 'New task' });
   await add.getByLabel('Title').fill('Show tide times');
   await add.getByLabel('Milestone').selectOption({ label: 'Quay' });

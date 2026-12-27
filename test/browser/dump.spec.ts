@@ -43,7 +43,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await page.goto(docket.origin + path);
   await expect(page.locator('main h1').first()).toBeVisible();
 }
@@ -370,13 +370,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-test('on a phone, the Dump and Add idea are under More', async ({ page, docket, owner }) => {
+test('on a phone, the bar has the Dump, and an idea under Add', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket, '/keys');
-  await expect(sidebar(page).getByRole('link', { name: 'Dump' })).toHaveCount(0);
   await expect(sidebar(page).getByRole('button', { name: 'Add idea' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'More' }).click();
-  await dialogOf(page, 'More').getByRole('button', { name: 'Add idea' }).click();
+  await sidebar(page).getByRole('button', { name: 'Add' }).click();
+  await dialogOf(page, 'Add').getByRole('button', { name: 'Idea' }).click();
   const dialog = dialogOf(page, 'Add idea');
   await dialog.getByLabel('Idea').fill('From the phone');
   await expectClean(page, 'add on the phone');
@@ -385,8 +384,7 @@ test('on a phone, the Dump and Add idea are under More', async ({ page, docket, 
   const link = page.getByRole('link', { name: 'Idea 1 saved' });
   await expect(link).toBeInViewport({ ratio: 1 });
   await expectClean(page, 'saved on the phone');
-  await page.getByRole('button', { name: 'More' }).click();
-  await dialogOf(page, 'More').getByRole('link', { name: 'Dump' }).click();
+  await sidebar(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page.getByRole('heading', { name: 'Dump' })).toBeVisible();
   await expect(rows(page)).toContainText('From the phone');
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });

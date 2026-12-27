@@ -29,6 +29,9 @@ export const ARCHIVED_PROJECTS = `
 
 const DELETED_LIST = 20;
 
+/** How many colors DESIGN.md has for projects. */
+const COLORS = 8;
+
 interface Creator {
   actor: Actor['kind'];
   key_name: string | null;
@@ -51,6 +54,7 @@ interface StoredProject extends Creator {
   /** Itself. */
   archived: 0 | 1;
   workspace_archived: 0 | 1;
+  color: number;
   open_tasks: number;
   /** Whether it has a task, finished or not. */
   used: 0 | 1;
@@ -65,7 +69,7 @@ const WORKSPACES = `
 // In the order of the workspaces, and in each one the archived projects last.
 const PROJECTS = `
   SELECT projects.key, projects.name, projects.workspace, workspaces.name AS workspace_name,
-    repository, description, agents_complete, projects.actor, creator.name AS key_name,
+    repository, description, agents_complete, color, projects.actor, creator.name AS key_name,
     projects.archived_at IS NOT NULL AS archived,
     workspaces.archived_at IS NOT NULL AS workspace_archived,
     (SELECT count(*) FROM tasks
@@ -213,7 +217,13 @@ export class Projects {
     const rows = (archived: boolean): ProjectList['projects'] =>
       projects
         .filter((project) => isArchived(project) === archived)
-        .map(({ key, name, workspace, open_tasks }) => ({ key, name, workspace, open_tasks }));
+        .map(({ key, name, workspace, color, open_tasks }) => ({
+          key,
+          name,
+          workspace,
+          color,
+          open_tasks,
+        }));
     const last = this.db
       .prepare<[], string>(
         `SELECT project FROM tasks WHERE actor = 'owner' AND project NOT IN (${ARCHIVED_PROJECTS})
@@ -341,6 +351,16 @@ export class Projects {
     return first.number;
   }
 
+  /** The color that the fewest projects have, so that two projects rarely look the same. */
+  private nextColor(): number {
+    const used = this.listStored().map(({ color }) => color);
+    const counts = Array.from(
+      { length: COLORS },
+      (_, index) => used.filter((color) => color === index + 1).length,
+    );
+    return counts.indexOf(Math.min(...counts)) + 1;
+  }
+
   create(input: NewProject, doer: Doer): void {
     this.change((at) => {
       const { key, name, position } = input;
@@ -353,10 +373,10 @@ export class Projects {
         .prepare(
           `INSERT INTO projects
              (key, name, created_at, workspace, position, repository, description, archived_at,
-              actor, actor_key)
+              actor, actor_key, color)
            VALUES (?, ?, ?, ?,
              (SELECT coalesce(max(position), 0) + 1 FROM projects WHERE workspace = ?), ?, ?, ?,
-             ?, ?)`,
+             ?, ?, ?)`,
         )
         .run(
           key,
@@ -369,6 +389,7 @@ export class Projects {
           input.archived === true ? at : null,
           doer.kind,
           doer.kind === 'agent' ? doer.key.number : null,
+          this.nextColor(),
         );
       addFirstStatuses(this.db, key);
       if (position !== undefined) {

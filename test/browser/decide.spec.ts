@@ -31,7 +31,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 }
 
 async function claim(owner: Owner, agent: Agent, title: string): Promise<[string, string]> {
@@ -69,7 +69,7 @@ test('AC-040 in part: the owner decides everything on the home page', async ({
   const gone = await owner.task('HARB', 'Cancelled by an agent');
   await agent.use('cancel_task', { task: gone, reason: 'Nobody needs it' });
   await login(page, docket);
-  await expect(page.getByRole('link', { name: 'Waiting for you 3' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Inbox 3' })).toBeVisible();
 
   const question = page.getByRole('region', { name: asked });
   await expect(question).toContainText('Which map do you want?');

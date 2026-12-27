@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -185,7 +185,7 @@ export function FormEnd({
   isPending: boolean;
   onCancel?: (() => void) | undefined;
   cancelLabel?: string | undefined;
-  tone?: 'main' | 'danger' | 'turn' | undefined;
+  tone?: 'main' | 'danger' | undefined;
   /** More about the error. */
   children?: ReactNode;
 }): JSX.Element {
@@ -230,7 +230,7 @@ export function SendForm({
   onDone?: (answer: unknown) => void;
   onCancel?: () => void;
   cancelLabel?: string;
-  tone?: 'main' | 'danger' | 'turn';
+  tone?: 'main' | 'danger';
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
@@ -306,11 +306,8 @@ export function Dialog({
 }
 
 /** Alt and this letter open a dialog, when no other one is open. */
-export function useShortcut(letter: string | undefined, onOpen: () => void): void {
+export function useShortcut(letter: string, onOpen: () => void): void {
   useEffect(() => {
-    if (letter === undefined) {
-      return undefined;
-    }
     const open = (event: KeyboardEvent): void => {
       const { altKey, ctrlKey, metaKey, shiftKey, code, target } = event;
       // The code, because Alt changes the letter on some keyboards.
@@ -344,36 +341,30 @@ export function useShortcut(letter: string | undefined, onOpen: () => void): voi
 /** A button that opens a dialog. The focus returns to it later. */
 export function DialogButton({
   label,
-  name = label,
+  name,
   title,
   className = 'button',
-  shortcut,
   children,
 }: {
-  label: string;
+  label: ReactNode;
+  /** What the button is called, when its label does not say it. */
   name?: string;
   title: string;
   className?: string;
-  /** The letter that opens the dialog together with Alt. */
-  shortcut?: string;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
-  const open = useCallback(() => {
-    setIsOpen(true);
-  }, []);
-  useShortcut(shortcut, open);
   return (
     <>
       <button
         type="button"
         className={className}
-        aria-label={name === label ? undefined : name}
-        aria-keyshortcuts={shortcut === undefined ? undefined : `Alt+${shortcut}`}
-        onClick={open}
+        aria-label={name}
+        onClick={() => {
+          setIsOpen(true);
+        }}
       >
         {label}
-        {shortcut !== undefined && <kbd aria-hidden="true">Alt {shortcut}</kbd>}
       </button>
       <Dialog title={title} isOpen={isOpen} onChange={setIsOpen}>
         {children}
@@ -641,7 +632,7 @@ export function TaskActions({ task, onDone }: { task: Task; onDone?: () => void 
         <button
           key={action}
           type="button"
-          className={task.category === 'done' ? 'button turn' : 'button'}
+          className={task.category === 'done' ? 'button main' : 'button'}
           disabled={isPending}
           onClick={() => {
             mutate(action);
@@ -698,7 +689,6 @@ export function Ask({
       <SendForm
         path={`/api/tasks/${task.id}/answer`}
         label="Answer"
-        tone="turn"
         {...(onDone === undefined ? {} : { onDone })}
       >
         <input type="hidden" name="question" value={number} />

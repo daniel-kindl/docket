@@ -46,7 +46,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 

@@ -1779,6 +1779,8 @@ export interface Project {
   key: string;
   name: string;
   workspace: number;
+  /** Which of the eight colors of a project it has, from 1. */
+  color: number;
   open_tasks: number;
 }
 

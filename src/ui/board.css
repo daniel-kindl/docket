@@ -2,8 +2,10 @@
 .board {
   display: flex;
   flex: 1;
+  gap: 12px;
   min-height: 0;
   overflow: auto hidden;
+  padding: 0 16px 16px;
 }
 
 .board-column {
@@ -12,7 +14,8 @@
   flex-direction: column;
   min-width: 0;
   max-width: 360px;
-  border-right: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 .board-column.folded {
@@ -20,7 +23,7 @@
 }
 
 .board-column.over {
-  background: var(--hover);
+  background: var(--selected);
 }
 
 .column-head {
@@ -41,20 +44,21 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   min-height: 0;
   overflow: auto;
-  padding: 0 8px 8px;
+  padding: 0 8px 12px;
 }
 
 .card {
   display: grid;
   flex: none;
   gap: 4px;
-  padding: 6px 8px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 8px 12px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: var(--panel);
+  box-shadow: var(--lift);
   cursor: pointer;
   overflow-wrap: anywhere;
   /* A long press must drag the card, not select its text. */
@@ -67,7 +71,7 @@
 }
 
 .card.waiting {
-  border-top: 2px solid var(--turn);
+  border-color: var(--turn);
 }
 
 .card.dragged {
@@ -138,7 +142,7 @@
   justify-content: center;
   align-items: flex-start;
   padding: 12px 0 0;
-  border-radius: 0;
+  border-radius: 14px;
 }
 
 .unfold:focus-visible {
@@ -172,7 +176,6 @@
 
 .board-problem {
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
 }
 
 @media (max-width: 800px) {

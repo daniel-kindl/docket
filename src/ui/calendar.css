@@ -97,7 +97,7 @@
   align-content: start;
   padding: 2px 4px 4px 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 9px;
   background: var(--panel);
   cursor: pointer;
   overflow-wrap: anywhere;

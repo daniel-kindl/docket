@@ -12,6 +12,8 @@ colors:
     turn: '#B8430A'
     turn-surface: '#FDEADD'
     danger: '#B42318'
+    projects:
+      ['#2F6FED', '#087A68', '#C23F8F', '#7A4DDB', '#8A6100', '#0B7391', '#8A5A3C', '#5B7016']
   dark:
     canvas: '#0D1210'
     sheet: '#171F1B'
@@ -20,6 +22,10 @@ colors:
     muted: '#9AAAA2'
     accent: '#62D3A7'
     turn: '#FFA36B'
+    turn-surface: '#38231A'
+    danger: '#FF8F85'
+    projects:
+      ['#7AA5FF', '#4FD1BA', '#EE86C3', '#B79BFF', '#E0B84A', '#63C6E6', '#D0A182', '#B3C95A']
 typography:
   family: 'Mona Sans, system-ui, sans-serif'
 ---
@@ -35,7 +41,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 - `accent` marks the main action and progress.
 - `turn` marks only what waits for the owner. Nothing else is orange, except a warning that work can be lost or is out of date, and the match in a search.
 - `danger` marks what is late, urgent or cannot be undone. It always comes with a word.
-- A project has a color dot, always next to its key or its name.
+- A project has one of eight colors, always next to its key or its name. A new project gets the color that the fewest projects have.
 - The theme follows the system.
 
 ## Actors
