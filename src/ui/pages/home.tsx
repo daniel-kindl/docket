@@ -203,7 +203,7 @@ function Entry({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Eleme
               <summary>
                 Activity <span className="muted">{task.activity.length}</span>
               </summary>
-              <ActivityList entries={task.activity} />
+              <ActivityList task={task} />
             </details>
           </div>
         </div>

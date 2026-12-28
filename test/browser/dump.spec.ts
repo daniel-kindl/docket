@@ -424,7 +424,7 @@ test('AC-049: the owner makes a task and follows the link both ways', async ({
     .click();
   await expect(page.getByRole('heading', { name: 'Paint the sign', level: 1 })).toBeVisible();
   await expect(main(page)).not.toContainText('It is grey.');
-  const ideas = page.locator('.rail dl > div', { hasText: 'Ideas' });
+  const ideas = page.locator('aside dl > div', { hasText: 'Ideas' });
   await expect(ideas).toBeVisible();
   await ideas.getByRole('link', { name: 'Idea 1' }).click();
   await expect(page.getByRole('heading', { name: 'Paint the sign', level: 1 })).toBeVisible();

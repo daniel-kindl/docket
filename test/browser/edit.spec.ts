@@ -32,7 +32,7 @@ async function openTask(page: Page, docket: Docket, id: string): Promise<void> {
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.getByRole('list', { name: 'Steps' })).toBeVisible();
+  await expect(page.locator('.task-status')).toBeVisible();
 }
 
 test('the owner edits each field, and the history shows both values', async ({
@@ -203,8 +203,8 @@ test('editing keeps a comment that is not sent', async ({ page, docket, owner })
   await page.getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Half of a thought');
-  await page.getByRole('button', { name: 'Comment' }).click();
-  await expect(page.getByRole('list', { name: 'Comments' })).toContainText('Half of a thought');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Half of a thought');
   await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('');
 });
 
@@ -240,6 +240,8 @@ test('an edit that is not saved is still there after another page', async ({
 });
 
 for (const [name, field] of [
+  ['Description', 'Description'],
+  ['Checklist', 'Item 1'],
   ['Label', 'Labels'],
   ['Link', 'Address 1'],
   ['Blocker', 'Blocked by'],
@@ -248,8 +250,8 @@ for (const [name, field] of [
   test(`the owner adds with "${name}" and starts at its field`, async ({ page, docket, owner }) => {
     const id = await owner.task('HARB', 'A task');
     await openTask(page, docket, id);
-    const facts = page.getByRole('complementary', { name: 'Facts' });
-    await facts.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('button', { name: 'Add to the task' }).click();
+    await page.getByRole('main').getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('form').getByLabel(field, { exact: true })).toBeFocused();
   });
 }

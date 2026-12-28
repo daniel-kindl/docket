@@ -88,12 +88,12 @@ test('AC-067: each page names the maker, also after a key got another name', asy
   await claude.use('comment', { task: id, text: 'In none' });
 
   await page.goto(`${docket.origin}/tasks/${id}`);
-  const comments = page.getByRole('list', { name: 'Comments' }).getByRole('listitem');
-  await expect(comments).toHaveText([/In the first/, /In the second/, /In none/]);
-  await expect(comments.locator('.actor .cut')).toHaveText(['Claude #1', 'Claude #2', 'Claude']);
-  const history = page.getByRole('list', { name: 'Activity' }).getByRole('listitem');
-  const commented = history.filter({ hasText: 'Commented' }).locator('.actor .cut');
-  await expect(commented).toHaveText(['Claude', 'Claude #2', 'Claude #1']);
+  const commented = page
+    .getByRole('list', { name: 'Activity' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Commented' });
+  await expect(commented).toHaveText([/In none/, /In the second/, /In the first/]);
+  await expect(commented.locator('.actor .cut')).toHaveText(['Claude', 'Claude #2', 'Claude #1']);
 
   const check = async (names: Record<string, string>): Promise<void> => {
     const see = async (path: string, counts: Record<string, number>): Promise<void> => {
@@ -192,12 +192,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     'Claude #2',
     'Codex',
   ]);
-  await see(`/tasks/${id}`, '[aria-label="Steps"]', [
-    'Claude #1',
-    'Claude #2',
-    'Codex',
-    'Claude #2',
-  ]);
+  await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();

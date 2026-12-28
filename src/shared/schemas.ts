@@ -1558,6 +1558,8 @@ export interface Activity {
   text: string;
   details: string[];
   change: FieldChange | null;
+  /** The number of the comment that the entry is about. */
+  comment: number | null;
 }
 
 export interface ChecklistItem {

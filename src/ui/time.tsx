@@ -91,8 +91,8 @@ export function TimeTotals({ task }: { task: Task }): JSX.Element {
   return (
     <ul aria-label="Time">
       {KINDS.map((kind) => (
-        <li key={kind} className="line" aria-label={TIME_KINDS[kind]}>
-          <span className="muted">{TIME_KINDS[kind]}</span> {formatWork(task.time[kind])}
+        <li key={kind} aria-label={TIME_KINDS[kind]}>
+          <span>{TIME_KINDS[kind]}</span> {formatWork(task.time[kind])}
         </li>
       ))}
     </ul>

@@ -248,8 +248,8 @@ const drafts = new Map<string, Draft>();
 
 export const hasDraft = (task: string): boolean => drafts.has(task);
 
-/** The field that gets the focus. For the links, a new row comes with it. */
-export type EditStart = keyof Fields | 'links';
+/** The field that gets the focus. For the links and the checklist, a new row comes with it. */
+export type EditStart = keyof Fields | 'links' | 'checklist';
 
 /** Somebody else changed the task, and this is what it has now. */
 const isConflict = (error: Error): error is ApiError & { current: CurrentText } =>
@@ -268,7 +268,7 @@ function startDraft(task: Task, start: EditStart): Draft {
   return {
     base,
     fields: base.fields,
-    items: base.items,
+    items: start === 'checklist' ? [...base.items, { row: newRow(), text: '' }] : base.items,
     links: start === 'links' ? [...base.links, { row: newRow(), url: '', label: '' }] : base.links,
   };
 }
@@ -422,103 +422,101 @@ export function EditTask({
   return (
     <form
       ref={formRef}
-      className="decision"
+      className="edit-task"
       aria-label={`Edit ${task.id}`}
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
     >
-      <div className="content">
-        <h1 className="hidden-text">Edit {task.id}</h1>
-        {refusal !== undefined && <Conflict key={base.version} {...refusal} onUse={takeOver} />}
-        <Field label="Title" maxLength={200} {...field('title')} />
-        <Field label="Description" name="description">
-          <textarea rows={8} maxLength={10_000} {...field('description')} />
+      <h1 className="title">Edit {task.id}</h1>
+      {refusal !== undefined && <Conflict key={base.version} {...refusal} onUse={takeOver} />}
+      <Field label="Title" maxLength={200} {...field('title')} />
+      <Field label="Description" name="description">
+        <textarea rows={8} maxLength={10_000} {...field('description')} />
+      </Field>
+      <RowList
+        title="Checklist"
+        add="Add item"
+        onAdd={() => {
+          setItems([...items, { row: newRow(), text: '' }]);
+        }}
+      >
+        {items.map((item, index) => (
+          <div key={item.row} className="edit-row">
+            <input
+              ref={focusNew(item.row)}
+              aria-label={`Item ${index + 1}`}
+              value={item.text}
+              maxLength={300}
+              required
+              autoComplete="off"
+              onChange={({ target }) => {
+                setItems(items.with(index, { ...item, text: target.value }));
+              }}
+            />
+            <RowButton
+              label={`Move item ${index + 1} up`}
+              sign="↑"
+              isOff={index === 0}
+              onClick={() => {
+                move(index, index - 1);
+              }}
+            />
+            <RowButton
+              label={`Move item ${index + 1} down`}
+              sign="↓"
+              isOff={index === items.length - 1}
+              onClick={() => {
+                move(index, index + 1);
+              }}
+            />
+            <RowButton
+              label={`Remove item ${index + 1}`}
+              sign="×"
+              onClick={(button) => {
+                focusAdd(button);
+                setItems(items.toSpliced(index, 1));
+              }}
+            />
+          </div>
+        ))}
+      </RowList>
+      <div className="pair">
+        <Field label="Priority" name="priority">
+          <select {...field('priority')}>
+            <PriorityOptions />
+          </select>
         </Field>
-        <RowList
-          title="Checklist"
-          add="Add item"
-          onAdd={() => {
-            setItems([...items, { row: newRow(), text: '' }]);
-          }}
-        >
-          {items.map((item, index) => (
-            <div key={item.row} className="edit-row">
-              <input
-                ref={focusNew(item.row)}
-                aria-label={`Item ${index + 1}`}
-                value={item.text}
-                maxLength={300}
-                required
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setItems(items.with(index, { ...item, text: target.value }));
-                }}
-              />
-              <RowButton
-                label={`Move item ${index + 1} up`}
-                sign="↑"
-                isOff={index === 0}
-                onClick={() => {
-                  move(index, index - 1);
-                }}
-              />
-              <RowButton
-                label={`Move item ${index + 1} down`}
-                sign="↓"
-                isOff={index === items.length - 1}
-                onClick={() => {
-                  move(index, index + 1);
-                }}
-              />
-              <RowButton
-                label={`Remove item ${index + 1}`}
-                sign="×"
-                onClick={(button) => {
-                  focusAdd(button);
-                  setItems(items.toSpliced(index, 1));
-                }}
-              />
-            </div>
-          ))}
-        </RowList>
-        <div className="pair">
-          <Field label="Priority" name="priority">
-            <select {...field('priority')}>
-              <PriorityOptions />
-            </select>
-          </Field>
-          <Field label="Due date" type="date" required={false} {...field('due')} />
-        </div>
-        {task.milestone_choices.length > 0 && (
-          <Field label="Milestone" name="milestone">
-            <select {...field('milestone')}>
-              <option value="">None</option>
-              {task.milestone_choices.map(({ milestone, name }) => (
-                <option key={milestone} value={milestone}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <Field label="Labels" required={false} placeholder="map, night" {...field('labels')} />
-        <Field
-          label="Blocked by"
-          required={false}
-          placeholder={`${task.project.key}-1, ${task.project.key}-2`}
-          {...field('blocked_by')}
-        />
-        <Field
-          label="Pull requests"
-          required={false}
-          placeholder="https://github.com/owner/repository/pull/12"
-          {...field('pull_requests')}
-        />
-        <LinkRows links={links} onChange={setLinks} newRow={newRow} />
+        <Field label="Due date" type="date" required={false} {...field('due')} />
       </div>
-      <div className="bar">
+      {task.milestone_choices.length > 0 && (
+        <Field label="Milestone" name="milestone">
+          <select {...field('milestone')}>
+            <option value="">None</option>
+            {task.milestone_choices.map(({ milestone, name }) => (
+              <option key={milestone} value={milestone}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Labels" required={false} placeholder="map, night" {...field('labels')} />
+      <Field
+        label="Blocked by"
+        required={false}
+        placeholder={`${task.project.key}-1, ${task.project.key}-2`}
+        {...field('blocked_by')}
+      />
+      <Field
+        label="Pull requests"
+        required={false}
+        placeholder="https://github.com/owner/repository/pull/12"
+        {...field('pull_requests')}
+      />
+      <LinkRows links={links} onChange={setLinks} newRow={newRow} />
+      <div className="actions">
         <button type="submit" className="button main" disabled={isPending}>
           Save
         </button>
