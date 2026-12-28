@@ -357,6 +357,24 @@ test('the settings keep what the owner writes while an agent changes the project
   await expect(form.getByRole('status')).toHaveText('Saved');
   await expect(form.getByLabel('Description')).toHaveValue('Of the agent again');
 
+  // The same during the save of another field.
+  const other = Promise.withResolvers<undefined>();
+  await page.route('**/api/projects/HARB', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await other.promise;
+    }
+    await route.continue();
+  });
+  await form.getByLabel('Name').fill('Boat');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByLabel('Description').fill('Of the owner');
+  await form.getByLabel('Description').fill('Of the agent again');
+  other.resolve(undefined);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Boat');
+  await claude.use('save_project', { project: 'HARB', name: 'Harbor', description: 'New' });
+  await expect(form.getByLabel('Description')).toHaveValue('New');
+  await page.unroute('**/api/projects/HARB');
+
   // The old text, written during a save, is a change of what the server gets.
   const second = Promise.withResolvers<undefined>();
   await page.route('**/api/projects/HARB', async (route) => {
