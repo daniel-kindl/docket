@@ -311,16 +311,16 @@ form > .filter-end {
     min-height: 44px;
   }
 
-  /* A title of one line is high enough for a finger, because it goes over the space above it. */
+  /* A title of one line is high enough for a finger, because it goes over the space around it. */
   .card-title {
     display: block;
     min-width: 44px;
     margin-top: -12px;
-    padding: 12px 0 6px;
+    padding: 12px 0;
   }
 
   .card .meta {
-    margin-top: -6px;
+    margin-top: -12px;
     padding-right: 52px;
   }
 }
