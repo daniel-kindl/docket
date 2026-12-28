@@ -5,6 +5,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { Board, ViewPage as ViewData } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sortIn } from '../api.ts';
 import { ActorLabel, DialogButton, FIRST_TASKS, Pending, SendForm } from '../parts.tsx';
+import { ProjectMenu } from '../project-menu.tsx';
 import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { BoardView } from './board.tsx';
@@ -20,6 +21,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
         <h1>{name}</h1>
         <ActorLabel actor={created_by} />
         <span className="space" />
+        <ProjectMenu label={name} view={view.view} />
         {view.layout === 'roadmap' && <ScaleLinks />}
         {view.layout === 'calendar' && <CalendarLinks calendar={view} />}
         <ViewButton view={view} />

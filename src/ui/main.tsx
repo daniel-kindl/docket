@@ -7,6 +7,7 @@ import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
+import { MorePage } from './pages/more.tsx';
 import { TaskPage } from './pages/task.tsx';
 import './styles.css';
 
@@ -49,7 +50,12 @@ function App(): JSX.Element {
             <Route path="/">
               <HomePage />
             </Route>
-            <Route path="/waiting/:id">{({ id }) => <HomePage opened={id} />}</Route>
+            <Route path="/waiting/:id">
+              <HomePage />
+            </Route>
+            <Route path="/more">
+              <MorePage />
+            </Route>
             <Route path="/board">
               <BoardPage key="" />
             </Route>

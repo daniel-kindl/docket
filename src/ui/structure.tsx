@@ -6,7 +6,6 @@ import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
 import { ChangeForm } from './edit.tsx';
-import { Icon } from './icons.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
@@ -154,7 +153,7 @@ export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.E
         </span>
       )}
       {actions.includes('restore') && <ArchiveButton path={path} archive={false} name={name} />}
-      <MoreActions name={`Actions of ${name}`} items={items} />
+      <MoreActions name={`More actions of ${name}`} items={items} />
     </>
   );
 }
@@ -171,16 +170,7 @@ export function NewProject({
 }): JSX.Element {
   const [, navigate] = useLocation();
   return (
-    <DialogButton
-      label={
-        <>
-          <Icon name="add" />
-          New project
-        </>
-      }
-      title="New project"
-      className={className}
-    >
+    <DialogButton label="New project" title="New project" className={className}>
       {(close) => (
         <SendForm
           path="/api/projects"

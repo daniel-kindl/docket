@@ -34,7 +34,7 @@ function Row({ card, ...picking }: Picking & { card: BoardCard }): JSX.Element {
       </Link>
       <span className="meta task-marks">
         <StateMarks card={card} />
-        <PriorityMark priority={priority ?? 'normal'} />
+        {priority !== null && priority !== 'normal' && <PriorityMark priority={priority} />}
       </span>
       <span className="task-goal muted">{milestone}</span>
       <span className="task-due muted">{due !== null && formatDay(due)}</span>

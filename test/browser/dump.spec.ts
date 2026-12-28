@@ -289,7 +289,7 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await page.keyboard.press('Shift+Tab');
   await expect(main(page).getByRole('link', { name: 'Dump' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(main(page).locator(':focus')).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Add' })).toBeFocused();
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
   await expect(rows(page)).toBeFocused();
@@ -529,11 +529,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-test('on a phone, the bar has the Dump, and an idea under Add', async ({ page, docket, owner }) => {
+test('on a phone, the bar has the Dump, and the head an idea under Add', async ({
+  page,
+  docket,
+  owner,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket, '/settings');
   await expect(sidebar(page).getByRole('button', { name: 'Add idea' })).toHaveCount(0);
-  await sidebar(page).getByRole('button', { name: 'Add' }).click();
+  await main(page).getByRole('button', { name: 'Add', exact: true }).click();
   await dialogOf(page, 'Add').getByRole('button', { name: 'Idea' }).click();
   const dialog = dialogOf(page, 'Add idea');
   await dialog.getByLabel('Idea').fill('From the phone');

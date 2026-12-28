@@ -1,66 +1,40 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { use, useEffect, useRef, useState, type JSX } from 'react';
-import { Link, useLocation } from 'wouter';
+import { useMutation } from '@tanstack/react-query';
+import { use, useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
+import { Link } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
-import { leave, queries, send } from '../api.ts';
-import { Ending, QuestionPart, TaskActions, TaskHead, WriteAnswer } from '../decision.tsx';
-import { actorName, formatMinutes } from '../format.ts';
-import { Icon } from '../icons.tsx';
+import { ActivityList } from '../activity.tsx';
+import { leave, send } from '../api.ts';
+import { Ending, QuestionPart, TaskActions, TaskHead } from '../decision.tsx';
+import { formatMinutes, formatWork, milestoneWhen } from '../format.ts';
 import { useIsPhone } from '../nav.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import {
-  ActorIcon,
+  ActorLabel,
   Images,
   Markdown,
   Pending,
-  Skeleton,
   PlainText,
-  PriorityMark,
-  Progress,
   Proof,
   PullRequests,
 } from '../parts.tsx';
+import { InboxContext, Waiting } from '../waiting.tsx';
 
-/** The questions or the Done tasks. Each entry shows what the owner must know to choose one. */
-function Queue({
-  name,
-  tasks,
-  selected,
+/** What needs nothing of the owner: a name, and a line for each task. */
+function Quiet({
+  title,
+  name = title,
+  children,
 }: {
-  name: string;
-  tasks: Task[];
-  selected: string | undefined;
-}): JSX.Element | null {
-  const [, navigate] = useLocation();
-  return tasks.length === 0 ? null : (
-    <ul aria-label={name}>
-      {tasks.map((task) => (
-        <li key={task.id}>
-          <button
-            type="button"
-            className="item waits"
-            aria-current={task.id === selected}
-            onClick={() => {
-              navigate(`/waiting/${task.id}`);
-            }}
-          >
-            <span className={task.question === null ? 'kind' : 'kind asked'}>
-              <Icon name={task.question === null ? 'check' : 'question'} />
-            </span>
-            <span className="gist">
-              <span className="meta">
-                <span className="dot" data-color={task.project.color} />
-                <span>{task.id}</span>
-                {task.priority === 'urgent' && <PriorityMark priority={task.priority} />}
-                <span className="end">{formatMinutes(task.minutes)}</span>
-              </span>
-              <span className="strong">{task.title}</span>
-              <PlainText text={task.question?.text ?? task.handover?.summary ?? ''} />
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+  title: string;
+  /** What the list is called. */
+  name?: string;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <section className="part">
+      <h2>{title}</h2>
+      <ul aria-label={name}>{children}</ul>
+    </section>
   );
 }
 
@@ -75,7 +49,7 @@ function ReopenButton({ id }: { id: string }): JSX.Element {
     <>
       <button
         type="button"
-        className="button"
+        className="button quiet"
         aria-label={`Reopen ${id}`}
         disabled={isPending}
         onClick={() => {
@@ -104,230 +78,226 @@ const ENDINGS: {
 ];
 
 /** What agents ended or reopened in the last seven days. It waits for nobody. */
-function ByAgents({
-  data,
-  selected,
-}: {
-  data: Home;
-  selected: string | undefined;
-}): JSX.Element | null {
-  const [, navigate] = useLocation();
-  if (ENDINGS.every(({ list }) => data[list].length === 0)) {
-    return null;
-  }
+function ByAgents({ data, current }: { data: Home; current: string | undefined }): JSX.Element {
   return (
-    <section>
-      <h2 className="group">By agents this week</h2>
+    <>
       {ENDINGS.filter(({ list }) => data[list].length > 0).map(({ name, list, of }) => (
-        <ul key={list} aria-label={`${name} by agents`}>
+        <Quiet key={list} title={`${name} this week`} name={`${name} by agents`}>
           {data[list].map((task) => {
             const ending = of(task);
             return (
-              <li key={task.id} className="ending">
-                <button
-                  type="button"
-                  className="item"
-                  aria-current={task.id === selected}
-                  onClick={() => {
-                    navigate(`/waiting/${task.id}`);
-                  }}
-                >
-                  {ending !== null && <ActorIcon actor={ending.by} />}
-                  <span className="gist">
-                    <span className="strong">
-                      {name} {task.id}
-                    </span>
-                    <span>{task.title}</span>
-                    <PlainText text={ending?.reason ?? ''} />
-                  </span>
-                </button>
+              <li key={task.id}>
+                <div>
+                  <Link
+                    href={`/waiting/${task.id}`}
+                    className="strong"
+                    aria-current={task.id === current ? 'true' : undefined}
+                  >
+                    {task.title}
+                  </Link>
+                  {ending !== null && <ActorLabel actor={ending.by} />}
+                  <PlainText text={ending?.reason ?? ''} />
+                </div>
                 {task.actions.includes('reopen') && <ReopenButton id={task.id} />}
               </li>
             );
           })}
-        </ul>
+        </Quiet>
       ))}
-    </section>
+    </>
   );
 }
 
 function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
   return (
-    <section>
-      <h2 className="group">At work</h2>
-      <ul aria-label="At work">
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <Link href={`/tasks/${task.id}`} className="item gist">
-              <span className="meta">
-                {task.holder !== null && (
-                  <>
-                    <ActorIcon actor={task.holder} />
-                    <span className="cut">{actorName(task.holder)}</span>
-                  </>
-                )}
-                <span>{task.id}</span>
-                <span>{task.status.name}</span>
-                <span>{formatMinutes(task.minutes)}</span>
-                {task.stale && <span className="danger">Stale</span>}
-              </span>
-              <span className="strong">{task.title}</span>
-              <Progress steps={task.steps} />
-              <PlainText text={task.notes[0]?.text ?? ''} />
+    <Quiet title="At work">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <div>
+            <Link href={`/tasks/${task.id}`} className="strong">
+              {task.title}
             </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+            {task.holder !== null && <ActorLabel actor={task.holder} />}
+            {task.stale && <span className="danger">Stale</span>}
+          </div>
+          <span>
+            {task.status.name}, {formatMinutes(task.minutes)}
+          </span>
+        </li>
+      ))}
+    </Quiet>
   );
 }
 
-function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  /** The answer that the owner writes. It starts with the suggested one that they selected. */
-  const [answer, setAnswer] = useState<string>();
+/** What the owner needs only sometimes to accept a task. */
+function SmallFacts({ task }: { task: Task }): JSX.Element | null {
+  const { handover, milestone, time } = task;
+  const facts = [
+    { name: 'Revision', value: handover?.revision ?? '' },
+    {
+      name: 'Milestone',
+      value:
+        milestone === null
+          ? ''
+          : [milestone.name, milestoneWhen(milestone)].filter((part) => part !== '').join(', '),
+    },
+    { name: 'Agents worked', value: time.working === 0 ? '' : formatWork(time.working) },
+  ].filter(({ value }) => value !== '');
+  return facts.length === 0 ? null : (
+    <dl className="small-facts">
+      {facts.map(({ name, value }) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Tall pictures leave room for the text beside them. A wide one needs the room itself. */
+const isTall = ({ width, height }: Task['images'][number]): boolean => height > width;
+
+type Heading = RefObject<HTMLHeadingElement | null>;
+
+function Entry({
+  task,
+  isOpened,
+  headingRef,
+}: {
+  task: Task;
+  isOpened: boolean;
+  headingRef: Heading;
+}): JSX.Element {
   useEffect(() => {
-    // On the phone, the list is gone now, and the focus must not stay on it.
-    if (isOpened && matchMedia('(max-width: 800px)').matches) {
-      headingRef.current?.focus();
+    const heading = headingRef.current;
+    // What the owner opened on the page is above the list. On the phone, it is also gone from it.
+    // The list in the sidebar keeps the focus.
+    const isFromPage = heading?.closest('.inbox')?.contains(document.activeElement) === true;
+    if (isOpened && (isFromPage || matchMedia('(max-width: 800px)').matches)) {
+      heading?.focus();
     }
-  }, [isOpened, task.id]);
-  const { question } = task;
+  }, [isOpened, task.id, headingRef]);
+  const { question, images, description } = task;
   const onDone = (): void => {
     leave(`/waiting/${task.id}`, '/');
   };
-  return (
-    <section className="decision" aria-label={task.id}>
-      <div className="content">
-        <Link href="/" className="back">
-          <Icon name="back" />
-          Back
+  const actions = (
+    <div className="actions">
+      <TaskActions task={task} onDone={onDone} items={[]}>
+        <Link href={`/tasks/${task.id}`} className="button quiet">
+          Open task
         </Link>
-        <TaskHead task={task} level="h2" headingRef={headingRef} />
-        <Ending task={task} />
-        {question === null ? (
-          <Proof task={task}>
-            <Images images={task.images} />
-          </Proof>
-        ) : (
-          <QuestionPart question={question} onAnswer={setAnswer} />
-        )}
-        {(question !== null || task.handover === null) && <Images images={task.images} />}
-        <PullRequests pulls={task.pull_requests} />
-        {task.description !== '' &&
-          (question === null ? (
+      </TaskActions>
+    </div>
+  );
+  return (
+    <section className="entry-open" aria-label={task.id}>
+      <TaskHead task={task} level="h2" headingRef={headingRef} />
+      {question === null ? (
+        <div className={images.length === 0 ? '' : images.every(isTall) ? 'beside tall' : 'beside'}>
+          <Images images={images} />
+          <div className="stack">
+            <Ending task={task} />
+            <Proof task={task} />
+            <PullRequests pulls={task.pull_requests} />
+            {actions}
+            <SmallFacts task={task} />
+            {description !== '' && (
+              <details>
+                <summary>Description</summary>
+                <Markdown text={description} />
+              </details>
+            )}
             <details>
-              <summary>Description</summary>
-              <Markdown text={task.description} />
+              <summary>
+                Activity <span className="muted">{task.activity.length}</span>
+              </summary>
+              <ActivityList entries={task.activity} />
             </details>
-          ) : (
-            <section>
-              <h3>Task</h3>
-              <Markdown text={task.description} />
-            </section>
-          ))}
-      </div>
-      <div className="bar">
-        {question !== null && (
-          <WriteAnswer
-            task={task.id}
-            question={question}
-            answer={answer}
-            onChange={setAnswer}
-            onDone={onDone}
-          />
-        )}
-        <TaskActions
-          task={task}
-          onDone={onDone}
-          items={[{ label: 'Open task', href: `/tasks/${task.id}`, isPhoneOnly: true }]}
-        >
-          <Link href={`/tasks/${task.id}`} className="button quiet wide-only">
-            Open task
-          </Link>
-        </TaskActions>
-      </div>
+          </div>
+        </div>
+      ) : (
+        <div className="stack">
+          <QuestionPart task={task.id} question={question} onDone={onDone} />
+          {description !== '' && (
+            <div className="lead">
+              <Markdown text={description} />
+            </div>
+          )}
+          <Images images={images} />
+          <PullRequests pulls={task.pull_requests} />
+          {actions}
+        </div>
+      )}
     </section>
   );
 }
 
-export function HomePage({ opened }: { opened?: string }): JSX.Element {
-  const { data, error } = useQuery(queries.home);
+function Clear({ data, headingRef }: { data: Home; headingRef: Heading }): JSX.Element {
   const writeTask = use(WriteTaskContext);
-  const isPhone = useIsPhone();
-  const [shown, setShown] = useState<string>();
-  const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
-  const found = [
-    ...waiting,
-    ...(data?.cancelled ?? []),
-    ...(data?.reopened ?? []),
-    ...(data?.completed ?? []),
-  ].find((task) => task.id === opened);
-  // A new question comes first, but it must not replace what the owner reads or writes.
-  const task = found ?? waiting.find((entry) => entry.id === shown) ?? waiting[0];
-  if (task !== undefined && task.id !== shown) {
-    setShown(task.id);
-  }
-  // On the phone, no entry is open while the list is on the page.
-  const selected = isPhone ? undefined : task?.id;
   return (
-    <div className={found === undefined ? 'split' : 'split opened'}>
+    <section className="entry-open">
+      <h2 className="title" ref={headingRef} tabIndex={-1}>
+        {data.has_tasks ? 'Nothing waits for you' : 'Write your first task'}
+      </h2>
+      {!data.has_tasks && (
+        <div className="actions">
+          <button type="button" className="button main" onClick={writeTask}>
+            New task
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function HomePage(): JSX.Element {
+  const inbox = use(InboxContext);
+  const isPhone = useIsPhone();
+  const { data, error, task, isOpened } = inbox;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusedRef = useRef<Element>(undefined);
+  useEffect(() => {
+    // A decision takes its button away. Without this, the keyboard starts at the top again.
+    if (focusedRef.current?.isConnected === false) {
+      focusedRef.current = undefined;
+      if (document.activeElement === document.body) {
+        headingRef.current?.focus();
+      }
+    }
+  });
+  return (
+    <div
+      className="inbox"
+      onFocus={({ target }) => {
+        focusedRef.current = target;
+      }}
+    >
       <title>Inbox · Docket</title>
-      <header className="top">
-        <h1>Inbox</h1>
-      </header>
+      <h1 className="hidden-text">Inbox</h1>
       {data === undefined ? (
-        <>
-          <div className="queue">
-            <Pending error={error} />
-          </div>
-          <div className="decision wide-only">{error === null && <Skeleton />}</div>
-        </>
+        <Pending error={error} />
       ) : (
         <>
-          {task === undefined && (
-            <div className="decision clear">
-              <h2 className="title">
-                {data.has_tasks ? 'Inbox is clear' : 'Write your first task'}
-              </h2>
-              {data.has_tasks ? (
-                <Link href="/board" className="button main">
-                  Open the board
-                </Link>
-              ) : (
-                <button type="button" className="button main" onClick={writeTask}>
-                  New task
-                </button>
-              )}
-            </div>
+          {task === undefined ? (
+            <Clear data={data} headingRef={headingRef} />
+          ) : (
+            <Entry key={task.id} task={task} isOpened={isOpened} headingRef={headingRef} />
           )}
-          <div className="queue">
-            <Queue name="Questions" tasks={data.questions} selected={selected} />
-            <Queue name="Done" tasks={data.done} selected={selected} />
-            <ByAgents data={data} selected={selected} />
-          </div>
-          {task !== undefined && (
-            <Decision key={task.id} task={task} isOpened={found !== undefined} />
-          )}
-          <aside className="side" aria-label="State">
-            {data.working.length > 0 && <AtWork tasks={data.working} />}
-            {!data.has_keys && (
-              <section>
-                <h2 className="group">At work</h2>
+          {isPhone && <Waiting inbox={inbox} hasCurrent={false} />}
+          {data.working.length > 0 && <AtWork tasks={data.working} />}
+          {!data.has_keys && (
+            <section className="part">
+              <h2>At work</h2>
+              <div>
                 <Link href="/settings" className="button">
-                  <Icon name="key" />
                   Connect an agent
                 </Link>
-              </section>
-            )}
-            {data.timer !== null && (
-              <div className="background">
-                <Link href={`/tasks/${data.timer.task}`}>
-                  Timer {data.timer.task} {formatMinutes(data.timer.minutes)}
-                </Link>
               </div>
-            )}
-          </aside>
+            </section>
+          )}
+          <ByAgents data={data} current={task?.id} />
         </>
       )}
     </div>

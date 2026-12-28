@@ -1,6 +1,7 @@
 // Slice 20: the Inbox shows what the owner must know to decide, and who is at work.
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { expectInPage } from '../support/frame.ts';
 import { approve, finish, submit } from '../support/steps.ts';
 
 interface Fixtures {
@@ -65,9 +66,10 @@ test('the question is the headline, and a suggested answer waits for a confirmat
 }) => {
   const id = await ask(owner, agent, 'Read it *every 8* minutes?', ['Every 8 minutes', 'Twice']);
   await login(page, docket);
-  const entry = page.getByRole('list', { name: 'Questions' }).getByRole('button');
+  const entry = page.getByRole('list', { name: 'Questions' }).getByRole('link');
   await expect(entry).toContainText('Read the sensor');
-  await expect(entry).toContainText('Read it every 8 minutes?');
+  await expect(entry).toContainText('Question');
+  await expect(entry).toHaveAttribute('aria-current', 'true');
   const sheet = page.getByRole('region', { name: id });
   await expect(
     sheet.getByRole('heading', { name: 'Read it every 8 minutes?', exact: true }),
@@ -85,7 +87,7 @@ test('the question is the headline, and a suggested answer waits for a confirmat
   await expect(dialog.getByLabel('Answer')).toHaveValue('');
   await dialog.getByLabel('Answer').fill('Ask the harbor');
   await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   expect((await agent.use('next_task')).data).toMatchObject({
     task: { id },
     owner_reply: { text: 'Ask the harbor' },
@@ -168,7 +170,7 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     await expect(sheet.getByRole('heading', { name: headline, exact: true })).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Questions' }).locator('[aria-current=true]'),
-    ).toContainText(headline);
+    ).toHaveAttribute('href', `/waiting/${id}`);
     if (link !== undefined) {
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
     }
@@ -178,16 +180,23 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       await page.keyboard.press('Escape');
     }
     for (const part of rest) {
-      await expect(sheet.locator('.content')).toContainText(part);
+      await expect(sheet.locator('.stack').first()).toContainText(part);
     }
   }
 
-  // The list of a phone has no open entry, so none is the current one.
+  // The list of a phone is below the entry, and has the others.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(docket.origin);
   const queue = page.getByRole('list', { name: 'Questions' });
-  await expect(queue.getByRole('listitem')).toHaveCount(cases.length);
+  await expect(queue.getByRole('listitem')).toHaveCount(cases.length - 1);
   await expect(queue.locator('[aria-current=true]')).toHaveCount(0);
+  await expect(
+    page.getByRole('main').getByRole('region', { name: 'HARB-1', exact: true }),
+  ).toBeVisible();
+  await queue.getByRole('link').first().click();
+  const second = page.getByRole('region', { name: 'HARB-2', exact: true });
+  await expect(second.getByRole('heading', { name: '[Question]: Proceed?' })).toBeFocused();
+  await expect(queue.locator('[href="/waiting/HARB-1"]')).toBeVisible();
 });
 
 test('the menu has what the owner needs less often, and works with the keyboard', async ({
@@ -227,7 +236,7 @@ test('the menu has what the owner needs less often, and works with the keyboard'
   await cancel.click();
   await dialog.getByLabel('Reason').fill('Not this year');
   await dialog.getByRole('button', { name: 'Cancel task' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
 });
 
 test('the owner reopens a task from the list of what agents did', async ({
@@ -240,7 +249,8 @@ test('the owner reopens a task from the list of what agents did', async ({
   await agent.use('cancel_task', { task: id, reason: 'Enough rope' });
   await login(page, docket);
   const list = page.getByRole('list', { name: 'Cancelled by agents' });
-  await expect(list).toContainText(`Cancelled ${id}`);
+  await expect(page.getByRole('heading', { name: 'Cancelled this week' })).toBeVisible();
+  await expect(list).toContainText('Order rope');
   await expect(list).toContainText('Enough rope');
   await expect(list.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
   await list.getByRole('button', { name: `Reopen ${id}` }).click();
@@ -248,10 +258,95 @@ test('the owner reopens a task from the list of what agents did', async ({
   await expect(page).toHaveURL(`${docket.origin}/`);
 
   await agent.use('cancel_task', { task: id, reason: 'Still enough rope' });
-  await list.getByRole('button', { name: `Cancelled ${id}` }).click();
+  await list.getByRole('link', { name: 'Order rope' }).click();
   await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
   await list.getByRole('button', { name: `Reopen ${id}` }).click();
   await expect(page).toHaveURL(`${docket.origin}/`);
+});
+
+for (const width of [1280, 390]) {
+  test(`the focus stays on the page after a decision at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+    agent,
+  }) => {
+    const rope = await owner.task('HARB', 'Order rope');
+    await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+    await handOver(owner, agent, 'Draw the map');
+    await handOver(owner, agent, 'Paint the buoy');
+    await page.setViewportSize({ width, height: 800 });
+    await login(page, docket);
+    const heading = (name: string): Locator =>
+      page.getByRole('main').getByRole('heading', { name, exact: true });
+    const complete = page.getByRole('main').getByRole('button', { name: 'Complete', exact: true });
+
+    const first = (await page.locator('.entry-open .title').textContent()) ?? '';
+    const second = first === 'Draw the map' ? 'Paint the buoy' : 'Draw the map';
+    await complete.focus();
+    await page.keyboard.press('Enter');
+    await expect(heading(second)).toBeFocused();
+
+    // The list below the entry opens it above.
+    const list = page.getByRole('list', { name: 'Cancelled by agents' });
+    await list.getByRole('link', { name: 'Order rope' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(heading('Order rope')).toBeFocused();
+    await expect(heading('Order rope')).toBeInViewport();
+    await list.getByRole('button', { name: `Reopen ${rope}` }).focus();
+    await page.keyboard.press('Enter');
+    await expect(heading(second)).toBeFocused();
+
+    await complete.focus();
+    await page.keyboard.press('Enter');
+    await expect(heading('Nothing waits for you')).toBeFocused();
+  });
+}
+
+test('a long status and a failed reopen fit on a phone', async ({ page, docket, owner, agent }) => {
+  const name = 'W'.repeat(50);
+  const added = await owner.post('/api/projects/HARB/statuses', { category: 'active', name });
+  const { status } = added.json() as { status: number };
+  const [id] = await claim(owner, agent, 'Show the tides');
+  const moved = await agent.use('update_task', { task: id, changes: { status } });
+  expect(moved.ok, JSON.stringify(moved.data)).toBe(true);
+  const rope = await owner.task('HARB', 'Order rope');
+  await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, docket);
+  await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText(name);
+  await page.route('**/reopen', async (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'x'.repeat(90) } } }),
+  );
+  const list = page.getByRole('list', { name: 'Cancelled by agents' });
+  await list.getByRole('button', { name: `Reopen ${rope}` }).click();
+  await expect(list.getByRole('alert')).toBeVisible();
+  // The alarm color of DESIGN.md
+  await expect(list.getByRole('alert')).toHaveCSS('color', 'rgb(179, 38, 30)');
+  const main = page.getByRole('main');
+  expect(await main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('the menu is inside the page of a phone, and is not there without an action', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await handOver(owner, agent, 'Draw the map');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, docket);
+  const sheet = page.getByRole('region', { name: id });
+  await sheet.getByRole('button', { name: 'More actions' }).click();
+  await expectInPage(page, sheet.locator('.popup'));
+  await page.keyboard.press('Escape');
+
+  const rope = await owner.task('HARB', 'Order rope');
+  await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+  await page.goto(`${docket.origin}/waiting/${rope}`);
+  const ended = page.getByRole('region', { name: rope });
+  await expect(ended.getByRole('link', { name: 'Open task' })).toBeVisible();
+  await expect(ended.getByRole('button', { name: 'More actions' })).toHaveCount(0);
 });
 
 for (const width of [1440, 1100, 390]) {
@@ -261,14 +356,13 @@ for (const width of [1440, 1100, 390]) {
     owner,
     agent,
   }) => {
-    const [id, claimId] = await claim(owner, agent, 'Show the tides');
-    await agent.use('log_progress', { claim_id: claimId, note: 'The source gives **seven** days' });
+    const [id] = await claim(owner, agent, 'Show the tides');
     await handOver(owner, agent, 'Draw the map');
     await page.setViewportSize({ width, height: 800 });
     await login(page, docket);
     const working = page.getByRole('list', { name: 'At work', exact: true });
     await working.scrollIntoViewIfNeeded();
-    for (const text of ['Claude', id, 'Active', 'The source gives seven days']) {
+    for (const text of ['Show the tides', 'Claude', 'Active']) {
       await expect(working).toContainText(text);
     }
     await expect(working.getByRole('link')).toHaveAttribute('href', `/tasks/${id}`);

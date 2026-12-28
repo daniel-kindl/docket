@@ -1,12 +1,11 @@
 // What the owner reads and decides about one task, in the Inbox and on the page of the task.
 import { useMutation } from '@tanstack/react-query';
 import { fromMarkdown } from 'mdast-util-from-markdown';
-import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
+import { useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { formatDay, NOTIFICATION_NAMES } from './format.ts';
-import { Icon } from './icons.tsx';
 import {
   ActorLabel,
   Dialog,
@@ -16,6 +15,7 @@ import {
   Inline,
   Markdown,
   type MarkdownNode,
+  PriorityMark,
   Reason,
   SendForm,
   TextChange,
@@ -23,6 +23,7 @@ import {
   withoutBlock,
   withoutHidden,
 } from './parts.tsx';
+import { keepInPage, usePopup } from './popup.tsx';
 
 /** In more than one line, these start a real heading, or a list or a quote that goes on. */
 const REAL_BLOCK = /^(?:#{2,6}\s.*\n|([>*+-]).*\n\s*\1|\d+[.)].*\n\s*\d+[.)])/;
@@ -59,7 +60,7 @@ function splitQuestion(question: string): {
 
 /** A long question is still the headline, but it must stay easy to read. */
 function headlineSize({ length }: string): string {
-  return length > 300 ? 'long' : length > 120 ? '' : 'asked';
+  return length > 300 ? 'long' : '';
 }
 
 /** The question or the title, with what the owner must know first. */
@@ -79,48 +80,36 @@ export function TaskHead({
   const { headline, definitions } = splitQuestion(question?.text ?? '');
   const isAsked = question !== null && headline !== '';
   return (
-    <div>
-      <div className="meta">
-        <span className="dot" data-color={project.color} />
-        <Link href={`/projects/${project.key}`}>{project.name}</Link>
-        <span>{task.id}</span>
-        {isAsked && <span>{task.title}</span>}
-        {due !== null && <span>Due {formatDay(due)}</span>}
-        {blocked && <span className="strong">Blocked</span>}
-        {stale && <span className="danger">Stale</span>}
-      </div>
+    <div className="task-head">
       <Heading
-        className={`title ${isAsked ? headlineSize(headline) : priority}`}
+        className={`title ${isAsked ? headlineSize(headline) : ''}`}
         ref={headingRef}
         tabIndex={-1}
       >
         {isAsked ? <Inline text={headline} definitions={definitions} /> : task.title}
       </Heading>
+      <div className="meta">
+        {question !== null && (
+          <span>
+            <ActorLabel actor={question.by} /> asks
+          </span>
+        )}
+        {question === null && priority !== 'normal' && <PriorityMark priority={priority} />}
+        <span>
+          {isAsked && `${task.title}, `}
+          <Link href={`/projects/${project.key}`}>{project.name}</Link>, {task.id}
+        </span>
+        {due !== null && <span>Due {formatDay(due)}</span>}
+        {blocked && <span className="strong">Blocked</span>}
+        {stale && <span className="danger">Stale</span>}
+        {question !== null && NOTIFICATION_NAMES[question.notification] !== '' && (
+          <span className={question.notification === 'failed' ? 'danger' : ''}>
+            {NOTIFICATION_NAMES[question.notification]}
+          </span>
+        )}
+      </div>
       <TextChange task={task} />
       {children}
-    </div>
-  );
-}
-
-/** Who asks and when, and whether the owner got a notification. */
-function QuestionFacts({
-  question: { by, at, notification },
-}: {
-  question: Question;
-}): JSX.Element {
-  return (
-    <div className="facts">
-      <span className="fact">
-        <ActorLabel actor={by} /> asks
-      </span>
-      <span className="muted">
-        <Time at={at} />
-      </span>
-      {NOTIFICATION_NAMES[notification] !== '' && (
-        <span className={notification === 'failed' ? 'danger' : 'muted'}>
-          {NOTIFICATION_NAMES[notification]}
-        </span>
-      )}
     </div>
   );
 }
@@ -133,40 +122,6 @@ function Findings({ findings }: { findings: string[] }): JSX.Element | null {
         <li key={finding}>{finding}</li>
       ))}
     </ul>
-  );
-}
-
-/** Who asks, the rest of the question and its suggested answers. */
-export function QuestionPart({
-  question,
-  onAnswer,
-}: {
-  question: Question;
-  onAnswer: (answer: string) => void;
-}): JSX.Element {
-  const { rest } = splitQuestion(question.text);
-  return (
-    <section className="stack" aria-label="Question">
-      <QuestionFacts question={question} />
-      {rest !== '' && <Markdown text={rest} />}
-      <Findings findings={question.findings} />
-      {question.options.length > 0 && (
-        <div className="answers">
-          {[...new Set(question.options)].map((option) => (
-            <button
-              key={option}
-              type="button"
-              className="button"
-              onClick={() => {
-                onAnswer(option);
-              }}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -217,42 +172,58 @@ function AnswerDialog({
   );
 }
 
-/** Opens the dialog for an answer. The suggested answers open it too, with their text. */
-export function WriteAnswer({
+/** The rest of the question, its suggested answers and the way to another one. */
+export function QuestionPart({
   task,
   question,
-  answer,
-  onChange,
   onDone,
 }: {
   task: string;
   question: Question;
-  answer: string | undefined;
-  onChange: (answer: string | undefined) => void;
   onDone?: () => void;
 }): JSX.Element {
+  /** What the dialog starts with: the suggested answer that the owner selected, or nothing. */
+  const [answer, setAnswer] = useState<string>();
+  const { rest } = splitQuestion(question.text);
+  const options = [...new Set(question.options)];
   return (
-    <>
-      <button
-        type="button"
-        className={question.options.length === 0 ? 'button main' : 'button'}
-        onClick={() => {
-          onChange('');
-        }}
-      >
-        Write an answer
-      </button>
+    <section className="stack" aria-label="Question">
+      {rest !== '' && <Markdown text={rest} />}
+      <Findings findings={question.findings} />
+      <div className="answers">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className="button"
+            onClick={() => {
+              setAnswer(option);
+            }}
+          >
+            {option}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={options.length === 0 ? 'button main' : 'button quiet'}
+          onClick={() => {
+            setAnswer('');
+          }}
+        >
+          Write an answer
+        </button>
+      </div>
       <AnswerDialog
         key={question.number}
         task={task}
         question={question}
         answer={answer}
         onClose={() => {
-          onChange(undefined);
+          setAnswer(undefined);
         }}
         onDone={() => onDone?.()}
       />
-    </>
+    </section>
   );
 }
 
@@ -347,35 +318,12 @@ export function MoreActions({
   items: MenuItem[];
   /** What the button is called, when the page has several. */
   name?: string;
-}): JSX.Element {
-  const areaRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
+}): JSX.Element | null {
+  const { areaRef, buttonRef, isOpen, setIsOpen } = usePopup();
   const [asked, setAsked] = useState<string>();
-  useEffect(() => {
-    if (!isOpen) {
-      return undefined;
-    }
-    const closeOutside = ({ target }: Event): void => {
-      if (target instanceof Node && areaRef.current?.contains(target) !== true) {
-        setIsOpen(false);
-      }
-    };
-    const closeOnEscape = ({ key }: KeyboardEvent): void => {
-      if (key === 'Escape') {
-        setIsOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('focusin', closeOutside);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('focusin', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [isOpen]);
+  if (items.length === 0) {
+    return null;
+  }
   return (
     <div
       className={`more-actions ${items.every(({ isPhoneOnly }) => isPhoneOnly === true) ? 'phone-only' : ''}`}
@@ -391,10 +339,10 @@ export function MoreActions({
           setIsOpen(!isOpen);
         }}
       >
-        <Icon name="more" />
+        More
       </button>
       {isOpen && (
-        <div className="popup">
+        <div className="popup" ref={keepInPage}>
           {items.map((item) =>
             'href' in item ? (
               <Link
@@ -501,7 +449,6 @@ export function TaskActions({
               mutate(action);
             }}
           >
-            {action === 'complete' && <Icon name="check" />}
             {ACTIONS[action]}
           </button>
         ))}

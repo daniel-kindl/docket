@@ -11,7 +11,7 @@
   min-height: calc(var(--control-height) + 17px);
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--background);
+  background: var(--page);
 }
 
 /* What has the focus scrolls out from under the head, which can have two lines. */
@@ -54,7 +54,7 @@
 }
 
 .tasks tbody tr.picked {
-  background: var(--selected);
+  background: var(--hover);
 }
 
 .tasks .subject {
@@ -195,7 +195,7 @@
 }
 
 .task-row.picked {
-  background: var(--selected);
+  background: var(--hover);
 }
 
 .task-id {

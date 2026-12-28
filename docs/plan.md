@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.14, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.15, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -49,12 +49,12 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 
 ## How each slice is delivered
 
-- One pull request for each slice, with an independent review by another agent CLI. The owner merges.
+- One pull request for each slice, with an independent review by another agent. The owner merges, or says for a range of slices that the agent does.
 - The acceptance tests start the real server and use only MCP, HTTP and a real browser. A later slice does not weaken an earlier acceptance test.
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Slices 1 to 25 are done. Slice 26 waits for the owner. [runs.md](runs.md) has the results of the runs and measurements.
+- Slices 1 to 25 are done. The quiet design (slices 27 to 32) is in work, and slice 26 waits for it. [runs.md](runs.md) has the results of the runs and measurements.
 
 ## Slices
 
@@ -171,3 +171,25 @@ Depends on 19. Time, Projects, the project with its tabs, Settings with keys, co
 
 ### 26. The owner accepts the redesign
 Depends on 20 to 25. The run on the phone is done ([runs.md](runs.md)). The owner looks at the redesign and releases V1.
+
+## The quiet design
+
+The owner found the redesign "too much" and approved a quieter one on 2026-12-28, in the look of their app Herald, before the release of V1. The agent merges these slices after an independent review. All functions stay. A test changes only where a name or a place changed, or where the owner approved another behavior (SPEC.md 0.15). [DESIGN.md](../DESIGN.md) describes the end state. A page has it from its slice on.
+
+### 27. The owner decides in a quiet Inbox and frame
+Depends on 25. The colors and the type, a sidebar of words with what waits for the owner on each page, the bar of the phone with six words and the page More, the menu of the projects and views on the board, and the Inbox with one entry.
+
+### 28. The owner reads a task without boxes and steps
+Depends on 27. The text first, its actions below it, the facts at the side, the activity, and the edit mode.
+
+### 29. The owner works on a quiet board and list
+Depends on 27. "Needs you" as the first column (R-035), cards of one size, the folded columns as a line of words, and the list as a table with the color of each priority.
+
+### 30. The owner plans on quiet lanes
+Depends on 27. One column "Without a date" (R-039), and the calendar.
+
+### 31. The owner uses the other pages in the same look
+Depends on 27. In two pull requests: the Dump and the search as pages, then Time, Projects, a project, Settings, the login, the dialogs and the states.
+
+### 32. An agent proves the quiet design on the phone
+Depends on 28 to 31. The run on the Galaxy A14, in [runs.md](runs.md).

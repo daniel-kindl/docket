@@ -166,7 +166,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     await page.goto(docket.origin);
     await page
       .getByRole('list', { name: `${label} by agents` })
-      .getByRole('button', { name: `${label} ${id}` })
+      .getByRole('link', { name: 'Work' })
       .click();
     const fact = page.getByRole('region', { name: id }).getByText(`${label} by`);
     await expect(fact.locator('.actor .cut'), label).toHaveText('Codex');
@@ -174,8 +174,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await owner.send('PATCH', '/api/projects/HARB', { agents_complete: true });
   const id = await owner.task('HARB', 'Work');
   await claude.use('ask_owner', { claim_id: await claimOf(), question: 'Blue?' });
-  await see('/', '.decision .facts', ['Claude #1']);
-  await see(`/tasks/${id}`, 'section[aria-label="Question"] .facts', ['Claude #1']);
+  await see('/', '.task-head .meta', ['Claude #1']);
+  await see(`/tasks/${id}`, '.task-head > .meta', ['Claude #1']);
   await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
 
   const claim = await claimOf();
@@ -187,8 +187,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await approve(codex, id, 2);
   await finish(claude, claim);
   docket.advance(5);
-  await see('/', '.decision .facts', ['Claude #2', 'Codex']);
-  await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .facts', [
+  await see('/', '.proved', ['Claude #2', 'Codex']);
+  await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', [
     'Claude #2',
     'Codex',
   ]);

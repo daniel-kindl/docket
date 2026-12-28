@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -50,7 +51,6 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(docket.origin + path);
 }
 
-const sidebar = (page: Page): Locator => page.getByRole('navigation');
 const views = (page: Page): Locator => page.getByRole('group', { name: 'Views' });
 const main = (page: Page): Locator => page.getByRole('main');
 const rows = (page: Page): Locator => main(page).locator('[data-task]');
@@ -85,7 +85,7 @@ test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, d
   await owner.task('HARB', 'High one', '', { priority: 'high' });
   await owner.task('HARB', 'Normal one');
   await open(page, docket);
-  await sidebar(page).getByRole('button', { name: 'New view' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
   const dialog = dialogOf(page, 'New view');
   await dialog.getByLabel('Name').fill('High tasks');
   await dialog.getByLabel('Layout').selectOption({ label: 'List' });
@@ -99,13 +99,13 @@ test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, d
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('High one');
   await expect(main(page)).toContainText('1 task');
+  await openPlaces(page);
   await expect(views(page).getByRole('link', { name: 'High tasks' })).toHaveAttribute(
     'aria-current',
-    'page',
+    'true',
   );
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
-  await expect(views(page).getByRole('link', { name: 'High tasks' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit view' }).click();
   const edit = dialogOf(page, 'Edit view');
@@ -128,6 +128,7 @@ test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, d
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await remove.getByRole('button', { name: 'Delete view' }).click();
   await expect(page).toHaveURL(`${docket.origin}/board`);
+  await openPlaces(page);
   await expect(views(page).getByRole('link')).toHaveCount(0);
   await expect(views(page).getByRole('button', { name: 'New view' })).toBeVisible();
 
@@ -141,6 +142,7 @@ test('the dialog shows what the server refuses, and each part of a filter', asyn
   owner,
 }) => {
   await open(page, docket, '/board');
+  await openPlaces(page);
   await views(page).getByRole('button', { name: 'New view' }).click();
   const dialog = dialogOf(page, 'New view');
   await dialog.getByLabel('Name').fill('Picky');
@@ -225,6 +227,7 @@ test('a view of an agent appears without a reload, with its creator', async ({
 }) => {
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/board');
+  await openPlaces(page);
   await expect(views(page).getByRole('button', { name: 'New view' })).toBeVisible();
   const saved = await agent.use('save_view', { name: 'By an agent', scope: 'all', layout: 'list' });
   expect(saved.ok).toBe(true);
@@ -253,6 +256,7 @@ test('AC-057 in part: a hostile view name is text', async ({ page, docket, owner
   await addView(owner, { name });
   await open(page, docket, '/views/1');
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  await openPlaces(page);
   await expect(views(page).getByRole('link')).toHaveText(name);
   await expect(page.locator('img')).toHaveCount(0);
   await expect(page).toHaveTitle(`${name} · Docket`);
@@ -265,8 +269,9 @@ test('R-044: views on a phone, through More, in both themes', async ({ page, doc
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket);
   const more = async (): Promise<Locator> => {
-    await page.getByRole('button', { name: 'More' }).click();
-    return page.getByRole('dialog', { name: 'More' });
+    await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
+    await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
+    return main(page);
   };
   await (await more()).getByRole('link', { name: 'A board' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -98,7 +99,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(page.getByRole('list', { name: 'Keys' })).toContainText('Claude');
   await expect(page.getByRole('region', { name: 'New key' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   await page.getByRole('dialog').getByLabel('Name').fill('Harbor');
   await page.getByRole('dialog').getByLabel('Key').fill('HARB');
@@ -139,7 +140,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(task).toContainText('Second pair of eyes');
   await expect(task).toContainText('Approved');
   await task.getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
 
   await docket.restart();
   await page.goto(`${docket.origin}/tasks/HARB-1`);
@@ -155,9 +156,9 @@ test('the queue is oldest first, and an agent at work is shown', async ({
   owner,
 }) => {
   await owner.project('Harbor', 'HARB');
-  const first = await handOver(docket, owner, 'The older one');
+  await handOver(docket, owner, 'The older one');
   docket.advance(60);
-  const second = await handOver(docket, owner, 'The newer one');
+  await handOver(docket, owner, 'The newer one');
   await owner.task('HARB', 'In progress');
   const agent = await Agent.connect(docket, (await owner.key('Antigravity')).key);
   await agent.use('next_task');
@@ -166,9 +167,8 @@ test('the queue is oldest first, and an agent at work is shown', async ({
   await login(page, docket);
   const queue = page.getByRole('list', { name: 'Done' }).getByRole('listitem');
   await expect(queue).toHaveCount(2);
-  await expect(queue.nth(0)).toContainText(first);
-  await expect(queue.nth(0)).toContainText('1 h 42 min');
-  await expect(queue.nth(1)).toContainText(second);
+  await expect(queue.nth(0)).toContainText('The older one');
+  await expect(queue.nth(1)).toContainText('The newer one');
   const working = page.getByRole('list', { name: 'At work', exact: true });
   await expect(working).toContainText('In progress');
   await expect(working.getByRole('img', { name: 'Agent Antigravity' })).toBeVisible();
@@ -326,7 +326,7 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   await page.route('**/api/events', () => undefined);
   await login(page, docket);
   await page.context().clearCookies();
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
   await expect(page.getByLabel('Password')).toBeVisible();
 });
 
@@ -413,10 +413,8 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   await owner.project('Harbor', 'HARB');
   const id = await handOver(docket, owner, 'On the phone');
   await login(page, docket);
-  await page.getByRole('list', { name: 'Done' }).getByRole('button').focus();
-  await page.keyboard.press('Enter');
   const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
   await complete.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
 });

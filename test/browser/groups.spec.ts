@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -92,7 +93,7 @@ test('the owner makes a grouped view in the form and changes its group', async (
 }) => {
   await owner.task('HARB', 'Show tide times', '', { priority: 'high' });
   await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('button', { name: 'New view' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
   const dialog = page.getByRole('dialog', { name: 'New view' });
   await dialog.getByLabel('Name').fill('By priority');
   await expect(dialog.getByLabel('Group by').locator('option')).toHaveText([
