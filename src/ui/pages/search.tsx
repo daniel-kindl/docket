@@ -204,6 +204,23 @@ export function SearchPage(): JSX.Element {
       navigate(href);
     }
   };
+  // "Show more" and a result can leave the page. Then the focus goes to the result that has their
+  // place now.
+  const hits = (): HTMLElement[] => [
+    ...(pageRef.current?.querySelectorAll<HTMLElement>('.hit') ?? []),
+  ];
+  const focusedRef = useRef<{ element: Element; place: number }>(undefined);
+  useEffect(() => {
+    const focused = focusedRef.current;
+    if (focused?.element.isConnected === false) {
+      focusedRef.current = undefined;
+      if (document.activeElement === document.body) {
+        const all = hits();
+        (all[focused.place] ?? all.at(-1) ?? fieldRef.current)?.focus();
+      }
+    }
+  });
+
   /** The arrow keys go through the field and the results. */
   const step = (event: KeyboardEvent): void => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -220,7 +237,16 @@ export function SearchPage(): JSX.Element {
   };
 
   return (
-    <div className="narrow-page search-page" ref={pageRef} onKeyDown={step}>
+    <div
+      className="narrow-page search-page"
+      ref={pageRef}
+      onKeyDown={step}
+      onFocus={({ target }) => {
+        const isBefore = (hit: Element): boolean =>
+          (hit.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        focusedRef.current = { element: target, place: hits().filter(isBefore).length };
+      }}
+    >
       <title>Search · Docket</title>
       <h1 className="hidden-text">Search</h1>
       <form

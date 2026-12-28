@@ -1,6 +1,6 @@
 // The Dump (SPEC.md, R-048): the list of its items, and a page for each. The address keeps the
 // state of the list, and the server selects.
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { use, useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useSearch } from 'wouter';
 import type { IdeaRow } from '../../shared/schemas.ts';
@@ -79,7 +79,7 @@ function List({
   const { data, error } = useQuery({
     ...queries.ideas(state, limit),
     // The list of before stays until the longer one is there.
-    placeholderData: keepPreviousData,
+    placeholderData: (before, query) => (query?.queryKey[1] === state ? before : undefined),
   });
   useGivenFiles(true, addIdea);
   const returnedRef = useRef(returned);
@@ -90,7 +90,9 @@ function List({
       const row = listRef.current?.querySelector<HTMLElement>(
         `[data-idea="${CSS.escape(returnedRef.current)}"]`,
       );
-      (row ?? headingRef.current)?.focus();
+      if (document.activeElement === document.body) {
+        (row ?? headingRef.current)?.focus();
+      }
       returnedRef.current = undefined;
     }
   }, [isLoaded, headingRef]);
@@ -186,7 +188,6 @@ export function DumpPage({ opened }: { opened?: string }): JSX.Element {
   }
   return (
     <List
-      key={state}
       state={state}
       limit={limit}
       onLimit={(next) => {

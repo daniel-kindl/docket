@@ -565,7 +565,7 @@ function Sheet({
   return (
     <section aria-label={`Idea ${idea.number}`}>
       {/* Takes the focus when the last tag or note is deleted. */}
-      <h1 ref={headingRef} tabIndex={-1}>
+      <h1 className="title" ref={headingRef} tabIndex={-1}>
         {idea.suggested_title === '' ? `Idea ${idea.number}` : idea.suggested_title}
       </h1>
       <div className="meta">
