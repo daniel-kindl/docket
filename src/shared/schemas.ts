@@ -1960,6 +1960,8 @@ export interface ChangedTasks {
 export interface RoadmapMilestone extends TaskMilestone {
   /** Of the tasks that the roadmap counts. */
   progress: ListedMilestone['progress'];
+  /** How many of these tasks are not Completed. */
+  open: number;
   actions: 'move'[];
 }
 
