@@ -1,6 +1,21 @@
 // A menu below its button. Escape or a click elsewhere closes it.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+/** The space between a menu and the edge of the page. */
+const EDGE = 8;
+
+/** Moves a menu that opens at the edge of the page into the page. */
+export function keepInPage(popup: HTMLElement | null): void {
+  const page = popup?.closest('main');
+  if (popup === null || page === null || page === undefined) {
+    return;
+  }
+  const { left, right } = popup.getBoundingClientRect();
+  const start = page.getBoundingClientRect().left + EDGE;
+  const end = page.getBoundingClientRect().left + page.clientWidth - EDGE;
+  popup.style.translate = `${Math.max(start - left, Math.min(0, end - right))}px`;
+}
+
 export function usePopup(): {
   areaRef: RefObject<HTMLDivElement | null>;
   buttonRef: RefObject<HTMLButtonElement | null>;

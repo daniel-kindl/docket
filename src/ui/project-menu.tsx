@@ -4,7 +4,7 @@ import { Fragment, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { usePopup } from './popup.tsx';
+import { keepInPage, usePopup } from './popup.tsx';
 import { NewProject } from './structure.tsx';
 import { ViewButton } from './view-button.tsx';
 
@@ -75,7 +75,7 @@ export function ProjectMenu({
         <span className="cut">{label}</span>
       </button>
       {isOpen && data !== undefined && (
-        <div className="popup places">
+        <div className="popup places" ref={keepInPage}>
           <div role="group" aria-label="Projects">
             {projects.length === 0 && <NewProject workspaces={workspaces} className="plain" />}
             {projects.length > 0 && (
@@ -97,6 +97,7 @@ export function ProjectMenu({
                   .map((other) => (
                     <Link
                       key={other.key}
+                      aria-describedby={`open-${other.key}`}
                       href={addressOf(`/projects/${other.key}/board`)}
                       aria-current={other.key === project ? 'true' : undefined}
                       onClick={() => {
@@ -104,9 +105,11 @@ export function ProjectMenu({
                       }}
                     >
                       <span>{other.name}</span>{' '}
-                      <span className="muted">
+                      <span className="muted" aria-hidden="true">
                         {other.open_tasks}
-                        <span className="hidden-text"> open</span>
+                      </span>
+                      <span id={`open-${other.key}`} hidden>
+                        {other.open_tasks} open
                       </span>
                     </Link>
                   ))}
