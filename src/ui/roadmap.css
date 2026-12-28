@@ -60,9 +60,6 @@
   z-index: 2;
   right: 0;
   background: var(--page);
-}
-
-.groups {
   align-content: start;
   min-width: 0;
   padding: 8px;
