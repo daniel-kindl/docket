@@ -23,7 +23,7 @@ import {
   withoutBlock,
   withoutHidden,
 } from './parts.tsx';
-import { usePopup } from './popup.tsx';
+import { keepInPage, usePopup } from './popup.tsx';
 
 /** In more than one line, these start a real heading, or a list or a quote that goes on. */
 const REAL_BLOCK = /^(?:#{2,6}\s.*\n|([>*+-]).*\n\s*\1|\d+[.)].*\n\s*\d+[.)])/;
@@ -318,9 +318,12 @@ export function MoreActions({
   items: MenuItem[];
   /** What the button is called, when the page has several. */
   name?: string;
-}): JSX.Element {
+}): JSX.Element | null {
   const { areaRef, buttonRef, isOpen, setIsOpen } = usePopup();
   const [asked, setAsked] = useState<string>();
+  if (items.length === 0) {
+    return null;
+  }
   return (
     <div
       className={`more-actions ${items.every(({ isPhoneOnly }) => isPhoneOnly === true) ? 'phone-only' : ''}`}
@@ -339,7 +342,7 @@ export function MoreActions({
         More
       </button>
       {isOpen && (
-        <div className="popup">
+        <div className="popup" ref={keepInPage}>
           {items.map((item) =>
             'href' in item ? (
               <Link

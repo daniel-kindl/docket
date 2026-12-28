@@ -16,6 +16,16 @@ export async function openPlaces(page: Page): Promise<Locator> {
   return places;
 }
 
+/** A menu that passes an edge of the page is cut off there. */
+export async function expectInPage(page: Page, menu: Locator): Promise<void> {
+  const main = page.getByRole('main');
+  const outer = (await main.boundingBox()) ?? { x: 0, width: 0 };
+  const inner = (await menu.boundingBox()) ?? { x: -1, width: 0 };
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(await main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+}
+
 export async function openProjects(page: Page): Promise<void> {
   await (await openPlaces(page)).getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible();

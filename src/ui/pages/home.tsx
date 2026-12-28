@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { use, useEffect, useRef, type JSX, type ReactNode } from 'react';
+import { use, useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import { Link } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
@@ -160,14 +160,26 @@ function SmallFacts({ task }: { task: Task }): JSX.Element {
 /** Tall pictures leave room for the text beside them. A wide one needs the room itself. */
 const isTall = ({ width, height }: Task['images'][number]): boolean => height > width;
 
-function Entry({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Element {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+type Heading = RefObject<HTMLHeadingElement | null>;
+
+function Entry({
+  task,
+  isOpened,
+  headingRef,
+}: {
+  task: Task;
+  isOpened: boolean;
+  headingRef: Heading;
+}): JSX.Element {
   useEffect(() => {
-    // On the phone, what the owner tapped is gone from the list, and the focus with it.
-    if (isOpened && matchMedia('(max-width: 800px)').matches) {
-      headingRef.current?.focus();
+    const heading = headingRef.current;
+    // What the owner opened on the page is above the list. On the phone, it is also gone from it.
+    // The list in the sidebar keeps the focus.
+    const isFromPage = heading?.closest('.inbox')?.contains(document.activeElement) === true;
+    if (isOpened && (isFromPage || matchMedia('(max-width: 800px)').matches)) {
+      heading?.focus();
     }
-  }, [isOpened, task.id]);
+  }, [isOpened, task.id, headingRef]);
   const { question, images, description } = task;
   const onDone = (): void => {
     leave(`/waiting/${task.id}`, '/');
@@ -224,11 +236,11 @@ function Entry({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.Eleme
   );
 }
 
-function Clear({ data }: { data: Home }): JSX.Element {
+function Clear({ data, headingRef }: { data: Home; headingRef: Heading }): JSX.Element {
   const writeTask = use(WriteTaskContext);
   return (
     <section className="entry-open">
-      <h2 className="title">
+      <h2 className="title" ref={headingRef} tabIndex={-1}>
         {data.has_tasks ? 'Nothing waits for you' : 'Write your first task'}
       </h2>
       {!data.has_tasks && (
@@ -246,8 +258,24 @@ export function HomePage(): JSX.Element {
   const inbox = use(InboxContext);
   const isPhone = useIsPhone();
   const { data, error, task, isOpened } = inbox;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusedRef = useRef<Element>(undefined);
+  useEffect(() => {
+    // A decision takes its button away. Without this, the keyboard starts at the top again.
+    if (focusedRef.current?.isConnected === false) {
+      focusedRef.current = undefined;
+      if (document.activeElement === document.body) {
+        headingRef.current?.focus();
+      }
+    }
+  });
   return (
-    <div className="inbox">
+    <div
+      className="inbox"
+      onFocus={({ target }) => {
+        focusedRef.current = target;
+      }}
+    >
       <title>Inbox · Docket</title>
       <h1 className="hidden-text">Inbox</h1>
       {data === undefined ? (
@@ -255,9 +283,9 @@ export function HomePage(): JSX.Element {
       ) : (
         <>
           {task === undefined ? (
-            <Clear data={data} />
+            <Clear data={data} headingRef={headingRef} />
           ) : (
-            <Entry key={task.id} task={task} isOpened={isOpened} />
+            <Entry key={task.id} task={task} isOpened={isOpened} headingRef={headingRef} />
           )}
           {isPhone && <Waiting inbox={inbox} hasCurrent={false} />}
           {data.working.length > 0 && <AtWork tasks={data.working} />}

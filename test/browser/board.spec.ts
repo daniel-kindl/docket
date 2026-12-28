@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { approve, finish, submit } from '../support/steps.ts';
-import { openPlaces, openProjects } from '../support/frame.ts';
+import { expectInPage, openPlaces, openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -322,6 +322,21 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   }
   await expect(nav.getByRole('button', { name: 'New task' })).toBeVisible();
   await openProjects(page);
+});
+
+test('the menu of the projects is inside the page of a phone, also with a long name', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const name = 'The harbor of the northern islands and all of its lighthouses';
+  await owner.send('PATCH', '/api/projects/HARB', { name });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page, docket);
+  await expectInPage(page, await openPlaces(page));
+  await page.goto(`${docket.origin}/projects/HARB/board`);
+  await expectInPage(page, await openPlaces(page));
+  await expectInPage(page, page.getByRole('main').getByRole('button', { name }));
 });
 
 test('a card that is held at the edge scrolls the board', async ({ page, docket, owner }) => {
