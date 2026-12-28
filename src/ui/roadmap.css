@@ -69,6 +69,10 @@
   border-left: 1px solid var(--line);
 }
 
+.road > .groups {
+  padding-inline: 0;
+}
+
 .roads {
   position: relative;
 }
@@ -153,7 +157,8 @@
   gap: 4px;
   align-content: center;
   min-height: 28px;
-  padding: 2px 0;
+  /* From edge to edge, so that each place beside the time line takes a card. */
+  padding: 2px 8px;
 }
 
 /* The free places come after the cards, and say their name while a card moves. */
