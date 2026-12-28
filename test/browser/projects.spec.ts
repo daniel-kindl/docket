@@ -412,7 +412,10 @@ test('the list of a project has each of more than 1,000 tasks', async ({ page })
   }
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   // Tasks of an agent start in Backlog.
-  await page.getByRole('main').getByRole('button', { name: /Backlog/ }).click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /Backlog/ })
+    .click();
   await expect(page.locator('main tr[data-task]')).toHaveCount(1_001);
 });
 
