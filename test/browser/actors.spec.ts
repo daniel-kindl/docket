@@ -49,10 +49,13 @@ const PAGES: Record<string, number> = {
   '/search?q=by': 1,
 };
 
-/** Each actor of the page that is next to a text such as "Task by Claude", as `maker: name`. */
+/**
+ * Each actor of the page that is next to a text such as "Task by Claude", as `maker: name`. The
+ * card of a project names the agents at work, who are not the makers of its next task.
+ */
 async function readActors(area: Locator): Promise<string[]> {
   return area.evaluate((main) =>
-    [...main.querySelectorAll('.actor')].flatMap((label) => {
+    [...main.querySelectorAll('.actor:not(.project-card *)')].flatMap((label) => {
       const thing = label.closest('li, figure, summary, .heading, .top');
       const maker = /by (Owner|Claude|Codex)/.exec(thing?.textContent ?? '')?.[1];
       const icon = label.querySelector('[role="img"]')?.getAttribute('aria-label') ?? '';
