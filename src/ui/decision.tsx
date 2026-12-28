@@ -60,7 +60,7 @@ function splitQuestion(question: string): {
 
 /** A long question is still the headline, but it must stay easy to read. */
 function headlineSize({ length }: string): string {
-  return length > 300 ? 'long' : length > 120 ? '' : 'asked';
+  return length > 300 ? 'long' : '';
 }
 
 /** The question or the title, with what the owner must know first. */
