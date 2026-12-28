@@ -455,3 +455,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the lists of a description keep their numbers', async ({ page }) => {
+  const text = '1. Read the **rules** first\n2. Then start';
+  await owner.send('PATCH', '/api/projects/HARB', { description: text });
+  await owner.post('/api/projects/HARB/milestones', {
+    name: 'Pier',
+    description: text,
+    horizon: 'now',
+  });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const items = page.locator('main .prose li');
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) {
+    await expect(item).toHaveCSS('display', 'list-item');
+  }
+});
