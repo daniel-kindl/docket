@@ -64,6 +64,26 @@ test('the quick form remembers another project, and leads to the first one', asy
   await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
 });
 
+test('the quick form takes a description, a priority and a due date', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await page.reload();
+  await page.getByRole('button', { name: 'New task' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await dialog.getByLabel('Title').fill('Show tide times');
+  await dialog.getByLabel('Description').fill('For one *week*.');
+  await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
+  await dialog.getByLabel('Priority').selectOption('high');
+  await dialog.getByLabel('Due date').fill('2027-02-03');
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
+    title: 'Show tide times',
+    description: 'For one *week*.',
+    priority: 'high',
+    due: '2027-02-03',
+  });
+});
+
 test('the quick form fits on a phone, in both themes', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await page.setViewportSize({ width: 360, height: 740 });

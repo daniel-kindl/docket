@@ -51,6 +51,11 @@
   gap: 8px;
 }
 
+/* The answer comes before the button, so that the button stays on the edge. */
+.test > .button {
+  order: 1;
+}
+
 @media (max-width: 800px) {
   .connections > li:has(.test) {
     flex-wrap: wrap;

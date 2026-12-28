@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, type JSX } from 'react';
+import { createContext, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { Dialog, Field, Pending, SendForm } from './parts.tsx';
+import { Dialog, Field, Pending, PriorityOptions, SendForm } from './parts.tsx';
 
 /** Opens the dialog for a new task, which the frame has. */
 export const WriteTaskContext = createContext<() => void>(() => undefined);
@@ -15,11 +15,16 @@ export function QuickTaskForm({
   onDone,
   path = '/api/tasks',
   title,
+  text,
+  facts,
 }: {
   /** Where the task is sent. */
   path?: string;
   /** The title that the form suggests. */
   title?: string;
+  /** The fields between the title and the project, and beside the project. */
+  text?: ReactNode;
+  facts?: ReactNode;
   data: ProjectList | undefined;
   error: Error | null;
   close: () => void;
@@ -62,15 +67,19 @@ export function QuickTaskForm({
       }}
     >
       <Field label="Title" name="title" maxLength={200} defaultValue={title} autoFocus />
-      <Field label="Project" name="project">
-        <select name="project" defaultValue={data.last_used ?? undefined}>
-          {data.projects.map(({ key, name }) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {text}
+      <div className="task-facts">
+        <Field label="Project" name="project">
+          <select name="project" defaultValue={data.last_used ?? undefined}>
+            {data.projects.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {facts}
+      </div>
     </SendForm>
   );
 }
@@ -98,6 +107,21 @@ export function QuickTask({
             onDone(id);
             close();
           }}
+          text={
+            <Field label="Description" name="description">
+              <textarea name="description" rows={4} maxLength={10_000} />
+            </Field>
+          }
+          facts={
+            <>
+              <Field label="Priority" name="priority">
+                <select name="priority" defaultValue="normal">
+                  <PriorityOptions />
+                </select>
+              </Field>
+              <Field label="Due date" name="due" type="date" required={false} />
+            </>
+          }
         />
       )}
     </Dialog>

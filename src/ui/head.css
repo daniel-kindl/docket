@@ -59,7 +59,7 @@
   }
 
   .segments > :is(a, button) {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 44px;
     min-height: 44px;
   }

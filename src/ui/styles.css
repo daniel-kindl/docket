@@ -533,6 +533,14 @@ input[type='checkbox'] {
   width: 100%;
 }
 
+/* The project, the priority and the due date of a new task */
+.task-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
 ::placeholder {
   color: var(--mid);
   opacity: 1;
@@ -760,19 +768,27 @@ dialog h2 {
   font-weight: 650;
 }
 
-.priority.urgent {
+.priority.urgent,
+option[value='urgent'],
+select:has(> option[value='urgent']:checked) {
   color: var(--urgent);
 }
 
-.priority.high {
+.priority.high,
+option[value='high'],
+select:has(> option[value='high']:checked) {
   color: var(--high);
 }
 
-.priority.normal {
+.priority.normal,
+option[value='normal'],
+select:has(> option[value='normal']:checked) {
   color: var(--normal);
 }
 
-.priority.low {
+.priority.low,
+option[value='low'],
+select:has(> option[value='low']:checked) {
   color: var(--low);
 }
 
@@ -976,6 +992,10 @@ dialog h2 {
   flex-wrap: wrap;
   gap: 0 10px;
   min-width: 0;
+}
+
+.part li > div:first-child {
+  margin-right: auto;
 }
 
 .part li > span {
