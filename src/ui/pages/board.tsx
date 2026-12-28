@@ -1,6 +1,5 @@
 // The board of one project or of all projects (SPEC.md, R-035). The server says which columns
 // there are, what is in them and where a card can go. This page draws it and sends each move.
-import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
 import {
   draggable,
   dropTargetForElements,
@@ -12,7 +11,16 @@ import {
   useQuery,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { use, useEffect, useEffectEvent, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import {
   WAITING,
@@ -24,12 +32,12 @@ import {
 } from '../../shared/schemas.ts';
 import { ApiError, boardIn, queries, send } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
-import { canFold, CardMarks, CategoryIcon, inOrder, useFolding } from '../columns.tsx';
+import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
 import { followEdge } from '../drag.ts';
 import { FilterForm } from '../filter-form.tsx';
-import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
-import { ActorIcon, DialogButton, Field, FormEnd, Pending } from '../parts.tsx';
+import { formatDay, formatMinutes } from '../format.ts';
+import { ActorLabel, DialogButton, Field, FormEnd, Pending, PriorityMark } from '../parts.tsx';
 import { ProjectMenu } from '../project-menu.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from '../new-task.tsx';
@@ -83,21 +91,43 @@ function place(board: Columns, moves: Placed[]): Columns {
   return { ...board, columns };
 }
 
+/** What is known about a task, in one line. */
+function CardFacts({ card, hasProject }: { card: BoardCard; hasProject: boolean }): JSX.Element {
+  const { project, status, needs_you, state, blocked, priority, due, checked } = card;
+  return (
+    <span className="meta">
+      {hasProject && <span>{project}</span>}
+      {(needs_you || status !== null) && <span>{state}</span>}
+      {needs_you && status !== null && <span>{status.name}</span>}
+      {blocked && <span className="strong">Blocked</span>}
+      {priority !== null && <PriorityMark priority={priority} />}
+      {due !== null && <span>{formatDay(due)}</span>}
+      {checked !== null && (
+        <span>
+          {checked.done} of {checked.total}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Card({
   card,
   column,
+  hasProject,
   canDrag,
   onMove,
 }: {
   card: BoardCard;
   column: ColumnId;
+  hasProject: boolean;
   canDrag: boolean;
   onMove: (card: BoardCard) => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { id, title, color, holder, handed_by, priority, waiting, checked, moves } = card;
+  const { id, title, holder, handed_by, waiting, minutes, moves } = card;
   useEffect(() => {
     const element = ref.current;
     return element === null || !canDrag
@@ -117,7 +147,7 @@ function Card({
   return (
     <li
       ref={ref}
-      className={`card ${priority ?? 'normal'}${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
+      className={`card${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
       onClick={({ target }) => {
         // The whole card opens the task. Its link and its button do their own.
         if (target instanceof Element && target.closest('a, button') === null) {
@@ -125,63 +155,37 @@ function Card({
         }
       }}
     >
-      <div className="card-head">
-        <span className="dot" data-color={color} />
-        <span className="muted">{id}</span>
-        <span className="space" />
-        {actor !== null && <ActorIcon actor={actor} />}
-        {moves.length > 0 && (
-          <button
-            type="button"
-            className="move"
-            data-move={id}
-            aria-label={`Move ${id}`}
-            onClick={() => {
-              onMove(card);
-            }}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
-            </svg>
-          </button>
-        )}
-      </div>
       {/* The card is what the owner drags, not the link. */}
       <Link href={`/tasks/${id}`} className="card-title" draggable={false}>
         {title}
       </Link>
-      {checked !== null && (
-        <span className="done-bar" aria-hidden="true">
-          <span style={{ width: `${(checked.done / checked.total) * 100}%` }} />
+      <CardFacts card={card} hasProject={hasProject} />
+      {actor !== null && (
+        <span className="meta">
+          <ActorLabel actor={actor} />
+          {minutes !== null && <span>{formatMinutes(minutes)}</span>}
         </span>
       )}
-      <CardMarks card={card} />
+      {moves.length > 0 && (
+        <button
+          type="button"
+          className="move"
+          data-move={id}
+          aria-label={`Move ${id}`}
+          onClick={() => {
+            onMove(card);
+          }}
+        >
+          Move
+        </button>
+      )}
     </li>
   );
 }
 
-function Column({
-  column,
-  by,
-  isFolded,
-  canFold,
-  onFold,
-  onMove,
-  end,
-}: {
-  column: BoardColumn;
-  by: BoardBy;
-  isFolded: boolean;
-  canFold: boolean;
-  onFold: () => void;
-  onMove: (card: BoardCard) => void;
-  /** What is below the cards. */
-  end: ReactNode;
-}): JSX.Element {
-  const ref = useRef<HTMLElement>(null);
+/** Makes an element take the cards for a column, and says whether one is over it. */
+function useCardTarget(ref: RefObject<HTMLElement | null>, column: ColumnId): boolean {
   const [isOver, setIsOver] = useState(false);
-  const { name, category, waits, total, cards } = column;
-  const id = column.column;
   useEffect(() => {
     const element = ref.current;
     if (element === null) {
@@ -190,79 +194,86 @@ function Column({
     const leave = (): void => {
       setIsOver(false);
     };
-    return combine(
-      dropTargetForElements({
-        element,
-        canDrop: ({ source }) => typeof source.data['card'] === 'string',
-        getData: () => ({ column: id }),
-        onDragEnter: () => {
-          setIsOver(true);
-        },
-        onDragLeave: leave,
-        onDrop: leave,
-      }),
-    );
-  }, [id]);
+    return dropTargetForElements({
+      element,
+      canDrop: ({ source }) => typeof source.data['card'] === 'string',
+      getData: () => ({ column }),
+      onDragEnter: () => {
+        setIsOver(true);
+      },
+      onDragLeave: leave,
+      onDrop: leave,
+    });
+  }, [ref, column]);
+  return isOver;
+}
+
+function Column({
+  column,
+  by,
+  hasProject,
+  onMove,
+  end,
+}: {
+  column: BoardColumn;
+  by: BoardBy;
+  /** Whether the cards name their project. */
+  hasProject: boolean;
+  onMove: (card: BoardCard) => void;
+  /** What is below the cards. */
+  end: ReactNode;
+}): JSX.Element {
+  const ref = useRef<HTMLElement>(null);
+  const { name, total, cards } = column;
+  const isOver = useCardTarget(ref, column.column);
   return (
     <section
       ref={ref}
-      className={`board-column${waits ? ' needs-you' : ''}${isFolded ? ' folded' : ''}${isOver ? ' over' : ''}`}
+      className={`board-column${isOver ? ' over' : ''}`}
       aria-label={name}
-      data-column={id}
+      data-column={column.column}
     >
-      {isFolded ? (
-        <>
-          {/* The button covers the column. The name below it is a heading, not its label. */}
-          <button
-            type="button"
-            className="unfold"
-            data-fold
-            aria-label={`Unfold ${name}`}
-            onClick={onFold}
-          >
-            {category !== null && <CategoryIcon category={category} />}
-          </button>
-          <h2>
-            {name} <span className="muted">{total}</span>
-          </h2>
-        </>
-      ) : (
-        <>
-          <div className="column-head">
-            {category !== null && <CategoryIcon category={category} />}
-            <h2>
-              {name} <span className="muted">{total}</span>
-            </h2>
-            <span className="space" />
-            {canFold && (
-              <button
-                type="button"
-                className="fold"
-                data-fold
-                aria-label={`Fold ${name}`}
-                onClick={onFold}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="m7 4-4 4 4 4m6-8L9 8l4 4" />
-                </svg>
-              </button>
-            )}
-          </div>
-          <ul>
-            {cards.map((card) => (
-              <Card
-                key={card.id}
-                card={card}
-                column={id}
-                // A task stays in its project.
-                canDrag={by !== 'project'}
-                onMove={onMove}
-              />
-            ))}
-          </ul>
-          {end}
-        </>
-      )}
+      <h2>
+        {name} <span className="muted">{total}</span>
+      </h2>
+      <ul>
+        {cards.map((card) => (
+          <Card
+            key={card.id}
+            card={card}
+            column={column.column}
+            hasProject={hasProject}
+            // A task stays in its project.
+            canDrag={by !== 'project'}
+            onMove={onMove}
+          />
+        ))}
+      </ul>
+      {end}
+    </section>
+  );
+}
+
+/** A folded column takes cards too. */
+function FoldedColumn({
+  column,
+  onFold,
+}: {
+  column: BoardColumn;
+  onFold: () => void;
+}): JSX.Element {
+  const ref = useRef<HTMLElement>(null);
+  const isOver = useCardTarget(ref, column.column);
+  return (
+    <section
+      ref={ref}
+      className={isOver ? 'over' : undefined}
+      aria-label={column.name}
+      data-column={column.column}
+    >
+      <h2>
+        <FoldButton column={column} isFolded onFold={onFold} />
+      </h2>
     </section>
   );
 }
@@ -430,12 +441,12 @@ export function BoardView({
       return;
     }
     // A label can contain each character.
-    const column = rootRef.current?.querySelector(
-      `[data-column="${CSS.escape(String(target.column))}"]`,
-    );
+    const column = CSS.escape(String(target.column));
+    const area = rootRef.current?.closest('main');
     const element =
-      column?.querySelector<HTMLElement>(`[data-move="${target.card ?? ''}"]`) ??
-      column?.querySelector<HTMLElement>('[data-fold]');
+      area?.querySelector<HTMLElement>(
+        `[data-column="${column}"] [data-move="${target.card ?? ''}"]`,
+      ) ?? area?.querySelector<HTMLElement>(`[data-fold="${column}"]`);
     if (element !== null && element !== undefined) {
       element.focus();
       focusRef.current = undefined;
@@ -529,6 +540,7 @@ export function BoardView({
     return <Pending error={query.error} />;
   }
   const { columns } = board;
+  const folding = columns.filter(canFold);
   const ready = columns.find(({ category }) => category === 'ready');
   return (
     <>
@@ -542,24 +554,36 @@ export function BoardView({
         {announced}
       </p>
       <div className="board" ref={rootRef}>
-        {(isPhone ? inOrder(columns) : columns).map((column) => (
-          <Column
-            key={column.column}
-            column={column}
-            by={board.by}
-            canFold={canFold(column)}
-            isFolded={isFolded(column)}
-            onFold={() => {
+        {inOrder(columns)
+          .filter((column) => !isFolded(column))
+          .map((column) => (
+            <Column
+              key={column.column}
+              column={column}
+              by={board.by}
+              hasProject={board.project === null && board.by !== 'project'}
+              onMove={(card) => {
+                setAsked({ card, from: column.column });
+              }}
+              end={column === ready && newTask}
+            />
+          ))}
+      </div>
+      {folding.length > 0 && (
+        <div className="folding">
+          {folding.map((column) => {
+            const onFold = (): void => {
               toggle(column.column);
               focusRef.current = { column: column.column };
-            }}
-            onMove={(card) => {
-              setAsked({ card, from: column.column });
-            }}
-            end={column === ready && newTask}
-          />
-        ))}
-      </div>
+            };
+            return isFolded(column) ? (
+              <FoldedColumn key={column.column} column={column} onFold={onFold} />
+            ) : (
+              <FoldButton key={column.column} column={column} isFolded={false} onFold={onFold} />
+            );
+          })}
+        </div>
+      )}
       {asked !== undefined && (
         <MoveDialog
           asked={asked}
@@ -600,7 +624,7 @@ function BoardHead({
   isList: boolean;
 }): JSX.Element {
   const [path, navigate] = useLocation();
-  const title = project?.name ?? (isList ? 'List' : 'Board');
+  const title = project?.name ?? 'Board';
   const params = new URLSearchParams(filter);
   params.delete('descending');
   const fields = params.size;
@@ -610,16 +634,7 @@ function BoardHead({
       <header className="top layouts">
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
-        <div className="segments" role="group" aria-label="Layout">
-          <Link href={addressOf(path, filter, false)} aria-current={isList ? undefined : 'true'}>
-            <Icon name="board" />
-            Board
-          </Link>
-          <Link href={addressOf(path, filter, true)} aria-current={isList ? 'true' : undefined}>
-            <Icon name="list" />
-            List
-          </Link>
-        </div>
+        <span className="space" />
         <ProjectMenu
           label={project?.name ?? 'All projects'}
           project={project?.key}
@@ -636,12 +651,7 @@ function BoardHead({
           </Link>
         )}
         <DialogButton
-          label={
-            <>
-              <Icon name="filter" />
-              Filter {fields > 0 && <span className="fields">{fields}</span>}
-            </>
-          }
+          label={<>Filter {fields > 0 && <span className="fields">{fields}</span>}</>}
           title="Filter"
         >
           {(close) => (
@@ -661,6 +671,14 @@ function BoardHead({
             />
           )}
         </DialogButton>
+        <div className="segments" role="group" aria-label="Layout">
+          <Link href={addressOf(path, filter, false)} aria-current={isList ? undefined : 'true'}>
+            Board
+          </Link>
+          <Link href={addressOf(path, filter, true)} aria-current={isList ? 'true' : undefined}>
+            List
+          </Link>
+        </div>
       </header>
     </>
   );
@@ -682,7 +700,6 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   const newTask =
     projectKey === undefined ? (
       <button type="button" className="end-task" onClick={writeTask}>
-        <Icon name="add" />
         New task
       </button>
     ) : (
@@ -698,7 +715,7 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   return (
     <>
       {head(data)}
-      <BoardList columns={data.columns} newTask={newTask} />
+      <BoardList columns={data.columns} hasProject={data.project === null} newTask={newTask} />
     </>
   );
 }

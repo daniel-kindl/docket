@@ -14,8 +14,8 @@ const CATEGORIES = [
 ] as const;
 type Category = (typeof CATEGORIES)[number];
 /** The Done tasks and those with a question have a column together. */
-const COLUMNS = CATEGORIES.map((category) => (category === 'done' ? 'waiting' : category));
-const NAMES = ['Backlog', 'Ready', 'Active', 'Review', 'Needs you', 'Completed', 'Cancelled'];
+const COLUMNS = ['waiting', ...CATEGORIES.filter((category) => category !== 'done')];
+const NAMES = ['Needs you', 'Backlog', 'Ready', 'Active', 'Review', 'Completed', 'Cancelled'];
 const BOARDS = ['all projects', 'one project'] as const;
 
 /** A column is a category on the board of all projects, and a status on the board of one. */
@@ -32,7 +32,7 @@ interface Card {
   blocked: boolean;
   needs_you: boolean;
   waiting: boolean;
-  color: number;
+  project: string;
   milestone: string | null;
   checked: { done: number; total: number } | null;
   status: { name: string; category: Category } | null;
@@ -176,9 +176,10 @@ describe('R-035: the columns of a board', () => {
     expect(project).toBeNull();
     expect(columns.map(({ column }) => column)).toEqual(COLUMNS);
     expect(columns.map(({ name }) => name)).toEqual(NAMES);
-    expect(columns.map(({ category }) => category)).toEqual(
-      CATEGORIES.map((category) => (category === 'done' ? null : category)),
-    );
+    expect(columns.map(({ category }) => category)).toEqual([
+      null,
+      ...CATEGORIES.filter((category) => category !== 'done'),
+    ]);
     expect(columns.filter(({ waits }) => waits).map(({ name }) => name)).toEqual(['Needs you']);
     expect(columns.map(({ total }) => total)).toEqual([0, 2, 0, 0, 0, 0, 0]);
     expect(await ids('Ready')).toEqual([first, second]);
@@ -193,13 +194,13 @@ describe('R-035: the columns of a board', () => {
     const { project, columns } = await board('HARB');
     expect(project).toEqual({ key: 'HARB', name: 'Harbor', archived: false });
     expect(columns.map(({ name }) => name)).toEqual([
+      'Needs you',
       'Backlog',
       'Soon',
       'Ready',
       'Active',
       'Review',
       'Playtest',
-      'Needs you',
       'Completed',
       'Cancelled',
     ]);
@@ -279,20 +280,29 @@ describe('what a card has', () => {
     const asked = await taskIn('active');
     await claude.use('ask_owner', { claim_id: asked.claim, question: 'Which map?' });
     const done = await taskIn('done');
-    expect(await cardOf(asked.id)).toMatchObject({ needs_you: true, waiting: true });
+    expect(await cardOf(asked.id)).toMatchObject({
+      needs_you: true,
+      waiting: true,
+      state: 'Question',
+    });
     expect(await cardOf(done.id)).toMatchObject({
       needs_you: false,
       waiting: true,
+      state: 'Done',
       holder: null,
       handed_by: { kind: 'agent', name: 'Claude' },
       minutes: null,
     });
-    expect(await cardOf(asked.id, 'HARB')).toMatchObject({ needs_you: true, waiting: true });
+    expect(await cardOf(asked.id, 'HARB')).toMatchObject({
+      needs_you: true,
+      waiting: true,
+      state: 'Question',
+    });
   });
 });
 
 describe('the project and the work of a card', () => {
-  it('has the color of the project, the milestone and the checklist', async () => {
+  it('names the project, the milestone and the checklist', async () => {
     await owner.project('Lantern', 'LANT');
     const made = await owner.post('/api/projects/LANT/milestones', {
       name: 'Launch',
@@ -310,20 +320,14 @@ describe('the project and the work of a card', () => {
     const plain = await owner.task('HARB', 'Plain');
     const claim = await claimed(id);
     expect(code(await claude.use('log_progress', { claim_id: claim, tick: [1, 3] }))).toBe('ok');
-    const { projects } = (await read('/api/projects')) as {
-      projects: { key: string; color: number }[];
-    };
-    const colorOf = (key: string): number | undefined =>
-      projects.find((project) => project.key === key)?.color;
-    expect(colorOf('LANT')).not.toBe(colorOf('HARB'));
     for (const whole of [true, false]) {
       expect(await cardOf(id, whole ? undefined : 'LANT')).toMatchObject({
-        color: colorOf('LANT'),
+        project: 'Lantern',
         milestone: 'Launch',
         checked: { done: 2, total: 3 },
       });
       expect(await cardOf(plain, whole ? undefined : 'HARB')).toMatchObject({
-        color: colorOf('HARB'),
+        project: 'Harbor',
         milestone: null,
         checked: null,
       });

@@ -67,7 +67,7 @@ interface CardRow {
   holder: string | null;
   holder_claim: number | null;
   handed_by: string | null;
-  color: number;
+  project: string;
   milestone: string | null;
   checks: number;
   checked: number;
@@ -114,7 +114,7 @@ const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
   CASE WHEN category = 'done' THEN (
     SELECT keys.name FROM handovers JOIN keys ON keys.number = handovers.key
     WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by,
-  projects.color, milestones.name AS milestone, json_array_length(checklist) AS checks,
+  projects.name AS project, milestones.name AS milestone, json_array_length(checklist) AS checks,
   (SELECT count(*) FROM json_each(checklist) WHERE value ->> 'done') AS checked`;
 
 const CARD_JOINS = `
@@ -151,6 +151,7 @@ function toCard(
   row: CardRow,
   now: string,
   moves: BoardMove[],
+  state: string,
   status: BoardCard['status'] = null,
 ): BoardCard {
   const { category, holder, holder_claim, handed_by } = row;
@@ -158,7 +159,7 @@ function toCard(
   return {
     id: row.id,
     title: row.title,
-    color: row.color,
+    project: row.project,
     milestone: row.milestone,
     checked: row.checks === 0 ? null : { done: row.checked, total: row.checks },
     holder:
@@ -172,6 +173,7 @@ function toCard(
     blocked: row.blocked === 1 && !isFinished,
     needs_you: row.needs_you === 1,
     waiting: row.needs_you === 1 || category === 'done',
+    state: row.needs_you === 1 ? 'Question' : state,
     status,
     moves,
   };
@@ -210,14 +212,15 @@ export function readColumns(
       // The mark of the card says the category, but not which of its statuses.
       const status = row.choices > 1 ? { name: row.status_name, category: row.category } : null;
       needsYou.total += 1;
-      needsYou.cards.push(toCard(row, now, movesOfWaiting(open, row.category), status));
+      needsYou.cards.push(
+        toCard(row, now, movesOfWaiting(open, row.category), row.status_name, status),
+      );
     } else if (column !== undefined) {
       column.total = row.total;
-      column.cards.push(toCard(row, now, moves.get(id) ?? []));
+      column.cards.push(toCard(row, now, moves.get(id) ?? [], row.status_name));
     }
   }
-  const before = open.filter(({ category }) => !isCapped(category)).length;
-  return [...columns.values()].toSpliced(before, 0, needsYou);
+  return [needsYou, ...columns.values()];
 }
 
 /** A task of a grouped board, before it is known whether it has a card. */
@@ -446,7 +449,7 @@ export function readGroups(
         return [];
       }
       const status = { name: statuses.get(row.status) ?? '', category: row.category };
-      return [toCard(row, now, groupMoves(by, targets, column, member), status)];
+      return [toCard(row, now, groupMoves(by, targets, column, member), status.name, status)];
     }),
   }));
 }

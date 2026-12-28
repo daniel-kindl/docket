@@ -1893,8 +1893,8 @@ export interface BoardMove {
 export interface BoardCard {
   id: string;
   title: string;
-  /** Which of the eight colors its project has. */
-  color: number;
+  /** The name of its project. */
+  project: string;
   milestone: string | null;
   /** Of a task with a checklist. */
   checked: { done: number; total: number } | null;
@@ -1911,6 +1911,8 @@ export interface BoardCard {
   needs_you: boolean;
   /** Whether the task waits for the owner: for an answer or for the completion. */
   waiting: boolean;
+  /** What a list says about the card: that it has a question, or its status. */
+  state: string;
   /** Of a card whose column does not say it. */
   status: { name: string; category: Category } | null;
   moves: BoardMove[];

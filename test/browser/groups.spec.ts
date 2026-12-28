@@ -114,11 +114,9 @@ test('the owner makes a grouped view in the form and changes its group', async (
   for (const name of ['Urgent', 'High', 'Normal', 'Low']) {
     await expect(column(page, name)).toBeVisible();
   }
-  // No icon and no fold on a grouped column; the card says its status.
+  // A grouped column does not fold, and the card says its status.
   await expect(page.getByRole('button', { name: /^(Fold|Unfold) / })).toHaveCount(0);
-  await expect(column(page, 'High').locator('.column-head svg')).toHaveCount(0);
   await expect(card(page, 'High', 'Show tide times')).toContainText('Ready');
-  await expect(card(page, 'High', 'Show tide times').locator('svg.category.ready')).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Edit view' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit view' });
@@ -126,7 +124,7 @@ test('the owner makes a grouped view in the form and changes its group', async (
   await edit.getByLabel('Group by').selectOption({ label: 'Status' });
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(column(page, 'Ready')).toBeVisible();
-  await expect(card(page, 'Ready', 'Show tide times').locator('svg.category')).toHaveCount(0);
+  await expect(card(page, 'Ready', 'Show tide times')).not.toContainText('Ready');
   await page.reload();
   await expect(column(page, 'Ready')).toBeVisible();
 });

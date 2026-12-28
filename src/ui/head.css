@@ -29,11 +29,6 @@
   justify-content: center;
 }
 
-.segments > a > .glyph {
-  width: 16px;
-  height: 16px;
-}
-
 .segments > a:hover,
 .chips > :is(a, button):hover {
   color: var(--ink);
@@ -42,9 +37,7 @@
 .segments > [aria-current],
 .chips > [aria-current] {
   background: var(--raised);
-  box-shadow:
-    inset 0 -3px 0 var(--accent),
-    var(--lift);
+  box-shadow: var(--small-shadow);
   color: var(--ink);
 }
 
