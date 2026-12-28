@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
-import { FILE_LIMIT, ideaFileId, webInputs } from '../shared/schemas.ts';
+import { FILE_LIMIT, ideaFileId, webInputs, type LoginState } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
@@ -391,7 +391,15 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
 
   app.get('/login', (c) => (login ? c.html(ui.page) : c.redirect('/')));
-  app.get('/api/login', (c) => c.json({ password_set: access.hasPassword() }));
+  app.get('/api/login', (c) => {
+    const origin = c.get('origin');
+    const token = getCookie(c, cookieName(origin));
+    const state: LoginState = {
+      password_set: access.hasPassword(),
+      logged_in: !login || (token !== undefined && access.hasSession(token, origin.origin)),
+    };
+    return c.json(state);
+  });
   app.post('/api/login', async (c) => {
     const { password } = await readBody(c, webInputs.login);
     const origin = c.get('origin');

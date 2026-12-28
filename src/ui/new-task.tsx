@@ -39,6 +39,7 @@ export function NewTask({
         <SendForm
           path="/api/tasks"
           label="Create task"
+          draft={`new task ${project}`}
           onCancel={close}
           onDone={(answer) => {
             close();

@@ -341,7 +341,10 @@ describe('start and log', () => {
   it('says how to set a password when there is none', async () => {
     const fresh = await Docket.start({ password: false });
     try {
-      expect((await fresh.call('/api/login')).json()).toEqual({ password_set: false });
+      expect((await fresh.call('/api/login')).json()).toEqual({
+        password_set: false,
+        logged_in: false,
+      });
       const answer = await new Owner(fresh, fresh.origin).post('/api/login', { password: '' });
       expect(answer.status).toBe(401);
     } finally {

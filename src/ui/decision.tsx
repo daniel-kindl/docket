@@ -157,6 +157,8 @@ function AnswerDialog({
         <SendForm
           path={`/api/tasks/${task}/answer`}
           label="Answer"
+          // Each suggested answer has a draft of its own.
+          draft={`answer ${question.number} ${answer ?? ''}`}
           cancelLabel="Back"
           onCancel={close}
           onDone={() => {
@@ -291,6 +293,7 @@ function TextForm({
     <SendForm
       path={`/api/tasks/${task}/${path}`}
       label={label}
+      draft={`${path} ${task}`}
       tone={form === 'cancel' ? 'danger' : 'main'}
       cancelLabel="Back"
       onCancel={close}

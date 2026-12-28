@@ -136,6 +136,11 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.getByRole('button', { name: 'Write an answer' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Answer').fill('Start with the chart');
+  // Escape and Back leave the text for the next time.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Write an answer' }).click();
+  await expect(dialog.getByLabel('Answer')).toHaveValue('Start with the chart');
   await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Start with the chart');
@@ -143,6 +148,11 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Cancel task' }).click();
   await dialog.getByLabel('Reason').fill('Not this year');
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Cancel task' }).click();
+  await expect(dialog.getByLabel('Reason')).toHaveValue('Not this year');
   await dialog.getByRole('button', { name: 'Cancel task' }).click();
   await expect(page.locator('.task-status')).toHaveText('Cancelled');
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Not this year');
@@ -153,6 +163,12 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
   await dialog.getByLabel('Comment').fill('Once more');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Inbox' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('button', { name: 'Send back' }).click();
+  await expect(dialog.getByLabel('Comment')).toHaveValue('Once more');
   await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(page.locator('.task-status')).toHaveText('Ready');
 });

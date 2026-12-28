@@ -30,8 +30,10 @@
   text-align: left;
 }
 
-.write-idea:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .write-idea:hover {
+    color: var(--ink);
+  }
 }
 
 .idea {
@@ -67,8 +69,10 @@
   -webkit-line-clamp: 3;
 }
 
-.idea-title:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .idea-title:hover {
+    text-decoration: underline;
+  }
 }
 
 .idea .excerpt {
@@ -109,8 +113,10 @@
   text-decoration: none;
 }
 
-.back:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .back:hover {
+    color: var(--ink);
+  }
 }
 
 .idea-page .meta {
