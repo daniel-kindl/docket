@@ -44,16 +44,19 @@ export const LATE = 15_000;
 /** The rest of an answer that has begun can take this long. */
 const LATE_END = 60_000;
 
+/** These store nothing that the owner could lose, so they have the limit of a read. */
+const LIKE_READS = ['/api/login', '/api/tasks/choices'];
+
 export async function send(method: string, path: string, body?: unknown): Promise<unknown> {
-  if (method === 'GET') {
-    return read(path);
-  }
-  return call(path, {
+  const request = {
     method,
     ...(body === undefined
       ? {}
       : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-  });
+  };
+  return method === 'GET' || LIKE_READS.includes(path)
+    ? callInTime(path, request)
+    : call(path, request);
 }
 
 /** The page has what the server saved, also when it cannot load again after that. */
@@ -76,14 +79,14 @@ export async function sendFile(path: string, file: File, request?: string): Prom
 /** A proxy answers so for a server behind it. Docket has only one error of its own there. */
 const GATEWAY = [502, 503, 504];
 
-async function read(path: string): Promise<unknown> {
+async function callInTime(path: string, request: RequestInit): Promise<unknown> {
   const limit = new AbortController();
   const stop = (): void => {
     limit.abort();
   };
   let timer = window.setTimeout(stop, LATE);
   try {
-    return await call(path, { signal: limit.signal }, () => {
+    return await call(path, { ...request, signal: limit.signal }, () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(stop, LATE_END);
     });

@@ -229,12 +229,38 @@ test('a code file that is lost once is loaded again', async ({ page }) => {
 
 test('a server that hangs does not answer', async ({ page }) => {
   await login(page);
-  const banner = page.getByText(/^Docket does not answer\./).first();
-  await page.getByRole('link', { name: 'Time', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Time', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await page.getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  docket.hang();
+  // The browser has the code of this page. Only its data hangs.
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const banner = page.locator('.lost').getByText(/^Docket does not answer\./);
+  await expect(banner).toBeVisible({ timeout: 20_000 });
+  docket.wake();
+  await expect(banner).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+});
+
+test('a login that hangs says so', async ({ page }) => {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  docket.hang();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Docket does not answer.', { timeout: 20_000 });
+  docket.wake();
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+});
+
+test('the code of a page that hangs does not answer', async ({ page }) => {
+  await login(page);
   docket.hang();
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(banner).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Docket does not answer.', {
+    timeout: 20_000,
+  });
   docket.wake();
   await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
     timeout: 20_000,
