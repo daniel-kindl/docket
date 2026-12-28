@@ -221,6 +221,11 @@ form > .filter-end {
   color: var(--ink);
 }
 
+/* A card without facts has no line for them. */
+.card > .meta:empty {
+  display: none;
+}
+
 @media (max-width: 800px) {
   .filter-end > .button {
     flex: 1 1 40%;
@@ -261,12 +266,11 @@ form > .filter-end {
   .card-title {
     display: block;
     min-width: 44px;
-    margin-top: -12px;
+    margin: -12px 0;
     padding: 12px 0;
   }
 
   .card .meta {
-    margin-top: -12px;
     padding-right: 52px;
   }
 }
