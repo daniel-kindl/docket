@@ -165,9 +165,10 @@
   overflow-wrap: anywhere;
 }
 
-/* With more bars, there is no room for the values. */
+/* With more bars, there is no room for the values and for each name. */
 @media (max-width: 1100px) {
-  .chart:not(.few) .value {
+  .chart:not(.few) .value,
+  .chart .wide-only {
     display: none;
   }
 }
@@ -187,6 +188,11 @@
 
   .chart .value {
     font-size: 10px;
+  }
+
+  /* So wide that the longest one, such as 13 Sept, does not touch the next. */
+  .chart .name {
+    font-size: 11px;
   }
 
   .times th,

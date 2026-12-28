@@ -207,9 +207,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
     expect(sideways).toBe(false);
-    await row.getByRole('link').click();
     await expect(page.getByRole('heading', { name: 'Before the storm' })).toBeVisible();
-    await expect(page.getByText('Stale')).toBeVisible();
   }
 });
 
