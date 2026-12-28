@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - 'website/**'
-      - 'README.md'
+      - 'LICENSE'
+      - 'docs/*.md'
       - 'docs/brand/**'
       - 'src/ui/fonts/**'
       - 'src/ui/logos/**'
@@ -14,7 +15,8 @@ on:
     branches: [main]
     paths:
       - 'website/**'
-      - 'README.md'
+      - 'LICENSE'
+      - 'docs/*.md'
       - 'docs/brand/**'
       - 'src/ui/fonts/**'
       - 'src/ui/logos/**'

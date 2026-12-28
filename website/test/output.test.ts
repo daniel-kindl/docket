@@ -39,17 +39,14 @@ void test('each file and anchor that the page names exists', () => {
   }
 });
 
-void test('each part of the README that the page links to exists', () => {
-  const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8');
-  const parts = [...readme.matchAll(/^#+ (.+)$/gm)].map((match) =>
-    (match[1] ?? '').toLowerCase().replaceAll(' ', '-'),
-  );
-  const linked = attributes(page, 'href')
-    .filter((href) => href.startsWith(`${REPOSITORY}#`))
-    .map((href) => new URL(href).hash.slice(1))
-    .filter((part) => part !== 'readme');
-  assert.equal(linked.length, 2);
-  for (const part of linked) assert.ok(parts.includes(part), `missing: ${part}`);
+void test('each file of the repository that the page links to exists', () => {
+  const start = `${REPOSITORY}/blob/main/`;
+  const linked = attributes(page, 'href').filter((href) => href.startsWith(start));
+  assert.equal(linked.length, 3);
+  for (const href of linked) {
+    const file = join(import.meta.dirname, '../..', href.slice(start.length));
+    assert.ok(existsSync(file), `missing: ${href}`);
+  }
 });
 
 void test('a shared link has a title, a text and an image', () => {
