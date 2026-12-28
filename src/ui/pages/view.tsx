@@ -1,10 +1,11 @@
 // The page of a saved view (SPEC.md, R-034). The server says which tasks it has.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Board, ViewPage as ViewData } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sortIn } from '../api.ts';
-import { ActorLabel, DialogButton, FIRST_TASKS, Pending, SendForm } from '../parts.tsx';
+import { ActorLabel, DialogButton, Pending, SendForm } from '../parts.tsx';
+import { FIRST_TASKS, MORE_CARDS, useMore } from '../more.ts';
 import { ProjectMenu } from '../project-menu.tsx';
 import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
@@ -59,19 +60,31 @@ const toBoard = (view: ViewData): Omit<Board, 'total'> => ({
     : { by: 'category', columns: [] }),
 });
 
-function ViewBoard({ view }: { view: ViewData }): JSX.Element {
-  const query = useQuery({ ...queries.view(String(view.view), FIRST_TASKS), select: toBoard });
-  return <BoardView query={query} head={() => <Head view={view} />} />;
+function ViewBoard({
+  view,
+  more,
+  onMore,
+}: {
+  view: ViewData;
+  more: number;
+  onMore: () => void;
+}): JSX.Element {
+  const query = useQuery({
+    ...queries.view(String(view.view), more),
+    placeholderData: keepPreviousData,
+    select: toBoard,
+  });
+  return <BoardView query={query} head={() => <Head view={view} />} onMore={onMore} />;
 }
 
 export function ViewPage({ number }: { number: string }): JSX.Element {
-  const [limit, setLimit] = useState(FIRST_TASKS);
+  const [more, setMore] = useMore(number);
   const search = useSearch();
   const [path] = useLocation();
   const sort = sortIn(search);
   const address = calendarIn(search);
   const { data, error, dataUpdatedAt } = useQuery({
-    ...queries.view(number, limit, { ...sort, ...address }),
+    ...queries.view(number, more, { ...sort, ...address }),
     // The list of before stays until the longer or newly sorted one is there.
     placeholderData: keepPreviousData,
   });
@@ -91,7 +104,15 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
     );
   }
   if (data.layout === 'board') {
-    return <ViewBoard view={data} />;
+    return (
+      <ViewBoard
+        view={data}
+        more={more}
+        onMore={() => {
+          setMore(more + MORE_CARDS);
+        }}
+      />
+    );
   }
   if (data.layout === 'roadmap') {
     return (
@@ -115,9 +136,11 @@ export function ViewPage({ number }: { number: string }): JSX.Element {
       <TaskResults
         tasks={data.tasks}
         total={data.total}
-        limit={limit}
+        groups={data.groups}
         sort={data.sort}
-        onMore={setLimit}
+        onMore={() => {
+          setMore(more + FIRST_TASKS);
+        }}
       />
     </>
   );

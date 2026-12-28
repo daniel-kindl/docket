@@ -130,6 +130,16 @@ test('a change shows without a reload, and the list grows on request', async ({
   await expect(rows(page).nth(50).getByRole('link')).toBeFocused();
   await owner.task('HARB', 'needle last');
   await expect(rows(page)).toHaveCount(61);
+  // Back opens the list as long as it was, and another search starts again.
+  await rows(page).nth(55).getByRole('link').click();
+  await expect(page).toHaveURL(/\/tasks\//);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(61);
+  await field(page).fill('needl');
+  await expect(rows(page)).toHaveCount(50);
+  await field(page).fill('needle');
+  await expect(page).toHaveURL(/q=needle$/);
+  await expect(rows(page)).toHaveCount(50);
 });
 
 test('"Show more" of the last group leads to its first new result', async ({
