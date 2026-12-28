@@ -236,6 +236,7 @@ test('an item has its own page, and Dump leads back to its row', async ({
   }
   await open(page, docket, '/dump');
   await main(page).getByRole('button', { name: 'Show more' }).click();
+  await expect(rows(page)).toHaveCount(60);
   await title(page).last().press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/dump/1`);
   await expect(page.getByRole('heading', { name: 'Item 1', level: 1 })).toBeFocused();
