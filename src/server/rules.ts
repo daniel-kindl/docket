@@ -1305,7 +1305,7 @@ export class Rules {
       }));
   }
 
-  getHome(): Omit<Home, 'login' | 'github' | 'backup'> {
+  getHome(): Omit<Home, 'login' | 'github' | 'backup' | 'notifications'> {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db
@@ -1344,7 +1344,13 @@ export class Rules {
       reopened,
       completed: tasks((row) => row.category === 'completed'),
       timer: this.time.runningTimer(now.toISOString()),
+      has_tasks: this.has('tasks'),
+      has_keys: this.has('keys WHERE revoked_at IS NULL'),
     };
+  }
+
+  private has(what: 'tasks' | 'keys WHERE revoked_at IS NULL'): boolean {
+    return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 
   /** A task is not a returned one any more when it moves. */

@@ -128,6 +128,7 @@ function startServer(): void {
     ideaFiles,
     github,
     backup,
+    notifier,
     live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui'), config.days.zone),

@@ -1774,6 +1774,9 @@ export interface BackupState {
   failed: boolean;
 }
 
+/** Whether ntfy is set, and whether it took the last message. */
+export type NotificationState = 'off' | 'on' | 'failed';
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -1794,7 +1797,11 @@ export interface Home {
   github: GitHubProblem | null;
   /** Without a folder for the daily copies, there is no state. */
   backup: BackupState | null;
+  notifications: NotificationState;
   timer: TimerState | null;
+  /** Without any task or any key that works, the page leads to the first one. */
+  has_tasks: boolean;
+  has_keys: boolean;
 }
 
 /** What the owner can do with a project or a workspace now. */
@@ -2064,7 +2071,15 @@ export interface Key {
   number: number;
   name: string;
   created_at: string;
+  /** The last use, to about a minute. An older Docket did not record it. */
+  used_at: string | null;
   revoked_at: string | null;
+}
+
+export interface KeyList {
+  keys: Key[];
+  /** Where agents reach Docket. */
+  addresses: string[];
 }
 
 /** The answer that creates a key. It is the only one that contains the key. */

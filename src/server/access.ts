@@ -8,6 +8,8 @@ import { Refusal } from './errors.ts';
 const MINUTE = 60_000;
 const LOGIN_WINDOW = 15 * MINUTE;
 const LOGIN_TRIES = 5;
+/** An agent makes many calls in a row, and not each one is worth a change of the database. */
+const USE_STEP = 60_000;
 const SESSION_IDLE = 30 * 24 * 60 * MINUTE;
 const PASSWORD_LENGTH = 12;
 const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 };
@@ -145,16 +147,25 @@ export class Access {
   }
 
   findKey(key: string): AgentKey | undefined {
-    return this.db
+    const found = this.db
       .prepare<[string], AgentKey>(
         'SELECT number, name FROM keys WHERE key_hash = ? AND revoked_at IS NULL',
       )
       .get(hashSecret(key));
+    if (found !== undefined) {
+      const now = this.now();
+      this.db
+        .prepare('UPDATE keys SET used_at = ? WHERE number = ? AND ifnull(used_at, ?) <= ?')
+        .run(now.toISOString(), found.number, '', new Date(now.getTime() - USE_STEP).toISOString());
+    }
+    return found;
   }
 
   listKeys(): Key[] {
     return this.db
-      .prepare<[], Key>('SELECT number, name, created_at, revoked_at FROM keys ORDER BY number')
+      .prepare<[], Key>(
+        'SELECT number, name, created_at, used_at, revoked_at FROM keys ORDER BY number',
+      )
       .all();
   }
 

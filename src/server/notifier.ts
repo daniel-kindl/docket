@@ -1,8 +1,10 @@
 // One ntfy message for each question to the owner (SPEC.md, R-052). The database holds the state,
 // so a restart continues where it stopped. The address is a secret: no error of a request is
 // logged, because its text can contain it.
+import type { NotificationState } from '../shared/schemas.ts';
 import type { Config } from './config.ts';
 import type { Db } from './database.ts';
+import { Refusal } from './errors.ts';
 import type { Log } from './log.ts';
 
 const ATTEMPTS = 3;
@@ -21,13 +23,40 @@ interface Waiting {
 export class Notifier {
   private readonly stopped = new AbortController();
   private isRunning = false;
+  private hasFailed: boolean;
 
   constructor(
     private readonly db: Db,
     private readonly ntfy: Config['ntfy'],
     private readonly log: Log,
     private readonly onChange: () => void,
-  ) {}
+  ) {
+    this.hasFailed =
+      db
+        .prepare<[], string>(
+          `SELECT notification FROM questions
+           WHERE notification IN ('sent', 'failed') ORDER BY row DESC LIMIT 1`,
+        )
+        .pluck()
+        .get() === 'failed';
+  }
+
+  get state(): NotificationState {
+    return this.ntfy === undefined ? 'off' : this.hasFailed ? 'failed' : 'on';
+  }
+
+  /** One message without a task, so that the owner knows that the phone gets it. */
+  async test(): Promise<void> {
+    if (this.ntfy === undefined) {
+      const next = 'Set DOCKET_NTFY_FILE on the server.';
+      throw new Refusal('conflict', 'Notifications are off.', next);
+    }
+    const isSent = await this.post(this.ntfy, 'Docket sends notifications', '/');
+    this.record(!isSent);
+    if (!isSent) {
+      throw new Refusal('conflict', 'ntfy did not take the message.', 'Check its address.');
+    }
+  }
 
   /** Sends what waits, one message after the other. */
   wake(): void {
@@ -80,7 +109,7 @@ export class Notifier {
     }
     // This is stored first, so a crash cannot lead to a fourth attempt.
     this.db.prepare('UPDATE questions SET attempts = attempts + 1 WHERE row = ?').run(row);
-    const isSent = await this.post(ntfy, task);
+    const isSent = await this.post(ntfy, `${task} needs you`, `/tasks/${task}`);
     if (this.stopped.signal.aborted) {
       return;
     }
@@ -93,12 +122,12 @@ export class Notifier {
     }
   }
 
-  private async post({ address, origin }: Ntfy, task: string): Promise<boolean> {
+  private async post({ address, origin }: Ntfy, body: string, path: string): Promise<boolean> {
     try {
       const response = await fetch(address, {
         method: 'POST',
-        body: `${task} needs you`,
-        headers: { click: `${origin.origin}/tasks/${task}` },
+        body,
+        headers: { click: `${origin.origin}${path}` },
         redirect: 'manual',
         signal: AbortSignal.any([this.stopped.signal, AbortSignal.timeout(TIMEOUT)]),
       });
@@ -129,6 +158,11 @@ export class Notifier {
       id: task,
       result: state === 'sent' ? 'ok' : 'failed',
     });
+    this.record(state === 'failed');
+  }
+
+  private record(hasFailed: boolean): void {
+    this.hasFailed = hasFailed;
     this.onChange();
   }
 }
