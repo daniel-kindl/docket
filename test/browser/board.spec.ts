@@ -155,11 +155,18 @@ test('a drag from Done to Ready asks for the comment first', async ({
   await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
   await expect(dialog.getByLabel('Comment')).toBeFocused();
+  await dialog.getByLabel('Comment').fill('Not yet');
+  // Escape leaves the text, and Cancel removes it.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
+  await expect(dialog.getByLabel('Comment')).toHaveValue('Not yet');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(card(page, 'Needs you', 'Show tide times')).toBeVisible();
 
   await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
+  await expect(dialog.getByLabel('Comment')).toHaveValue('');
   await dialog.getByLabel('Comment').fill('The button is missing');
   await dialog.getByRole('button', { name: 'Move task' }).click();
   await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
@@ -288,6 +295,33 @@ test('the board of a project takes new tasks and links to the project', async ({
   await page.goto(`${docket.origin}/projects/HARB/board`);
   await page.getByRole('main').getByRole('link', { name: 'Project' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB$/);
+});
+
+test('the form of a project keeps its text apart from another project', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Lantern', 'LANT');
+  await owner.post('/api/projects/HARB/milestones', { name: 'Spring', horizon: 'now' });
+  await open(page, docket, '/projects');
+  const main = page.getByRole('main');
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  const openForm = async (project: string): Promise<void> => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Projects', exact: true }).click();
+    await main.getByRole('link', { name: project }).first().click();
+    await main.getByRole('button', { name: 'New task' }).first().click();
+  };
+  await openForm('Harbor');
+  await dialog.getByLabel('Title').fill('Show tide times');
+  await dialog.getByLabel('Milestone').selectOption({ label: 'Spring' });
+  await page.keyboard.press('Escape');
+  await openForm('Lantern');
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await openForm('Harbor');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Show tide times');
+  await expect(dialog.getByLabel('Milestone').locator('option:checked')).toHaveText('Spring');
 });
 
 test('the sidebar leads to each board', async ({ page, docket, owner }) => {

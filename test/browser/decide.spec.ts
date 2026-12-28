@@ -173,6 +173,35 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await expect(page.locator('.task-status')).toHaveText('Ready');
 });
 
+test('unsent text stays with its task', async ({ page, docket, owner, agent }) => {
+  const one = await ask(owner, agent, 'First');
+  const other = await ask(owner, agent, 'Second');
+  await login(page, docket);
+  const dialog = page.getByRole('dialog');
+  // The router, because a new document has no text of the one before.
+  const openTask = async (title: string): Promise<void> => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
+    await page.getByRole('main').getByRole('link', { name: title }).first().click();
+    await expect(page.getByRole('region', { name: 'Question' })).toBeVisible();
+  };
+  for (const start of ['Write an answer', 'Vector']) {
+    await openTask('First');
+    await page.getByRole('button', { name: start, exact: true }).click();
+    await dialog.getByLabel('Answer').fill(`For ${one}`);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await openTask('Second');
+    await page.getByRole('button', { name: start, exact: true }).click();
+    await expect(dialog.getByLabel('Answer')).toHaveValue(start === 'Vector' ? 'Vector' : '');
+    await expect(dialog).toHaveAccessibleName(`Answer: ${other}`);
+    await page.keyboard.press('Escape');
+    await openTask('First');
+    await page.getByRole('button', { name: start, exact: true }).click();
+    await expect(dialog.getByLabel('Answer')).toHaveValue(`For ${one}`);
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('AC-042: two open pages follow a change and a restart', async ({
   browser,
   docket,

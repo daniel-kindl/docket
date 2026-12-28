@@ -12,6 +12,10 @@ const fieldsOf = (form: HTMLFormElement): Named[] =>
     ({ name, type }) => name !== '' && type !== 'hidden',
   );
 
+/** For a field that comes later than its form. */
+export const draftOf = (name: string, field: string): string | undefined =>
+  drafts.get(name)?.get(field);
+
 /** Keeps the fields of a form under a name. Without a name, it keeps nothing. */
 export function useDraft(
   formRef: RefObject<HTMLFormElement | null>,

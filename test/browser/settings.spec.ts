@@ -409,6 +409,10 @@ test('the login page leads on when the browser is logged in', async ({ page }) =
   await page.goto(`${docket.origin}/login`);
   await expect(page).toHaveURL(`${docket.origin}/`);
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  // What the address says about a share goes on.
+  await page.goto(`${docket.origin}/login?not-shared`);
+  await expect(page).toHaveURL(`${docket.origin}/dump`);
+  await expect(page.getByRole('alert')).toContainText('The shared content did not arrive.');
 });
 
 test('an answer that begins and never ends shows as no answer after a minute', async ({ page }) => {
