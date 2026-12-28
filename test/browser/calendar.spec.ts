@@ -911,3 +911,22 @@ test('"Move" does not cover a long name on a phone', async ({ page, docket, owne
   expect(move).not.toBeNull();
   expect(right).toBeLessThanOrEqual(move?.x ?? 0);
 });
+
+test('"Move" has its own line on a narrow touch screen', async ({ browser, docket, owner }) => {
+  await due(owner, 'Show the tide times', '2027-01-06');
+  const context = await browser.newContext({
+    viewport: { width: 801, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await open(page, docket);
+  const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
+  const kind = page.locator('.cal-kind');
+  const text = await kind.boundingBox();
+  expect(move).not.toBeNull();
+  expect((text?.y ?? 0) + (text?.height ?? 0)).toBeLessThanOrEqual(move?.y ?? 0);
+  // The name of the project has the whole width.
+  await expect(kind).toHaveCSS('padding-right', '0px');
+  await context.close();
+});
