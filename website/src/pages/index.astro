@@ -81,7 +81,7 @@ nano compose.yaml
 docker compose run --rm docket set-password
 docker compose up -d`;
 const connect = `claude mcp add --scope user --transport http \\
-  docket http://localhost:8420/mcp \\
+  docket http://<server>:8420/mcp \\
   --header "Authorization: Bearer <key>"
 
 > Take the next task from Docket

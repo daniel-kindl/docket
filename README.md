@@ -10,6 +10,7 @@
 <p align="center">A self-hosted work board for you and your AI agents.</p>
 
 <p align="center">
+  <a href="https://daniel-kindl.github.io/docket/">Website</a> ·
   <a href="docs/install.md">Install</a> ·
   <a href="docs/agents.md">Connect an agent</a> ·
   <a href="https://github.com/daniel-kindl/docket/releases">Releases</a>
