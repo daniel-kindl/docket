@@ -1,7 +1,10 @@
 // Slice 6: images on a task, with one-time addresses for agents.
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { setTimeout } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
@@ -223,16 +226,23 @@ describe('AC-058 in part: a one-time address', () => {
     expect(docket.log).toMatch(/"action":"upload","id":"HARB-1","result":"too_large"/);
   });
 
-  it('gets an answer also when the server cannot create the file', async () => {
+  it('gets an answer after a slow upload when the server cannot create the file', async () => {
     const folder = join(docket.folder, 'data', 'files');
-    const large = Buffer.alloc(LIMIT, 1);
-    const address = await prepare(LIMIT);
+    const { host, pathname } = new URL(await prepare(1_000));
+    // Like many clients, this one reads the answer when it has sent everything.
+    const client = connect(docket.port, '127.0.0.1');
     chmodSync(folder, 0o500);
     try {
-      // A client that still sends when the server closes the connection gets no answer.
-      expect((await docket.bytes('PUT', address, large)).status).toBe(500);
-      expect((await owner.upload(task, 'view.png', large)).status).toBe(500);
+      client.write(
+        `PUT ${pathname} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nContent-Length: 1000\r\n\r\n`,
+      );
+      for (let part = 0; part < 10; part++) {
+        client.write(Buffer.alloc(100, 1));
+        await setTimeout(150);
+      }
+      expect((await text(client)).split('\r\n')[0]).toBe('HTTP/1.1 500 Internal Server Error');
     } finally {
+      client.destroy();
       chmodSync(folder, 0o700);
     }
     expect(files()).toEqual([]);
