@@ -108,7 +108,7 @@ test('a drag on the board of a project puts a card into a status', async ({
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/projects/HARB/board');
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
-  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Playtest'));
+  await dragFar(page, card(page, 'Ready', 'Show tide times'), column(page, 'Playtest'));
   await expect(card(page, 'Playtest', 'Show tide times')).toBeVisible();
   await page.reload();
   await expect(card(page, 'Playtest', 'Show tide times')).toBeVisible();
@@ -501,6 +501,60 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+test('a task that the owner moves to Active has its time, also without an agent', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+  docket.advance(42);
+  await open(page, docket);
+  await expect(card(page, 'Active', 'Paint the pier')).toContainText('42 min');
+});
+
+test('on a phone, the lines of a card are below each other', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Show tide times');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket);
+  const lines = card(page, 'Needs you', 'Show tide times').locator('.card-title, .meta');
+  await expect(lines).toHaveText(['Show tide times', 'Harbor', /Claude/]);
+  const [title, facts, agentLine] = await Promise.all(
+    [0, 1, 2].map(async (index) => lines.nth(index).boundingBox()),
+  );
+  // The title goes over the space around it, but not over the text of the facts.
+  expect(facts?.y).toBeGreaterThan((title?.y ?? 0) + (title?.height ?? 0) - 13);
+  expect(agentLine?.y).toBeGreaterThanOrEqual((facts?.y ?? 0) + (facts?.height ?? 0));
+});
+
+for (const width of [360, 1280]) {
+  test(`"Move" does not cover the title of a card at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    const title = 'Show the tide times of all of the harbors on the islands for a whole week';
+    await owner.task('HARB', title);
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, docket, '/projects/HARB/board');
+    const found = card(page, 'Ready', title);
+    await found.hover();
+    const move = await found.getByRole('button', { name: /^Move/ }).boundingBox();
+    const right = await found.locator('.card-title').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return Math.max(...[...range.getClientRects()].map((line) => line.right));
+    });
+    expect(move).not.toBeNull();
+    expect(right).toBeLessThanOrEqual(move?.x ?? 0);
+  });
+}
+
 test('the column Needs you has the questions and the Done tasks', async ({
   page,
   docket,
@@ -510,26 +564,27 @@ test('the column Needs you has the questions and the Done tasks', async ({
   const asked = await owner.task('HARB', 'Pick a map');
   const claim = (await agent.use('start_task', { task: asked })).data.claim_id;
   await agent.use('ask_owner', { claim_id: claim, question: 'Which map?' });
-  const done = await handOver(owner, agent, 'Show tide times');
-  const later = await owner.task('HARB', 'Paint the pier');
+  await handOver(owner, agent, 'Show tide times');
+  await owner.task('HARB', 'Paint the pier');
   await open(page, docket);
   await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 2');
-  await expect(column(page, 'Needs you').getByRole('listitem')).toContainText([asked, done]);
-  await expect(card(page, 'Needs you', asked)).toContainText('Question');
-  await expect(card(page, 'Needs you', done)).toContainText('Approved');
+  const cards = column(page, 'Needs you').getByRole('listitem');
+  await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times/]);
+  await expect(cards.nth(1)).not.toContainText('Question');
+  await expect(cards.nth(1)).toContainText('Claude #1');
   await expect(column(page, 'Done')).toHaveCount(0);
 
-  await card(page, 'Ready', later).dragTo(column(page, 'Needs you'));
+  await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Needs you'));
   await expect(page.getByRole('alert')).toContainText('Only an agent');
-  await expect(card(page, 'Ready', later)).toBeVisible();
+  await expect(card(page, 'Ready', 'Paint the pier')).toBeVisible();
 
   // Its question holds the task, also when its category is Ready.
-  await card(page, 'Needs you', asked).dragTo(column(page, 'Ready'));
+  await card(page, 'Needs you', 'Pick a map').dragTo(column(page, 'Ready'));
   await expect(page.getByRole('alert')).toContainText('answer its question');
-  await expect(card(page, 'Needs you', asked)).toBeVisible();
+  await expect(card(page, 'Needs you', 'Pick a map')).toBeVisible();
 
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'The new one' });
-  await expect(card(page, 'Ready', asked)).toBeVisible();
+  await expect(card(page, 'Ready', 'Pick a map')).toBeVisible();
   await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 1');
 });
 
@@ -538,7 +593,7 @@ test('a card shows how much of its checklist is done', async ({ page, docket, ow
   const checklist = [{ text: 'Read' }, { text: 'Draw', done: true }, { text: 'Test' }];
   await owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes: { checklist } });
   await open(page, docket);
-  await expect(card(page, 'Ready', id)).toContainText('1 of 3');
+  await expect(card(page, 'Ready', 'Show tide times')).toContainText('1 of 3');
 });
 
 test('a new task starts below the cards of Ready', async ({ page, docket, owner }) => {
@@ -551,7 +606,7 @@ test('a new task starts below the cards of Ready', async ({ page, docket, owner 
   await dialog.getByLabel('Title').fill('Paint the pier');
   await dialog.getByLabel('Project').selectOption('Lantern');
   await dialog.getByRole('button', { name: 'Create task' }).click();
-  await expect(card(page, 'Ready', 'Paint the pier')).toContainText('LANT-1');
+  await expect(card(page, 'Ready', 'Paint the pier')).toContainText('Lantern');
 });
 
 test('on a phone, the columns are one below the other with Needs you first', async ({
@@ -577,5 +632,6 @@ test('on a phone, the columns are one below the other with Needs you first', asy
     tops.push((await region.boundingBox())?.y ?? 0);
   }
   expect(tops).toEqual(tops.toSorted((a, b) => a - b));
-  expect(new Set(tops).size).toBe(7);
+  // What is folded is one line of words.
+  expect(new Set(tops).size).toBe(5);
 });

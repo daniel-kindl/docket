@@ -464,16 +464,19 @@ describe('the columns of a board view', () => {
     expect(one.columns).toEqual(project_.columns);
     const two = await page(await save({ scope: { projects: ['HARB', 'ANCH'] }, layout: 'board' }));
     expect(two.columns?.map(({ column }) => column)).toEqual([
+      'waiting',
       'backlog',
       'ready',
       'active',
       'review',
-      'waiting',
       'completed',
       'cancelled',
     ]);
     const workspaceOne = await save({ scope: { workspaces: [1] }, layout: 'board' });
-    expect((await page(workspaceOne)).columns?.[0]?.column).toBe('backlog');
+    expect((await page(workspaceOne)).columns?.map(({ column }) => column).slice(0, 2)).toEqual([
+      'waiting',
+      'backlog',
+    ]);
     expect(cards((await page(workspaceOne)).columns)).toEqual([id]);
     const limited = await save({
       scope: { projects: ['HARB'] },

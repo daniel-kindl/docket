@@ -138,94 +138,93 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  margin: 0 16px 16px;
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--lift-high);
+  padding: 8px 44px 0;
 }
 
-.board-list > section {
-  padding: 8px 12px;
+.board-list > .folding {
+  margin-inline: 0;
 }
 
-.board-list h2 {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 40px;
-  padding: 0 12px;
-  overflow-wrap: anywhere;
+.board-list > .tasks {
+  width: calc(100% + 32px);
+  margin-left: -32px;
 }
 
-.board-list h2 > button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: var(--control-height);
-  margin-left: -8px;
-  padding: 0 8px 0 4px;
+.board-list .tasks :is(th, td) {
+  height: 44px;
+  padding: 6px 24px 6px 0;
+}
+
+.board-list .tasks tr > td:first-child {
+  width: 32px;
+  padding: 0 8px 0 0;
   border: 0;
-  border-radius: 9px;
+}
+
+.board-list .tasks :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.board-list .tasks .subject {
+  min-width: 200px;
+}
+
+.board-list .tasks .subject ~ td {
+  min-width: 100px;
+}
+
+.board-list .tasks .subject + td {
+  min-width: 140px;
+}
+
+.board-list .tasks th {
+  height: 36px;
+}
+
+.board-list .tasks td {
+  font-size: 14px;
+}
+
+.board-list .tasks tbody tr:hover,
+.board-list .tasks tbody tr.picked {
   background: none;
-  font-weight: inherit;
-  text-align: left;
 }
 
-.board-list h2 > button:hover {
-  background: var(--hover);
+/* The whole cell opens the task, also beside a short title. */
+.board-list .subject > .card-title {
+  display: block;
 }
 
-.board-list h2 [aria-expanded='true'] > .glyph {
-  rotate: 90deg;
+/* Beside the menu of a small window, only the title keeps a width of its own. */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .board-list {
+    padding-inline: 32px 24px;
+  }
+
+  .board-list .tasks :is(th, td) {
+    padding-right: 12px;
+  }
+
+  .board-list .tasks .subject {
+    min-width: 160px;
+  }
+
+  .board-list .tasks .subject ~ td {
+    min-width: 0;
+  }
 }
 
-.task-row {
-  display: grid;
-  grid-template-columns: 24px 96px minmax(0, 1fr) 184px minmax(0, 148px) 88px 24px;
-  align-items: center;
-  gap: 0 12px;
-  min-height: 44px;
-  padding: 4px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-}
+/* A checkbox is there for the pointer that is over the row, for the keyboard and in a selection. */
+@media (pointer: fine) and (min-width: 801px) {
+  .board-list .pick {
+    opacity: 0;
+  }
 
-.task-row:hover {
-  background: var(--hover);
-}
-
-.task-row.picked {
-  background: var(--hover);
-}
-
-.task-id {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.task-id .dot {
-  margin: 0;
-}
-
-.task-goal,
-.task-due {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.board-list .high > .card-title {
-  font-size: 16px;
-}
-
-.board-list .urgent > .card-title {
-  font-size: 18px;
-}
-
-.board-list .selection.below {
-  border-radius: 0 0 16px 16px;
+  .board-list tr:hover .pick,
+  .board-list .pick:focus-within,
+  .board-list .tasks:has(:checked) .pick {
+    opacity: 1;
+  }
 }
 
 .selection.below {
@@ -242,54 +241,6 @@
   scroll-padding-bottom: 160px;
 }
 
-@media (min-width: 1001px) and (max-width: 1240px) {
-  .task-row {
-    grid-template-columns: 24px 88px minmax(0, 1fr) 136px 96px 80px 24px;
-  }
-}
-
-/* Beside the sidebar, a narrow page has no room for the columns. */
-@media (max-width: 1000px) {
-  .task-row {
-    grid-template:
-      'pick id due actor' auto
-      'pick title title title' auto
-      'pick marks marks marks' auto
-      'pick goal goal goal' auto / 44px 1fr auto auto;
-    gap: 2px 8px;
-    padding: 8px 12px 8px 0;
-  }
-
-  .task-row > .pick {
-    grid-area: pick;
-  }
-
-  .task-row > .task-id {
-    grid-area: id;
-  }
-
-  .task-row > .card-title {
-    grid-area: title;
-    padding-right: 0;
-  }
-
-  .task-row > .task-marks {
-    grid-area: marks;
-  }
-
-  .task-row > .task-goal {
-    grid-area: goal;
-  }
-
-  .task-row > .task-due {
-    grid-area: due;
-  }
-
-  .task-row > .task-actor {
-    grid-area: actor;
-  }
-}
-
 @media (max-width: 800px) {
   .selection.below .chosen {
     flex-basis: 100%;
@@ -300,11 +251,65 @@
   }
 
   .board-list {
-    margin: 0 12px 12px;
+    padding: 0 16px;
   }
 
-  .board-list > section {
-    padding: 4px 0;
+  /* Each task has its title, and one line of facts below it. */
+  .board-list > .tasks {
+    display: block;
+    width: auto;
+    margin: 0;
+  }
+
+  .board-list tbody {
+    display: block;
+  }
+
+  .board-list thead {
+    display: none;
+  }
+
+  .board-list tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .board-list .tasks tr > :is(td, td:first-child) {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+  }
+
+  .board-list .tasks tr > .select {
+    margin: 0 -12px 0 -14px;
+  }
+
+  .board-list .tasks tr > .subject {
+    flex: 1 0 calc(100% - 44px);
+    max-width: calc(100% - 30px);
+  }
+
+  .board-list .subject > .card-title {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .board-list .subject + td {
+    margin-left: 30px;
+  }
+
+  .board-list td:empty {
+    display: none;
   }
 
   /* The bar is below the list, so the head needs no room for it. */

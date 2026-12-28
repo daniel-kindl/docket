@@ -49,9 +49,9 @@ async function open(page: Page, docket: Docket, path = '/board?layout=list'): Pr
 }
 
 const main = (page: Page): Locator => page.getByRole('main');
-const group = (page: Page, name: string): Locator =>
-  main(page).getByRole('region', { name, exact: true });
-const rows = (page: Page, name: string): Locator => group(page, name).getByRole('listitem');
+const rows = (page: Page): Locator => main(page).locator('[data-task]');
+const fold = (page: Page, name: string): Locator =>
+  main(page).getByRole('button', { name: new RegExp(`^(Unf|F)old ${name} \\d+$`) });
 const box = (page: Page, id: string): Locator =>
   main(page).getByRole('checkbox', { name: `Select ${id}`, exact: true });
 const bar = (page: Page): Locator => main(page).getByRole('group', { name: 'Selection' });
@@ -70,6 +70,21 @@ async function ask(docket: Docket, owner: Owner, id: string): Promise<void> {
 const priorityOf = async (owner: Owner, id: string): Promise<string> =>
   ((await owner.get(`/api/tasks/${id}`)).json() as { priority: string }).priority;
 
+test('a question names its status when the category has several', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Pick a map');
+  await ask(docket, owner, id);
+  await open(page, docket, '/projects/HARB/board?layout=list');
+  await expect(rows(page).getByRole('cell', { name: 'Question', exact: true })).toBeVisible();
+  await owner.post('/api/projects/HARB/statuses', { category: 'ready', name: 'Prepared' });
+  await expect(
+    rows(page).getByRole('cell', { name: 'Question, Ready', exact: true }),
+  ).toBeVisible();
+});
+
 test('the board and the list are one page, for all projects and for one', async ({
   page,
   docket,
@@ -80,27 +95,27 @@ test('the board and the list are one page, for all projects and for one', async 
   await open(page, docket, '/board');
   await layout(page, 'List').click();
   await expect(page).toHaveURL(`${docket.origin}/board?layout=list`);
-  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
   await expect(layout(page, 'List')).toHaveAttribute('aria-current', 'true');
-  await expect(rows(page, 'Ready')).toHaveText([/Show tide times/, /Light the lamp/]);
+  await expect(rows(page)).toHaveText([/Show tide times/, /Light the lamp/]);
   await (await project(page, 'Lantern')).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/LANT/board?layout=list`);
   await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
   await expect(await project(page, 'Lantern')).toHaveAttribute('aria-current', 'true');
-  await expect(rows(page, 'Ready')).toHaveText([/Light the lamp/]);
+  await expect(rows(page)).toHaveText([/Light the lamp/]);
   await page.reload();
-  await expect(rows(page, 'Ready')).toHaveText([/Light the lamp/]);
+  await expect(rows(page)).toHaveText([/Light the lamp/]);
   await layout(page, 'Board').click();
   await expect(page).toHaveURL(`${docket.origin}/projects/LANT/board`);
   await (await project(page, 'All')).click();
   await expect(page).toHaveURL(`${docket.origin}/board`);
   await page.goBack();
   await page.goBack();
-  await group(page, 'Ready').getByRole('link', { name: 'Light the lamp' }).click();
+  await main(page).getByRole('link', { name: 'Light the lamp' }).click();
   await expect(page).toHaveURL(`${docket.origin}/tasks/LANT-1`);
 });
 
-test('the groups are in the order of the work, and some are folded', async ({
+test('the tasks are in the order of the work, and some are folded', async ({
   page,
   docket,
   owner,
@@ -110,26 +125,32 @@ test('the groups are in the order of the work, and some are folded', async ({
   const backlog = await owner.task('HARB', 'An idea');
   await owner.post(`/api/tasks/${backlog}/move`, { to: 'backlog' });
   await open(page, docket);
-  await expect(main(page).getByRole('region').getByRole('heading')).toHaveText([
-    'Needs you 1',
-    'Ready 0',
-    'Active 0',
-    'Review 0',
+  await owner.task('HARB', 'Light the lamp', '', { priority: 'low', due: '2027-02-01' });
+  await expect(main(page).getByRole('columnheader')).toHaveText([
+    'Task',
+    'Project',
+    'Status',
+    'Priority',
+    'Due',
+  ]);
+  await expect(rows(page)).toHaveText([
+    /Pick a map.*Harbor.*Question.*Normal/,
+    /Light the lamp.*Harbor.*Ready.*Low.*1 Feb/,
+  ]);
+  await expect(main(page).locator('[data-fold]')).toHaveText([
     'Backlog 1',
     'Completed 0',
     'Cancelled 0',
   ]);
-  await expect(rows(page, 'Needs you')).toHaveText([/HARB-1.*Pick a map.*Question/]);
-  await expect(rows(page, 'Backlog')).toHaveCount(0);
-  const fold = group(page, 'Backlog').getByRole('button');
-  await expect(fold).toHaveAttribute('aria-expanded', 'false');
-  await fold.press('Enter');
-  await expect(rows(page, 'Backlog')).toHaveText([/An idea/]);
+  const folds = fold(page, 'Backlog');
+  await expect(folds).toHaveAttribute('aria-expanded', 'false');
+  await folds.press('Enter');
+  await expect(rows(page)).toHaveText([/Pick a map/, /Light the lamp/, /An idea.*Backlog/]);
   await box(page, backlog).check();
   // What is folded is not selected any more.
-  await fold.click();
+  await folds.click();
   await expect(bar(page)).toHaveCount(0);
-  await fold.click();
+  await folds.click();
   await expect(box(page, backlog)).not.toBeChecked();
   // The board has the same columns folded.
   await layout(page, 'Board').click();
@@ -226,33 +247,22 @@ test('a long name of a status stays in its line on the phone', async ({ page, do
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ['/projects/HARB/board?layout=list', '/projects/HARB/board']) {
     await open(page, docket, path);
-    const headings = main(page).getByRole('region', { name }).getByRole('heading');
-    await expect(headings).toHaveCount(2);
-    for (const heading of await headings.all()) {
-      const wide = await heading.evaluate((element) => {
+    await expect(fold(page, name)).toBeVisible();
+    const inside = await main(page).evaluate((element, text) => {
+      const names = [...element.querySelectorAll('h2, td, .fold')].filter((part) =>
+        part.textContent.includes(text),
+      );
+      return names.map((part) => {
         const range = document.createRange();
-        range.selectNodeContents(element);
-        const section = element.closest('section')?.getBoundingClientRect();
-        return range.getBoundingClientRect().right - (section?.right ?? 0);
+        range.selectNodeContents(part);
+        return range.getBoundingClientRect().right <= innerWidth - 16;
       });
-      expect(wide, path).toBeLessThanOrEqual(0);
-    }
+    }, name);
+    expect(inside.length, path).toBeGreaterThan(0);
+    expect(new Set(inside), path).toEqual(new Set([true]));
     const overflow = await main(page).evaluate(
       (element) => element.scrollWidth - element.clientWidth,
     );
     expect(overflow, path).toBe(0);
   }
-  // The name does not cover the icon.
-  const fold = page.getByRole('button', { name: `Unfold ${name}` });
-  const icon = await fold.locator('svg').boundingBox();
-  const text = await main(page)
-    .getByRole('region', { name })
-    .filter({ has: fold })
-    .getByRole('heading')
-    .evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return range.getBoundingClientRect().right;
-    });
-  expect(text).toBeLessThanOrEqual(icon?.x ?? 0);
 });
