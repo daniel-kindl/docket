@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
-import { use, useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
+import { use, useEffect, type JSX, type ReactNode, type RefObject } from 'react';
 import { Link } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave, send } from '../api.ts';
 import { Ending, QuestionPart, TaskActions, TaskHead } from '../decision.tsx';
 import { formatMinutes, formatWork, milestoneWhen } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { useIsPhone } from '../nav.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import {
@@ -256,24 +257,9 @@ export function HomePage(): JSX.Element {
   const inbox = use(InboxContext);
   const isPhone = useIsPhone();
   const { data, error, task, isOpened } = inbox;
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const focusedRef = useRef<Element>(undefined);
-  useEffect(() => {
-    // A decision takes its button away. Without this, the keyboard starts at the top again.
-    if (focusedRef.current?.isConnected === false) {
-      focusedRef.current = undefined;
-      if (document.activeElement === document.body) {
-        headingRef.current?.focus();
-      }
-    }
-  });
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <div
-      className="inbox"
-      onFocus={({ target }) => {
-        focusedRef.current = target;
-      }}
-    >
+    <div className="inbox" onFocus={onFocus}>
       <title>Inbox · Docket</title>
       <h1 className="hidden-text">Inbox</h1>
       {data === undefined ? (
