@@ -107,7 +107,7 @@ async function use<Data = Record<string, unknown>>(
   input: object = {},
   agent: Agent = claude,
 ): Promise<Data> {
-  const result: ToolResult = await agent.use(name, input as Record<string, unknown>);
+  const result = await agent.use(name, input as Record<string, unknown>);
   const text = JSON.stringify(result.data);
   expect(result.ok, text).toBe(true);
   expect(text.length).toBeLessThanOrEqual(LIMIT);
@@ -456,7 +456,7 @@ describe('milestones', () => {
     });
 
     it('tells the log and the open pages, without the words', async () => {
-      const live: LiveUpdates = await owner.live();
+      const live = await owner.live();
       const messages = (): number => live.text().match(/^data:/gm)?.length ?? 0;
       let before = messages();
       const number = await create('Marker pier', { description: 'Marker words' });

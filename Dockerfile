@@ -11,6 +11,8 @@ FROM docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e81
 ENV NODE_ENV=production DOCKET_DATA=/data DOCKET_LISTEN=0.0.0.0:8420
 WORKDIR /app
 COPY package.json LICENSE ./
+# The font and the logo that the UI contains have licenses of their own.
+COPY src/ui/fonts/OFL.txt src/ui/logos/LICENSE-lobe-icons.txt licenses/
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
 # A new volume takes this owner.

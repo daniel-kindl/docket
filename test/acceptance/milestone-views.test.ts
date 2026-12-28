@@ -78,7 +78,7 @@ async function refusedWeb(
 }
 
 async function use<Data>(name: string, input: Record<string, unknown> = {}): Promise<Data> {
-  const result: ToolResult = await claude.use(name, input);
+  const result = await claude.use(name, input);
   const text = JSON.stringify(result.data);
   expect(result.ok, text).toBe(true);
   expect(text.length).toBeLessThanOrEqual(20_000);

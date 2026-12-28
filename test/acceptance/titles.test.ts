@@ -408,7 +408,7 @@ describe('the upgrade and the settings', () => {
     expect(await titles(1)).toEqual(['Bells', 'Bells', null]);
     expect(await titles(3)).toEqual(['Old map']);
     expect(await titles(4)).toEqual(['Tides', null]);
-    const first: Idea = await world.idea(1);
+    const first = await world.idea(1);
     expect(first.version).toBe(3);
     const db = new Database(join(world.docket.data, 'docket.db'), { readonly: true });
     expect(db.pragma('user_version', { simple: true })).toBe(23);
