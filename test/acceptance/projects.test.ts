@@ -50,7 +50,7 @@ interface Listing {
 
 interface WebList {
   workspaces: { workspace: number; name: string; actions: string[] }[];
-  projects: { key: string; name: string; workspace: number; color: number }[];
+  projects: { key: string; name: string; workspace: number }[];
   archived: {
     workspaces: { workspace: number; name: string; actions: string[] }[];
     projects: { key: string; name: string; workspace: number }[];
@@ -92,11 +92,6 @@ async function refused(answer: Promise<Answer>): Promise<[number, string, string
   const { status, json } = await answer;
   const { error } = json() as { error: { code: string; message: string } };
   return [status, error.code, error.message];
-}
-
-/** The color of each project that is not archived. */
-async function colors(): Promise<Record<string, number>> {
-  return Object.fromEntries((await webList()).projects.map(({ key, color }) => [key, color]));
 }
 
 const patch = async (path: string, body: object): Promise<Answer> =>
@@ -147,7 +142,6 @@ describe('a database of version 7', () => {
       { key: 'HARB', name: 'Harbor', workspace: 1, archived: false, agents_complete: false },
     ]);
     expect((await webList()).projects.map(({ key }) => key)).toEqual(['ANCH', 'HARB']);
-    expect(await colors()).toEqual({ ANCH: 1, HARB: 2 });
     expect(await read('/api/projects/HARB')).toMatchObject({
       tasks: [{ id: 'HARB-4' }, { id: 'HARB-3' }, { id: 'HARB-2' }, { id: 'HARB-1' }],
       deleted: [{ kind: 'task', by: { kind: 'owner' } }],
@@ -245,19 +239,6 @@ describe('AC-001 in part: workspaces and projects', () => {
       description: '',
       archived: false,
     });
-  });
-
-  it('have a color of their own, until all eight are used', async () => {
-    const keys = ['AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG', 'HH', 'II'];
-    for (const key of keys) {
-      await owner.project(`Project ${key}`, key);
-    }
-    expect(Object.values(await colors())).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1]);
-    await ok(patch('/api/projects/BB', { archived: true }));
-    await ok(remove('/api/projects/CC'));
-    // An archived project keeps its color, and that of a deleted one is free.
-    await saveProject({ key: 'JJ', workspace: 1, name: 'Project JJ' });
-    expect(await colors()).toMatchObject({ DD: 4, JJ: 3 });
   });
 
   it('keep their key and workspace, and a key is used once', async () => {
@@ -460,13 +441,13 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     }
   });
 
-  it('has a color in the pages, and agents do not get it', async () => {
+  it('has its key and its name with a task, for agents and in the pages', async () => {
     await owner.project('Anchor', 'ANCH');
-    const id = await owner.task('ANCH', 'Pick a color');
+    const id = await owner.task('ANCH', 'Forge the ring');
+    const project = { key: 'ANCH', name: 'Anchor' };
     const context = (await claude.use('start_task', { task: id })).data as unknown as Context;
-    expect(context.task?.project).toEqual({ key: 'ANCH', name: 'Anchor' });
-    const project = { key: 'ANCH', name: 'Anchor', color: 2 };
-    expect(await read(`/api/tasks/${id}`)).toMatchObject({ project });
+    expect(context.task?.project).toEqual(project);
+    expect(((await read(`/api/tasks/${id}`)) as { project: unknown }).project).toEqual(project);
     expect(await read('/api/home')).toMatchObject({ working: [{ id, project }] });
   });
 
@@ -476,7 +457,7 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
       const { projects } = (await read('/api/projects')) as { projects: { key: string }[] };
       return projects.find((project) => project.key === key);
     };
-    expect(await row('HARB')).toMatchObject({ color: 1, waiting: 0, agents: [], next: null });
+    expect(await row('HARB')).toMatchObject({ waiting: 0, agents: [], next: null });
 
     const done = await owner.task('HARB', 'Show tide times');
     const asked = await owner.task('HARB', 'Pick a color');
@@ -497,14 +478,26 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     }
     await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
     await owner.send('PATCH', `/api/tasks/${asked}`, { changes: { milestone: 3 } });
+    await saveProject({ project: 'HARB', description: 'The guests' });
     expect(await row('HARB')).toMatchObject({
+      description: 'The guests',
       waiting: 2,
       agents: [{ kind: 'agent', name: 'Antigravity' }],
-      next: { milestone: 3, name: 'Quay', progress: { completed: 0, total: 1 } },
+      next: {
+        milestone: 3,
+        name: 'Quay',
+        target: '2027-02-01',
+        horizon: null,
+        progress: { completed: 0, total: 1 },
+      },
     });
-    expect(await row('ANCH')).toMatchObject({ color: 2, waiting: 0, agents: [], next: null });
+    expect(await row('ANCH')).toMatchObject({ waiting: 0, agents: [], next: null });
+    await owner.post('/api/projects/ANCH/milestones', { name: 'Chain', horizon: 'later' });
+    expect(await row('ANCH')).toMatchObject({
+      next: { name: 'Chain', target: null, horizon: 'later' },
+    });
     const { data } = await claude.use('list_projects', {});
-    expect(JSON.stringify(data)).not.toMatch(/"(color|waiting|agents|next)"/);
+    expect(JSON.stringify(data)).not.toMatch(/"(waiting|agents|next)"/);
   });
 
   it('comes in parts when it is long, without a second claim', async () => {
