@@ -83,7 +83,7 @@ test('React has no warning on any page', async ({ page }) => {
         if ((await button.count()) > 0) {
           await button.click();
           await expect(page.getByRole('dialog')).toBeVisible();
-          await page.getByRole('button', { name: 'Cancel' }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await expect(page.getByRole('dialog')).toHaveCount(0);
         }
       }

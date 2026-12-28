@@ -165,6 +165,13 @@
   overflow-wrap: anywhere;
 }
 
+/* With more bars, there is no room for the values. */
+@media (max-width: 1100px) {
+  .chart:not(.few) .value {
+    display: none;
+  }
+}
+
 @media (max-width: 800px) {
   .report {
     padding: 8px 16px 32px;
@@ -175,12 +182,7 @@
   }
 
   .chart {
-    padding-inline: 4px;
-  }
-
-  /* With more bars, there is no room for the values. */
-  .chart:not(.few) .value {
-    display: none;
+    padding-inline: 12px;
   }
 
   .chart .value {

@@ -990,7 +990,7 @@ dialog h2 {
 .part li > .danger {
   flex-basis: 100%;
   max-width: none;
-  color: var(--danger);
+  color: var(--alarm);
 }
 
 .part li a {

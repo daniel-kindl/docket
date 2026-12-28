@@ -128,7 +128,7 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await login(page, docket);
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await expect(page.locator('main [data-task]').filter({ hasText: 'Failed' })).toContainText(
-    'Needs you',
+    'Question',
   );
   await page.goto(`${docket.origin}/tasks/${failed}`);
   const question = page.getByRole('region', { name: 'Question' });
@@ -173,12 +173,14 @@ test('AC-042: two open pages follow a change and a restart', async ({
     .getByRole('link', { name: /Harbor/ })
     .click();
   await expect(project.getByRole('heading', { name: 'Harbor' })).toBeVisible();
+  await project.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  await expect(project.getByRole('heading', { name: 'Harbor', level: 1 })).toBeVisible();
 
   const asked = await ask(owner, agent, 'Pick a map');
   await Promise.all([
     expect(home.getByRole('region', { name: asked })).toBeVisible({ timeout: 2_000 }),
     expect(project.locator('main [data-task]').filter({ hasText: 'Pick a map' })).toContainText(
-      'Needs you',
+      'Question',
       {
         timeout: 2_000,
       },
@@ -191,7 +193,7 @@ test('AC-042: two open pages follow a change and a restart', async ({
   await Promise.all([
     expect(home.getByText('Nothing waits for you')).toBeVisible({ timeout: 10_000 }),
     expect(project.locator('main [data-task]').filter({ hasText: 'Pick a map' })).not.toContainText(
-      'Needs you',
+      'Question',
       {
         timeout: 10_000,
       },
@@ -214,11 +216,7 @@ test('AC-042: a change during the first load of a page is not lost', async ({
 }) => {
   const id = await owner.task('HARB', 'Changed at once');
   await login(page, docket);
-  await openProjects(page);
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: /Harbor/ })
-    .click();
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   const row = page.getByRole('link', { name: /Changed at once/ });
   await expect(row).toBeVisible();
 
@@ -301,7 +299,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await check();
       }
       await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-      await expect(page.getByText('Needs you')).toBeVisible();
+      await expect(page.locator('main [data-task]').filter({ hasText: 'Question' })).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/waiting/${done}`);
       await page.getByRole('button', { name: 'Send back' }).click();

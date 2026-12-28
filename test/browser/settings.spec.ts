@@ -136,7 +136,7 @@ test('without an answer, each page says so and of when it is, until Docket is ba
   await owner.project('Harbor', 'HARB');
   await owner.task('HARB', 'Show tide times');
   await login(page);
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await expect(page.locator('main [data-task]')).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await expect(banner).toHaveCount(0);
@@ -212,7 +212,7 @@ test('a page that opens first without a network comes when it is back', async ({
   await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.locator('.settings')).toHaveCSS('max-width', '640px');
+  await expect(page.locator('.sections')).toHaveCSS('padding-left', '44px');
 });
 
 test('a code file that is lost once is loaded again', async ({ page }) => {

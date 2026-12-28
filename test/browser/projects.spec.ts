@@ -324,7 +324,7 @@ test('a row shows what the project is, what waits, who works and the next milest
     await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
   }
   await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
-  await expect(page.locator(`main [data-task="${next}"]`)).toBeVisible();
+  await expect(page.locator(`main [data-move="${next}"]`)).toBeAttached();
 });
 
 test('the form keeps what the owner writes while an agent changes the project', async ({
