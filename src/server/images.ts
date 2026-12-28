@@ -82,6 +82,20 @@ function tooLarge(limit: number): Refusal {
   return new Refusal('too_large', `The file has more than ${bytes} bytes.`, 'Send a smaller one.');
 }
 
+/**
+ * Reads what a client sends and forgets it. A client that still sends does not read the answer. More
+ * than `most` bytes are not read.
+ */
+async function skip(body: ReadableStream<Uint8Array> | null, most: number): Promise<void> {
+  let size = 0;
+  for await (const chunk of body ?? []) {
+    size += chunk.length;
+    if (size > most) {
+      break;
+    }
+  }
+}
+
 /** Opens a file, and closes it also after an error. A full sync makes it survive a crash. */
 function withSync(path: string, flags: 'r' | 'w', work: (file: number) => void): void {
   const file = openSync(path, flags, 0o600);
@@ -170,7 +184,10 @@ export class FileStore {
     body: ReadableStream<Uint8Array> | null,
     limit: number,
   ): Promise<{ size: number; start: Buffer }> {
-    const file = await open(path, 'wx', 0o600);
+    const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
+      await skip(body, limit + FILE_LIMIT);
+      throw error;
+    });
     let size = 0;
     let start = Buffer.alloc(0);
     let fullDisk: Error | undefined;
