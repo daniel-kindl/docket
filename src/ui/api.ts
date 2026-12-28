@@ -67,11 +67,10 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
     const { error } = (answer ?? {}) as {
       error?: { message: string; current?: CurrentText | CurrentIdea };
     };
-    throw new ApiError(
-      response.status,
-      error?.message ?? 'Docket does not answer.',
-      error?.current,
-    );
+    // Without a reason, the answer comes from a proxy before a Docket that does not run.
+    throw error === undefined
+      ? new ApiError(0, 'Docket does not answer.')
+      : new ApiError(response.status, error.message, error.current);
   }
   // The connection ended within the answer.
   if (answer === null) {
@@ -130,7 +129,12 @@ function setLost(isLost: boolean): void {
       )
     : undefined;
   if (isLost) {
-    again = window.setInterval(() => void refresh(), ASK_AGAIN);
+    again = window.setInterval(() => {
+      // A slow answer needs its time.
+      if (client.isFetching() === 0) {
+        void refresh();
+      }
+    }, ASK_AGAIN);
   }
   for (const watcher of watchers) {
     watcher();

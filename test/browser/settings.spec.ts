@@ -141,6 +141,23 @@ test('without an answer, each page says so and of when it is, until Docket is ba
   await expect(page.locator('main [data-task]')).toHaveCount(2);
 });
 
+test('the error of a proxy is no answer, and a slow one is an answer', async ({ page }) => {
+  await login(page);
+  const banner = page.getByText(/^Docket does not answer\./);
+  await page.route('**/api/home', async (route) =>
+    route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
+  );
+  await owner.project('Harbor', 'HARB');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await page.unroute('**/api/home');
+  await page.route(/\/api\/(?!events)/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 7_000));
+    await route.continue().catch(() => undefined);
+  });
+  await expect(banner).toHaveCount(0, { timeout: 15_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a page that waits for its data shows its shape', async ({ page }) => {
   await login(page);
   const late = Promise.withResolvers<undefined>();
