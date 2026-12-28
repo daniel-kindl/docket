@@ -62,6 +62,11 @@
   margin: 0;
 }
 
+.add-task {
+  flex: none;
+  margin: 0 12px 12px;
+}
+
 .project-tasks {
   display: flex;
   flex: 1 0 auto;
