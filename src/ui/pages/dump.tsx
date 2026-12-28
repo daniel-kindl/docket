@@ -10,6 +10,7 @@ import { formatMinutes, IDEA_STATE_NAMES } from '../format.ts';
 import '../dump.css';
 import '../head.css';
 import { AddIdeaContext } from '../idea-form.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, Pending, PlainText } from '../parts.tsx';
 import { MakeTask, OpenIdea } from './idea.tsx';
 
@@ -73,7 +74,7 @@ function List({
   returned: string | undefined;
 }): JSX.Element {
   const addIdea = use(AddIdeaContext);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { headingRef, onFocus } = useKeptFocus();
   const listRef = useRef<HTMLUListElement>(null);
   const { data, error } = useQuery({
     ...queries.ideas(state, limit),
@@ -92,9 +93,9 @@ function List({
       (row ?? headingRef.current)?.focus();
       returnedRef.current = undefined;
     }
-  }, [isLoaded]);
+  }, [isLoaded, headingRef]);
   return (
-    <div className="narrow-page">
+    <div className="narrow-page" onFocus={onFocus}>
       <title>Dump · Docket</title>
       <header className="idea-head">
         <h1 ref={headingRef} tabIndex={-1}>
