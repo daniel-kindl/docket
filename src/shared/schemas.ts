@@ -1512,7 +1512,6 @@ interface TimeBar extends Period {
 }
 
 export interface TimePage extends TimeReport {
-  projects: (TimeReport['projects'][number] & { color: number })[];
   span: 'week' | 'month' | 'dates';
   /** The week and the month around today, or around the first day when today is not shown. */
   week: Period;
@@ -1717,8 +1716,7 @@ export interface ProjectMilestone extends ListedMilestone {
 export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
 export interface Task extends TaskRow {
-  /** The color is for the pages only. Agents do not get it. */
-  project: Pick<Project, 'key' | 'name' | 'color'>;
+  project: Pick<Project, 'key' | 'name'>;
   /** The statuses that the task can have in its category. Empty when there is only one. */
   status_choices: StatusName[];
   /** Grows with each change of the title, the description or the checklist. */
@@ -1845,8 +1843,6 @@ export interface Project {
   name: string;
   description: string;
   workspace: number;
-  /** Which of the eight colors of a project it has, from 1. */
-  color: number;
   open_tasks: number;
   /** The tasks that wait for the owner. */
   waiting: number;
@@ -2067,8 +2063,6 @@ export interface Deletion {
 export interface ProjectPage {
   key: string;
   name: string;
-  /** Which of the eight colors of a project it has, from 1. */
-  color: number;
   workspace: { workspace: number; name: string };
   repository: string | null;
   description: string;

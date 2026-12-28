@@ -424,18 +424,11 @@ export class TimeLog {
     const isMonth = isPeriod(this.days.monthOf(from, 0));
     const today = this.days.toLocal(at).slice(0, 10);
     const shown = today >= from && today <= to ? today : from;
-    const { projects, ...report } = this.report(period, project, now);
-    const colors = new Map(
-      this.db
-        .prepare<[], { key: string; color: number }>('SELECT key, color FROM projects')
-        .all()
-        .map(({ key, color }) => [key, color]),
-    );
+    const report = this.report(period, project, now);
     const { bar, parts } = this.partsOf(period);
     const sums = this.sumsOf(parts, project === undefined ? null : [project], now);
     return {
       ...report,
-      projects: projects.map((entry) => ({ ...entry, color: colors.get(entry.key) ?? 1 })),
       span: isMonth ? 'month' : isPeriod(this.days.weekAround(from)) ? 'week' : 'dates',
       week: this.days.weekAround(shown),
       month: this.days.monthOf(shown, 0),

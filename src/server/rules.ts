@@ -128,7 +128,6 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   id: string;
   project: string;
   project_name: string;
-  project_color: number;
   title: string;
   description: string;
   category: Category;
@@ -163,9 +162,9 @@ interface Claim {
 
 const TASKS = `
   SELECT tasks.id, tasks.project, projects.name AS project_name,
-    projects.color AS project_color, title, tasks.description, category,
-    status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
-    priority, due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
+    title, tasks.description, category,
+    status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name, priority,
+    due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
     version, checklist, last_item, labels, links, milestone,
     (SELECT name FROM milestones WHERE number = tasks.milestone) AS milestone_name, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
@@ -1180,7 +1179,7 @@ export class Rules {
     };
     return {
       ...toRow(row, now),
-      project: { key: row.project, name: row.project_name, color: row.project_color },
+      project: { key: row.project, name: row.project_name },
       status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
       description: row.description,
