@@ -58,7 +58,7 @@
   min-height: 420px;
 }
 
-.cal-day.outside .cal-number {
+.cal-day.outside:not(.today) .cal-number {
   color: var(--quiet);
   font-weight: 450;
 }
