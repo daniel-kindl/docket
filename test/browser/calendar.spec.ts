@@ -785,12 +785,16 @@ test('targets with one name say their project and number', async ({
   expect(other.ok).toBe(true);
   await target(agent, 'Pier', '2027-01-06');
   await open(page, docket);
-  for (const about of ['HARB #1', 'ANCH #2', 'HARB #3']) {
+  for (const [project, about] of [
+    ['Harbor', 'HARB #1'],
+    ['Anchor', 'ANCH #2'],
+    ['Harbor', 'HARB #3'],
+  ] as const) {
     const own = entry(page, 'Pier').filter({ hasText: about });
     await expect(own).toHaveCount(1);
-    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${about}`);
+    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${project} ${about}`);
     const button = own.getByRole('button', { name: 'Move Pier', exact: true });
-    await expect(button).toHaveAccessibleDescription(`Target ${about}`);
+    await expect(button).toHaveAccessibleDescription(`Target ${project} ${about}`);
     await button.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Move Pier' });
     await expect(dialog).toContainText(about);

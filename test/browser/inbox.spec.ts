@@ -1,6 +1,7 @@
 // Slice 20: the Inbox shows what the owner must know to decide, and who is at work.
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { expectInPage } from '../support/frame.ts';
 import { approve, finish, submit } from '../support/steps.ts';
 
 interface Fixtures {
@@ -261,6 +262,67 @@ test('the owner reopens a task from the list of what agents did', async ({
   await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
   await list.getByRole('button', { name: `Reopen ${id}` }).click();
   await expect(page).toHaveURL(`${docket.origin}/`);
+});
+
+for (const width of [1280, 390]) {
+  test(`the focus stays on the page after a decision at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+    agent,
+  }) => {
+    const rope = await owner.task('HARB', 'Order rope');
+    await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+    await handOver(owner, agent, 'Draw the map');
+    await handOver(owner, agent, 'Paint the buoy');
+    await page.setViewportSize({ width, height: 800 });
+    await login(page, docket);
+    const heading = (name: string): Locator =>
+      page.getByRole('main').getByRole('heading', { name, exact: true });
+    const complete = page.getByRole('main').getByRole('button', { name: 'Complete', exact: true });
+
+    const first = (await page.locator('.entry-open .title').textContent()) ?? '';
+    const second = first === 'Draw the map' ? 'Paint the buoy' : 'Draw the map';
+    await complete.focus();
+    await page.keyboard.press('Enter');
+    await expect(heading(second)).toBeFocused();
+
+    // The list below the entry opens it above.
+    const list = page.getByRole('list', { name: 'Cancelled by agents' });
+    await list.getByRole('link', { name: 'Order rope' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(heading('Order rope')).toBeFocused();
+    await expect(heading('Order rope')).toBeInViewport();
+    await list.getByRole('button', { name: `Reopen ${rope}` }).focus();
+    await page.keyboard.press('Enter');
+    await expect(heading(second)).toBeFocused();
+
+    await complete.focus();
+    await page.keyboard.press('Enter');
+    await expect(heading('Nothing waits for you')).toBeFocused();
+  });
+}
+
+test('the menu is inside the page of a phone, and is not there without an action', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await handOver(owner, agent, 'Draw the map');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, docket);
+  const sheet = page.getByRole('region', { name: id });
+  await sheet.getByRole('button', { name: 'More actions' }).click();
+  await expectInPage(page, sheet.locator('.popup'));
+  await page.keyboard.press('Escape');
+
+  const rope = await owner.task('HARB', 'Order rope');
+  await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+  await page.goto(`${docket.origin}/waiting/${rope}`);
+  const ended = page.getByRole('region', { name: rope });
+  await expect(ended.getByRole('link', { name: 'Open task' })).toBeVisible();
+  await expect(ended.getByRole('button', { name: 'More actions' })).toHaveCount(0);
 });
 
 for (const width of [1440, 1100, 390]) {

@@ -51,7 +51,7 @@ async function open(page: Page, docket: Docket, path = '/board?layout=list'): Pr
 const main = (page: Page): Locator => page.getByRole('main');
 const rows = (page: Page): Locator => main(page).locator('[data-task]');
 const fold = (page: Page, name: string): Locator =>
-  main(page).getByRole('button', { name: new RegExp(`^(Unf|F)old ${name}$`) });
+  main(page).getByRole('button', { name: new RegExp(`^(Unf|F)old ${name} \\d+$`) });
 const box = (page: Page, id: string): Locator =>
   main(page).getByRole('checkbox', { name: `Select ${id}`, exact: true });
 const bar = (page: Page): Locator => main(page).getByRole('group', { name: 'Selection' });
