@@ -812,6 +812,11 @@ select:has(> option[value='low']:checked) {
   gap: 24px;
 }
 
+/* The first step of an empty Inbox. */
+.entry-open > .title + .actions {
+  margin-top: 20px;
+}
+
 /* A long question is still the headline, but it must stay easy to read. */
 .title.long {
   font-size: 20px;
