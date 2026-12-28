@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -56,8 +57,8 @@ const box = (page: Page, id: string): Locator =>
 const bar = (page: Page): Locator => main(page).getByRole('group', { name: 'Selection' });
 const layout = (page: Page, name: string): Locator =>
   main(page).getByRole('group', { name: 'Layout' }).getByRole('link', { name });
-const project = (page: Page, name: string): Locator =>
-  main(page).getByRole('group', { name: 'Projects' }).getByRole('link', { name });
+const project = async (page: Page, name: string): Promise<Locator> =>
+  (await openPlaces(page)).getByRole('group', { name: 'Projects' }).getByRole('link', { name });
 
 async function ask(docket: Docket, owner: Owner, id: string): Promise<void> {
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
@@ -82,16 +83,16 @@ test('the board and the list are one page, for all projects and for one', async 
   await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible();
   await expect(layout(page, 'List')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page, 'Ready')).toHaveText([/Show tide times/, /Light the lamp/]);
-  await project(page, 'Lantern').click();
+  await (await project(page, 'Lantern')).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/LANT/board?layout=list`);
   await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
-  await expect(project(page, 'Lantern')).toHaveAttribute('aria-current', 'true');
+  await expect(await project(page, 'Lantern')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page, 'Ready')).toHaveText([/Light the lamp/]);
   await page.reload();
   await expect(rows(page, 'Ready')).toHaveText([/Light the lamp/]);
   await layout(page, 'Board').click();
   await expect(page).toHaveURL(`${docket.origin}/projects/LANT/board`);
-  await project(page, 'All').click();
+  await (await project(page, 'All')).click();
   await expect(page).toHaveURL(`${docket.origin}/board`);
   await page.goBack();
   await page.goBack();

@@ -110,11 +110,9 @@ test('the connections show their state, and a test message goes to ntfy', async 
   await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
   const desk = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.getByRole('button', { name: 'More A connection has a problem' }).click();
-  await expect(
-    page.getByRole('dialog').getByRole('link', { name: 'Settings A connection has a problem' }),
-  ).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'More A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
   await page.setViewportSize(desk ?? { width: 1280, height: 800 });
   await button.click();
   await expect(state).toHaveText('On');

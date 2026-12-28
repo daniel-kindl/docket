@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -80,7 +81,7 @@ test('the owner filters the board, and the address keeps it', async ({ page, doc
   // The list and the board of a project have the same filter.
   await main(page).getByRole('link', { name: 'List' }).click();
   await expect(cards(page)).toHaveCount(3);
-  await main(page).getByRole('link', { name: 'Harbor' }).click();
+  await (await openPlaces(page)).getByRole('link', { name: 'Harbor' }).click();
   await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/]);
   await main(page).getByRole('link', { name: 'Clear' }).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board?layout=list`);

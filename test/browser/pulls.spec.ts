@@ -93,7 +93,6 @@ test('AC-029: each change shows its warning on the home page', async ({
   }
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole('button', { name: id }).click();
   await expect(pulls).toBeVisible();
   await checkPage(page);
 });

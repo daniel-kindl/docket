@@ -263,7 +263,7 @@ function MilestoneRow({
         <ActorLabel actor={milestone.created_by} />
       </span>
       <MoreActions
-        name={`Actions of ${name}`}
+        name={`More actions of ${name}`}
         items={[edit, change, ...(actions.includes('delete') ? [remove] : [])]}
       />
       {error !== null && (
