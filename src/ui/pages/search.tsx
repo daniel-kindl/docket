@@ -204,19 +204,19 @@ export function SearchPage(): JSX.Element {
       navigate(href);
     }
   };
-  // "Show more" and a result can leave the page. Then the focus goes to the result that has their
-  // place now.
-  const hits = (): HTMLElement[] => [
-    ...(pageRef.current?.querySelectorAll<HTMLElement>('.hit') ?? []),
-  ];
-  const focusedRef = useRef<{ element: Element; place: number }>(undefined);
+  // "Show more" and a result can leave the page. Then the focus goes to the result of the same
+  // group that has their place now.
+  const focusedRef = useRef<{ element: Element; group: string | null; place: number }>(undefined);
   useEffect(() => {
     const focused = focusedRef.current;
     if (focused?.element.isConnected === false) {
       focusedRef.current = undefined;
       if (document.activeElement === document.body) {
-        const all = hits();
-        (all[focused.place] ?? all.at(-1) ?? fieldRef.current)?.focus();
+        const group = [...(pageRef.current?.querySelectorAll('section') ?? [])].find(
+          (section) => section.getAttribute('aria-label') === focused.group,
+        );
+        const hits = [...(group?.querySelectorAll<HTMLElement>('.hit') ?? [])];
+        (hits[focused.place] ?? hits.at(-1) ?? fieldRef.current)?.focus();
       }
     }
   });
@@ -242,9 +242,15 @@ export function SearchPage(): JSX.Element {
       ref={pageRef}
       onKeyDown={step}
       onFocus={({ target }) => {
-        const isBefore = (hit: Element): boolean =>
-          (hit.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-        focusedRef.current = { element: target, place: hits().filter(isBefore).length };
+        const group = target.closest('section');
+        const place = [...(group?.querySelectorAll('.hit') ?? [])].filter(
+          (hit) => (hit.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        ).length;
+        focusedRef.current = {
+          element: target,
+          group: group?.getAttribute('aria-label') ?? null,
+          place,
+        };
       }}
     >
       <title>Search · Docket</title>

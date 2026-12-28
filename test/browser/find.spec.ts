@@ -132,6 +132,23 @@ test('a change shows without a reload, and the list grows on request', async ({
   await expect(rows(page)).toHaveCount(61);
 });
 
+test('"Show more" of the last group leads to its first new result', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 51; count++) {
+    await owner.task('HARB', `needle ${count}`);
+    await owner.post('/api/ideas', { content: `needle ${count}` });
+  }
+  await open(page, docket, '/search?q=needle');
+  const ideas = group(page, 'Ideas');
+  await expect(ideas.getByRole('listitem')).toHaveCount(50);
+  await ideas.getByRole('button', { name: 'Show more' }).press('Enter');
+  await expect(ideas.getByRole('listitem')).toHaveCount(51);
+  await expect(ideas.getByRole('listitem').nth(50).getByRole('link')).toBeFocused();
+});
+
 test('R-044: the key / opens the search, and on its page it goes to the field', async ({
   page,
   docket,
