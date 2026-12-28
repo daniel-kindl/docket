@@ -146,6 +146,8 @@ for (const [name, answer] of [
   ['a page', { contentType: 'text/html', body: '<h1>Bad gateway</h1>' }],
   ['a text', { json: { error: 'Bad gateway' } }],
   ['a message', { json: { error: { message: 'Bad gateway' } } }],
+  ['a code', { json: { error: { code: 'bad_gateway', message: 'Bad gateway' } } }],
+  ['a timeout', { status: 504, json: { error: { code: 'timeout', message: 'Too late' } } }],
 ] as const) {
   test(`the error of a proxy with ${name} is no answer of Docket`, async ({ page }) => {
     await login(page);
@@ -157,6 +159,63 @@ for (const [name, answer] of [
     await expect(banner).toHaveCount(0, { timeout: 15_000 });
   });
 }
+
+test('a part of a page without an answer is said until this part is back', async ({ page }) => {
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
+  await page.route('**/api/keys', async (route) => route.abort());
+  await owner.key('Lantern');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  // The other parts load again and again in this time.
+  const seen: boolean[] = [];
+  for (let count = 0; count < 45; count++) {
+    seen.push(await banner.isVisible());
+    await page.waitForTimeout(200);
+  }
+  expect(seen).not.toContain(false);
+  await page.unroute('**/api/keys');
+  await expect(page.getByRole('list', { name: 'Keys' })).toContainText('Lantern');
+  await expect(banner).toHaveCount(0);
+});
+
+test('a page of another part does not say that this one failed', async ({ page }) => {
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  const banner = page.getByText(/^Docket does not answer\./);
+  await page.route('**/api/keys', async (route) => route.abort());
+  await owner.key('Lantern');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('link', { name: 'Connections' }).click();
+  await expect(banner).toHaveCount(0);
+});
+
+test('a page that opens first without a network comes when it is back', async ({
+  page,
+  context,
+}) => {
+  await login(page);
+  await context.setOffline(true);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible({ timeout: 15_000 });
+  await context.setOffline(false);
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator('.settings')).toHaveCSS('max-width', '640px');
+});
+
+test('a page of an older version says so', async ({ page }) => {
+  await login(page);
+  await page.route('**/assets/settings-*', async (route) => route.fulfill({ status: 404 }));
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'Docket has another version now. Load the page again.',
+  );
+  await expect(page.getByText(/^Docket does not answer/)).toHaveCount(0);
+});
 
 test('a slow answer is an answer', async ({ page }) => {
   await login(page);

@@ -58,6 +58,9 @@ export async function sendFile(path: string, file: File, request?: string): Prom
   return call(`${path}?${search.toString()}`, { method: 'POST', body: file });
 }
 
+/** A proxy answers so for a server behind it. Docket has only one error of its own there. */
+const GATEWAY = [502, 503, 504];
+
 async function call(path: string, request: RequestInit): Promise<unknown> {
   const response = await fetch(path, request).catch(() => {
     throw new ApiError(0, 'Docket does not answer.');
@@ -67,8 +70,9 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
     const { error } = (answer ?? {}) as {
       error?: { code?: unknown; message?: unknown; current?: CurrentText | CurrentIdea };
     };
-    // Another form of answer comes from a proxy before a Docket that does not run.
-    throw typeof error?.code === 'string' && typeof error.message === 'string'
+    // Each other error comes from a proxy before a Docket that does not run.
+    const isGateway = GATEWAY.includes(response.status) && error?.code !== 'github_unavailable';
+    throw typeof error?.code === 'string' && typeof error.message === 'string' && !isGateway
       ? new ApiError(response.status, error.message, error.current)
       : new ApiError(0, 'Docket does not answer.');
   }
@@ -109,27 +113,28 @@ async function refresh(): Promise<void> {
   await client.invalidateQueries();
 }
 
-/** Since when Docket does not answer: the time of what the page shows, or 0 without anything. */
+/** The queries without an answer of Docket. One part of a page can fail while the others load. */
+const failed = new Set<string>();
+/** Of when the page is while Docket does not answer: of its oldest part, or 0 without anything. */
 let lostAt: number | undefined;
 let again: number | undefined;
 const watchers = new Set<() => void>();
 
-function setLost(isLost: boolean): void {
-  if (isLost === (lostAt !== undefined)) {
+function checkLost(): void {
+  const shown = [...failed]
+    .map((hash) => client.getQueryCache().get(hash))
+    .filter((query) => query?.isActive() === true);
+  const times = shown.map((query) => query?.state.dataUpdatedAt ?? 0).filter((at) => at > 0);
+  const now = shown.length === 0 ? undefined : times.length === 0 ? 0 : Math.min(...times);
+  if (now === lostAt) {
     return;
   }
-  window.clearInterval(again);
-  lostAt = isLost
-    ? Math.max(
-        0,
-        ...client
-          .getQueryCache()
-          .findAll({ type: 'active' })
-          .map(({ state }) => state.dataUpdatedAt),
-      )
-    : undefined;
-  if (isLost) {
-    again = window.setInterval(() => {
+  lostAt = now;
+  if (now === undefined) {
+    window.clearInterval(again);
+    again = undefined;
+  } else {
+    again ??= window.setInterval(() => {
       // A slow answer needs its time, and a hidden page asks when it is seen again.
       if (client.isFetching() === 0 && !document.hidden) {
         void refresh();
@@ -155,14 +160,18 @@ export function useLostAt(): number | undefined {
 
 export const client: QueryClient = new QueryClient({
   queryCache: new QueryCache({
-    onError: (error) => {
+    onError: (error, query) => {
       toLogin(error);
       if (error instanceof ApiError && error.status === 0) {
-        setLost(true);
+        failed.add(query.queryHash);
+      } else {
+        failed.delete(query.queryHash);
       }
+      checkLost();
     },
-    onSuccess: () => {
-      setLost(false);
+    onSuccess: (_, query) => {
+      failed.delete(query.queryHash);
+      checkLost();
     },
   }),
   mutationCache: new MutationCache({
@@ -179,6 +188,18 @@ export const client: QueryClient = new QueryClient({
     },
   },
 });
+
+// The part of a page that failed can go away with its page.
+client
+  .getQueryCache()
+  .subscribe(({ type, query: { queryHash } }: { type: string; query: { queryHash: string } }) => {
+    if (type === 'removed') {
+      failed.delete(queryHash);
+    }
+    if (type === 'removed' || type === 'observerAdded' || type === 'observerRemoved') {
+      checkLost();
+    }
+  });
 
 /** While Docket does not answer, the page asks this often. */
 const ASK_AGAIN = 5_000;
