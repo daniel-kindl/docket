@@ -1069,8 +1069,18 @@ dialog h2 {
 }
 
 .part li > span {
-  flex: none;
+  max-width: 50%;
   color: var(--mid);
+}
+
+.part li:has(> .danger) {
+  flex-wrap: wrap;
+}
+
+.part li > .danger {
+  flex-basis: 100%;
+  max-width: none;
+  color: var(--danger);
 }
 
 .part li a {
