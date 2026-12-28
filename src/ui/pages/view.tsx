@@ -17,7 +17,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
   return (
     <>
       <title>{`${name} · Docket`}</title>
-      <header className={view.layout === 'list' ? 'top' : 'top quiet'}>
+      <header className="top">
         <h1>{name}</h1>
         <ActorLabel actor={created_by} />
         <span className="space" />

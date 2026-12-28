@@ -604,11 +604,11 @@ export interface ChangeField {
  * stays.
  */
 export function ChangeForm({
-  path,
+  save,
   fields,
   close,
 }: {
-  path: string;
+  save: (changes: Record<string, string>) => Promise<unknown>;
   fields: ChangeField[];
   close: () => void;
 }): JSX.Element {
@@ -618,7 +618,7 @@ export function ChangeForm({
     Object.fromEntries(fields.map(({ name, value }) => [name, value])),
   );
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async (changes: object) => send('PATCH', path, changes),
+    mutationFn: save,
     onSuccess: close,
   });
   return (
@@ -629,7 +629,7 @@ export function ChangeForm({
         if (changed.length === 0) {
           close();
         } else {
-          mutate(Object.fromEntries(changed.map(({ name }) => [name, values[name]])));
+          mutate(Object.fromEntries(changed.map(({ name }) => [name, values[name] ?? ''])));
         }
       }}
     >
@@ -637,6 +637,8 @@ export function ChangeForm({
         const shown = {
           name,
           value: values[name] ?? '',
+          // The form closes after the save, so nothing that the owner writes now would stay.
+          readOnly: isPending,
           onChange: ({ target }: { target: { value: string } }): void => {
             setValues({ ...values, [name]: target.value });
           },

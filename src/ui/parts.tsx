@@ -501,19 +501,6 @@ export function PriorityMark({ priority }: { priority: Priority }): JSX.Element 
   return <span className={`priority ${priority}`}>{PRIORITY_NAMES[priority]}</span>;
 }
 
-/** How much of a milestone is completed. The words next to it say the same. */
-export function Ring({ completed, total }: { completed: number; total: number }): JSX.Element {
-  const share = total === 0 ? 0 : (completed / total) * 100;
-  return (
-    <svg className="ring" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      {share > 0 && (
-        <circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${share} 100`} />
-      )}
-    </svg>
-  );
-}
-
 /** What is special about a task. A normal task has none of these. */
 export function TaskMarks({
   task: { priority, due, stale, blocked, needs_you },

@@ -181,7 +181,7 @@ function Facts({ task }: { task: Task }): JSX.Element {
         <Fact name="Milestone">
           <Link
             className="goal-link"
-            href={`/projects/${task.project.key}/milestones#milestone-${milestone.milestone}`}
+            href={`/projects/${task.project.key}#milestone-${milestone.milestone}`}
           >
             {milestone.name}
           </Link>{' '}

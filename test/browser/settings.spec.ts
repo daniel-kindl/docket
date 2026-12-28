@@ -73,7 +73,7 @@ test('a key is shown once, with the address for agents, and says when it was use
   const created = page.getByRole('region', { name: 'New key' });
   const key = await created.getByRole('textbox', { name: 'Key' }).inputValue();
   await created.getByRole('button', { name: 'Copy key' }).click();
-  await expect(created.getByText('Copied')).toBeAttached();
+  await expect(created.getByRole('status').filter({ hasText: 'Copied key' })).toBeAttached();
   expect(await page.evaluate(async () => navigator.clipboard.readText())).toBe(key);
   await expect(page.getByRole('textbox', { name: /^Address/ }).first()).toHaveValue(
     `${docket.origin}/mcp`,
@@ -92,7 +92,6 @@ test('a key is shown once, with the address for agents, and says when it was use
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('link', { name: 'Connections' }).click();
   const state = page.getByRole('status', { name: 'Notifications' });
   await expect(state).toHaveText('On');
   const button = page.getByRole('button', { name: 'Send a test' });
@@ -107,12 +106,14 @@ test('the connections show their state, and a test message goes to ntfy', async 
   // The sidebar says it on each page, and leads there.
   await page.goto(docket.origin);
   await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
+  await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
+  await expect(page.getByRole('region', { name: 'Connections' })).toBeFocused();
   const desk = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 800 });
   await page.getByRole('link', { name: 'More A connection has a problem' }).click();
   await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
+  await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
+  await expect(state).toBeInViewport();
   await page.setViewportSize(desk ?? { width: 1280, height: 800 });
   await button.click();
   await expect(state).toHaveText('On');
@@ -121,7 +122,7 @@ test('the connections show their state, and a test message goes to ntfy', async 
 
 test('the owner logs out', async ({ page }) => {
   await login(page);
-  await page.goto(`${docket.origin}/settings/archive`);
+  await page.goto(`${docket.origin}/settings`);
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(`${docket.origin}/login`);
   await page.getByLabel('Password').fill('wrong');
@@ -135,7 +136,7 @@ test('without an answer, each page says so and of when it is, until Docket is ba
   await owner.project('Harbor', 'HARB');
   await owner.task('HARB', 'Show tide times');
   await login(page);
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await expect(page.locator('main [data-task]')).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await expect(banner).toHaveCount(0);
@@ -187,7 +188,7 @@ test('a part of a page without an answer is said until this part is back', async
   await expect(banner).toHaveCount(0);
 });
 
-test('a page of another part does not say that this one failed', async ({ page }) => {
+test('another page does not say that this one failed', async ({ page }) => {
   await login(page);
   await page.goto(`${docket.origin}/settings`);
   await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
@@ -195,7 +196,7 @@ test('a page of another part does not say that this one failed', async ({ page }
   await page.route('**/api/keys', async (route) => route.abort());
   await owner.key('Lantern');
   await expect(banner).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('link', { name: 'Connections' }).click();
+  await page.getByRole('link', { name: 'Dump', exact: true }).click();
   await expect(banner).toHaveCount(0);
 });
 
@@ -211,7 +212,7 @@ test('a page that opens first without a network comes when it is back', async ({
   await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.locator('.settings')).toHaveCSS('max-width', '640px');
+  await expect(page.locator('.sections')).toHaveCSS('padding-left', '44px');
 });
 
 test('a code file that is lost once is loaded again', async ({ page }) => {
@@ -332,10 +333,10 @@ test('a project of an archived workspace comes back with it', async ({ page }) =
   await owner.post('/api/projects', { name: 'Harbor', key: 'HARB', workspace: '2' });
   await owner.send('PATCH', '/api/workspaces/2', { archived: true });
   await login(page);
-  await page.goto(`${docket.origin}/settings/archive`);
+  await page.goto(`${docket.origin}/settings`);
   const entries = page.getByRole('list', { name: 'Archived' }).getByRole('listitem');
   await expect(entries).toHaveCount(2);
-  await expect(entries.nth(1)).toContainText('HARB0 openPorts');
+  await expect(entries.nth(1)).toContainText('HarborProject in PortsHARB0 open');
   await expect(entries.nth(1).getByRole('button')).toHaveCount(0);
   await entries.nth(0).getByRole('button', { name: 'Restore' }).click();
   await expect(entries).toHaveCount(0);
@@ -374,25 +375,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.post('/api/keys/2/revoke');
       ntfy.answers = [500];
       await owner.post('/api/notifications/test');
-      for (const [path, text] of [
-        ['/settings', 'Revoked'],
-        ['/settings/connections', 'Backup'],
-        ['/settings/archive', 'Harbor'],
-      ] as const) {
-        await page.goto(docket.origin + path);
+      await page.goto(`${docket.origin}/settings`);
+      for (const text of ['Revoked', 'Backup', 'Harbor']) {
         await expect(page.getByRole('main')).toContainText(text);
-        await checkPage(page, path);
-        if (width === 360) {
-          for (const control of await page
-            .getByRole('main')
-            .locator('a, button, input')
-            .filter({ visible: true })
-            .all()) {
-            expect((await control.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
-          }
+      }
+      await checkPage(page, 'settings');
+      if (width === 360) {
+        for (const control of await page
+          .getByRole('main')
+          .locator('a, button, input')
+          .filter({ visible: true })
+          .all()) {
+          expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
         }
       }
-      await page.goto(`${docket.origin}/settings`);
       await page.getByRole('button', { name: 'New key' }).click();
       await page.getByRole('dialog').getByLabel('Name').fill('Codex');
       await page.keyboard.press('Enter');

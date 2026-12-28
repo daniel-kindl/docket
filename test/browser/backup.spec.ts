@@ -11,7 +11,6 @@ test('AC-061: the time of the last copy, and a failure', async ({ page }) => {
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('link', { name: 'Connections' }).click();
   const backup = page.getByRole('status', { name: 'Backup' });
   await expect(backup).toHaveText('4 Jan 2027, 10:00');
   renameSync(docket.backup, `${docket.backup}-away`);

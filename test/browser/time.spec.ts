@@ -106,20 +106,20 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   docket.advance(7);
   await login(page, docket);
   await page.getByRole('link', { name: 'Time', exact: true }).click();
-  const heading = page.getByRole('group', { name: 'Period' }).getByRole('heading');
+  const heading = page.getByRole('main').getByRole('heading');
   await expect(heading).toHaveText('4 – 10 Jan 2027');
   const cells = ['1 h 35', '20 min', '1 h 35', '7 min'];
   await expect(page.locator('.totals dd')).toHaveText(cells);
   await expect(page.locator('.totals dt')).toHaveText([
-    'Agents work',
-    'Agents review',
-    'Your timer',
-    'Waiting for you',
+    'Agents worked',
+    'Agents reviewed',
+    'You worked',
+    'Waited for you',
   ]);
   const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
   await expect(bars).toHaveCount(7);
   await expect(bars.first()).toContainText(
-    '4 Jan 2027: Agents work 1 h 35, Agents review 20 min, Your timer 1 h 35',
+    '4 Jan 2027: Agents worked 1 h 35, Agents reviewed 20 min, You worked 1 h 35',
   );
   await expect(bars.first()).toContainText('3 h 30');
   await expect(bars.nth(1)).toContainText('5 Jan 2027: No time');
@@ -129,10 +129,10 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   }
   await expect(page.getByRole('columnheader')).toHaveText([
     'Project',
-    'Working',
-    'Review',
-    'Your timer',
-    'Waiting',
+    'Worked',
+    'Reviewed',
+    'You',
+    'Waited',
   ]);
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
@@ -179,6 +179,64 @@ test('a short time beside a long one has each of its parts in the chart', async 
     .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
   expect(heights.length).toBeGreaterThanOrEqual(3);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(3);
+  // The parts of a bar are on each other, without a space.
+  const spaces = await page
+    .locator('.chart .stack')
+    .evaluateAll((bars) =>
+      bars.map((bar) =>
+        [...bar.children].reduce(
+          (rest, part) => rest - part.getBoundingClientRect().height,
+          bar.getBoundingClientRect().height,
+        ),
+      ),
+    );
+  expect(Math.max(...spaces.map(Math.abs))).toBeLessThan(0.5);
+});
+
+test('a project shows its tasks when it is alone, or when the owner opens it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  for (const [project, title] of [
+    ['HARB', 'Show tide times'],
+    ['ANCH', 'Forge the ring'],
+  ] as const) {
+    const id = await owner.task(project, title);
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(5);
+    await owner.post(`/api/tasks/${id}/stop-timer`);
+  }
+  const alone = await owner.task('HARB', 'Paint the pier');
+  docket.advance(7 * 24 * 60);
+  await owner.post(`/api/tasks/${alone}/start-timer`);
+  docket.advance(5);
+  await owner.post(`/api/tasks/${alone}/stop-timer`);
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10`);
+  const harbor = page.getByRole('button', { name: 'Harbor' });
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Forge the ring' })).toHaveCount(0);
+  // The choice counts for one period.
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Open project' })).toHaveAttribute(
+    'href',
+    '/projects/HARB',
+  );
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toHaveCount(0);
 });
 
 test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
@@ -244,6 +302,8 @@ for (const width of [360, 820]) {
       // The name of a small first bar is wider than the bar.
       ['2026-09-13', '2027-03-31', 30],
       ['2000-01-01', '2099-12-31', 25],
+      // The last bar has a name too.
+      ['2027-04-05', '2027-09-26', 25],
     ] as const) {
       await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
       await expect(
@@ -297,9 +357,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await login(page, docket);
       const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
       for (const [from, to, count, text] of [
-        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: Your timer 24 h'],
-        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: Your timer 158 h'],
-        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: Your timer 662 h'],
+        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: You worked 24 h'],
+        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: You worked 158 h'],
+        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: You worked 662 h'],
       ] as const) {
         await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
         await expect(bars).toHaveCount(count);

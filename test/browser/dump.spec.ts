@@ -100,7 +100,7 @@ test('AC-045: the owner adds an item from two pages, with the button and the sho
   });
 
   await page.goto(`${docket.origin}/settings`);
-  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible();
   await page.keyboard.press('Alt+i');
   await expect(dialog.getByLabel('Idea')).toHaveValue('');
   await page.keyboard.type('From the keys page');
@@ -141,7 +141,7 @@ test('AC-045: with the server off, the text stays until the server has it', asyn
   await docket.resume();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible();
   await page.keyboard.press('Alt+i');
   await expect(field).toHaveValue('Not lost');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -152,7 +152,7 @@ test('AC-045: with the server off, the text stays until the server has it', asyn
   await expect(dialog).toBeHidden();
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'Not lost' });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible();
   await page.keyboard.press('Alt+i');
   await expect(field).toHaveValue('');
 });

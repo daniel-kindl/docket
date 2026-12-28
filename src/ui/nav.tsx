@@ -72,7 +72,7 @@ export function ConnectionProblem(): JSX.Element {
 
 /** With a problem, the settings open where it is. */
 export const settingsPath = (hasProblem: boolean): string =>
-  hasProblem ? '/settings/connections' : '/settings';
+  hasProblem ? '/settings#connections' : '/settings';
 
 /** The pages under each entry. The rest of the entries have only their own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -140,10 +140,8 @@ function Lost(): JSX.Element {
     <div className="lost" role="status">
       {lostAt !== undefined && (
         <p>
-          <span>
-            Docket does not answer.
-            {lostAt > 0 && ` This is the state of ${formatClock(lostAt)}.`}
-          </span>
+          Docket does not answer.
+          {lostAt > 0 && ` This is the state of ${formatClock(lostAt)}.`}
         </p>
       )}
     </div>

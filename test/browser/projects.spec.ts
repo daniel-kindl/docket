@@ -61,18 +61,27 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
 
-  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
-  const edit = page.getByRole('form', { name: 'Project' });
+  const openEdit = async (name: string): Promise<Locator> => {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    return page.getByRole('dialog', { name: `Edit ${name}` });
+  };
+  const edit = await openEdit('Harbor');
   await edit.getByLabel('Name').fill('Harbour');
   await edit.getByLabel('Repository').fill('https://github.com/octo/harbor');
   await edit.getByLabel('Description').fill('**Tides** first.');
   await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'github.com/octo/harbor' })).toBeVisible();
-  await expect(edit.getByRole('status')).toHaveText('Saved');
-  await expect(edit.getByLabel('Description')).toHaveValue('**Tides** first.');
+  const about = page.getByRole('region', { name: 'About' });
+  await expect(about.locator('strong')).toHaveText('Tides');
+  await expect(about).toContainText('HARB, Port');
+  await expect((await openEdit('Harbour')).getByLabel('Description')).toHaveValue(
+    '**Tides** first.',
+  );
+  await page.keyboard.press('Escape');
 
-  const allows = page.getByRole('switch', { name: 'Agents complete tasks' });
+  const allows = page.getByRole('switch', { name: 'May complete tasks' });
   await allows.click();
   await expect(allows).toBeChecked();
   await page.reload();
@@ -81,18 +90,16 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).first().click();
-  await page.getByRole('link', { name: 'Archive' }).click();
   const archived = page.getByRole('list', { name: 'Archived' });
   await expect(archived.getByRole('link', { name: /Harbour/ })).toBeVisible();
   await archived.getByRole('link', { name: /Harbour/ }).click();
-  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
 
   await press(page, 'Delete', 'Delete project');
   await expect(page).toHaveURL(`${docket.origin}/projects`);
   const archive = async (): Promise<void> => {
-    await page.goto(`${docket.origin}/settings/archive`);
+    await page.goto(`${docket.origin}/settings`);
   };
   await archive();
   const deleted = page.getByRole('list', { name: 'Deleted' });
@@ -247,13 +254,7 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
   await page.setViewportSize({ width: 360, height: 740 });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const path of [
-      '/projects',
-      '/projects/HARB',
-      '/projects/HARB/milestones',
-      '/projects/HARB/settings',
-      `/waiting/${id}`,
-    ]) {
+    for (const path of ['/projects', '/projects/HARB', `/waiting/${id}`]) {
       await page.goto(docket.origin + path);
       await expect(page.locator('main h1').first()).toBeVisible();
       await expect(
@@ -267,7 +268,7 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
       expect(overflow, path).toEqual([0, 0]);
       expect((await new AxeBuilder({ page }).analyze()).violations, path).toEqual([]);
     }
-    await page.goto(`${docket.origin}/projects/HARB/settings`);
+    await page.goto(`${docket.origin}/projects/HARB`);
     const address = page.getByRole('link', { name: /^github\.com/ });
     expect((await address.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await page.goto(`${docket.origin}/projects`);
@@ -288,7 +289,9 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
   }
 });
 
-test('a card shows what waits, who works and the next milestone', async ({ page }) => {
+test('a row shows what the project is, what waits, who works and the next milestone', async ({
+  page,
+}) => {
   await owner.project('Harbor', 'HARB');
   await owner.project('Anchor', 'ANCH');
   await done('HARB', 'Show tide times');
@@ -298,51 +301,54 @@ test('a card shows what waits, who works and the next milestone', async ({ page 
   await reviewer.use('start_task', { task: await owner.task('HARB', 'List the boats') });
   await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
   await owner.send('PATCH', `/api/tasks/${next}`, { changes: { milestone: 1 } });
+  await owner.send('PATCH', '/api/projects/HARB', { description: 'The **website** of the pier' });
   await page.goto(`${docket.origin}/projects`);
-  const cards = page.getByRole('list', { name: 'General' });
-  const harbor = cards.getByRole('listitem').filter({ hasText: 'Harbor' });
+  const entries = page.getByRole('list', { name: 'General' });
+  // The first workspace is of Docket itself (R-067).
+  await expect(page.locator('.workspace', { has: entries }).locator('.heading .actor')).toHaveText(
+    'Docket',
+  );
+  const harbor = entries.getByRole('listitem').filter({ hasText: 'Harbor' });
   await expect(harbor).toContainText('1 needs you');
   await expect(harbor).toContainText('3 open');
   // Two keys of the same product have the same sign.
   await expect(harbor.locator('.actor')).toHaveText(['Claude', 'Claude Reviewer']);
-  await expect(harbor).toContainText('Pier0 of 1');
-  const anchor = cards.getByRole('listitem').filter({ hasText: 'Anchor' });
-  await expect(anchor).toContainText('0 open');
+  await expect(harbor).toContainText('Pier, 1 Feb 2027');
+  await expect(harbor).toContainText('The website of the pier');
+  const anchor = entries.getByRole('listitem').filter({ hasText: 'Anchor' });
+  await expect(anchor).toContainText('No open tasks');
   await expect(anchor).not.toContainText('need');
 
   await harbor.getByRole('link').click();
-  await expect(page.locator(`main [data-task="${next}"]`)).toBeVisible();
-  const tabs = page.getByRole('group', { name: 'Page' });
   const sidebar = page.getByRole('navigation');
-  for (const [name, address] of [
-    ['Milestones', '/projects/HARB/milestones'],
-    ['Settings', '/projects/HARB/settings'],
-    ['Tasks', '/projects/HARB'],
-  ] as const) {
-    await tabs.getByRole('link', { name }).click();
-    await expect(page).toHaveURL(docket.origin + address);
-    await expect(tabs.locator('[aria-current]')).toHaveText(name);
-    await expect(sidebar.locator('[aria-current]')).toHaveText('Board');
+  await expect(sidebar.locator('[aria-current]')).toHaveText('Board');
+  // The addresses of before lead to the one page.
+  for (const part of ['milestones', 'settings']) {
+    await page.goto(`${docket.origin}/projects/HARB/${part}`);
+    await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
   }
+  await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
+  await expect(page.locator(`main [data-move="${next}"]`)).toBeAttached();
 });
 
-test('the settings keep what the owner writes while an agent changes the project', async ({
+test('the form keeps what the owner writes while an agent changes the project', async ({
   page,
 }) => {
   await owner.project('Harbor', 'HARB');
-  await owner.project('Anchor', 'ANCH');
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  const form = page.getByRole('form', { name: 'Project' });
-  await form.getByLabel('Description').fill('Tides first');
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Description').fill('Tides first');
   await claude.use('save_project', {
     project: 'HARB',
     name: 'Harbour',
     description: 'Of the agent',
   });
-  await expect(form.getByLabel('Name')).toHaveValue('Harbour');
-  await expect(form.getByLabel('Description')).toHaveValue('Tides first');
+  await expect(page.locator('main h1')).toHaveText('Harbour');
+  await expect(dialog.getByLabel('Description')).toHaveValue('Tides first');
 
-  // What the owner writes while the answer is on its way stays too.
+  // Only what the owner changed is sent, so the name of the agent stays. While the answer is on
+  // its way, the fields take no text that the end of the dialog would lose.
   const late = Promise.withResolvers<undefined>();
   await page.route('**/api/projects/HARB', async (route) => {
     if (route.request().method() === 'PATCH') {
@@ -351,66 +357,14 @@ test('the settings keep what the owner writes while an agent changes the project
     }
     await route.continue();
   });
-  await form.getByRole('button', { name: 'Save' }).click();
-  await form.getByLabel('Description').fill('Tides first, then boats');
+  await expect(dialog.getByLabel('Description')).toBeEditable();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByLabel('Description')).not.toBeEditable();
+  await expect(dialog.getByLabel('Name')).not.toBeEditable();
   late.resolve(undefined);
-  await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
-  await expect(form.getByLabel('Description')).toHaveValue('Tides first, then boats');
-  await expect(form.getByRole('status')).toHaveText('');
-  const stored = (await owner.get('/api/projects/HARB')).json() as { description: string };
-  expect(stored.description).toBe('Tides first');
-
-  // Without the change, the field follows the agent again, and a save of another one leaves it.
-  await page.unroute('**/api/projects/HARB');
-  await form.getByLabel('Description').fill('Tides first');
-  await claude.use('save_project', { project: 'HARB', description: 'Of the agent again' });
-  await expect(form.getByLabel('Description')).toHaveValue('Of the agent again');
-  await form.getByLabel('Name').fill('Harbor');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('status')).toHaveText('Saved');
-  await expect(form.getByLabel('Description')).toHaveValue('Of the agent again');
-
-  // The same during the save of another field.
-  const other = Promise.withResolvers<undefined>();
-  await page.route('**/api/projects/HARB', async (route) => {
-    if (route.request().method() === 'PATCH') {
-      await other.promise;
-    }
-    await route.continue();
-  });
-  await form.getByLabel('Name').fill('Boat');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await form.getByLabel('Description').fill('Of the owner');
-  await form.getByLabel('Description').fill('Of the agent again');
-  other.resolve(undefined);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Boat');
-  await claude.use('save_project', { project: 'HARB', name: 'Harbor', description: 'New' });
-  await expect(form.getByLabel('Description')).toHaveValue('New');
-  await page.unroute('**/api/projects/HARB');
-
-  // The old text, written during a save, is a change of what the server gets.
-  const second = Promise.withResolvers<undefined>();
-  await page.route('**/api/projects/HARB', async (route) => {
-    if (route.request().method() === 'PATCH') {
-      await second.promise;
-    }
-    await route.continue();
-  });
-  await form.getByLabel('Name').fill('Quay');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await form.getByLabel('Name').fill('Harbor');
-  second.resolve(undefined);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quay');
-  await expect(form.getByLabel('Name')).toHaveValue('Harbor');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbor');
-
-  // A jump in the history goes from the settings of one project to those of another.
-  await page.evaluate(() => {
-    window.history.pushState(null, '', '/projects/ANCH/settings');
-  });
-  await expect(form.getByLabel('Name')).toHaveValue('Anchor');
-  await expect(form.getByLabel('Description')).toHaveValue('');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('main h1')).toHaveText('Harbour');
+  await expect(page.getByRole('region', { name: 'About' })).toContainText('Tides first');
 });
 
 test('the phone has the whole form of a new task on the page of a project', async ({ page }) => {
@@ -428,7 +382,7 @@ test('the phone has the whole form of a new task on the page of a project', asyn
   await dialog.getByLabel('Due').fill('2027-01-08');
   await dialog.getByLabel('Milestone').selectOption({ label: 'Pier' });
   await dialog.getByRole('button', { name: 'Create task' }).click();
-  await expect(page.locator('main [data-task="HARB-1"]')).toBeVisible();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
     description: 'For the harbor',
     priority: 'high',
@@ -439,20 +393,20 @@ test('the phone has the whole form of a new task on the page of a project', asyn
 
 test('a saved change shows also when the page cannot load again', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  const form = page.getByRole('form', { name: 'Project' });
-  const complete = page.getByRole('switch', { name: 'Agents complete tasks' });
-  await expect(form.getByLabel('Name')).toHaveValue('Harbor');
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const complete = page.getByRole('switch', { name: 'May complete tasks' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Name')).toHaveValue('Harbor');
   await page.route('**/api/projects/HARB', async (route) => {
     await (route.request().method() === 'GET'
       ? route.fulfill({ status: 500, json: { error: { code: 'failed', message: 'Broken' } } })
       : route.continue());
   });
-  await form.getByLabel('Name').fill('  Harbour ');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('status')).toHaveText('Saved');
+  await dialog.getByLabel('Name').fill('  Harbour ');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
   // As the server has it, without the spaces.
-  await expect(form.getByLabel('Name')).toHaveValue('Harbour');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbour');
   const failed = page.waitForResponse((answer) => answer.status() === 500);
   await complete.click();
@@ -462,7 +416,7 @@ test('a saved change shows also when the page cannot load again', async ({ page 
   await expect(complete).toBeChecked();
 });
 
-test('the page of a project reaches each of more than 1,000 tasks', async ({ page }) => {
+test('the list of a project has each of more than 1,000 tasks', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   for (let first = 1; first <= 1_001; first += 50) {
     const tasks = Array.from({ length: Math.min(50, 1_002 - first) }, (_, index) => ({
@@ -471,26 +425,24 @@ test('the page of a project reaches each of more than 1,000 tasks', async ({ pag
     }));
     await claude.use('create_tasks', { tasks });
   }
-  await page.goto(`${docket.origin}/projects/HARB`);
-  const rows = page.locator('.project-tasks [data-task]');
-  const more = page.getByRole('button', { name: 'Show more' });
-  for (let shown = 50; shown < 1_001; shown += 50) {
-    await expect(rows).toHaveCount(shown);
-    await more.click();
-  }
-  await expect(rows).toHaveCount(1_001);
-  await expect(more).toHaveCount(0);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  // Tasks of an agent start in Backlog.
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /Backlog/ })
+    .click();
+  await expect(page.locator('main tr[data-task]')).toHaveCount(1_001);
 });
 
-test('a refused change of the settings says why and keeps the text', async ({ page }) => {
+test('a refused change of a project says why and keeps the text', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  const form = page.getByRole('form', { name: 'Project' });
-  await form.getByLabel('Repository').fill('not an address');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert')).toBeVisible();
-  await expect(form.getByLabel('Repository')).toHaveValue('not an address');
-  await expect(form.getByRole('status')).toHaveText('');
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Repository').fill('not an address');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByLabel('Repository')).toHaveValue('not an address');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -507,9 +459,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
       for (const [path, text] of [
         ['/projects', 'Pier'],
-        ['/projects/HARB', 'Draw the map'],
-        ['/projects/HARB/milestones', 'Pier'],
-        ['/projects/HARB/settings', 'Agents complete tasks'],
+        ['/projects/HARB', 'May complete tasks'],
       ] as const) {
         await page.goto(docket.origin + path);
         await expect(page.getByRole('main')).toContainText(text);
@@ -520,3 +470,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the lists of a description keep their numbers', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  const text = '1. Read the **rules** first\n2. Then start';
+  await owner.send('PATCH', '/api/projects/HARB', { description: text });
+  await owner.post('/api/projects/HARB/milestones', {
+    name: 'Pier',
+    description: text,
+    horizon: 'now',
+  });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const items = page.locator('main .prose li');
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) {
+    await expect(item).toHaveCSS('display', 'list-item');
+  }
+});

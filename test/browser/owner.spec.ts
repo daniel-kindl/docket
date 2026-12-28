@@ -110,8 +110,9 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await page.getByLabel('Title').fill('Show tide times');
   await page.getByLabel('Description').fill('For the selected harbor');
   await page.getByRole('button', { name: 'Create task' }).click();
-  await expect(page.locator('main [data-task="HARB-1"]')).toContainText('Show tide times');
-  await expect(page.locator('main [data-task="HARB-1"]')).toContainText('Ready');
+  // The page of the project does not show its tasks, so the new one opens.
+  await expect(page.getByRole('heading', { name: 'Show tide times', level: 1 })).toBeVisible();
+  await expect(page.locator('.task-status')).toHaveText('Ready');
 
   const agent = await Agent.connect(docket, key);
   const next = await agent.use('next_task');
@@ -184,10 +185,12 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');
   await page.getByRole('button', { name: 'Create task' }).click();
+  // The page of the project does not show its tasks, so the new one opens.
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   const row = page.locator('main [data-task]').filter({ hasText: 'Before the storm' });
   await expect(row).toContainText('Urgent');
   await expect(row).toContainText('6 Jan 2027');
-  await expect(row).not.toContainText('Stale');
 
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   await agent.use('next_task');
@@ -196,17 +199,15 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
     await page.setViewportSize({ width, height: 800 });
     await page.goto(docket.origin);
     await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
-    await page.goto(`${docket.origin}/projects/HARB`);
-    await expect(row).toContainText('Stale');
+    await page.goto(`${docket.origin}/tasks/HARB-1`);
+    await expect(page.getByRole('main').getByText('Stale', { exact: true })).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((violation) => violation.id)).toEqual([]);
     const sideways = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
     expect(sideways).toBe(false);
-    await row.getByRole('link').click();
     await expect(page.getByRole('heading', { name: 'Before the storm' })).toBeVisible();
-    await expect(page.getByText('Stale')).toBeVisible();
   }
 });
 

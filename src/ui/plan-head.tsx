@@ -25,7 +25,7 @@ export function PlanHead({
   return (
     <>
       <title>{`${LAYOUTS[layout].name} · Docket`}</title>
-      <header className="top quiet">
+      <header className="top">
         <h1>{title}</h1>
         <span className="space" />
         {children}

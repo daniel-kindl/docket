@@ -4,8 +4,8 @@ import type { ProjectStatus, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
 import { CATEGORY_NAMES } from './format.ts';
-import { Icon } from './icons.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm } from './parts.tsx';
+import { Section } from './structure.tsx';
 
 /** The form of a status. To remove it needs a second step, with a target for its tasks. */
 function EditStatus({
@@ -57,7 +57,7 @@ function EditStatus({
             Created by <ActorLabel actor={status.created_by} />
           </p>
           <ChangeForm
-            path={path}
+            save={async (changes) => send('PATCH', path, changes)}
             close={close}
             fields={[
               { name: 'name', label: 'Name', value: name, maxLength: 50 },
@@ -91,57 +91,59 @@ export function ProjectStatuses({
 }): JSX.Element {
   const path = `/api/projects/${project}/statuses`;
   return (
-    <section aria-label="Statuses">
-      <h2>Statuses</h2>
-      <dl className="statuses">
-        {Object.entries(CATEGORY_NAMES).map(([category, label]) => (
-          <div key={category}>
-            <dt className="muted">{label}</dt>
-            <dd>
+    <Section title="Statuses">
+      <div>
+        {Object.entries(CATEGORY_NAMES).map(([category, label]) => {
+          const own = statuses.filter((status) => status.category === category);
+          return (
+            <div key={category} className="status-line">
               <ul aria-label={label}>
-                {statuses
-                  .filter((status) => status.category === category)
-                  .map((status) => (
-                    <li key={status.status}>
-                      <DialogButton
-                        label={status.name}
-                        name={`Edit status ${status.name}`}
-                        title={`Edit status ${status.name}`}
-                        className="status-name"
-                      >
-                        {(close) => (
-                          <EditStatus
-                            path={`${path}/${status.status}`}
-                            status={status}
-                            close={close}
-                          />
-                        )}
-                      </DialogButton>
-                      {/* The first statuses are of Docket, and need no maker. */}
-                      {status.created_by.kind !== 'system' && (
-                        <ActorLabel actor={status.created_by} />
+                {own.map((status) => (
+                  <li key={status.status}>
+                    <DialogButton
+                      label={status.name}
+                      name={`Edit status ${status.name}`}
+                      title={`Edit status ${status.name}`}
+                      className="status-name"
+                    >
+                      {(close) => (
+                        <EditStatus
+                          path={`${path}/${status.status}`}
+                          status={status}
+                          close={close}
+                        />
                       )}
-                    </li>
-                  ))}
+                    </DialogButton>
+                    {/* The first statuses are of Docket, and need no maker. Their form names it. */}
+                    {status.created_by.kind !== 'system' && (
+                      <ActorLabel actor={status.created_by} />
+                    )}
+                  </li>
+                ))}
               </ul>
-              <DialogButton
-                label={<Icon name="add" />}
-                name={`New status in ${label}`}
-                title={`New status in ${label}`}
-                className="button quiet"
-              >
-                {(close) => (
-                  <SendForm path={path} label="Add status" onCancel={close} onDone={close}>
-                    <input type="hidden" name="category" value={category} />
-                    <Field label="Name" name="name" maxLength={50} />
-                  </SendForm>
-                )}
-              </DialogButton>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+              {/* What the statuses are for, when their names do not say it. */}
+              {own[0]?.name !== label && <span className="muted">{label}</span>}
+            </div>
+          );
+        })}
+        <DialogButton label="New status" title="New status">
+          {(close) => (
+            <SendForm path={path} label="Add status" onCancel={close} onDone={close}>
+              <Field label="Name" name="name" maxLength={50} />
+              <Field label="Beside" name="category">
+                <select name="category" defaultValue="ready">
+                  {Object.entries(CATEGORY_NAMES).map(([category, label]) => (
+                    <option key={category} value={category}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </SendForm>
+          )}
+        </DialogButton>
+      </div>
+    </Section>
   );
 }
 

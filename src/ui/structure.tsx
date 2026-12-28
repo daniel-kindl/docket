@@ -1,12 +1,73 @@
 // What the pages of the projects, of one project and of the settings share.
 import { useMutation } from '@tanstack/react-query';
-import type { JSX } from 'react';
+import { useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import { useLocation } from 'wouter';
 import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
 import { ChangeForm } from './edit.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
+
+/** What the router sends when the address changes, also to the same one, and the browser. */
+const MOVES = ['pushState', 'replaceState', 'popstate'];
+
+/** A link names a part of the page. It gets the focus, also when the page was open before. */
+export function useNamed(partRef: RefObject<HTMLElement | null>, id: string | undefined): void {
+  useEffect(() => {
+    if (id === undefined) {
+      return undefined;
+    }
+    let dialog: Element | null = null;
+    const show = (): void => {
+      dialog?.removeEventListener('close', show);
+      // An open dialog keeps the focus, and gives it back when it closes.
+      dialog = document.querySelector('dialog[open]');
+      if (dialog !== null) {
+        dialog.addEventListener('close', show);
+      } else if (window.location.hash === `#${id}`) {
+        partRef.current?.focus();
+        partRef.current?.scrollIntoView({ block: 'center' });
+      }
+    };
+    show();
+    for (const move of MOVES) {
+      window.addEventListener(move, show);
+    }
+    return () => {
+      dialog?.removeEventListener('close', show);
+      for (const move of MOVES) {
+        window.removeEventListener(move, show);
+      }
+    };
+  }, [partRef, id]);
+}
+
+/** A part of a page, with its name at the side. */
+export function Section({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  /** Where a link leads to. */
+  id?: string;
+  children: ReactNode;
+}): JSX.Element {
+  const partRef = useRef<HTMLElement>(null);
+  useNamed(partRef, id);
+  return (
+    <section
+      ref={partRef}
+      id={id}
+      tabIndex={id === undefined ? undefined : -1}
+      className="part"
+      aria-label={title}
+    >
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
   task: 'Task',
@@ -20,20 +81,21 @@ const DELETED_NAMES: Record<Deletion['kind'], string> = {
 
 export function Deleted({ entries }: { entries: Deletion[] }): JSX.Element | null {
   return entries.length === 0 ? null : (
-    <section>
-      <h2 className="group">Deleted</h2>
-      <ul className="rows" aria-label="Deleted">
+    <Section title="Deleted">
+      <ul aria-label="Deleted">
         {entries.map(({ number, kind, by, at }) => (
-          <li key={number} className="row">
-            <span className="wide">{DELETED_NAMES[kind]}</span>
-            <ActorLabel actor={by} />
-            <span className="muted">
+          <li key={number}>
+            <div>
+              <span className="strong">{DELETED_NAMES[kind]}</span>
+              <ActorLabel actor={by} />
+            </div>
+            <span>
               <Time at={at} />
             </span>
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -114,7 +176,7 @@ export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.E
       title: `Edit ${name}`,
       dialog: (close) => (
         <ChangeForm
-          path={path}
+          save={async (changes) => send('PATCH', path, changes)}
           close={close}
           fields={[
             { name: 'name', label: 'Name', value: name, maxLength: 100 },

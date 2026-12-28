@@ -155,7 +155,7 @@
 }
 
 .options > label:hover {
-  border-color: var(--control-border);
+  border-color: var(--field);
 }
 
 .options > label:has(:checked) {
@@ -165,7 +165,7 @@
 }
 
 .options > label:has(:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--go);
   outline-offset: 2px;
 }
 
@@ -191,7 +191,7 @@ form > .filter-end {
 .button.bare {
   border-color: transparent;
   background: none;
-  color: var(--muted);
+  color: var(--mid);
 }
 
 .button.bare:hover {
@@ -199,7 +199,7 @@ form > .filter-end {
 }
 
 .fields {
-  color: var(--accent);
+  color: var(--go);
 }
 
 .end-task {

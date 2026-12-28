@@ -1,74 +1,12 @@
-.settings {
+.addresses {
   display: grid;
-  gap: 12px;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 8px 0 16px;
+  gap: 8px;
 }
 
-.settings h2 {
-  font-size: 16px;
-}
-
-.settings .heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-}
-
-.settings .next,
-.settings .group {
-  margin-top: 16px;
-}
-
-.records {
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-}
-
-.records > li {
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
-  min-height: 64px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.records .wide {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.records h2 {
-  font-size: 14px;
-}
-
-.sign {
-  display: grid;
-  flex: none;
-  place-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--hover);
-  color: var(--muted);
-}
-
-.sign[data-state='good'] {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
-.sign[data-state='bad'] {
-  background: var(--turn-surface);
-  color: var(--turn);
+.addresses > h3 {
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .copy {
@@ -76,10 +14,12 @@
   gap: 8px;
 }
 
-.copy .button {
+.copy > input {
+  min-width: 0;
+}
+
+.copy > .button {
   flex: none;
-  min-width: var(--control-height);
-  padding: 0 10px;
 }
 
 .new-key {
@@ -87,10 +27,27 @@
   gap: 8px;
   padding: 16px;
   border-radius: 12px;
-  background: var(--turn-surface);
+  background: var(--waiting);
+  color: var(--on-waiting);
 }
 
-.test {
+.connections > li {
+  justify-content: start;
+}
+
+.connections > li > h3 {
+  flex: 1;
+}
+
+.connections > li > [role='status'] {
+  max-width: none;
+}
+
+.connections > li > .danger {
+  color: var(--alarm);
+}
+
+.connections .test {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -98,14 +55,21 @@
   gap: 8px;
 }
 
+/* The answer comes before the button, so that the button stays on the edge. */
+.test > .button {
+  order: 1;
+}
+
 @media (max-width: 800px) {
-  .copy .button {
-    min-width: 44px;
+  .connections > li:has(.test) {
+    flex-wrap: wrap;
   }
 
-  .records a.strong {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+  .connections > li:has(.test) > h3 {
+    flex-basis: 100%;
+  }
+
+  .connections .test {
+    margin-left: auto;
   }
 }
