@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
-import { Icon } from './icons.tsx';
-import { ActorLabel, DialogButton, Field, FormEnd, Markdown, Ring, SendForm } from './parts.tsx';
+import { DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
+import { AgentLabel, Section, useNamed } from './structure.tsx';
 
 interface Fields {
   name: string;
@@ -148,50 +148,10 @@ function PlanForm({ data, close }: { data: ProjectList; close: () => void }): JS
 export function NewMilestone(): JSX.Element | null {
   const { data } = useQuery(queries.projects);
   return data === undefined || data.projects.length === 0 ? null : (
-    <DialogButton
-      label={
-        <>
-          <Icon name="add" />
-          New milestone
-        </>
-      }
-      title="New milestone"
-      className="button first"
-    >
+    <DialogButton label="New milestone" title="New milestone">
       {(close) => <PlanForm data={data} close={close} />}
     </DialogButton>
   );
-}
-
-/** What the router sends when the address changes, also to the same one, and the browser. */
-const MOVES = ['pushState', 'replaceState', 'popstate'];
-
-/** A link from the search names a row. It gets the focus, also when the page was open before. */
-function useNamed(rowRef: RefObject<HTMLElement | null>, id: string): void {
-  useEffect(() => {
-    let dialog: Element | null = null;
-    const show = (): void => {
-      dialog?.removeEventListener('close', show);
-      // An open dialog, such as the search, keeps the focus, and gives it back when it closes.
-      dialog = document.querySelector('dialog[open]');
-      if (dialog !== null) {
-        dialog.addEventListener('close', show);
-      } else if (window.location.hash === `#${id}`) {
-        rowRef.current?.focus();
-        rowRef.current?.scrollIntoView({ block: 'center' });
-      }
-    };
-    show();
-    for (const move of MOVES) {
-      window.addEventListener(move, show);
-    }
-    return () => {
-      dialog?.removeEventListener('close', show);
-      for (const move of MOVES) {
-        window.removeEventListener(move, show);
-      }
-    };
-  }, [rowRef, id]);
 }
 
 function MilestoneRow({
@@ -240,27 +200,14 @@ function MilestoneRow({
   };
   return (
     <li ref={rowRef} id={id} tabIndex={-1} className="milestone">
-      <Ring {...progress} />
-      <div className="milestone-name">
+      <div>
         <span className="strong">{name}</span>
-        <progress
-          value={progress.completed}
-          max={Math.max(progress.total, 1)}
-          aria-label={`Progress of ${name}`}
-        />
+        <span className="muted">{milestoneWhen(milestone)}</span>
+        {isReached && <span className="success">Reached</span>}
+        <AgentLabel actor={milestone.created_by} />
       </div>
-      <span className="milestone-facts muted">
-        <span>
-          {progress.completed} of {progress.total}
-        </span>
-        <span>{milestoneWhen(milestone)}</span>
-        {isReached && (
-          <span className="reached">
-            <Icon name="check" />
-            Reached
-          </span>
-        )}
-        <ActorLabel actor={milestone.created_by} />
+      <span>
+        {progress.total === 0 ? 'No tasks' : `${progress.completed} of ${progress.total} completed`}
       </span>
       <MoreActions
         name={`More actions of ${name}`}
@@ -283,35 +230,26 @@ function MilestoneRow({
 /** The milestones of a project, in the order that the server gives. */
 export function ProjectMilestones({
   project,
-  color,
   milestones,
 }: {
   project: string;
-  color: number;
   milestones: ProjectMilestone[];
 }): JSX.Element {
   const path = pathOf(project);
   return (
-    <section className="panel" aria-label="Milestones" data-color={color}>
-      {milestones.length > 0 && (
-        <ul className="milestones">
-          {milestones.map((milestone) => (
-            <MilestoneRow key={milestone.milestone} path={path} milestone={milestone} />
-          ))}
-        </ul>
-      )}
-      <DialogButton
-        label={
-          <>
-            <Icon name="add" />
-            New milestone
-          </>
-        }
-        title="New milestone"
-        className="button quiet"
-      >
-        {(close) => <MilestoneForm path={path} close={close} />}
-      </DialogButton>
-    </section>
+    <Section title="Milestones">
+      <div>
+        {milestones.length > 0 && (
+          <ul className="milestones">
+            {milestones.map((milestone) => (
+              <MilestoneRow key={milestone.milestone} path={path} milestone={milestone} />
+            ))}
+          </ul>
+        )}
+        <DialogButton label="New milestone" title="New milestone">
+          {(close) => <MilestoneForm path={path} close={close} />}
+        </DialogButton>
+      </div>
+    </Section>
   );
 }

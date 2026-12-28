@@ -243,16 +243,19 @@ export class Projects {
       .filter(({ state }) => state === 'open');
     const nextOf = (key: string): Project['next'] => {
       const next = milestones.find(({ project }) => project === key);
-      return next === undefined
-        ? null
-        : { milestone: next.milestone, name: next.name, progress: next.progress };
+      if (next === undefined) {
+        return null;
+      }
+      const { milestone, name, target, horizon, progress } = next;
+      return { milestone, name, target, horizon, progress };
     };
     const rows = (archived: boolean): Project[] =>
       projects
         .filter((project) => isArchived(project) === archived)
-        .map(({ key, name, workspace, color, open_tasks }) => ({
+        .map(({ key, name, description, workspace, color, open_tasks }) => ({
           key,
           name,
+          description,
           workspace,
           color,
           open_tasks,

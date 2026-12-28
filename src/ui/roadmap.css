@@ -185,7 +185,7 @@
   z-index: 1;
   top: 0;
   padding: 2px 8px;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--field);
   border-radius: 8px;
   background: var(--raised);
   white-space: nowrap;

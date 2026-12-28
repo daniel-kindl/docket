@@ -1,70 +1,65 @@
 /* The page of the tracked time */
 
 .report {
-  display: grid;
-  gap: 24px;
-  margin: 0 16px 16px;
-  padding: 24px;
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--lift-high);
+  max-width: 1048px;
+  padding: 20px 44px 64px;
 }
 
 .totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: 20px;
+  margin: 0;
+}
+
+.totals > div {
+  display: flex;
+  flex-direction: column-reverse;
 }
 
 .totals dt {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-weight: 600;
+  gap: 7px;
 }
 
-.totals dt::before {
+.totals dt:not([data-kind='waiting'])::before {
   flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
   background: var(--kind);
   content: '';
 }
 
 .totals dd {
   margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
 }
 
 [data-kind='working'] {
-  --kind: var(--accent);
+  --kind: light-dark(#2f6bea, #6d9bff);
 }
 
-/* A share of the accent that is still seen on the panel */
 [data-kind='review'] {
-  --kind: color-mix(in srgb, var(--accent) 60%, var(--panel));
+  --kind: light-dark(#9cbbf4, #3d5b9a);
 }
 
 [data-kind='timer'] {
   --kind: var(--ink);
 }
 
-[data-kind='waiting'] {
-  --kind: var(--turn);
-}
-
 .chart {
   display: flex;
   gap: clamp(2px, 1.6%, 20px);
   height: 270px;
+  margin-top: 28px;
   /* Room for half of the name of a small first or last bar */
   padding-inline: 16px;
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
   list-style: none;
 }
 
@@ -74,13 +69,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
   min-width: 0;
 }
 
 .chart .value {
-  font-size: 12px;
-  font-weight: 600;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 650;
   text-align: center;
 }
 
@@ -88,13 +83,11 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column-reverse;
-  gap: 2px;
-  width: min(64px, 100%);
+  width: min(44px, 100%);
   height: calc(var(--share) * 210px);
-  /* A short time beside a long one is still seen: 3px for each part, and the gaps. */
-  min-height: calc(var(--parts) * 5px - 2px);
+  /* A short time beside a long one is still seen. */
+  min-height: calc(var(--parts) * 3px);
   overflow: hidden;
-  border-radius: 6px;
 }
 
 .chart .stack > span {
@@ -104,25 +97,35 @@
 }
 
 .chart .name {
-  height: 28px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  /* The line below the bars goes from one side to the other. */
+  align-self: stretch;
+  margin-inline: -20px;
+  height: 36px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: 550;
   line-height: 14px;
   text-align: center;
 }
 
+.times {
+  margin-top: 40px;
+}
+
 .times th,
 .times td {
-  padding: 10px 4px;
+  height: 44px;
+  padding: 6px 0 6px 16px;
   font-size: 14px;
   font-weight: 450;
   text-align: right;
-  vertical-align: top;
   overflow-wrap: normal;
 }
 
 .times thead th {
+  height: 36px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -132,62 +135,66 @@
 }
 
 .times th:first-child {
+  padding-left: 0;
   text-align: left;
   overflow-wrap: anywhere;
 }
 
-.times .strong > :is(th, td) {
+.times .time-task > :is(th, td) {
+  height: 36px;
+  color: var(--mid);
+}
+
+.times .time-task a {
+  text-decoration: none;
+}
+
+.times .time-task a:hover,
+.time-project:hover {
+  text-decoration: underline;
+}
+
+.time-project {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
   font-weight: 650;
-}
-
-.times .part > :is(th, td) {
-  padding-block: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.times .part > th:first-child {
-  padding-left: 21px;
-}
-
-.times .dot {
-  display: inline-block;
-  margin: 0 8px 0 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {
   .report {
-    margin: 0 12px 16px;
-    padding: 20px 14px;
+    padding: 8px 16px 32px;
   }
 
   .totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .chart .value {
+  .chart {
+    padding-inline: 4px;
+  }
+
+  /* With more bars, there is no room for the values. */
+  .chart:not(.few) .value {
     display: none;
   }
 
-  .chart > li {
-    gap: 6px;
+  .chart .value {
+    font-size: 10px;
   }
 
   .times th,
   .times td {
+    padding-left: 10px;
     font-size: 13px;
   }
 
-  .times .part > th:first-child {
-    padding-left: 4px;
-  }
-
-  .times tbody > tr > :is(th, td) {
-    padding-block: 0;
-    vertical-align: middle;
-  }
-
-  .times tbody a {
+  .times tbody a,
+  .time-project {
     display: inline-flex;
     align-items: center;
     min-width: 44px;

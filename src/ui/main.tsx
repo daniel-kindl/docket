@@ -33,9 +33,10 @@ const SettingsPage = chunk(
 const TimePage = chunk('time', async () => (await import('./pages/time.tsx')).TimePage);
 
 /** An address of before, which a bookmark can have. */
-function Moved({ to }: { to: string }): JSX.Element {
+function Moved({ to, part }: { to: string; part?: string }): JSX.Element {
   const search = useSearch();
-  return <Redirect to={search === '' ? to : `${to}?${search}`} replace />;
+  const query = search === '' ? '' : `?${search}`;
+  return <Redirect to={`${to}${query}${part ?? location.hash}`} replace />;
 }
 
 function App(): JSX.Element {
@@ -91,23 +92,23 @@ function App(): JSX.Element {
               {({ key }) => <ProjectPage key={key} projectKey={key} />}
             </Route>
             <Route path="/projects/:key/milestones">
-              {({ key }) => <ProjectPage key={key} projectKey={key} tab="milestones" />}
+              {({ key }) => <Moved to={`/projects/${key}`} />}
             </Route>
             <Route path="/projects/:key/settings">
-              {({ key }) => <ProjectPage key={key} projectKey={key} tab="settings" />}
+              {({ key }) => <Moved to={`/projects/${key}`} />}
             </Route>
             <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
             <Route path="/time">
               <TimePage />
             </Route>
             <Route path="/settings">
-              <SettingsPage key="agents" tab="agents" />
+              <SettingsPage />
             </Route>
             <Route path="/settings/connections">
-              <SettingsPage key="connections" tab="connections" />
+              <Moved to="/settings" part="#connections" />
             </Route>
             <Route path="/settings/archive">
-              <SettingsPage key="archive" tab="archive" />
+              <Moved to="/settings" part="#archive" />
             </Route>
             <Route path="/keys">
               <Moved to="/settings" />

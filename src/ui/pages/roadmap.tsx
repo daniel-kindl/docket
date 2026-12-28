@@ -136,7 +136,7 @@ function Milestone({
   const number = milestone.milestone;
   const canMove = actions.includes('move');
   const isDraggable = canMove && canDrag;
-  const href = `/projects/${project}/milestones#milestone-${number}`;
+  const href = `/projects/${project}#milestone-${number}`;
   useEffect(() => {
     const element = ref.current;
     return element === null || !isDraggable

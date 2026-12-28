@@ -631,7 +631,7 @@ function BoardHead({
   return (
     <>
       <title>{`${title} · Docket`}</title>
-      <header className="top quiet">
+      <header className="top">
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
         <span className="space" />

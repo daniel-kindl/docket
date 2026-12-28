@@ -1839,6 +1839,7 @@ export interface ProjectStatus extends StatusName {
 export interface Project {
   key: string;
   name: string;
+  description: string;
   workspace: number;
   /** Which of the eight colors of a project it has, from 1. */
   color: number;
@@ -1848,7 +1849,7 @@ export interface Project {
   /** The keys that hold its tasks. */
   agents: Actor[];
   /** The open milestone that comes first. */
-  next: Pick<ListedMilestone, 'milestone' | 'name' | 'progress'> | null;
+  next: Pick<ListedMilestone, 'milestone' | 'name' | 'target' | 'horizon' | 'progress'> | null;
 }
 
 interface ArchivedProject extends Project {

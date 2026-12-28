@@ -3,39 +3,38 @@ import type { JSX } from 'react';
 import { Link } from 'wouter';
 import type { Project } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
-import { ActorLabel, DialogButton, Field, Pending, Ring, SendForm } from '../parts.tsx';
+import { milestoneWhen } from '../format.ts';
+import '../head.css';
+import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '../parts.tsx';
 import '../projects.css';
-import { NewProject, WorkspaceActions } from '../structure.tsx';
+import { AgentLabel, NewProject, WorkspaceActions } from '../structure.tsx';
 
-function ProjectCard({ project }: { project: Project }): JSX.Element {
-  const { key, name, color, open_tasks, waiting, agents, next } = project;
+function ProjectRow({ project }: { project: Project }): JSX.Element {
+  const { key, name, description, open_tasks, waiting, agents, next } = project;
   return (
     <li>
-      <Link href={`/projects/${key}`} className="project-card" data-color={color}>
-        <span className="project-key">{key}</span>
-        <h3>{name}</h3>
-        <span className="facts muted">
-          {waiting > 0 && (
-            <span className="attention">
-              {waiting === 1 ? '1 needs you' : `${waiting} need you`}
+      <Link href={`/projects/${key}`} className="project-row">
+        <span className="project-text">
+          <span className="project-name">{name}</span>
+          <PlainText text={description} />
+          {waiting + agents.length > 0 && (
+            <span className="facts muted">
+              {waiting > 0 && (
+                <span className="needs-you">
+                  {waiting === 1 ? '1 needs you' : `${waiting} need you`}
+                </span>
+              )}
+              {agents.map((agent) => (
+                <ActorLabel key={agent.name} actor={agent} />
+              ))}
             </span>
           )}
-          <span>{open_tasks} open</span>
-          {agents.map((agent) => (
-            <ActorLabel key={agent.name} actor={agent} />
-          ))}
         </span>
-        {next !== null && (
-          <span className="next-goal">
-            <Ring {...next.progress} />
-            <span>
-              <span className="strong">{next.name}</span>
-              <span className="muted">
-                {next.progress.completed} of {next.progress.total}
-              </span>
-            </span>
-          </span>
-        )}
+        <span className="project-goal muted">
+          {next !== null &&
+            [next.name, milestoneWhen(next)].filter((part) => part !== '').join(', ')}
+        </span>
+        <span className="muted">{open_tasks === 0 ? 'No open tasks' : `${open_tasks} open`}</span>
       </Link>
     </li>
   );
@@ -46,7 +45,7 @@ export function ProjectsPage(): JSX.Element {
   return (
     <>
       <title>Projects · Docket</title>
-      <header className="top">
+      <header className="top narrow">
         <h1>Projects</h1>
         <span className="space" />
         <DialogButton label="New workspace" title="New workspace">
@@ -61,36 +60,36 @@ export function ProjectsPage(): JSX.Element {
             </SendForm>
           )}
         </DialogButton>
-        <NewProject workspaces={data?.workspaces ?? []} className="button main" />
+        <NewProject workspaces={data?.workspaces ?? []} className="button" />
       </header>
       {data === undefined ? (
         <Pending error={error} />
       ) : (
-        <>
+        <div className="sections">
           {data.workspaces.map((workspace) => {
             const projects = data.projects.filter(
               (project) => project.workspace === workspace.workspace,
             );
             return (
-              <section key={workspace.workspace}>
+              <section key={workspace.workspace} className="workspace">
                 <div className="heading">
                   <h2>{workspace.name}</h2>
-                  <ActorLabel actor={workspace.created_by} />
+                  <AgentLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>
                 {projects.length === 0 ? (
-                  <p className="none muted">No projects</p>
+                  <p className="muted">No projects</p>
                 ) : (
-                  <ul className="project-cards" aria-label={workspace.name}>
+                  <ul aria-label={workspace.name}>
                     {projects.map((project) => (
-                      <ProjectCard key={project.key} project={project} />
+                      <ProjectRow key={project.key} project={project} />
                     ))}
                   </ul>
                 )}
               </section>
             );
           })}
-        </>
+        </div>
       )}
     </>
   );

@@ -50,51 +50,6 @@
   --small-shadow: 0 1px 2px light-dark(rgb(20 22 26 / 12%), rgb(0 0 0 / 40%));
   --big-shadow: 0 16px 40px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --control-height: 36px;
-  /* The names of before, for the pages that do not have the quiet design yet (docs/plan.md). */
-  --panel: var(--raised);
-  --control-border: var(--field);
-  --muted: var(--mid);
-  --accent: var(--go);
-  --on-accent: var(--on-go);
-  --turn: var(--on-waiting);
-  --turn-surface: var(--waiting);
-  --success: var(--ok);
-  --danger: var(--alarm);
-  --lift: 0 0 0 1px var(--line);
-  --lift-high: 0 0 0 1px var(--line);
-  --selection: inset 3px 0 0 var(--selected);
-}
-
-[data-color='1'] {
-  --color: light-dark(#2f6fed, #7aa5ff);
-}
-
-[data-color='2'] {
-  --color: light-dark(#087a68, #4fd1ba);
-}
-
-[data-color='3'] {
-  --color: light-dark(#c23f8f, #ee86c3);
-}
-
-[data-color='4'] {
-  --color: light-dark(#7a4ddb, #b79bff);
-}
-
-[data-color='5'] {
-  --color: light-dark(#8a6100, #e0b84a);
-}
-
-[data-color='6'] {
-  --color: light-dark(#0b7391, #63c6e6);
-}
-
-[data-color='7'] {
-  --color: light-dark(#8a5a3c, #d0a182);
-}
-
-[data-color='8'] {
-  --color: light-dark(#5b7016, #b3c95a);
 }
 
 *,
@@ -183,15 +138,15 @@ code,
 }
 
 .success {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .danger {
-  color: var(--danger);
+  color: var(--alarm);
 }
 
 .attention {
-  color: var(--turn);
+  color: var(--on-waiting);
   font-weight: 600;
 }
 
@@ -234,16 +189,26 @@ code,
   height: 100dvh;
 }
 
-.lost {
-  grid-column: 1 / -1;
+@media (min-width: 801px) {
+  .shell > nav {
+    grid-row: 1 / -1;
+  }
+
+  .shell > main {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .lost {
+    grid-row: 1;
+    grid-column: 2;
+  }
 }
 
 .lost > p {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 16px;
+  margin: 24px 44px 0;
+  padding: 10px 16px;
+  border-radius: 10px;
   background: var(--alarm-page);
   color: var(--alarm);
   font-weight: 600;
@@ -440,26 +405,16 @@ nav > [role='status'] a {
   font-weight: 600;
 }
 
-.dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  margin: 0 4px;
-  border-radius: 3px;
-  background: var(--color);
-}
-
 .top {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  min-height: 64px;
-  padding: 12px 16px;
+  padding: 32px 44px 12px;
 }
 
-.top > :is(h1, h2) {
+.top > h1 {
   min-width: 0;
   font-size: 34px;
   font-weight: 750;
@@ -512,16 +467,9 @@ nav > [role='status'] a {
   color: var(--ink);
 }
 
-.button.option {
-  height: auto;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .button.danger {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--alarm);
+  color: var(--alarm);
 }
 
 .buttons {
@@ -586,7 +534,7 @@ input[type='checkbox'] {
 }
 
 ::placeholder {
-  color: var(--muted);
+  color: var(--mid);
   opacity: 1;
 }
 
@@ -799,50 +747,13 @@ dialog h2 {
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
-  color: var(--muted);
+  color: var(--mid);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 
 .meta > span {
   min-width: 0;
-}
-
-.meta .dot {
-  margin: 0;
-}
-
-.meta .end {
-  margin-left: auto;
-}
-
-.ring {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  transform: rotate(-90deg);
-}
-
-.ring circle {
-  fill: none;
-  stroke: color-mix(in srgb, var(--color) 24%, transparent);
-  stroke-width: 4;
-}
-
-.ring circle + circle {
-  stroke: var(--color);
-}
-
-/* The key of a project on its color */
-.project-key {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--color);
-  color: light-dark(#ffffff, #0d1210);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
 .priority {
@@ -1093,12 +1004,6 @@ dialog h2 {
 
 /* The Dump in two panes */
 
-.group {
-  padding: 12px 12px 4px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .more-actions,
 .project-menu {
   position: relative;
@@ -1217,7 +1122,7 @@ dialog h2 {
 }
 
 .cards a:hover {
-  border-color: var(--control-border);
+  border-color: var(--field);
 }
 
 .cards a > span {
@@ -1238,8 +1143,8 @@ dialog h2 {
 
 mark {
   border-radius: 4px;
-  background: var(--turn-surface);
-  color: var(--turn);
+  background: var(--waiting);
+  color: var(--on-waiting);
 }
 
 /* Task */
@@ -1329,7 +1234,7 @@ mark {
   width: 100%;
   padding: 16px;
   border-radius: 12px;
-  background: var(--turn-surface);
+  background: var(--waiting);
 }
 
 .conflict .line {
@@ -1462,7 +1367,7 @@ mark {
 }
 
 .values dt {
-  color: var(--muted);
+  color: var(--mid);
   font-size: 12px;
 }
 
@@ -1525,10 +1430,10 @@ mark {
   min-height: 44px;
   gap: 8px;
   padding: 8px 16px;
-  border: 1px dashed var(--control-border);
+  border: 1px dashed var(--field);
   border-radius: 12px;
   background: none;
-  color: var(--muted);
+  color: var(--mid);
   font-weight: 600;
 }
 
@@ -1618,11 +1523,6 @@ legend {
   overflow-wrap: anywhere;
 }
 
-.filter {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
 .total {
   padding: 8px 16px;
 }
@@ -1632,7 +1532,7 @@ input[type='search']::-webkit-search-cancel-button {
   appearance: none;
   width: 12px;
   height: 12px;
-  background: var(--muted);
+  background: var(--mid);
   clip-path: polygon(
     10% 0,
     50% 40%,
@@ -1687,13 +1587,6 @@ input[type='search']::-webkit-search-cancel-button {
   overflow-wrap: anywhere;
 }
 
-/* Ages of different lengths keep the columns before them in their places. */
-.row .age {
-  flex: none;
-  min-width: 88px;
-  text-align: right;
-}
-
 .to-send,
 .attached {
   width: 100%;
@@ -1726,27 +1619,6 @@ summary .entry {
   display: inline-flex;
 }
 
-/* A workspace with what the owner can do with it */
-
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 16px 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.heading h2 {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.filter .field {
-  max-width: 240px;
-}
-
 .check {
   display: flex;
   align-items: center;
@@ -1768,7 +1640,7 @@ td {
 }
 
 th {
-  color: var(--muted);
+  color: var(--mid);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1779,7 +1651,7 @@ th {
   display: grid;
   gap: 20px;
   width: min(320px, calc(100vw - 32px));
-  margin: 20vh auto 0;
+  margin: 36vh auto 0;
 }
 
 .login form > *,
@@ -1828,14 +1700,6 @@ li:hover > .move {
   }
 }
 
-/* Phone */
-
-@media (min-width: 801px) {
-  .phone-only {
-    display: none;
-  }
-}
-
 @media (min-width: 801px) and (max-width: 1240px) {
   .beside {
     grid-template-columns: minmax(0, 1fr);
@@ -1878,6 +1742,11 @@ li:hover > .move {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .lost > p {
+    margin: 8px 16px 4px;
+    text-align: center;
   }
 
   nav {
@@ -2066,8 +1935,17 @@ li:hover > .move {
     border-radius: 20px 20px 0 0;
   }
 
-  .top > :is(h1, h2) {
+  .top {
+    padding: 16px 16px 12px;
+  }
+
+  .top > h1 {
+    flex: 1 0 100%;
     font-size: 28px;
+  }
+
+  .top > .space {
+    display: none;
   }
 
   .wide-only {
@@ -2218,7 +2096,7 @@ li:hover > .move {
   .search-page input::-webkit-search-cancel-button {
     width: 44px;
     height: 44px;
-    background: linear-gradient(var(--muted), var(--muted)) center / 14px 14px no-repeat;
+    background: linear-gradient(var(--mid), var(--mid)) center / 14px 14px no-repeat;
     clip-path: none;
     mask:
       linear-gradient(45deg, transparent 46%, #000000 46% 54%, transparent 54%) center / 14px 14px
