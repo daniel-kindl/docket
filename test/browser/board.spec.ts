@@ -501,6 +501,18 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+test('a task that the owner moves to Active has its time, also without an agent', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+  docket.advance(42);
+  await open(page, docket);
+  await expect(card(page, 'Active', 'Paint the pier')).toContainText('42 min');
+});
+
 test('the column Needs you has the questions and the Done tasks', async ({
   page,
   docket,
@@ -517,7 +529,7 @@ test('the column Needs you has the questions and the Done tasks', async ({
   const cards = column(page, 'Needs you').getByRole('listitem');
   await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times/]);
   await expect(cards.nth(1)).not.toContainText('Question');
-  await expect(cards.nth(1)).toContainText('Claude');
+  await expect(cards.nth(1)).toContainText('Claude #1');
   await expect(column(page, 'Done')).toHaveCount(0);
 
   await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Needs you'));

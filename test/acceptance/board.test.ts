@@ -25,7 +25,7 @@ interface Card {
   id: string;
   title: string;
   holder: { kind: string; name?: string; claim?: number } | null;
-  handed_by: { kind: string; name?: string } | null;
+  handed_by: { kind: string; name?: string; claim?: number } | null;
   minutes: number | null;
   priority: string | null;
   due: string | null;
@@ -290,7 +290,7 @@ describe('what a card has', () => {
       waiting: true,
       state: 'Done',
       holder: null,
-      handed_by: { kind: 'agent', name: 'Claude' },
+      handed_by: { kind: 'agent', name: 'Claude', claim: 1 },
       minutes: null,
     });
     expect(await cardOf(asked.id, 'HARB')).toMatchObject({
