@@ -303,6 +303,30 @@ for (const width of [1280, 390]) {
   });
 }
 
+test('a long status and a failed reopen fit on a phone', async ({ page, docket, owner, agent }) => {
+  const name = 'W'.repeat(50);
+  const added = await owner.post('/api/projects/HARB/statuses', { category: 'active', name });
+  const { status } = added.json() as { status: number };
+  const [id] = await claim(owner, agent, 'Show the tides');
+  const moved = await agent.use('update_task', { task: id, changes: { status } });
+  expect(moved.ok, JSON.stringify(moved.data)).toBe(true);
+  const rope = await owner.task('HARB', 'Order rope');
+  await agent.use('cancel_task', { task: rope, reason: 'Enough rope' });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, docket);
+  await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText(name);
+  await page.route('**/reopen', async (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'x'.repeat(90) } } }),
+  );
+  const list = page.getByRole('list', { name: 'Cancelled by agents' });
+  await list.getByRole('button', { name: `Reopen ${rope}` }).click();
+  await expect(list.getByRole('alert')).toBeVisible();
+  // The alarm color of DESIGN.md
+  await expect(list.getByRole('alert')).toHaveCSS('color', 'rgb(179, 38, 30)');
+  const main = page.getByRole('main');
+  expect(await main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
 test('the menu is inside the page of a phone, and is not there without an action', async ({
   page,
   docket,
