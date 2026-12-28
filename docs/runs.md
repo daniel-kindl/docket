@@ -169,3 +169,20 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Read the summary and complete the task on the phone    | Works. The task is Completed                                            |
 
 - The test data was deleted and the keys were revoked.
+
+## 2026-12-28: the redesign on the phone
+
+- Docket: commit `5488e1a`, a local server with invented data, with a login.
+- Phone: Galaxy A14, Android 15, Chrome 159, dark theme. An agent did this run.
+
+| Step                                                     | Result                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Log in                                                   | Works                                                                          |
+| Answer the question of an agent, with the keyboard open  | Works. The entry leaves the Inbox                                              |
+| Read a hand-over with its picture and complete the task  | Works. The entry leaves the Inbox                                              |
+| Add an idea                                              | Works. It is the first entry of the Dump                                       |
+| Open Board, Plan, Time, Settings, Connections and a task | Works                                                                          |
+| The server hangs while Plan opens                        | "Docket does not answer." after 15 seconds. Plan shows when the server goes on |
+| The server stops                                         | The page stays, with the time of its state. It recovers by itself              |
+
+- Not run: the light theme, dragging with a finger, and the installed app after the redesign.
