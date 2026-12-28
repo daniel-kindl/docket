@@ -1,6 +1,6 @@
 // Slice 6: images on a task, with one-time addresses for agents.
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -221,6 +221,22 @@ describe('AC-058 in part: a one-time address', () => {
     expect(files()).toEqual([]);
     expect(await read()).toMatchObject({ images: [], activity: [{}] });
     expect(docket.log).toMatch(/"action":"upload","id":"HARB-1","result":"too_large"/);
+  });
+
+  it('gets an answer also when the server cannot create the file', async () => {
+    const folder = join(docket.folder, 'data', 'files');
+    const large = Buffer.alloc(LIMIT, 1);
+    const address = await prepare(LIMIT);
+    chmodSync(folder, 0o500);
+    try {
+      // A client that still sends when the server closes the connection gets no answer.
+      expect((await docket.bytes('PUT', address, large)).status).toBe(500);
+      expect((await owner.upload(task, 'view.png', large)).status).toBe(500);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+    expect(files()).toEqual([]);
+    expect(await upload(await picture(10, 10))).toBeGreaterThan(0);
   });
 
   it('refuses an upload for a deleted task', async () => {
