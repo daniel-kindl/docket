@@ -82,7 +82,7 @@ const entry = (page: Page, link: string): Locator =>
     .filter({ has: page.getByRole('link', { name: link, exact: true }) });
 const announced = (page: Page, text: string): Locator =>
   page.getByRole('status').filter({ hasText: text });
-const title = (page: Page): Locator => page.getByRole('main').getByRole('heading');
+const title = (page: Page): Locator => page.getByRole('main').getByRole('heading', { level: 1 });
 
 /** Holds an entry and moves it to the middle of a day. The caller releases it. */
 async function hold(page: Page, link: string, to: Locator): Promise<void> {
@@ -929,4 +929,13 @@ test('"Move" has its own line on a narrow touch screen', async ({ browser, docke
   // The name of the project has the whole width.
   await expect(kind).toHaveCSS('padding-right', '0px');
   await context.close();
+});
+
+test('today stands out also at the end of the month before', async ({ page, docket }) => {
+  docket.advance(85 * 24 * 60);
+  await open(page, docket, '/plan/calendar?date=2027-04-10');
+  await expect(title(page)).toHaveText('April 2027');
+  const number = (date: string): Locator => page.locator(`[data-date="${date}"] .cal-number`);
+  await expect(number('2027-03-30')).toHaveCSS('font-weight', '750');
+  await expect(number('2027-03-31')).toHaveCSS('font-weight', '450');
 });
