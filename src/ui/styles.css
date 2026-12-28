@@ -1964,6 +1964,7 @@ th {
   margin: 20vh auto 0;
 }
 
+.login form > *,
 .login .button {
   width: 100%;
 }
@@ -2093,6 +2094,10 @@ th {
     position: absolute;
     top: 4px;
     left: calc(50% + 14px);
+  }
+
+  nav > button > .problem {
+    left: calc(50% + 8px);
   }
 
   /* A row of its own over all entries, so that it covers nothing. */

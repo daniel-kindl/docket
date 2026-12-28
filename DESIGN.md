@@ -63,7 +63,8 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 - **Time:** the totals of the period, a bar for each day, week, month or year, and a table by project and task. The waiting is not in the bars, because it goes on beside the work.
 - **Projects:** a card for each project, with what needs the owner, who works and the next milestone.
 - **Project:** its tasks, its milestones and its settings are tabs. The page takes the color of the project only next to its key.
-- **Settings:** keys, connections and the archive.
+- **Settings:** the agents with their keys, the connections and the archive are tabs. A new key has the color of `turn` until the owner leaves the page, because Docket shows it once. When a connection has a problem, Settings has a warning sign in the sidebar, and More on the phone.
+- **States:** an empty page has the first step as a button. A page that loads has bars in place of its lines, after a short pause. When the server does not answer, a band over the page says so and gives the time of what is shown.
 
 ## Decision log
 
