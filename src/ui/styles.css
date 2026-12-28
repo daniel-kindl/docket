@@ -979,6 +979,7 @@ select:has(> option[value='low']:checked) {
 .part li:where(:not(.prose *)) > div:where(:not(.prose)) {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0 10px;
   min-width: 0;
 }

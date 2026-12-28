@@ -178,6 +178,8 @@
 }
 
 .time-link {
+  display: inline-block;
+  min-height: 24px;
   margin-left: 12px;
   font-weight: 450;
 }
