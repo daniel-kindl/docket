@@ -1308,6 +1308,7 @@ mark {
   bottom: 0;
   z-index: 1;
   padding: 12px 0;
+  width: 100%;
   background: var(--page);
 }
 
@@ -1384,7 +1385,6 @@ mark {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 8px;
 }
 
 .labels li {
@@ -1518,6 +1518,14 @@ mark {
 
 .images .line {
   align-items: center;
+}
+
+.activity .line {
+  align-items: start;
+}
+
+.activity .prose {
+  min-width: 0;
 }
 
 /* The label is the button. The field itself keeps the focus and the keyboard. */
