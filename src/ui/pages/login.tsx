@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { useLocation } from 'wouter';
 import { queries } from '../api.ts';
-import { Field, Pending, SendForm } from '../parts.tsx';
+import { Brand, Field, Pending, SendForm } from '../parts.tsx';
 
 export function LoginPage(): JSX.Element {
   const { data, error } = useQuery(queries.login);
@@ -10,7 +10,9 @@ export function LoginPage(): JSX.Element {
   return (
     <main className="login">
       <title>Log in · Docket</title>
-      <h1 className="brand">docket</h1>
+      <h1>
+        <Brand />
+      </h1>
       {data === undefined ? (
         <Pending error={error} />
       ) : data.password_set ? (

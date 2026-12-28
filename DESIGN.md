@@ -65,6 +65,15 @@ This is the end state of the quiet design. [docs/plan.md](docs/plan.md), slices 
 
 A quiet tool. The page is white and almost empty, and the one thing to decide is the biggest on it. Words, size and space make the order, not boxes, shadows, icons or colors. A line separates what does not belong together. On the phone, controls are at least 44 px high.
 
+## Logo
+
+- The mark is a letter d. Its bowl is the filled circle that stands for the owner, and its stem has the measures of the font.
+- The logo is the whole name, `docket`, and begins with the mark. The mark never stands beside the name.
+- The mark alone is for an app icon, a browser tab and a large picture: light on `#14161A`.
+- The logo has one color: the ink of the page. It has no green, no gradient and no frame.
+- The space around it is at least as wide as the stem of the d. The whole name is at least 60 px wide.
+- The files are in [docs/brand](docs/brand).
+
 ## Color
 
 - Most of a page is `ink`, `mid` and `quiet` on `page`. `side` is the sidebar and a card.
@@ -111,3 +120,4 @@ A quiet tool. The page is white and almost empty, and the one thing to decide is
 - 2026-12-28, superseded: icons in the menus, a bar in the accent color at the current entry, the title size by priority, the colors of projects on the pages, the tabs of a project and of Settings, and the frame around the logo of an agent.
 - 2026-12-28, approved: a color for each priority.
 - 2026-12-28, approved: "Needs you" is the first column of the board, and milestones without a date are in one column.
+- 2026-12-28, approved: the logo "Your dot", a d from the circle of the owner. Rejected: a D from a square and a half circle, a list with its first entry in yellow, and a slip with a stub.
