@@ -132,6 +132,21 @@ function Results({ groups, onMore }: { groups: Group[]; onMore: () => void }): J
   );
 }
 
+/** An element of the page: its group, and how many results of the group are before it. */
+interface Place {
+  element: Element;
+  group: string | null;
+  place: number;
+}
+
+function placeOf(element: Element): Place {
+  const group = element.closest('section');
+  const before = [...(group?.querySelectorAll('.hit') ?? [])].filter(
+    (hit) => (hit.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+  return { element, group: group?.getAttribute('aria-label') ?? null, place: before.length };
+}
+
 export function SearchPage(): JSX.Element {
   const [, navigate] = useLocation();
   const search = useSearch();
@@ -206,18 +221,24 @@ export function SearchPage(): JSX.Element {
   };
   // "Show more" and a result can leave the page. Then the focus goes to the result of the same
   // group that has their place now.
-  const focusedRef = useRef<{ element: Element; group: string | null; place: number }>(undefined);
+  const focusedRef = useRef<Place>(undefined);
   useEffect(() => {
     const focused = focusedRef.current;
-    if (focused?.element.isConnected === false) {
-      focusedRef.current = undefined;
-      if (document.activeElement === document.body) {
-        const group = [...(pageRef.current?.querySelectorAll('section') ?? [])].find(
-          (section) => section.getAttribute('aria-label') === focused.group,
-        );
-        const hits = [...(group?.querySelectorAll<HTMLElement>('.hit') ?? [])];
-        (hits[focused.place] ?? hits.at(-1) ?? fieldRef.current)?.focus();
-      }
+    if (focused === undefined) {
+      return;
+    }
+    if (focused.element.isConnected) {
+      // The results before it can be others now.
+      focusedRef.current = placeOf(focused.element);
+      return;
+    }
+    focusedRef.current = undefined;
+    if (document.activeElement === document.body) {
+      const group = [...(pageRef.current?.querySelectorAll('section') ?? [])].find(
+        (section) => section.getAttribute('aria-label') === focused.group,
+      );
+      const hits = [...(group?.querySelectorAll<HTMLElement>('.hit') ?? [])];
+      (hits[focused.place] ?? hits.at(-1) ?? fieldRef.current)?.focus();
     }
   });
 
@@ -242,15 +263,7 @@ export function SearchPage(): JSX.Element {
       ref={pageRef}
       onKeyDown={step}
       onFocus={({ target }) => {
-        const group = target.closest('section');
-        const place = [...(group?.querySelectorAll('.hit') ?? [])].filter(
-          (hit) => (hit.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-        ).length;
-        focusedRef.current = {
-          element: target,
-          group: group?.getAttribute('aria-label') ?? null,
-          place,
-        };
+        focusedRef.current = placeOf(target);
       }}
     >
       <title>Search · Docket</title>
