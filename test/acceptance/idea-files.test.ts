@@ -481,6 +481,8 @@ it('AC-068 in part: logs the numbers of the item and the file, never the name', 
   await download(second);
   await remove(second);
   await remove(file);
+  // The last entry takes a moment through the pipe.
+  await expect.poll(logged).toContainEqual(expect.objectContaining({ result: 'conflict' }));
   const entry = { actor: 'owner', id: String(number) };
   for (const item of [file, second]) {
     expect(logged()).toContainEqual(
@@ -494,7 +496,6 @@ it('AC-068 in part: logs the numbers of the item and the file, never the name', 
     expect.objectContaining({ ...entry, action: 'delete_idea_file', item: `file-${second}` }),
   );
   expect(logged()).toContainEqual(expect.objectContaining({ result: 'invalid_input' }));
-  expect(logged()).toContainEqual(expect.objectContaining({ result: 'conflict' }));
   expect(docket.log).not.toMatch(/marker-/);
 });
 
