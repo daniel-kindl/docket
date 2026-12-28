@@ -14,7 +14,7 @@ function Row({
   ...picking
 }: Picking & { card: BoardCard; hasProject: boolean }): JSX.Element {
   const [, navigate] = useLocation();
-  const { id, title, project, state, blocked, priority, due } = card;
+  const { id, title, project, needs_you, state, status, blocked, priority, due } = card;
   return (
     <tr
       data-task={id}
@@ -37,6 +37,7 @@ function Row({
       {hasProject && <td className="muted">{project}</td>}
       <td className="muted">
         {state}
+        {needs_you && status !== null && `, ${status.name}`}
         {blocked && <span className="strong"> Blocked</span>}
       </td>
       <td>
