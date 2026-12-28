@@ -289,7 +289,7 @@
 }
 
 .status-name:hover {
-  background: var(--selected);
+  background: var(--hover);
 }
 
 .statuses .actor {

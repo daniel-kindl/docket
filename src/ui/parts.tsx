@@ -10,7 +10,6 @@ import type {
   Priority,
   PullRequest,
   Reasoned,
-  Step,
   Task,
   TaskLink,
   TaskRow,
@@ -26,7 +25,6 @@ import {
   PULL_WARNINGS,
   IDEA_STATE_NAMES,
 } from './format.ts';
-import { Icon } from './icons.tsx';
 
 // Actors: round for the owner, a square with the logo for an agent, a gear for Docket.
 
@@ -214,7 +212,7 @@ export function PlainText({ text }: { text: string }): JSX.Element | null {
 // Loading and errors
 
 /** The shape of a list that is not there yet. It comes late, so that a fast page does not blink. */
-export function Skeleton(): JSX.Element {
+function Skeleton(): JSX.Element {
   return (
     <div className="skeleton" aria-hidden="true">
       {[1, 2, 3, 4].map((entry) => (
@@ -498,27 +496,9 @@ export function DialogButton({
 
 // Tasks
 
-/** Bars and a word. A task with the usual priority has no mark. */
-export function PriorityMark({ priority }: { priority: Priority }): JSX.Element | null {
-  return priority === 'normal' ? null : (
-    <span className={`priority ${priority}`}>
-      <Icon name="priority" />
-      {PRIORITY_NAMES[priority]}
-    </span>
-  );
-}
-
-/** How far the work is, from Ready to Done. The words next to it say the same. */
-export function Progress({ steps }: { steps: Step[] }): JSX.Element {
-  return (
-    <span className="way" aria-hidden="true">
-      {steps
-        .filter(({ category }) => category !== 'backlog' && category !== 'completed')
-        .map(({ category, state }) => (
-          <span key={category} className={state} />
-        ))}
-    </span>
-  );
+/** Each priority has a color. Its word says the same. */
+export function PriorityMark({ priority }: { priority: Priority }): JSX.Element {
+  return <span className={`priority ${priority}`}>{PRIORITY_NAMES[priority]}</span>;
 }
 
 /** How much of a milestone is completed. The words next to it say the same. */
@@ -548,7 +528,7 @@ export function TaskMarks({
       {needs_you && <span className="attention">Needs you</span>}
       {stale && <span className="danger">Stale</span>}
       {blocked && <span className="strong">Blocked</span>}
-      {priority !== 'normal' && <span>{PRIORITY_NAMES[priority]}</span>}
+      {priority !== 'normal' && <PriorityMark priority={priority} />}
       {due !== null && <span>Due {formatDay(due)}</span>}
     </span>
   );
@@ -705,36 +685,22 @@ export function Images<One extends Shown>({
 }
 
 /** What was handed over: who did it, who approved it, and how the owner can check it. */
-export function Proof({
-  task,
-  children,
-}: {
-  task: Task;
-  /** What comes after the summary. */
-  children?: ReactNode;
-}): JSX.Element | null {
+export function Proof({ task }: { task: Task }): JSX.Element | null {
   const { handover } = task;
   if (handover === null) {
     return null;
   }
-  const { by, revision, review, summary, how_to_check } = handover;
+  const { by, review, summary, how_to_check } = handover;
   return (
     <>
-      <div className="facts">
-        <span className="fact">
-          <ActorLabel actor={by} /> finished
-        </span>
-        <span className="fact">
-          <span className="success">Approved</span> by{' '}
-          {review.reviewer !== actorName(review.by) && `${review.reviewer} `}
-          <ActorLabel actor={review.by} />
-        </span>
-        {revision !== null && <code>{revision}</code>}
-      </div>
+      <p className="proved">
+        <ActorLabel actor={by} /> finished,{' '}
+        {review.reviewer !== actorName(review.by) && `${review.reviewer} `}
+        <ActorLabel actor={review.by} /> approved
+      </p>
       <div className="lead">
         <Markdown text={summary} />
       </div>
-      {children}
       <section>
         <h3>How to check</h3>
         <Markdown text={how_to_check} />

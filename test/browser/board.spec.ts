@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { approve, finish, submit } from '../support/steps.ts';
+import { openPlaces, openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -300,17 +301,27 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
     'aria-current',
     'page',
   );
-  await expect(nav.getByRole('link', { name: 'Lantern' })).toHaveCount(0);
-  await nav.getByRole('link', { name: 'Harbor' }).click();
+  let places = await openPlaces(page);
+  await expect(places.getByRole('link', { name: 'All projects' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(places.getByRole('link', { name: 'Lantern' })).toHaveCount(0);
+  await places.getByRole('link', { name: 'Harbor' }).click();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
-  await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAccessibleDescription('0 open');
-  for (const name of ['Projects', 'Time', 'Settings']) {
+  await expect(places).toHaveCount(0);
+  places = await openPlaces(page);
+  const harbor = places.getByRole('link', { name: 'Harbor' });
+  await expect(harbor).toHaveAttribute('aria-current', 'true');
+  await expect(harbor).toHaveAccessibleDescription('0 open');
+  await page.keyboard.press('Escape');
+  await expect(places).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('button', { name: 'Harbor' })).toBeFocused();
+  for (const name of ['Plan', 'Dump', 'Time', 'Settings']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole('button', { name: 'New task' })).toBeVisible();
-  await nav.getByRole('link', { name: 'Projects' }).click();
-  await expect(nav.getByRole('link', { name: 'Harbor' })).toBeVisible();
+  await openProjects(page);
 });
 
 test('a card that is held at the edge scrolls the board', async ({ page, docket, owner }) => {
@@ -379,18 +390,17 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   await card(page, 'Active', 'Show tide times').tap();
   await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
 
-  await nav.getByRole('button', { name: 'More' }).tap();
-  const more = page.getByRole('dialog', { name: 'More' });
-  for (const name of ['Projects', 'Harbor', 'Time', 'Settings']) {
-    await expect(more.getByRole('link', { name, exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: 'More' }).tap();
+  const main = page.getByRole('main');
+  for (const name of ['Projects', 'Settings']) {
+    await expect(main.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  await more.getByRole('link', { name: 'Harbor' }).tap();
-  await expect(more).toBeHidden();
+  await main.getByRole('link', { name: 'Projects' }).tap();
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(nav.locator('[aria-current]')).toHaveText('More');
+  await (await openPlaces(page)).getByRole('link', { name: 'Harbor' }).tap();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
-  await nav.getByRole('button', { name: 'More' }).tap();
-  await more.getByRole('link', { name: 'Projects' }).tap();
-  await nav.getByRole('button', { name: 'More' }).tap();
-  await expect(more.getByRole('link', { name: 'Harbor' })).toBeVisible();
+  await expect(nav.locator('[aria-current]')).toHaveText('Board');
   await context.close();
 });
 
@@ -465,10 +475,12 @@ for (const scheme of ['light', 'dark'] as const) {
       }
       if (width === 360) {
         await targets(page.getByRole('navigation'), 'bar');
-        await page.getByRole('button', { name: 'More' }).click();
-        const more = page.getByRole('dialog', { name: 'More' });
+        await targets(await openPlaces(page), 'menu');
+        await check('menu');
+        await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
+        await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
         await check('More');
-        await targets(more, 'More');
+        await targets(page.getByRole('main'), 'More');
       }
     });
   }

@@ -1,6 +1,6 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
-import { useQuery } from '@tanstack/react-query';
 import {
+  createContext,
   useCallback,
   useEffect,
   useState,
@@ -9,17 +9,15 @@ import {
   type ReactNode,
 } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { ProjectList } from '../shared/schemas.ts';
-import { followChanges, queries, useLostAt } from './api.ts';
+import { followChanges, useLostAt } from './api.ts';
 import { formatClock } from './format.ts';
-import { Icon, type IconName } from './icons.tsx';
+import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { SearchDialog } from './search-dialog.tsx';
-import { NewProject } from './structure.tsx';
-import { ViewButton } from './view-button.tsx';
+import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
 
 /** The same widths as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');
@@ -49,198 +47,106 @@ export function useIsPhone(): boolean {
 
 function NavLink({
   href,
-  icon,
   isCurrent,
-  describedBy,
-  onClick,
   children,
 }: {
   href: string;
-  icon?: IconName;
-  /** The element that says more than the name. */
-  describedBy?: string;
-  isCurrent?: boolean;
-  onClick?: (() => void) | undefined;
+  isCurrent: boolean;
   children: ReactNode;
 }): JSX.Element {
-  const [path] = useLocation();
   return (
-    <Link
-      href={href}
-      aria-current={(isCurrent ?? path === href) ? 'page' : undefined}
-      aria-describedby={describedBy}
-      onClick={() => {
-        onClick?.();
-      }}
-    >
-      {icon !== undefined && <Icon name={icon} />}
+    <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
       {children}
     </Link>
   );
 }
 
-/** Each workspace with the boards of its projects. */
-function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }): JSX.Element {
-  const [path] = useLocation();
-  const used = list.workspaces.filter(({ workspace }) =>
-    list.projects.some((project) => project.workspace === workspace),
-  );
+export function ConnectionProblem(): JSX.Element {
   return (
-    <div className="boards">
-      <div className="group-name">
-        <NavLink href="/projects" isCurrent={path === '/projects'} onClick={onClick}>
-          Projects
-        </NavLink>
-      </div>
-      {list.projects.length === 0 && (
-        <NewProject workspaces={list.workspaces} className="new-view" onDone={onClick} />
-      )}
-      {used.map(({ workspace, name }) => (
-        <div key={workspace} className="workspace" role="group" aria-label={name}>
-          {used.length > 1 && (
-            <div className="workspace-name" aria-hidden="true">
-              {name}
-            </div>
-          )}
-          {list.projects
-            .filter((project) => project.workspace === workspace)
-            .map((project) => (
-              <NavLink
-                key={project.key}
-                href={`/projects/${project.key}/board`}
-                isCurrent={
-                  path.startsWith(`/projects/${project.key}/`) ||
-                  path === `/projects/${project.key}`
-                }
-                describedBy={`open-${project.key}`}
-                onClick={onClick}
-              >
-                <span className="dot" data-color={project.color} />
-                <span className="name">{project.name}</span>
-                <span className="amount" aria-hidden="true">
-                  {project.open_tasks}
-                </span>
-                <span id={`open-${project.key}`} hidden>
-                  {project.open_tasks} open
-                </span>
-              </NavLink>
-            ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The saved views, and the way to a new one. */
-function Views({ list, onClick }: { list: ProjectList; onClick?: () => void }): JSX.Element {
-  const [, navigate] = useLocation();
-  return (
-    <div className="boards" role="group" aria-label="Views">
-      <div className="group-name" aria-hidden="true">
-        Views
-      </div>
-      {list.views.map(({ view, name }) => (
-        <NavLink key={view} href={`/views/${view}`} icon="list" onClick={onClick}>
-          <span className="name">{name}</span>
-        </NavLink>
-      ))}
-      <ViewButton
-        className="new-view"
-        onDone={(view) => {
-          onClick?.();
-          navigate(`/views/${view}`);
-        }}
-      />
-    </div>
-  );
-}
-
-function PlanLink({ onClick }: { onClick?: () => void }): JSX.Element {
-  const [path] = useLocation();
-  return (
-    <NavLink href="/plan" icon="roadmap" isCurrent={path.startsWith('/plan')} onClick={onClick}>
-      Plan
-    </NavLink>
-  );
-}
-
-function DumpLink(): JSX.Element {
-  const [path] = useLocation();
-  return (
-    <NavLink href="/dump" icon="dump" isCurrent={path.startsWith('/dump')}>
-      Dump
-    </NavLink>
-  );
-}
-
-function LastLinks({
-  onClick,
-  onSearch,
-}: {
-  onClick?: () => void;
-  onSearch: () => void;
-}): JSX.Element {
-  return (
-    <>
-      <NavLink href="/time" icon="time" onClick={onClick}>
-        Time
-      </NavLink>
-      <button
-        type="button"
-        className="to-search"
-        aria-keyshortcuts="/"
-        onClick={() => {
-          onClick?.();
-          onSearch();
-        }}
-      >
-        <Icon name="search" />
-        Search
-        <kbd aria-hidden="true">/</kbd>
-      </button>
-    </>
-  );
-}
-
-/** The views, the projects and the settings. */
-function Below({
-  hasProblem,
-  onClick,
-}: {
-  hasProblem: boolean;
-  onClick?: () => void;
-}): JSX.Element {
-  const [path] = useLocation();
-  const { data } = useQuery(queries.projects);
-  return (
-    <>
-      {data !== undefined && (
-        <>
-          <Views list={data} {...(onClick === undefined ? {} : { onClick })} />
-          <Boards list={data} {...(onClick === undefined ? {} : { onClick })} />
-        </>
-      )}
-      <div className="boards last">
-        <NavLink
-          href={hasProblem ? '/settings/connections' : '/settings'}
-          icon="settings"
-          isCurrent={path.startsWith('/settings')}
-          onClick={onClick}
-        >
-          Settings
-          {hasProblem && <Problem />}
-        </NavLink>
-      </div>
-    </>
-  );
-}
-
-function Problem(): JSX.Element {
-  return (
-    <span className="count problem">
+    <span className="problem">
       <Icon name="warning" />
       <span className="hidden-text">A connection has a problem</span>
     </span>
+  );
+}
+
+/** With a problem, the settings open where it is. */
+export const settingsPath = (hasProblem: boolean): string =>
+  hasProblem ? '/settings/connections' : '/settings';
+
+/** Opens the search, which the frame has. */
+export const SearchContext = createContext<() => void>(() => undefined);
+
+/** The pages under each entry. The rest of the entries have only their own. */
+function entryOf(path: string, isPhone: boolean): string {
+  const [first = ''] = path.split('/').slice(1);
+  if (first === '' || first === 'waiting') {
+    return 'inbox';
+  }
+  if (isPhone && (['search', 'settings', 'views'].includes(first) || path === '/projects')) {
+    return 'more';
+  }
+  return ['tasks', 'projects', 'views'].includes(first) ? 'board' : first;
+}
+
+/** The entries of the sidebar, and on the phone those of the bar at the bottom. */
+function Entries({
+  inbox: { data },
+  isPhone,
+  onSearch,
+}: {
+  inbox: Inbox;
+  isPhone: boolean;
+  onSearch: () => void;
+}): JSX.Element {
+  const [path] = useLocation();
+  const entry = entryOf(path, isPhone);
+  const waiting = data?.waiting ?? 0;
+  const problem = data?.has_problem === true && <ConnectionProblem />;
+  return (
+    <>
+      <NavLink href="/" isCurrent={entry === 'inbox'}>
+        Inbox
+        {waiting > 0 && (
+          <>
+            {' '}
+            <span className="count">{waiting}</span>
+          </>
+        )}
+      </NavLink>
+      <NavLink href="/board" isCurrent={entry === 'board'}>
+        Board
+      </NavLink>
+      <NavLink href="/plan" isCurrent={entry === 'plan'}>
+        Plan
+      </NavLink>
+      <NavLink href="/dump" isCurrent={entry === 'dump'}>
+        Dump
+      </NavLink>
+      <NavLink href="/time" isCurrent={entry === 'time'}>
+        Time
+      </NavLink>
+      {isPhone ? (
+        <NavLink href="/more" isCurrent={entry === 'more'}>
+          More{problem}
+        </NavLink>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="to-search"
+            aria-keyshortcuts="/"
+            aria-current={entry === 'search' ? 'page' : undefined}
+            onClick={onSearch}
+          >
+            Search
+          </button>
+          <NavLink href={settingsPath(problem !== false)} isCurrent={entry === 'settings'}>
+            Settings{problem}
+          </NavLink>
+        </>
+      )}
+    </>
   );
 }
 
@@ -251,7 +157,6 @@ function Lost(): JSX.Element {
     <div className="lost" role="status">
       {lostAt !== undefined && (
         <p>
-          <Icon name="warning" />
           <span>
             Docket does not answer.
             {lostAt > 0 && ` This is the state of ${formatClock(lostAt)}.`}
@@ -297,7 +202,7 @@ const isNotShared = (): boolean => new URLSearchParams(location.search).has('not
 
 export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path, navigate] = useLocation();
-  const { data } = useQuery(queries.home);
+  const inbox = useInbox();
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
   const [isSearching, setIsSearching] = useState(false);
@@ -337,108 +242,33 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       navigate('/dump', { replace: true });
     }
   }, [showShare, navigate]);
-  const hasProblem = data?.has_problem === true;
   return (
     <div className="shell">
       <Lost />
       <nav aria-label="Main">
-        <div className="brand">
-          <span className="logo">
-            <Icon name="check" />
-          </span>
-          Docket
+        {!isPhone && <div className="brand">docket</div>}
+        <Entries inbox={inbox} isPhone={isPhone} onSearch={search} />
+        {!isPhone && <Waiting inbox={inbox} hasCurrent />}
+        <div role="status">
+          {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
         </div>
         {!isPhone && (
           <div className="write">
-            <button type="button" aria-keyshortcuts="Alt+N" onClick={writeTask}>
-              <Icon name="add" />
+            <button type="button" className="button" aria-keyshortcuts="Alt+N" onClick={writeTask}>
               New task
-              <kbd aria-hidden="true">Alt N</kbd>
             </button>
             <button
               type="button"
+              className="button"
               aria-label="Add idea"
               aria-keyshortcuts="Alt+I"
-              title="Add idea (Alt I)"
               onClick={() => {
                 addIdea();
               }}
             >
-              <Icon name="dump" />
+              Idea
             </button>
           </div>
-        )}
-        <div role="status">
-          {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
-        </div>
-        <NavLink href="/" icon="inbox" isCurrent={path === '/' || path.startsWith('/waiting/')}>
-          Inbox
-          {data !== undefined && data.waiting > 0 && <span className="count">{data.waiting}</span>}
-        </NavLink>
-        <NavLink href="/board" icon="board">
-          Board
-        </NavLink>
-        {isPhone ? (
-          <>
-            <DialogButton label={<Icon name="add" />} name="Add" title="Add" className="add">
-              {(close) => (
-                <div className="choices">
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      close();
-                      writeTask();
-                    }}
-                  >
-                    <Icon name="board" />
-                    Task
-                  </button>
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      close();
-                      addIdea();
-                    }}
-                  >
-                    <Icon name="dump" />
-                    Idea
-                  </button>
-                </div>
-              )}
-            </DialogButton>
-            <DumpLink />
-            <DialogButton
-              label={
-                <>
-                  <Icon name="list" />
-                  More
-                  {hasProblem && <Problem />}
-                </>
-              }
-              title="More"
-              className="more"
-            >
-              {(close) => (
-                <div className="menu">
-                  <PlanLink onClick={close} />
-                  <LastLinks onClick={close} onSearch={search} />
-                  <Below hasProblem={hasProblem} onClick={close} />
-                  <button type="button" className="button" onClick={close}>
-                    Close
-                  </button>
-                </div>
-              )}
-            </DialogButton>
-          </>
-        ) : (
-          <>
-            <PlanLink />
-            <DumpLink />
-            <LastLinks onSearch={search} />
-            <Below hasProblem={hasProblem} />
-          </>
         )}
       </nav>
       <SearchDialog isOpen={isSearching} onChange={setIsSearching} />
@@ -476,6 +306,37 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         )}
       </Dialog>
       <main>
+        {isPhone && (
+          <div className="phone-head">
+            <div className="brand">docket</div>
+            <DialogButton label="Add" title="Add">
+              {(close) => (
+                <div className="choices">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      close();
+                      writeTask();
+                    }}
+                  >
+                    Task
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      close();
+                      addIdea();
+                    }}
+                  >
+                    Idea
+                  </button>
+                </div>
+              )}
+            </DialogButton>
+          </div>
+        )}
         {refused.length > 0 && (
           <div className="top" role="alert">
             <div className="wide danger">
@@ -495,7 +356,11 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           </div>
         )}
         <WriteTaskContext value={writeTask}>
-          <AddIdeaContext value={addIdea}>{children}</AddIdeaContext>
+          <AddIdeaContext value={addIdea}>
+            <SearchContext value={search}>
+              <InboxContext value={inbox}>{children}</InboxContext>
+            </SearchContext>
+          </AddIdeaContext>
         </WriteTaskContext>
       </main>
     </div>

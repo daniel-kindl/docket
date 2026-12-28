@@ -30,6 +30,7 @@ import { FilterForm } from '../filter-form.tsx';
 import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
 import { ActorIcon, DialogButton, Field, FormEnd, Pending } from '../parts.tsx';
+import { ProjectMenu } from '../project-menu.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from '../new-task.tsx';
 import '../board.css';
@@ -599,7 +600,6 @@ function BoardHead({
   isList: boolean;
 }): JSX.Element {
   const [path, navigate] = useLocation();
-  const { data } = useQuery(queries.projects);
   const title = project?.name ?? (isList ? 'List' : 'Board');
   const params = new URLSearchParams(filter);
   params.delete('descending');
@@ -620,26 +620,11 @@ function BoardHead({
             List
           </Link>
         </div>
-        {data !== undefined && (
-          <div className="chips" role="group" aria-label="Projects">
-            <Link
-              href={addressOf('/board', filter, isList)}
-              aria-current={project === null ? 'true' : undefined}
-            >
-              All
-            </Link>
-            {data.projects.map(({ key, name, color }) => (
-              <Link
-                key={key}
-                href={addressOf(`/projects/${key}/board`, filter, isList)}
-                aria-current={project?.key === key ? 'true' : undefined}
-              >
-                <span className="dot" data-color={color} />
-                {name}
-              </Link>
-            ))}
-          </div>
-        )}
+        <ProjectMenu
+          label={project?.name ?? 'All projects'}
+          project={project?.key}
+          addressOf={(to) => addressOf(to, filter, isList)}
+        />
         {project !== null && (
           <Link href={`/projects/${project.key}`} className="button">
             Project

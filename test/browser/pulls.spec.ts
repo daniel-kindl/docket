@@ -110,7 +110,7 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   await expect(page.getByRole('region', { name: id })).toBeVisible();
   github.set(SECOND, { state: 'MERGED' });
   await github.round(docket);
-  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByRole('listitem', { name: 'Completed' })).toContainText('Docket');
   await expect(page.getByRole('list', { name: 'Pull requests' })).toContainText('Merged');

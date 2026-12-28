@@ -396,8 +396,8 @@ test('R-044: the search on a phone, through More, without a sideways scroll', as
   }
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, docket);
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(input(page)).toBeFocused();
   await input(page).fill('needle');

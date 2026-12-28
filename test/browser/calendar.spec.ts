@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -256,8 +257,7 @@ test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async
   });
   const page = await context.newPage();
   await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('button', { name: 'More' }).tap();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).tap();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).tap();
   for (const [name, to] of [
     ['HARB-1', '2027-01-15'],
@@ -749,7 +749,7 @@ test('AC-034: the form saves a view as a calendar', async ({ page, docket, owner
   await due(owner, 'Open', '2027-01-06');
   await due(owner, 'Other', '2027-01-06', 'ANCH');
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('button', { name: 'New view' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
   const dialog = page.getByRole('dialog', { name: 'New view' });
   await dialog.getByLabel('Name').fill('Harbor days');
   await dialog.getByLabel('Layout').selectOption({ label: 'Calendar' });

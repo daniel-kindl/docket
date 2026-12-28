@@ -72,10 +72,8 @@ test('the quick form fits on a phone, in both themes', async ({ page }) => {
     await page.reload();
     const button = page.getByRole('button', { name: 'Add', exact: true });
     await expect(button).toBeInViewport({ ratio: 1 });
-    // On the phone, the bar has it under More.
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
     await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
-    await page.keyboard.press('Escape');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

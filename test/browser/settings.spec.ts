@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { FakeNtfy } from '../support/ntfy.ts';
+import { openPlaces, openProjects } from '../support/frame.ts';
 
 let ntfy: FakeNtfy;
 let docket: Docket;
@@ -35,21 +36,21 @@ async function checkPage(page: Page, name: string): Promise<void> {
 test('the first pages lead to a project, a task and a key', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
-  await page.getByRole('navigation').getByRole('button', { name: 'New project' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await dialog.getByLabel('Name').fill('Harbor');
   await dialog.getByLabel('Key').fill('HARB');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
-  await expect(
-    page.getByRole('navigation').getByRole('button', { name: 'New project' }),
-  ).toHaveCount(0);
+  const places = await openPlaces(page);
+  await expect(places.getByRole('link', { name: 'Harbor' })).toBeVisible();
+  await expect(places.getByRole('button', { name: 'New project' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Inbox' }).click();
   await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   await page.getByRole('dialog').getByLabel('Title').fill('Show tide times');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Connect an agent' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings`);
@@ -322,7 +323,7 @@ test('hidden pages leave the connections to the page that the owner sees', async
     await expect(next.getByRole('heading', { level: 1 })).toHaveText('Projects');
     pages.push(next);
   }
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await owner.project('Harbor', 'HARB');
   await show(page, false);
   await expect(page.getByRole('main').getByText('Harbor')).toBeVisible();

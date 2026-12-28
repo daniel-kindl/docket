@@ -1,26 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
-import type {
-  Activity,
-  Category,
-  Comment,
-  FieldChange,
-  LinkedTask,
-  Priority,
-  StatusName,
-  Step,
-  Task,
-} from '../../shared/schemas.ts';
+import type { Comment, LinkedTask, StatusName, Step, Task } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sendFile } from '../api.ts';
-import {
-  Ending,
-  QuestionPart,
-  TaskActions,
-  TaskHead,
-  WriteAnswer,
-  type MenuItem,
-} from '../decision.tsx';
+import { Ending, QuestionPart, TaskActions, TaskHead, type MenuItem } from '../decision.tsx';
 import { Checklist, EditTask, hasDraft, type EditStart } from '../edit.tsx';
 import {
   CATEGORY_NAMES,
@@ -28,8 +11,8 @@ import {
   formatMinutes,
   IDEA_STATE_NAMES,
   milestoneWhen,
-  PRIORITY_NAMES,
 } from '../format.ts';
+import { ActivityList } from '../activity.tsx';
 import { Icon } from '../icons.tsx';
 import {
   ActorIcon,
@@ -72,62 +55,6 @@ function Steps({ steps, status }: { steps: Step[]; status: StatusName }): JSX.El
         );
       })}
     </ol>
-  );
-}
-
-function shortValue(field: FieldChange['field'], value: string): string {
-  if (value === '') {
-    return 'None';
-  }
-  if (field === 'category') {
-    return CATEGORY_NAMES[value as Category];
-  }
-  if (field === 'priority') {
-    return PRIORITY_NAMES[value as Priority];
-  }
-  return field === 'due' ? formatDay(value) : value;
-}
-
-/** Both values of a field. The long texts open with a click. */
-function Change({ change }: { change: FieldChange }): JSX.Element {
-  const { field } = change;
-  if (!['title', 'description', 'checklist', 'links', 'pull_requests'].includes(field)) {
-    return (
-      <div className="muted">
-        {shortValue(field, change.old)} → {shortValue(field, change.new)}
-      </div>
-    );
-  }
-  return (
-    <details>
-      <summary>Show the change</summary>
-      <dl className="values">
-        <dt>Before</dt>
-        <dd>{change.old === '' ? 'None' : change.old}</dd>
-        <dt>After</dt>
-        <dd>{change.new === '' ? 'None' : change.new}</dd>
-      </dl>
-    </details>
-  );
-}
-
-function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
-  return (
-    <ul className="activity" aria-label="Activity">
-      {entries.map(({ number, by, at, text, details, change }) => (
-        <li key={number}>
-          <span className="entry">
-            <ActorLabel actor={by} />
-            <span className="what">{text}</span>
-            <span className="muted">
-              <Time at={at} />
-            </span>
-          </span>
-          {change !== null && <Change change={change} />}
-          {details.length > 0 && <div className="detail muted">{details.join('\n')}</div>}
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -292,11 +219,7 @@ function Facts({ task }: { task: Task }): JSX.Element {
     <dl>
       <Fact name="Status">{task.status.name}</Fact>
       <Fact name="Priority">
-        {task.priority === 'normal' ? (
-          PRIORITY_NAMES.normal
-        ) : (
-          <PriorityMark priority={task.priority} />
-        )}
+        <PriorityMark priority={task.priority} />
       </Fact>
       {task.due !== null && <Fact name="Due">{formatDay(task.due)}</Fact>}
       {milestone !== null && (
@@ -311,6 +234,11 @@ function Facts({ task }: { task: Task }): JSX.Element {
             {milestoneWhen(milestone)}
             {milestone.state === 'reached' && ' Reached'}
           </span>
+        </Fact>
+      )}
+      {task.handover !== null && task.handover.revision !== null && (
+        <Fact name="Revision">
+          <code>{task.handover.revision}</code>
         </Fact>
       )}
       {holder !== null && (
@@ -430,7 +358,6 @@ function TaskSheet({
   editRef: Ref<HTMLButtonElement>;
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
-  const [answer, setAnswer] = useState<string>();
   const timer = useTimer(task);
   const { question, holder } = task;
   const note = holder === null ? undefined : task.notes[0];
@@ -487,7 +414,7 @@ function TaskSheet({
           )}
         </TaskHead>
         <Ending task={task} />
-        {question !== null && <QuestionPart question={question} onAnswer={setAnswer} />}
+        {question !== null && <QuestionPart task={task.id} question={question} />}
         {task.handover !== null && (
           <section className="stack">
             <h2>Hand-over</h2>
@@ -528,9 +455,6 @@ function TaskSheet({
         </section>
       </div>
       <div className="bar">
-        {question !== null && (
-          <WriteAnswer task={task.id} question={question} answer={answer} onChange={setAnswer} />
-        )}
         <TaskActions task={task} items={items}>
           <button
             ref={editRef}

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -98,7 +99,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(page.getByRole('list', { name: 'Keys' })).toContainText('Claude');
   await expect(page.getByRole('region', { name: 'New key' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   await page.getByRole('dialog').getByLabel('Name').fill('Harbor');
   await page.getByRole('dialog').getByLabel('Key').fill('HARB');
@@ -139,7 +140,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(task).toContainText('Second pair of eyes');
   await expect(task).toContainText('Approved');
   await task.getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
 
   await docket.restart();
   await page.goto(`${docket.origin}/tasks/HARB-1`);
@@ -326,7 +327,7 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   await page.route('**/api/events', () => undefined);
   await login(page, docket);
   await page.context().clearCookies();
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await expect(page.getByLabel('Password')).toBeVisible();
 });
 
@@ -418,5 +419,5 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
   await complete.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
 });

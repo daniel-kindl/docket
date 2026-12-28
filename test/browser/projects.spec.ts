@@ -320,7 +320,7 @@ test('a card shows what waits, who works and the next milestone', async ({ page 
     await tabs.getByRole('link', { name }).click();
     await expect(page).toHaveURL(docket.origin + address);
     await expect(tabs.locator('[aria-current]')).toHaveText(name);
-    await expect(sidebar.locator('[aria-current]')).toHaveText(/Harbor/);
+    await expect(sidebar.locator('[aria-current]')).toHaveText('Board');
   }
 });
 

@@ -115,7 +115,7 @@ export function CardMarks({ card }: { card: BoardCard }): JSX.Element | null {
   return isPlain && status === null && !waiting && !needs_you && !blocked ? null : (
     <span className="meta card-marks">
       <StateMarks card={card} />
-      <PriorityMark priority={priority ?? 'normal'} />
+      {priority !== null && priority !== 'normal' && <PriorityMark priority={priority} />}
       {due !== null && <span>Due {formatDay(due)}</span>}
       {checked !== null && (
         <span>

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { approve, finish, requestChanges, submit } from '../support/steps.ts';
+import { openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -88,13 +89,14 @@ test('AC-040 in part: the owner decides everything on the home page', async ({
   await expect(dialog).toHaveCount(0);
 
   await page.getByRole('region', { name: good }).getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Nothing waits for you')).toBeVisible();
 
   await page
     .getByRole('list', { name: 'Cancelled by agents' })
-    .getByRole('button', { name: `Cancelled ${gone}` })
+    .getByRole('link', { name: 'Cancelled by an agent' })
     .click();
   const cancelled = page.getByRole('region', { name: gone });
+  await expect(cancelled.getByRole('heading', { name: 'Cancelled by an agent' })).toBeVisible();
   await expect(cancelled).toContainText('Nobody needs it');
   await cancelled.getByRole('button', { name: 'Reopen' }).click();
   await expect(page.getByRole('list', { name: 'Cancelled by agents' })).toHaveCount(0);
@@ -171,7 +173,7 @@ test('AC-042: two open pages follow a change and a restart', async ({
   const pages = await Promise.all(contexts.map(async (context) => context.newPage()));
   const [home, project] = pages as [Page, Page];
   await Promise.all(pages.map(async (page) => login(page, docket)));
-  await project.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(project);
   await project
     .getByRole('main')
     .getByRole('link', { name: /Harbor/ })
@@ -193,7 +195,7 @@ test('AC-042: two open pages follow a change and a restart', async ({
   await docket.restart();
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'Vector' });
   await Promise.all([
-    expect(home.getByText('Inbox is clear')).toBeVisible({ timeout: 10_000 }),
+    expect(home.getByText('Nothing waits for you')).toBeVisible({ timeout: 10_000 }),
     expect(project.locator('main [data-task]').filter({ hasText: 'Pick a map' })).not.toContainText(
       'Needs you',
       {
@@ -218,7 +220,7 @@ test('AC-042: a change during the first load of a page is not lost', async ({
 }) => {
   const id = await owner.task('HARB', 'Changed at once');
   await login(page, docket);
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await page
     .getByRole('main')
     .getByRole('link', { name: /Harbor/ })
@@ -268,7 +270,7 @@ test('a new question does not take away what the owner writes', async ({
 
 test('a page returns to the login when its session ends', async ({ page, docket, owner }) => {
   await login(page, docket);
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await openProjects(page);
   await expect(page.getByRole('main').getByRole('link', { name: /Harbor/ })).toBeVisible();
   docket.command(['set-password'], `${PASSWORD}\n`);
   await expect(page.getByLabel('Password')).toBeVisible({ timeout: 15_000 });

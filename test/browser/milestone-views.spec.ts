@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -98,7 +99,7 @@ test('AC-034: the owner filters a view by milestone, also after its delete', asy
   await add('HARB', 'Bravo', dock);
   await add('HARB', 'Charlie');
   await open(page, '/');
-  await page.getByRole('navigation').getByRole('button', { name: 'New view' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
   const dialog = dialogOf(page, 'New view');
   await dialog.getByLabel('Name').fill('Pier and none');
   await dialog.getByLabel('Layout').selectOption({ label: 'List' });
