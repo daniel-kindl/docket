@@ -32,7 +32,8 @@ jobs:
       - run: npm run check
       - run: npm run container
       - name: Publish the image
-        if: github.ref_type == 'tag'
+        # A run by hand can name a tag too.
+        if: github.event_name == 'push'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
