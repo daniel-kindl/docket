@@ -60,7 +60,9 @@ export function BoardList({
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const { isFolded, toggle } = useFolding();
-  const cards = inOrder(columns).flatMap((column) => (isFolded(column) ? [] : column.cards));
+  const shown = inOrder(columns).flatMap((column) => (isFolded(column) ? [] : column.cards));
+  // By label, a task is in the column of each of its labels.
+  const cards = [...new Map(shown.map((card) => [card.id, card])).values()];
   const { announced, picking, bar } = useSelection(
     cards.map(({ id }) => id),
     {

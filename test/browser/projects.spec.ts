@@ -130,7 +130,7 @@ test('AC-040 in part: the next task stays open when the answer about the last on
   await claude.use('cancel_task', { task: first, reason: 'No color' });
   await claude.use('cancel_task', { task: second, reason: 'Enough rope' });
   const list = page.getByRole('list', { name: 'Cancelled by agents' });
-  await list.getByRole('button', { name: 'Pick a color' }).click();
+  await list.getByRole('link', { name: 'Pick a color' }).click();
 
   // The home page has its new content before the sidebar has.
   const late = Promise.withResolvers<undefined>();
@@ -142,7 +142,7 @@ test('AC-040 in part: the next task stays open when the answer about the last on
   });
   await page.getByRole('region', { name: first }).getByRole('button', { name: 'Reopen' }).click();
   await expect(list).not.toContainText('Pick a color');
-  await list.getByRole('button', { name: 'Order rope' }).click();
+  await list.getByRole('link', { name: 'Order rope' }).click();
   await expect(page).toHaveURL(new RegExp(`/waiting/${second}$`));
   late.resolve(undefined);
   await expect.poll(() => answered).toBeGreaterThan(0);
@@ -177,7 +177,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   const open = async (list: string, title: string): Promise<void> => {
     await page
       .getByRole('list', { name: list, exact: true })
-      .getByRole('button', { name: title })
+      .getByRole('link', { name: title })
       .click();
   };
   await open('Questions', 'Pick a color');
@@ -204,7 +204,9 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   await section(cancelled).getByRole('button', { name: 'Reopen' }).click();
   await expect(page.getByRole('list', { name: 'Cancelled by agents' })).toHaveCount(0);
 
-  await expect(page.getByRole('list', { name: 'Reopened by agents' })).toContainText(reopened.id);
+  await expect(page.getByRole('list', { name: 'Reopened by agents' })).toContainText(
+    'Draw the map',
+  );
   await open('Completed by agents', 'List the boats');
   await expect(section(byAgent.id)).toContainText(/Completed by.*Claude/);
   await expect(page).toHaveURL(new RegExp(`/waiting/${byAgent.id}$`));

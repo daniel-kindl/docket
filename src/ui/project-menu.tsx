@@ -99,18 +99,14 @@ export function ProjectMenu({
                       key={other.key}
                       href={addressOf(`/projects/${other.key}/board`)}
                       aria-current={other.key === project ? 'true' : undefined}
-                      aria-label={other.name}
-                      aria-describedby={`open-${other.key}`}
                       onClick={() => {
                         setIsOpen(false);
                       }}
                     >
-                      <span>{other.name}</span>
-                      <span className="muted" aria-hidden="true">
+                      <span>{other.name}</span>{' '}
+                      <span className="muted">
                         {other.open_tasks}
-                      </span>
-                      <span id={`open-${other.key}`} hidden>
-                        {other.open_tasks} open
+                        <span className="hidden-text"> open</span>
                       </span>
                     </Link>
                   ))}

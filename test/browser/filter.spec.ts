@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -56,7 +57,7 @@ const button = (page: Page): Locator => main(page).getByRole('button', { name: /
 const dialog = (page: Page): Locator => page.getByRole('dialog', { name: 'Filter' });
 const choice = (page: Page, group: string, name: string): Locator =>
   dialog(page).getByRole('group', { name: group }).getByLabel(name, { exact: true });
-const cards = (page: Page): Locator => main(page).getByRole('listitem');
+const cards = (page: Page): Locator => main(page).locator('.card, tr[data-task]');
 
 test('the owner filters the board, and the address keeps it', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Count the berths', '', { priority: 'low' });
@@ -80,7 +81,7 @@ test('the owner filters the board, and the address keeps it', async ({ page, doc
   // The list and the board of a project have the same filter.
   await main(page).getByRole('link', { name: 'List' }).click();
   await expect(cards(page)).toHaveCount(3);
-  await main(page).getByRole('link', { name: 'Harbor' }).click();
+  await (await openPlaces(page)).getByRole('link', { name: 'Harbor' }).click();
   await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/]);
   await main(page).getByRole('link', { name: 'Clear' }).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board?layout=list`);
@@ -262,13 +263,11 @@ test('an address that the owner wrote opens in the dialog and is saved', async (
   });
 });
 
-test('a task with two labels is one selected task in the list', async ({ page, docket, owner }) => {
+test('a task with two labels is one row in the list', async ({ page, docket, owner }) => {
   await owner.send('PATCH', '/api/tasks/HARB-1', { changes: { labels: ['map', 'night'] } });
   await open(page, docket, '/board?layout=list&group=label&priorities=urgent');
-  const boxes = main(page).getByRole('checkbox', { name: 'Select HARB-1' });
-  await expect(boxes).toHaveCount(2);
-  await boxes.first().check();
-  await expect(boxes.last()).toBeChecked();
+  await expect(cards(page)).toHaveCount(1);
+  await main(page).getByRole('checkbox', { name: 'Select HARB-1' }).check();
   const bar = main(page).getByRole('group', { name: 'Selection' });
   await expect(bar).toContainText('1 selected');
   await bar.getByRole('button', { name: 'Priority' }).click();

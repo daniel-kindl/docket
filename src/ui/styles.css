@@ -1526,7 +1526,7 @@ mark {
 
 .task-parts {
   display: grid;
-  grid-template-columns: minmax(0, 640px) minmax(0, 270px);
+  grid-template-columns: minmax(0, 640px) minmax(0, 300px);
   gap: 64px;
   align-items: start;
   margin-top: 28px;
@@ -1585,6 +1585,10 @@ mark {
 .linked {
   display: grid;
   gap: 4px;
+}
+
+.task-status {
+  color: var(--ink);
 }
 
 .meta a {

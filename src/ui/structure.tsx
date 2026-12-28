@@ -153,7 +153,7 @@ export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.E
         </span>
       )}
       {actions.includes('restore') && <ArchiveButton path={path} archive={false} name={name} />}
-      <MoreActions name={`Actions of ${name}`} items={items} />
+      <MoreActions name={`More actions of ${name}`} items={items} />
     </>
   );
 }

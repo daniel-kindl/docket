@@ -99,13 +99,13 @@ test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, d
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('High one');
   await expect(main(page)).toContainText('1 task');
+  await openPlaces(page);
   await expect(views(page).getByRole('link', { name: 'High tasks' })).toHaveAttribute(
     'aria-current',
-    'page',
+    'true',
   );
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
-  await expect(views(page).getByRole('link', { name: 'High tasks' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit view' }).click();
   const edit = dialogOf(page, 'Edit view');

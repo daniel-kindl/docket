@@ -60,7 +60,7 @@ export function FoldButton({
       type="button"
       className="fold"
       data-fold={column}
-      aria-label={`${isFolded ? 'Unfold' : 'Fold'} ${name}`}
+      aria-label={`${isFolded ? 'Unfold' : 'Fold'} ${name} ${total}`}
       aria-expanded={!isFolded}
       onClick={onFold}
     >
