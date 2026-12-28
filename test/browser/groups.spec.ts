@@ -156,6 +156,8 @@ test('a grouped list names each group above its tasks', async ({ page, docket, o
   const rows = main.locator('[data-task]');
   await expect(main.getByRole('rowheader')).toHaveText(['High 51']);
   await expect(rows).toHaveCount(50);
+  // Each priority has its color here too.
+  await expect(rows.first().locator('.priority.high')).toHaveText('High');
   await main.getByRole('button', { name: 'Show more' }).click();
   await expect(main.getByRole('rowheader')).toHaveText(['High 51', 'Low 1']);
   await expect(rows.last()).toContainText('Later');

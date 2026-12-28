@@ -3,9 +3,9 @@
 import { useRef, type JSX, type MouseEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { ListGroup, TaskRow, ViewSort } from '../shared/schemas.ts';
-import { formatDay, PRIORITY_NAMES } from './format.ts';
+import { formatDay } from './format.ts';
 import { useIsPhone } from './nav.tsx';
-import { ActorIcon, TaskMarks, TaskRowContent } from './parts.tsx';
+import { ActorIcon, PriorityMark, TaskMarks, TaskRowContent } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
@@ -191,7 +191,9 @@ function Table({
                 </Link>{' '}
                 <TaskMarks task={{ ...task, priority: 'normal', due: null }} />
               </td>
-              <td className="short">{PRIORITY_NAMES[task.priority]}</td>
+              <td className="short">
+                <PriorityMark priority={task.priority} />
+              </td>
               <td className="short">{task.due !== null && formatDay(task.due)}</td>
               <td className="muted goal">{task.milestone?.name}</td>
               <td className="muted">{task.status.name}</td>
