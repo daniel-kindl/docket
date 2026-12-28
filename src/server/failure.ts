@@ -1,6 +1,6 @@
 // An error that nobody expected, or a full disk: what the log and the caller learn about it.
 
-export const isDiskFull = (error: unknown): boolean =>
+export const isDiskFull = (error: unknown): error is Error =>
   error instanceof Error &&
   'code' in error &&
   // Of the database, and of a file.
