@@ -524,7 +524,6 @@ describe('AC-034 in part: the filter', () => {
       'filter=%7Bnot-json',
       'filter=%5B1%5D',
       'limit=0',
-      'limit=1001',
       'limit=many',
       'query=',
     ]) {
@@ -532,7 +531,7 @@ describe('AC-034 in part: the filter', () => {
       expect(answer.status, path).toBe(400);
       expect(answer.text).toContain('invalid_input');
     }
-    expect((await owner.get('/api/find?limit=1000')).status).toBe(200);
+    expect((await owner.get('/api/find?limit=100000')).status).toBe(200);
   });
 });
 

@@ -20,7 +20,7 @@ import { Refusal } from './errors.ts';
 /** A longer pause between two activities is not work. */
 const LONGEST_PAUSE = 2 * 60 * 60 * 1000;
 const MINUTE = 60_000;
-/** The most days, weeks or months that a chart shows, so that each bar has room. */
+/** The most bars that a chart shows, so that each one has room. */
 const MOST_BARS = 31;
 
 interface StoredEntry {
@@ -388,11 +388,17 @@ export class TimeLog {
           : length <= MOST_BARS * 31
             ? 'month'
             : 'year';
+    const yearOf = (day: string): number => Number(day.slice(0, 4));
+    const years = Math.ceil((yearOf(period.to) - yearOf(period.from) + 1) / MOST_BARS);
     const endOf = {
       day: (day: string) => day,
       week: (day: string) => this.days.weekAround(day).to,
       month: (day: string) => this.days.monthOf(day, 0).to,
-      year: (day: string) => `${day.slice(0, 4)}-12-31`,
+      // In a very long period, a bar has some years.
+      year: (day: string) =>
+        yearOf(day) + years > yearOf(period.to)
+          ? period.to
+          : `${String(yearOf(day) + years - 1).padStart(4, '0')}-12-31`,
     }[bar];
     const parts: Period[] = [];
     for (let from = period.from; from <= period.to;) {

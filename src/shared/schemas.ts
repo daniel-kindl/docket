@@ -982,7 +982,8 @@ const fromJson = (value: unknown): unknown => {
 /** Whether a text is the ID of a task, in capital or small letters. */
 export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpperCase()).success;
 
-const pageLimit = z.preprocess(fromForm, z.int().positive().max(1_000).default(50));
+/** Without a most, so that "Show more" reaches the last entry of each list. */
+const pageLimit = z.preprocess(fromForm, z.int().positive().default(50));
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -1516,7 +1517,7 @@ export interface TimePage extends TimeReport {
   month: Period;
   previous: Period;
   next: Period;
-  /** What each bar is, so that a long period has only some. */
+  /** What each bar is, so that a long period has only some. One of more than 31 years has bars of some years. */
   bar: 'day' | 'week' | 'month' | 'year';
   bars: TimeBar[];
 }

@@ -5,7 +5,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { TaskRow, ViewSort } from '../shared/schemas.ts';
 import { formatDay, PRIORITY_NAMES } from './format.ts';
 import { useIsPhone } from './nav.tsx';
-import { ActorIcon, FIRST_TASKS, MOST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
+import { ActorIcon, FIRST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
@@ -284,7 +284,7 @@ export function ListView({
           ) : (
             <Table tasks={tasks} sort={sort} all={all} {...picking} />
           )}
-          {total > tasks.length && limit < MOST_TASKS && (
+          {total > tasks.length && (
             <div className="total">
               <button
                 type="button"

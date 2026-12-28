@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
 import { Link, useSearch } from 'wouter';
 import type { ProjectPage as ProjectData } from '../../shared/schemas.ts';
-import { ApiError, leave, queries, send, sortIn } from '../api.ts';
+import { ApiError, leave, queries, saveProject, sortIn } from '../api.ts';
 import '../head.css';
 import { Icon } from '../icons.tsx';
 import { ProjectMilestones } from '../milestones.tsx';
@@ -99,8 +99,7 @@ function Tasks({ project }: { project: ProjectData }): JSX.Element {
 
 function AgentsComplete({ project }: { project: ProjectData }): JSX.Element {
   const { mutate, isPending, variables, error } = useMutation({
-    mutationFn: async (allowed: boolean) =>
-      send('PATCH', `/api/projects/${project.key}`, { agents_complete: allowed }),
+    mutationFn: async (allowed: boolean) => saveProject(project.key, { agents_complete: allowed }),
   });
   return (
     <>
@@ -143,7 +142,7 @@ function ProjectForm({ project }: { project: ProjectData }): JSX.Element {
       ),
     );
   const { mutate, isPending, isSuccess, error, reset } = useMutation({
-    mutationFn: async (changes: Edits) => send('PATCH', `/api/projects/${key}`, changes),
+    mutationFn: async (changes: Edits) => saveProject(key, changes),
     // What the owner wrote since then stays.
     onSuccess: (_, saved) => {
       setSent({});
