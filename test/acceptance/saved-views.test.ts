@@ -473,7 +473,10 @@ describe('the columns of a board view', () => {
       'cancelled',
     ]);
     const workspaceOne = await save({ scope: { workspaces: [1] }, layout: 'board' });
-    expect((await page(workspaceOne)).columns?.[0]?.column).toBe('backlog');
+    expect((await page(workspaceOne)).columns?.map(({ column }) => column).slice(0, 2)).toEqual([
+      'waiting',
+      'backlog',
+    ]);
     expect(cards((await page(workspaceOne)).columns)).toEqual([id]);
     const limited = await save({
       scope: { projects: ['HARB'] },
