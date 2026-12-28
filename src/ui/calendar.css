@@ -306,8 +306,11 @@
   .movable .cal-name {
     pointer-events: none;
   }
+}
 
-  .cal-entry:has(> .move) .cal-kind {
-    padding-right: 52px;
+/* A finger always sees "Move". A day is narrow, so the button has its own line. */
+@media (pointer: coarse) and (min-width: 801px) {
+  .cal-entry:has(> .move) {
+    padding-bottom: 28px;
   }
 }
