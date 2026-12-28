@@ -32,7 +32,22 @@ export class ApiError extends Error {
   }
 }
 
+/** A server that hangs. The page waited long enough, so it does not try twice more before it says so. */
+export class LateError extends ApiError {
+  constructor() {
+    super(0, 'Docket does not answer.');
+  }
+}
+
+/** A read without an answer after this time has none. A save can take longer, such as a large file. */
+export const LATE = 15_000;
+/** The rest of an answer that has begun can take this long. */
+const LATE_END = 60_000;
+
 export async function send(method: string, path: string, body?: unknown): Promise<unknown> {
+  if (method === 'GET') {
+    return read(path);
+  }
   return call(path, {
     method,
     ...(body === undefined
@@ -61,15 +76,38 @@ export async function sendFile(path: string, file: File, request?: string): Prom
 /** A proxy answers so for a server behind it. Docket has only one error of its own there. */
 const GATEWAY = [502, 503, 504];
 
-async function call(path: string, request: RequestInit): Promise<unknown> {
+async function read(path: string): Promise<unknown> {
+  const limit = new AbortController();
+  const stop = (): void => {
+    limit.abort();
+  };
+  let timer = window.setTimeout(stop, LATE);
+  try {
+    return await call(path, { signal: limit.signal }, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(stop, LATE_END);
+    });
+  } catch (error) {
+    throw limit.signal.aborted ? new LateError() : error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function call(path: string, request: RequestInit, onStart?: () => void): Promise<unknown> {
   const response = await fetch(path, request).catch(() => {
     throw new ApiError(0, 'Docket does not answer.');
   });
+  onStart?.();
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
       error?: { code?: unknown; message?: unknown; current?: CurrentText | CurrentIdea };
     };
+    // A proxy can have a limit of its own. Docket got nothing then, but it runs.
+    if (response.status === 413 && typeof error?.code !== 'string') {
+      throw new ApiError(413, 'The request is too large.');
+    }
     // Each other error comes from a proxy before a Docket that does not run.
     const isGateway = GATEWAY.includes(response.status) && error?.code !== 'github_unavailable';
     throw typeof error?.code === 'string' && typeof error.message === 'string' && !isGateway
@@ -184,7 +222,11 @@ export const client: QueryClient = new QueryClient({
     queries: {
       networkMode: 'always',
       // Only a server that does not answer is worth another try.
-      retry: (count, error) => count < 2 && error instanceof ApiError && error.status === 0,
+      retry: (count, error) =>
+        count < 2 &&
+        error instanceof ApiError &&
+        error.status === 0 &&
+        !(error instanceof LateError),
     },
   },
 });

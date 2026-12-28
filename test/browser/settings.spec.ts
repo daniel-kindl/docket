@@ -107,6 +107,14 @@ test('the connections show their state, and a test message goes to ntfy', async 
   await page.goto(docket.origin);
   await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
+  const desk = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: 'More A connection has a problem' }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('link', { name: 'Settings A connection has a problem' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(desk ?? { width: 1280, height: 800 });
   await button.click();
   await expect(state).toHaveText('On');
   await expect(page.getByText('A connection has a problem')).toHaveCount(0);
@@ -205,6 +213,33 @@ test('a page that opens first without a network comes when it is back', async ({
     timeout: 15_000,
   });
   await expect(page.locator('.settings')).toHaveCSS('max-width', '640px');
+});
+
+test('a code file that is lost once is loaded again', async ({ page }) => {
+  await login(page);
+  let losses = 0;
+  await page.route('**/assets/settings-*', async (route) => {
+    losses++;
+    await (losses === 1 ? route.abort() : route.continue());
+  });
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  expect(losses).toBe(2);
+});
+
+test('a server that hangs does not answer', async ({ page }) => {
+  await login(page);
+  const banner = page.getByText(/^Docket does not answer\./).first();
+  await page.getByRole('link', { name: 'Time', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Time', exact: true })).toBeVisible();
+  docket.hang();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(banner).toBeVisible({ timeout: 20_000 });
+  docket.wake();
+  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText(/^Docket does not answer\./)).toHaveCount(0);
 });
 
 test('a page of an older version says so', async ({ page }) => {

@@ -7,7 +7,6 @@ import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
-import { SearchPage } from './pages/search.tsx';
 import { TaskPage } from './pages/task.tsx';
 import './styles.css';
 
@@ -25,6 +24,7 @@ const ProjectsPage = chunk(
   'projects',
   async () => (await import('./pages/projects.tsx')).ProjectsPage,
 );
+const SearchPage = chunk('search', async () => (await import('./pages/search.tsx')).SearchPage);
 const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,

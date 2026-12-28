@@ -42,6 +42,10 @@ async function status(owner: Owner): Promise<Backup | null> {
   return ((await owner.get('/api/home')).json() as { backup: Backup | null }).backup;
 }
 
+async function hasProblem(owner: Owner): Promise<unknown> {
+  return ((await owner.get('/api/home')).json() as { has_problem: unknown }).has_problem;
+}
+
 async function copyAt(owner: Owner, at: string, timeout = 10_000): Promise<void> {
   await expect.poll(async () => status(owner), { timeout }).toEqual({ at, failed: false });
 }
@@ -205,8 +209,10 @@ it('AC-061: a failure keeps the old copy, is visible, and is tried again', async
   // It does not try the whole time.
   await new Promise((resolve) => setTimeout(resolve, 2_500));
   expect((await status(owner))?.failed).toBe(true);
+  expect(await hasProblem(owner)).toBe(true);
   docket.advance(60);
   await copyAt(owner, '2027-01-05T03:00:00.000Z');
+  expect(await hasProblem(owner)).toBe(false);
   onlyCopy();
 });
 

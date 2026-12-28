@@ -622,10 +622,7 @@ test('a refused file does not unlock the share of a file with a lost answer', as
     ],
   });
   await page.route('**/api/ideas/files?name=large.png*', async (route) => {
-    await route.fulfill({
-      status: 413,
-      json: { error: { code: 'too_large', message: 'The file is too large.' } },
-    });
+    await route.fulfill({ status: 413, json: { error: { message: 'The file is too large.' } } });
   });
   await page.route('**/api/ideas/files?name=screen.png*', async (route) => {
     await route.fetch();
