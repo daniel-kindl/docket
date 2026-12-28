@@ -472,6 +472,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('the lists of a description keep their numbers', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
   const text = '1. Read the **rules** first\n2. Then start';
   await owner.send('PATCH', '/api/projects/HARB', { description: text });
   await owner.post('/api/projects/HARB/milestones', {
