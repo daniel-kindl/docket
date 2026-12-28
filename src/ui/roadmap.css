@@ -281,7 +281,7 @@
     /* As high as a finger needs, over the facts below it. */
     min-height: 44px;
     margin-bottom: -14px;
-    padding: 10px 0 14px;
+    padding: 10px 52px 14px 0;
   }
 
   .goal-facts {
@@ -290,9 +290,13 @@
   }
 }
 
-/* As on the board: Android opens its menu for a link that is held, and then there is no drag. The
-   card opens the milestone on a tap. */
+/* A finger always sees "Move", so nothing is below it. And as on the board: Android opens its menu
+   for a link that is held, and then there is no drag. The card opens the milestone on a tap. */
 @media (pointer: coarse) {
+  .goal-card > :is(.goal-name, .goal-facts) {
+    padding-right: 52px;
+  }
+
   .movable > .goal-name {
     pointer-events: none;
   }
