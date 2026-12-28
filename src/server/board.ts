@@ -6,6 +6,7 @@ import {
   type BoardColumn,
   type BoardMove,
   type Category,
+  type ListGroup,
   type Priority,
   type ViewGroup,
   type ViewScope,
@@ -23,9 +24,6 @@ export interface Place {
   name: string;
   category: Category;
 }
-
-/** Completed and Cancelled tasks stay for ever, so their columns show only the newest ones. */
-const FINISHED_CARDS = 100;
 
 /** Only a hand-over leads to Done (SPEC.md, Table 2). Inside Done, only the status changes. */
 export function entersDone(from: Category, to: Category): boolean {
@@ -108,6 +106,14 @@ export interface Cards {
   order?: string | null;
 }
 
+/** Completed and Cancelled tasks stay for ever, so each column has the newest ones first. */
+const FINISHED_CARDS = 100;
+
+export interface BoardCards extends Cards {
+  /** How many finished cards each column has besides the first ones. */
+  more: number;
+}
+
 /** What a card shows, for the tasks that a query joins with `tasks`. */
 const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
   questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
@@ -127,7 +133,11 @@ const CARD_JOINS = `
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
 /** One query for all cards. `by` says what a column is, besides the one of the waiting tasks. */
-function readRows(db: Db, by: 'category' | 'status', { where, values, order }: Cards): Row[] {
+function readRows(
+  db: Db,
+  by: 'category' | 'status',
+  { where, values, order, more }: BoardCards,
+): Row[] {
   return db
     .prepare<(string | number)[], Row>(
       `WITH ranked AS (
@@ -143,10 +153,10 @@ function readRows(db: Db, by: 'category' | 'status', { where, values, order }: C
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
        ${CARD_JOINS}
-       WHERE place <= ${FINISHED_CARDS} OR category NOT IN ('completed', 'cancelled')
+       WHERE place <= ? OR category NOT IN ('completed', 'cancelled')
        ORDER BY place`,
     )
-    .all(...values);
+    .all(...values, FINISHED_CARDS + more);
 }
 
 function toCard(
@@ -193,7 +203,7 @@ export function readColumns(
   now: string,
   places: Place[],
   by: 'category' | 'status',
-  cards: Cards,
+  cards: BoardCards,
 ): BoardColumn[] {
   const isDone = ({ category }: Place): boolean => category === 'done';
   const open = places.filter((place) => !isDone(place));
@@ -382,6 +392,44 @@ function statusNames(db: Db, numbers: number[]): Map<number, string> {
   );
 }
 
+/** The tasks in the order of the sort of the view, else as `find` lists them. */
+function readMembers(db: Db, { where, values, order }: Cards): Member[] {
+  return db
+    .prepare<(string | number)[], Member>(
+      `SELECT tasks.id, tasks.row, category, priority, project, labels, milestone FROM tasks
+       WHERE ${where} ORDER BY ${listOrder(order ?? null)}`,
+    )
+    .all(...values);
+}
+
+/**
+ * The tasks of a grouped list, group after group in the order of the columns of the board. A task
+ * is there once, so one with several labels is in the first of their groups.
+ */
+export function readGroupedList(
+  db: Db,
+  by: ViewGroup,
+  scope: ViewScope,
+  cards: Cards,
+): { ids: string[]; groups: ListGroup[] } {
+  const tasks = readMembers(db, cards);
+  const groups = groupsOf(db, by, scope, tasks).map(({ column, name }) => ({
+    key: fold(column),
+    name,
+    ids: [] as string[],
+  }));
+  const places = new Map(groups.map(({ key }, place) => [key, place]));
+  for (const task of tasks) {
+    const own = keysOf(by, task).flatMap((key) => places.get(fold(key)) ?? []);
+    groups[Math.min(...own)]?.ids.push(task.id);
+  }
+  const filled = groups.filter(({ ids }) => ids.length > 0);
+  return {
+    ids: filled.flatMap(({ ids }) => ids),
+    groups: filled.map(({ name, ids }) => ({ name, total: ids.length })),
+  };
+}
+
 /**
  * The columns of a grouped board. A column has its tasks in the order of the sort of the view,
  * else as `find` lists them.
@@ -391,14 +439,9 @@ export function readGroups(
   now: string,
   by: ViewGroup,
   scope: ViewScope,
-  { where, values, order }: Cards,
+  cards: BoardCards,
 ): BoardColumn[] {
-  const tasks = db
-    .prepare<(string | number)[], Member>(
-      `SELECT tasks.id, tasks.row, category, priority, project, labels, milestone FROM tasks
-       WHERE ${where} ORDER BY ${listOrder(order ?? null)}`,
-    )
-    .all(...values);
+  const tasks = readMembers(db, cards);
   const groups = groupsOf(db, by, scope, tasks);
   const targets = groups.map(({ column, project }) => ({
     key: fold(column),
@@ -421,7 +464,7 @@ export function readGroups(
       column.total += 1;
       if (isCapped(task.category)) {
         column.finished += 1;
-        if (column.finished > FINISHED_CARDS) {
+        if (column.finished > FINISHED_CARDS + cards.more) {
           continue;
         }
       }

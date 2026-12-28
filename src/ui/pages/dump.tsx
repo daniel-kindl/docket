@@ -13,6 +13,7 @@ import { AddIdeaContext } from '../idea-form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, Pending, PlainText } from '../parts.tsx';
 import { MakeTask, OpenIdea } from './idea.tsx';
+import { useMore } from '../more.ts';
 import { focusInPlace } from '../place.ts';
 
 /** How many ideas the list shows at first, and adds on request. */
@@ -65,12 +66,12 @@ function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
 function List({
   state,
   limit,
-  onLimit,
+  onMore,
   returned,
 }: {
   state: string;
   limit: number;
-  onLimit: (limit: number) => void;
+  onMore: () => void;
   /** The item whose page the owner came back from. */
   returned: string | undefined;
 }): JSX.Element {
@@ -143,13 +144,7 @@ function List({
       )}
       {data !== undefined && data.ideas.length < data.total && (
         <div className="more-ideas">
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onLimit(limit + PAGE);
-            }}
-          >
+          <button type="button" className="button" onClick={onMore}>
             Show more
           </button>
           <span className="muted">
@@ -163,8 +158,7 @@ function List({
 
 export function DumpPage({ opened }: { opened?: string }): JSX.Element {
   const state = new URLSearchParams(useSearch()).get('state') ?? FIRST_STATE;
-  const [shown, setShown] = useState({ state, limit: PAGE });
-  const limit = shown.state === state ? shown.limit : PAGE;
+  const [more, setMore] = useMore(state);
   const [last, setLast] = useState(opened);
   if (opened !== undefined && opened !== last) {
     setLast(opened);
@@ -190,9 +184,9 @@ export function DumpPage({ opened }: { opened?: string }): JSX.Element {
   return (
     <List
       state={state}
-      limit={limit}
-      onLimit={(next) => {
-        setShown({ state, limit: next });
+      limit={PAGE + more}
+      onMore={() => {
+        setMore(more + PAGE);
       }}
       returned={last}
     />

@@ -544,9 +544,6 @@ export function TaskRowContent({
   );
 }
 
-/** How many tasks a long list shows at first, and adds on request. */
-export const FIRST_TASKS = 50;
-
 const TEXT_CHANGES = {
   before_handover: 'An agent changed the title or the description',
   after_handover: 'An agent changed the title or the description after the hand-over',

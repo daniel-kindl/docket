@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { FILE_LIMIT, ideaFileId, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
+import { isDiskFull } from './database.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
 import { matchesIn } from './find.ts';
@@ -60,7 +61,7 @@ interface Env {
 
 function refuse(
   c: Context,
-  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429 | 503,
+  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429 | 503 | 507,
   code: string,
   message: string,
 ): Response {
@@ -323,6 +324,10 @@ export function createWeb(parts: Parts): Hono<Env> {
       const actor = c.get('actor') ?? 'unknown';
       log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
       return c.json({ error: { code, message, task, current } }, STATUS[code] ?? 409);
+    }
+    if (isDiskFull(error)) {
+      log({ actor: 'system', action: `${c.req.method} ${routePath(c)}`, result: 'disk_full' });
+      return refuse(c, 507, 'failed', 'The disk of the server is full, so nothing was saved.');
     }
     // The text of an unexpected error can contain data, so the log has its place only.
     const place = error.stack?.split('\n').find((line) => line.trimStart().startsWith('at '));
@@ -589,8 +594,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ view }, 201);
   });
   app.get('/api/views/:number', (c) => {
-    const { limit, sort, span, date } = readInput(webInputs.viewPage, c.req.query());
-    return c.json(rules.getView(pathNumber(c), limit, sort, { span, date }));
+    return c.json(rules.getView(pathNumber(c), readInput(webInputs.viewPage, c.req.query())));
   });
   app.patch('/api/views/:number', async (c) => {
     const view = pathNumber(c);

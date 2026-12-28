@@ -300,6 +300,87 @@ describe('the board by priority', () => {
     expect(cards).toHaveLength(220);
     expect(cards.slice(0, 120).toSorted()).toEqual(open.toSorted());
     expect(cards.slice(120)).toEqual(first.slice(1).toReversed());
+
+    const all = [...open, ...first].toSorted();
+    const ungrouped = await save({ name: 'By category' });
+    for (const path of [`/api/views/${view}`, '/api/board?group=priority']) {
+      const { columns } = (await read(
+        `${path}${path.includes('?') ? '&' : '?'}more=100`,
+      )) as ViewPage;
+      expect(cardIds(columnOf(columns, 'normal')).toSorted(), path).toEqual(all);
+    }
+    for (const path of ['/api/board', '/api/projects/HARB/board', `/api/views/${ungrouped}`]) {
+      const finished = async (search: string): Promise<string[]> => {
+        const { columns } = (await read(`${path}${search}`)) as ViewPage;
+        const completed = columns.find(({ category }) => category === 'completed');
+        expect(completed?.total, path).toBe(101);
+        return completed?.cards.map(({ id }) => id) ?? [];
+      };
+      expect(await finished(''), path).toEqual(first.slice(1).toReversed());
+      expect(await finished('?more=100'), path).toEqual(first.toReversed());
+    }
+    expect((await owner.get('/api/board?more=-1')).status).toBe(400);
+  });
+});
+
+describe('a grouped list', () => {
+  interface ListPage {
+    tasks: { id: string }[];
+    groups: { name: string; total: number }[] | null;
+    total: number;
+  }
+  const list = async (view: number, search = ''): Promise<ListPage> =>
+    (await read(`/api/views/${view}${search}`)) as ListPage;
+  const ids = ({ tasks }: ListPage): string[] => tasks.map(({ id }) => id);
+
+  it('has the tasks of each group together, and only the groups with tasks', async () => {
+    const low = await owner.task('HARB', 'Apple', '', { priority: 'low' });
+    const second = await owner.task('HARB', 'Zebra', '', { priority: 'high' });
+    const third = await owner.task('HARB', 'Mango', '', { priority: 'high' });
+    const plain = await save({ layout: 'list' });
+    expect(await list(plain)).toMatchObject({ groups: null, total: 3 });
+    const view = await save({ name: 'Grouped', layout: 'list', group: 'priority' });
+    const page = await list(view);
+    expect(ids(page)).toEqual([second, third, low]);
+    expect(page).toMatchObject({
+      groups: [
+        { name: 'High', total: 2 },
+        { name: 'Low', total: 1 },
+      ],
+      total: 3,
+    });
+    // The sort counts inside a group.
+    expect(ids(await list(view, '?sort=title'))).toEqual([third, second, low]);
+    // A part of a group still says how many tasks the group has.
+    const part = await list(view, '?limit=1');
+    expect(ids(part)).toEqual([second]);
+    expect(part.groups).toEqual(page.groups);
+  });
+
+  it('has a task with several labels once, in the first of their groups', async () => {
+    const both = await labelled('Both', ['Zulu', 'alpha']);
+    const zulu = await labelled('Zulu one', ['zulu']);
+    const none = await owner.task('HARB', 'None');
+    const page = await list(await save({ layout: 'list', group: 'label' }));
+    expect(ids(page)).toEqual([both, zulu, none]);
+    expect(page.groups).toEqual([
+      { name: 'alpha', total: 1 },
+      { name: 'Zulu', total: 1 },
+      { name: 'No label', total: 1 },
+    ]);
+  });
+
+  it('has the projects in their order, and the milestones', async () => {
+    await owner.project('Lighthouse', 'LIGHT');
+    const light = await owner.task('LIGHT', 'Lamp', '', { priority: 'urgent' });
+    const harbor = await owner.task('HARB', 'Pier');
+    const byProject = await list(await save({ layout: 'list', group: 'project' }));
+    expect(ids(byProject)).toEqual([harbor, light]);
+    expect(byProject.groups?.map(({ name }) => name)).toEqual(['Harbor', 'Lighthouse']);
+    const byMilestone = await list(
+      await save({ name: 'Goals', layout: 'list', group: 'milestone' }),
+    );
+    expect(byMilestone.groups).toEqual([{ name: 'No milestone', total: 2 }]);
   });
 });
 

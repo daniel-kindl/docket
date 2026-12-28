@@ -623,11 +623,11 @@ export function ViewForm({
           set({ layout });
         }}
       />
-      {state.layout === 'board' && (
+      {(state.layout === 'board' || state.layout === 'list') && (
         <Select
           label="Group by"
           value={state.group}
-          options={GROUP_NAMES}
+          options={{ ...GROUP_NAMES, '': state.layout === 'board' ? 'Status' : 'Nothing' }}
           onChange={(group) => {
             set({ group });
           }}

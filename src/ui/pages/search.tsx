@@ -5,7 +5,8 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { FindPage, Matches } from '../../shared/schemas.ts';
 import { client, queries } from '../api.ts';
 import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
-import { ActorLabel, FIRST_TASKS, Pending } from '../parts.tsx';
+import { ActorLabel, Pending } from '../parts.tsx';
+import { FIRST_TASKS, useMore } from '../more.ts';
 import { focusInPlace } from '../place.ts';
 
 /** A search starts after this pause in the typing. */
@@ -189,10 +190,9 @@ export function SearchPage(): JSX.Element {
   }, [text, query, isArchived, navigate]);
 
   const asked = query.trim();
-  const [more, setMore] = useState({ asked, limit: FIRST_TASKS });
-  const limit = more.asked === asked ? more.limit : FIRST_TASKS;
+  const [more, setMore] = useMore(asked);
   const { data, error, isPlaceholderData } = useQuery({
-    ...queries.find(asked, limit, isArchived),
+    ...queries.find(asked, FIRST_TASKS + more, isArchived),
     enabled: asked !== '',
     // The list of the text before stays until the new one is there.
     placeholderData: keepPreviousData,
@@ -310,7 +310,7 @@ export function SearchPage(): JSX.Element {
         <Results
           groups={groups}
           onMore={() => {
-            setMore({ asked, limit: limit + FIRST_TASKS });
+            setMore(more + FIRST_TASKS);
           }}
         />
       )}
