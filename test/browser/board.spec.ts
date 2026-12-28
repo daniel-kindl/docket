@@ -335,8 +335,8 @@ test('the menu of the projects is inside the page of a phone, also with a long n
   await open(page, docket);
   await expectInPage(page, await openPlaces(page));
   await page.goto(`${docket.origin}/projects/HARB/board`);
-  await expectInPage(page, await openPlaces(page));
   await expectInPage(page, page.getByRole('main').getByRole('button', { name }));
+  await expectInPage(page, await openPlaces(page));
 });
 
 test('a card that is held at the edge scrolls the board', async ({ page, docket, owner }) => {

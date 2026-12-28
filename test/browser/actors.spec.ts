@@ -43,7 +43,6 @@ const PAGES: Record<string, number> = {
   '/projects/HARB': 2,
   // Comments, images.
   '/tasks/HARB-1': 2,
-  '/dump': 1,
   // Items of the Dump.
   '/search?q=by': 1,
 };
@@ -106,6 +105,9 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     for (const [path, times] of Object.entries(PAGES)) {
       await see(path, { Owner: times, Claude: times, Codex: times });
     }
+    // A task was made of the item of the owner.
+    await see('/dump', { Claude: 1, Codex: 1 });
+    await see('/dump?state=used', { Owner: 1 });
     // Files, tags, notes, tasks, projects and other items. The owner made one of the tasks.
     await see('/dump/1', { Owner: 1, Claude: 6, Codex: 6 });
     for (const [index, view] of views.entries()) {

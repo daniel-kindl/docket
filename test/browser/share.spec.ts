@@ -412,7 +412,7 @@ test('a file that comes while the pages load again after a save is kept', async 
   // A live update would load the pages again, and end the wait of the save.
   await page.route('**/api/events', () => undefined);
   await share(page, { text: 'Shared' });
-  await expect(page.getByText('The Dump is empty')).toBeAttached();
+  await expect(page.getByText('No new ideas')).toBeAttached();
   let go = (): void => undefined;
   const held = new Promise<void>((resolve) => (go = resolve));
   let isHeld = (): void => undefined;
