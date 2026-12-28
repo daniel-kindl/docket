@@ -6,7 +6,7 @@ import { queries, send } from '../api.ts';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { ChangeForm } from '../edit.tsx';
 import { Icon } from '../icons.tsx';
-import { ActorIcon, ActorLabel, DialogButton, Field, Pending, Ring, SendForm } from '../parts.tsx';
+import { ActorLabel, DialogButton, Field, Pending, Ring, SendForm } from '../parts.tsx';
 import '../projects.css';
 import { ArchiveButton, Deleted, DeleteForm } from '../structure.tsx';
 
@@ -82,7 +82,7 @@ function ProjectCard({ project }: { project: Project }): JSX.Element {
           )}
           <span>{open_tasks} open</span>
           {agents.map((agent) => (
-            <ActorIcon key={agent.name} actor={agent} />
+            <ActorLabel key={agent.name} actor={agent} />
           ))}
         </span>
         {next !== null && (

@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import type { ProjectStatus, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
@@ -18,59 +18,66 @@ function EditStatus({
   close: () => void;
 }): JSX.Element {
   const [isRemoved, setIsRemoved] = useState(false);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const show = (removal: boolean): void => {
+    setIsRemoved(removal);
+    // The button that had the focus goes.
+    areaRef.current?.focus();
+  };
   const { name, position, tasks, targets, actions } = status;
-  if (isRemoved) {
-    return (
-      <SendForm
-        method="DELETE"
-        path={path}
-        label="Remove status"
-        tone="danger"
-        cancelLabel="Back"
-        onCancel={() => {
-          setIsRemoved(false);
-        }}
-        onDone={close}
-      >
-        {tasks > 0 && (
-          <Field label="Move tasks to" name="target">
-            <select name="target">
-              {targets.map((target) => (
-                <option key={target.status} value={target.status}>
-                  {target.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-      </SendForm>
-    );
-  }
   return (
-    <>
-      <p className="fact muted">
-        Created by <ActorLabel actor={status.created_by} />
-      </p>
-      <ChangeForm
-        path={path}
-        close={close}
-        fields={[
-          { name: 'name', label: 'Name', value: name, maxLength: 50 },
-          { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
-        ]}
-      />
-      {actions.includes('delete') && (
-        <button
-          type="button"
-          className="button danger"
-          onClick={() => {
-            setIsRemoved(true);
+    <div ref={areaRef} tabIndex={-1} className="status-steps">
+      {isRemoved ? (
+        <SendForm
+          method="DELETE"
+          path={path}
+          label="Remove status"
+          tone="danger"
+          cancelLabel="Back"
+          onCancel={() => {
+            show(false);
           }}
+          onDone={close}
         >
-          Remove
-        </button>
+          {tasks > 0 && (
+            <Field label="Move tasks to" name="target">
+              <select name="target">
+                {targets.map((target) => (
+                  <option key={target.status} value={target.status}>
+                    {target.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </SendForm>
+      ) : (
+        <>
+          <p className="fact muted">
+            Created by <ActorLabel actor={status.created_by} />
+          </p>
+          <ChangeForm
+            path={path}
+            close={close}
+            fields={[
+              { name: 'name', label: 'Name', value: name, maxLength: 50 },
+              { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
+            ]}
+          />
+          {actions.includes('delete') && (
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => {
+                show(true);
+              }}
+            >
+              Remove
+            </button>
+          )}
+        </>
       )}
-    </>
+    </div>
   );
 }
 
