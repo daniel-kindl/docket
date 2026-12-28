@@ -297,6 +297,20 @@
   color: var(--muted);
 }
 
+/* A reached milestone, until the page of a project follows (docs/plan.md, slice 31) */
+.reached {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.reached > .glyph {
+  width: 14px;
+  height: 14px;
+}
+
 @media (max-width: 800px) {
   .top > .project-key {
     order: 0;
