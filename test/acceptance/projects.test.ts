@@ -478,12 +478,24 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     }
     await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
     await owner.send('PATCH', `/api/tasks/${asked}`, { changes: { milestone: 3 } });
+    await saveProject({ project: 'HARB', description: 'The guests' });
     expect(await row('HARB')).toMatchObject({
+      description: 'The guests',
       waiting: 2,
       agents: [{ kind: 'agent', name: 'Antigravity' }],
-      next: { milestone: 3, name: 'Quay', progress: { completed: 0, total: 1 } },
+      next: {
+        milestone: 3,
+        name: 'Quay',
+        target: '2027-02-01',
+        horizon: null,
+        progress: { completed: 0, total: 1 },
+      },
     });
     expect(await row('ANCH')).toMatchObject({ waiting: 0, agents: [], next: null });
+    await owner.post('/api/projects/ANCH/milestones', { name: 'Chain', horizon: 'later' });
+    expect(await row('ANCH')).toMatchObject({
+      next: { name: 'Chain', target: null, horizon: 'later' },
+    });
     const { data } = await claude.use('list_projects', {});
     expect(JSON.stringify(data)).not.toMatch(/"(waiting|agents|next)"/);
   });
