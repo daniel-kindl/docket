@@ -487,7 +487,8 @@ test('a refusal on the page of an item stays when more files come during the upl
   owner,
 }) => {
   await owner.post('/api/ideas', { content: 'Papers' });
-  await open(page, docket, '/dump');
+  await open(page, docket, '/dump/1');
+  await expect(page.getByRole('region', { name: 'Idea 1' })).toBeVisible();
   const release = await holdUploads(page);
   const sent = page.waitForRequest(/\/files\?/);
   await give(page.locator('body'), 'drop', [paper('empty.pdf', Buffer.alloc(0))]);

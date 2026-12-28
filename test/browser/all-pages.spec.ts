@@ -20,7 +20,7 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/calendar': { path: '/calendar', mark: 'create_tasks.title' },
   '/views/:number': { path: '/views/1', mark: 'save_view.name' },
   '/search': { path: '/search?q=onerror', mark: 'create_tasks.title' },
-  '/dump': { path: '/dump', mark: 'save_idea.text' },
+  '/dump': { path: '/dump?state=used', mark: 'save_idea.text' },
   '/dump/:number': { path: '/dump/1', mark: 'annotate_idea.note' },
   '/projects': { path: '/projects', mark: 'save_project.name' },
   '/projects/:key/board': { path: '/projects/HARB/board', mark: 'create_tasks.title' },

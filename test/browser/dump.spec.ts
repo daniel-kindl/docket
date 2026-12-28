@@ -441,7 +441,7 @@ test('AC-057 in part: text and links of an item run no script and load nothing',
   });
   await open(page, docket, '/dump');
   await expect(rows(page)).toHaveCount(1);
-  await rows(page).click();
+  await title(page).click();
   await expect(page.getByRole('region', { name: 'Idea 1' })).toBeVisible();
   await expect(
     main(page).getByRole('link', { name: '<img src=x onerror=alert(5)>' }),
