@@ -29,7 +29,7 @@ You need Docker with Compose, or Podman. The image is for x86-64 and needs no AV
    docker compose up -d
    ```
 
-4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Keys**, and [connect it](#connect-an-agent).
+4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Settings**, and [connect it](#connect-an-agent).
 
 The port is open to your home network, also when a firewall such as `ufw` runs, because Docker goes around it. Plain HTTP sends the password and the keys without encryption.
 
@@ -112,7 +112,7 @@ node dist/server/main.js set-password
 npm start
 ```
 
-Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Keys**.
+Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Settings**.
 
 ## Settings
 

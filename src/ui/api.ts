@@ -1,5 +1,6 @@
 // The only connection to the server. The UI draws the answers and has no rules of its own.
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
   Board,
@@ -10,7 +11,7 @@ import type {
   Home,
   IdeaList,
   IdeaPage,
-  Key,
+  KeyList,
   ProjectList,
   ProjectPage,
   Roadmap,
@@ -93,8 +94,57 @@ async function refresh(): Promise<void> {
   await client.invalidateQueries();
 }
 
+/** Since when Docket does not answer: the time of what the page shows, or 0 without anything. */
+let lostAt: number | undefined;
+let again: number | undefined;
+const watchers = new Set<() => void>();
+
+function setLost(isLost: boolean): void {
+  if (isLost === (lostAt !== undefined)) {
+    return;
+  }
+  window.clearInterval(again);
+  lostAt = isLost
+    ? Math.max(
+        0,
+        ...client
+          .getQueryCache()
+          .findAll({ type: 'active' })
+          .map(({ state }) => state.dataUpdatedAt),
+      )
+    : undefined;
+  if (isLost) {
+    again = window.setInterval(() => void refresh(), ASK_AGAIN);
+  }
+  for (const watcher of watchers) {
+    watcher();
+  }
+}
+
+export function useLostAt(): number | undefined {
+  return useSyncExternalStore(
+    (watcher) => {
+      watchers.add(watcher);
+      return () => {
+        watchers.delete(watcher);
+      };
+    },
+    () => lostAt,
+  );
+}
+
 export const client: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: toLogin }),
+  queryCache: new QueryCache({
+    onError: (error) => {
+      toLogin(error);
+      if (error instanceof ApiError && error.status === 0) {
+        setLost(true);
+      }
+    },
+    onSuccess: () => {
+      setLost(false);
+    },
+  }),
   mutationCache: new MutationCache({
     onError: toLogin,
     onSuccess: async () => refresh(),
@@ -107,6 +157,8 @@ export const client: QueryClient = new QueryClient({
   },
 });
 
+/** While Docket does not answer, the page asks this often. */
+const ASK_AGAIN = 5_000;
 /** The browser connects again after a lost connection, but not after a refused one. */
 const CONNECT_AGAIN = 2_000;
 
@@ -114,17 +166,25 @@ const CONNECT_AGAIN = 2_000;
 export function followChanges(): () => void {
   let source: EventSource;
   let timer: number | undefined;
+  let hasAsked = false;
   const follow = (): void => {
     void refresh();
   };
   const connect = (): void => {
     source = new EventSource('/api/events');
-    source.onopen = follow;
+    source.onopen = () => {
+      hasAsked = false;
+      follow();
+    };
     source.onmessage = follow;
     source.onerror = () => {
-      if (source.readyState === EventSource.CLOSED) {
-        // Without a session, this leads to the login.
+      // The answer says whether Docket is there. Without a session, it leads to the login.
+      // More of them would cancel each other.
+      if (!hasAsked) {
+        hasAsked = true;
         follow();
+      }
+      if (source.readyState === EventSource.CLOSED) {
         timer = window.setTimeout(connect, CONNECT_AGAIN);
       }
     };
@@ -282,6 +342,6 @@ export const queries = {
     }),
   keys: queryOptions({
     queryKey: ['keys'],
-    queryFn: async () => (await send('GET', '/api/keys')) as { keys: Key[] },
+    queryFn: async () => (await send('GET', '/api/keys')) as KeyList,
   }),
 };

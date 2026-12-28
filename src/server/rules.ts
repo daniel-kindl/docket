@@ -1305,7 +1305,7 @@ export class Rules {
       }));
   }
 
-  getHome(): Omit<Home, 'login' | 'github' | 'backup' | 'notifications'> {
+  getHome(): Omit<Home, 'login' | 'github' | 'backup' | 'notifications' | 'has_problem'> {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
     const all = this.db

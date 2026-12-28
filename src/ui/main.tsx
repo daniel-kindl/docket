@@ -12,7 +12,6 @@ import { Redirect, Route, Switch, useSearch } from 'wouter';
 import { client } from './api.ts';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
-import { KeysPage } from './pages/keys.tsx';
 import { LoginPage } from './pages/login.tsx';
 import { SearchPage } from './pages/search.tsx';
 import { TaskPage } from './pages/task.tsx';
@@ -39,6 +38,7 @@ const ViewPage = lazyPage(async () => (await import('./pages/view.tsx')).ViewPag
 const DumpPage = lazyPage(async () => (await import('./pages/dump.tsx')).DumpPage);
 const ProjectPage = lazyPage(async () => (await import('./pages/project.tsx')).ProjectPage);
 const ProjectsPage = lazyPage(async () => (await import('./pages/projects.tsx')).ProjectsPage);
+const SettingsPage = lazyPage(async () => (await import('./pages/settings.tsx')).SettingsPage);
 const TimePage = lazyPage(async () => (await import('./pages/time.tsx')).TimePage);
 
 /** An address of before, which a bookmark can have. */
@@ -105,8 +105,17 @@ function App(): JSX.Element {
               <Route path="/time">
                 <TimePage />
               </Route>
+              <Route path="/settings">
+                <SettingsPage key="agents" tab="agents" />
+              </Route>
+              <Route path="/settings/connections">
+                <SettingsPage key="connections" tab="connections" />
+              </Route>
+              <Route path="/settings/archive">
+                <SettingsPage key="archive" tab="archive" />
+              </Route>
               <Route path="/keys">
-                <KeysPage />
+                <Moved to="/settings" />
               </Route>
               <Route>
                 <p className="pending">There is no such page.</p>

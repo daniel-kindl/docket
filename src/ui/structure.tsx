@@ -1,9 +1,13 @@
-// What the pages of the projects and of one project share: to archive, to delete and what is deleted.
+// What the pages of the projects, of one project and of the settings share.
 import { useMutation } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import type { Deletion } from '../shared/schemas.ts';
+import { useLocation } from 'wouter';
+import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { ActorLabel, SendForm, Time } from './parts.tsx';
+import { MoreActions, type MenuItem } from './decision.tsx';
+import { ChangeForm } from './edit.tsx';
+import { Icon } from './icons.tsx';
+import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
 
 const DELETED_NAMES: Record<Deletion['kind'], string> = {
   task: 'Task',
@@ -95,5 +99,114 @@ export function DeleteForm({
         onDone?.();
       }}
     />
+  );
+}
+
+/** What the owner can do with a workspace. One that is archived has its next step as a button. */
+export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.Element {
+  const { name, position, actions } = workspace;
+  const path = `/api/workspaces/${workspace.workspace}`;
+  const { mutate, error } = useMutation({
+    mutationFn: async () => send('PATCH', path, { archived: true }),
+  });
+  const items: MenuItem[] = [
+    {
+      label: 'Edit',
+      title: `Edit ${name}`,
+      dialog: (close) => (
+        <ChangeForm
+          path={path}
+          close={close}
+          fields={[
+            { name: 'name', label: 'Name', value: name, maxLength: 100 },
+            { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
+          ]}
+        />
+      ),
+    },
+    ...(actions.includes('archive')
+      ? [
+          {
+            label: 'Archive',
+            onSelect: () => {
+              mutate();
+            },
+          },
+        ]
+      : []),
+    ...(actions.includes('delete')
+      ? [
+          {
+            label: 'Delete',
+            title: `Delete ${name}`,
+            dialog: (close: () => void) => (
+              <DeleteForm path={path} kind="workspace" close={close} />
+            ),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <>
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+      {actions.includes('restore') && <ArchiveButton path={path} archive={false} name={name} />}
+      <MoreActions name={`Actions of ${name}`} items={items} />
+    </>
+  );
+}
+
+/** Creates a project and opens it. */
+export function NewProject({
+  workspaces,
+  className,
+  onDone,
+}: {
+  workspaces: Workspace[];
+  className: string;
+  onDone?: (() => void) | undefined;
+}): JSX.Element {
+  const [, navigate] = useLocation();
+  return (
+    <DialogButton
+      label={
+        <>
+          <Icon name="add" />
+          New project
+        </>
+      }
+      title="New project"
+      className={className}
+    >
+      {(close) => (
+        <SendForm
+          path="/api/projects"
+          label="Create project"
+          onCancel={close}
+          onDone={(answer) => {
+            close();
+            onDone?.();
+            navigate(`/projects/${(answer as { key: string }).key}`);
+          }}
+        >
+          {workspaces.length > 1 && (
+            <Field label="Workspace" name="workspace">
+              <select name="workspace">
+                {workspaces.map(({ workspace, name }) => (
+                  <option key={workspace} value={workspace}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="Name" name="name" maxLength={100} />
+          <Field label="Key" name="key" maxLength={10} placeholder="HARB" />
+        </SendForm>
+      )}
+    </DialogButton>
   );
 }

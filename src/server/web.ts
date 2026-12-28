@@ -458,6 +458,10 @@ export function createWeb(parts: Parts): Hono<Env> {
       github: github.problem,
       backup: backup.state,
       notifications: notifier.state,
+      has_problem:
+        backup.state?.failed === true ||
+        (github.problem !== null && github.problem !== 'missing') ||
+        notifier.state === 'failed',
     }),
   );
   app.post('/api/notifications/test', async (c) => {

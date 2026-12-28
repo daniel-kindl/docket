@@ -1798,6 +1798,8 @@ export interface Home {
   /** Without a folder for the daily copies, there is no state. */
   backup: BackupState | null;
   notifications: NotificationState;
+  /** Whether one of these three needs the owner. */
+  has_problem: boolean;
   timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;
