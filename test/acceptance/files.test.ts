@@ -231,6 +231,8 @@ describe('AC-058 in part: a one-time address', () => {
     const { host, pathname } = new URL(await prepare(1_000));
     // Like many clients, this one reads the answer when it has sent everything.
     const client = connect(docket.port, '127.0.0.1');
+    // `text` then says that the connection is closed.
+    client.on('error', () => undefined);
     chmodSync(folder, 0o500);
     try {
       client.write(
@@ -247,6 +249,22 @@ describe('AC-058 in part: a one-time address', () => {
     }
     expect(files()).toEqual([]);
     expect(await upload(await picture(10, 10))).toBeGreaterThan(0);
+  });
+
+  it('says in the log why there is no file, also when the client goes away', async () => {
+    const folder = join(docket.folder, 'data', 'files');
+    const { host, pathname } = new URL(await prepare(1_000));
+    const client = connect(docket.port, '127.0.0.1');
+    chmodSync(folder, 0o500);
+    try {
+      client.write(`PUT ${pathname} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 1000\r\n\r\n1`);
+      await setTimeout(300);
+      client.destroy();
+      await expect.poll(() => docket.log).toMatch(/"action":"error at [^"]*\bopen\b/);
+    } finally {
+      client.destroy();
+      chmodSync(folder, 0o700);
+    }
   });
 
   it('refuses an upload for a deleted task', async () => {

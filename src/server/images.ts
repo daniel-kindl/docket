@@ -185,7 +185,8 @@ export class FileStore {
     limit: number,
   ): Promise<{ size: number; start: Buffer }> {
     const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
-      await skip(body, limit + FILE_LIMIT);
+      // A client that goes away must not hide why there is no file.
+      await skip(body, limit + FILE_LIMIT).catch(() => undefined);
       throw error;
     });
     let size = 0;
