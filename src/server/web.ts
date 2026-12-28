@@ -560,6 +560,7 @@ export function createWeb(parts: Parts): Hono<Env> {
         .map((row) => ({ ...row, matches: matchesIn(row.line, query) })),
       ideas_total: ideas.length - archived,
       archived_ideas_total: archived,
+      all_ideas_total: ideas.length,
     });
   });
   app.get('/api/board', (c) =>

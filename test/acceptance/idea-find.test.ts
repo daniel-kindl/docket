@@ -35,6 +35,7 @@ interface WebFound {
   total: number;
   ideas_total: number;
   archived_ideas_total: number;
+  all_ideas_total: number;
   opens: string | null;
 }
 
@@ -120,6 +121,7 @@ async function both(ask: Ask = {}): Promise<{ tasks: string[]; ideas: number[] }
   expect(page.ideas.map(({ number }) => number)).toEqual(ideas);
   const totals = [agent.total, agent.ideas_total, agent.archived_ideas_total];
   expect([page.total, page.ideas_total, page.archived_ideas_total]).toEqual(totals);
+  expect(page.all_ideas_total).toBe(agent.ideas_total + agent.archived_ideas_total);
   return { tasks, ideas };
 }
 

@@ -82,7 +82,7 @@ function groupsOf(data: FindPage): Group[] {
     },
     {
       name: 'Ideas',
-      total: data.ideas_total + data.archived_ideas_total,
+      total: data.all_ideas_total,
       words: ['idea', 'ideas'],
       results: ideas.map(({ number, line, state, created_by, minutes, matches }) => ({
         href: `/dump/${number}`,

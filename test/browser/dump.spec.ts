@@ -311,6 +311,25 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeFocused();
 });
 
+test('the focus stays on the page of an item after Archive and Restore', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'First');
+  await open(page, docket, '/dump/1');
+  const heading = page.getByRole('heading', { name: 'First', level: 1 });
+  for (const [now, next] of [
+    ['Archive', 'Restore'],
+    ['Restore', 'Archive'],
+  ] as const) {
+    await main(page).getByRole('button', { name: now }).focus();
+    await page.keyboard.press('Enter');
+    await expect(main(page).getByRole('button', { name: next })).toBeVisible();
+    await expect(heading).toBeFocused();
+  }
+});
+
 test('an idea without words has its number as the title', async ({ page, docket, owner }) => {
   await add(owner, '---');
   await open(page, docket, '/dump/1');

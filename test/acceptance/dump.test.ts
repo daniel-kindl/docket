@@ -266,6 +266,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         minutes: 1,
         files: 0,
         tasks: [],
+        more_tasks: 0,
       },
       {
         number: 3,
@@ -279,6 +280,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         minutes: 2,
         files: 0,
         tasks: [],
+        more_tasks: 0,
       },
     ]);
     for (const query of ['?state=open', '?limit=0', '?other=1']) {
