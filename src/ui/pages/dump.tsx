@@ -13,6 +13,7 @@ import { AddIdeaContext } from '../idea-form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, Pending, PlainText } from '../parts.tsx';
 import { MakeTask, OpenIdea } from './idea.tsx';
+import { focusOnOpen } from '../place.ts';
 
 /** How many ideas the list shows at first, and adds on request. */
 const PAGE = 50;
@@ -91,7 +92,7 @@ function List({
         `[data-idea="${CSS.escape(returnedRef.current)}"]`,
       );
       if (document.activeElement === document.body) {
-        (row ?? headingRef.current)?.focus();
+        focusOnOpen(row ?? headingRef.current);
       }
       returnedRef.current = undefined;
     }

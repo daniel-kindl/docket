@@ -6,6 +6,7 @@ import type { FindPage, Matches } from '../../shared/schemas.ts';
 import { client, queries } from '../api.ts';
 import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
 import { ActorLabel, FIRST_TASKS, Pending } from '../parts.tsx';
+import { focusOnOpen } from '../place.ts';
 
 /** A search starts after this pause in the typing. */
 const PAUSE = 200;
@@ -165,7 +166,7 @@ export function SearchPage(): JSX.Element {
   const latestRef = useRef<string | null>(text);
   // Not autoFocus: a dialog that closes with the same click would take the focus back.
   useEffect(() => {
-    fieldRef.current?.focus();
+    focusOnOpen(fieldRef.current);
   }, []);
   useEffect(() => {
     latestRef.current = text;
