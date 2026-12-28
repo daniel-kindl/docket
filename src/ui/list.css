@@ -165,6 +165,18 @@
   padding-right: 0;
 }
 
+.board-list .tasks .subject {
+  min-width: 200px;
+}
+
+.board-list .tasks .subject ~ td {
+  min-width: 100px;
+}
+
+.board-list .tasks .subject + td {
+  min-width: 140px;
+}
+
 .board-list .tasks th {
   height: 36px;
 }
@@ -179,7 +191,7 @@
 }
 
 /* A checkbox is there for the pointer that is over the row, for the keyboard and in a selection. */
-@media (pointer: fine) {
+@media (pointer: fine) and (min-width: 801px) {
   .board-list .pick {
     opacity: 0;
   }
@@ -245,6 +257,7 @@
   .board-list .tasks tr > :is(td, td:first-child) {
     width: auto;
     height: auto;
+    min-width: 0;
     padding: 0;
     border: 0;
     font-size: 13px;

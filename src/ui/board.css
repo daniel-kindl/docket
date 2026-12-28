@@ -260,6 +260,18 @@ form > .filter-end {
     padding: 16px 16px 12px;
   }
 
+  .top:has(~ :is(.board, .board-list)) > h1 {
+    flex: 1 0 100%;
+  }
+
+  .top:has(~ :is(.board, .board-list)) > .space {
+    display: none;
+  }
+
+  .top:has(~ :is(.board, .board-list)) > .segments {
+    flex: 0 1 auto;
+  }
+
   /* The columns are one below the other, and the page scrolls. */
   .board {
     flex: none;
@@ -292,6 +304,7 @@ form > .filter-end {
   }
 
   .move {
+    opacity: 1;
     right: 2px;
     bottom: 0;
     min-width: 52px;
