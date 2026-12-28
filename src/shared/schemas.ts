@@ -982,7 +982,8 @@ const fromJson = (value: unknown): unknown => {
 /** Whether a text is the ID of a task, in capital or small letters. */
 export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpperCase()).success;
 
-const pageLimit = z.preprocess(fromForm, z.int().positive().max(1_000).default(50));
+/** Without a most, so that "Show more" reaches the last entry of each list. */
+const pageLimit = z.preprocess(fromForm, z.int().positive().default(50));
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -1503,9 +1504,22 @@ export interface TimeReport extends Period {
   }[];
 }
 
+/** The time of the agents and the timer in a part of a period. */
+interface TimeBar extends Period {
+  minutes: TimeMinutes;
+}
+
 export interface TimePage extends TimeReport {
+  projects: (TimeReport['projects'][number] & { color: number })[];
+  span: 'week' | 'month' | 'dates';
+  /** The week and the month around today, or around the first day when today is not shown. */
+  week: Period;
+  month: Period;
   previous: Period;
   next: Period;
+  /** What each bar is, so that a long period has only some. One of more than 31 years has bars of some years. */
+  bar: 'day' | 'week' | 'month' | 'year';
+  bars: TimeBar[];
 }
 
 export interface Step {
@@ -1816,6 +1830,12 @@ export interface Project {
   /** Which of the eight colors of a project it has, from 1. */
   color: number;
   open_tasks: number;
+  /** The tasks that wait for the owner. */
+  waiting: number;
+  /** The keys that hold its tasks. */
+  agents: Actor[];
+  /** The open milestone that comes first. */
+  next: Pick<ListedMilestone, 'milestone' | 'name' | 'progress'> | null;
 }
 
 export interface ProjectList {
@@ -2019,6 +2039,8 @@ export interface Deletion {
 export interface ProjectPage {
   key: string;
   name: string;
+  /** Which of the eight colors of a project it has, from 1. */
+  color: number;
   workspace: { workspace: number; name: string };
   repository: string | null;
   description: string;

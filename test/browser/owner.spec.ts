@@ -104,7 +104,8 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await page.getByLabel('Title').fill('Show tide times');
   await page.getByLabel('Description').fill('For the selected harbor');
   await page.getByRole('button', { name: 'Create task' }).click();
-  await expect(page.getByRole('link', { name: /HARB-1.*Show tide times/ })).toContainText('Ready');
+  await expect(page.locator('main [data-task="HARB-1"]')).toContainText('Show tide times');
+  await expect(page.locator('main [data-task="HARB-1"]')).toContainText('Ready');
 
   const agent = await Agent.connect(docket, key);
   const next = await agent.use('next_task');
@@ -181,7 +182,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');
   await page.getByRole('button', { name: 'Create task' }).click();
-  const row = page.getByRole('link', { name: /Before the storm/ });
+  const row = page.locator('main [data-task]').filter({ hasText: 'Before the storm' });
   await expect(row).toContainText('Urgent');
   await expect(row).toContainText('6 Jan 2027');
   await expect(row).not.toContainText('Stale');
@@ -201,7 +202,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
     expect(sideways).toBe(false);
-    await row.click();
+    await row.getByRole('link').click();
     await expect(page.getByRole('heading', { name: 'Before the storm' })).toBeVisible();
     await expect(page.getByText('Stale')).toBeVisible();
   }

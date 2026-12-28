@@ -41,7 +41,16 @@ async function save(input: Record<string, unknown>): Promise<number> {
   return (saved.data as unknown as { milestone: number }).milestone;
 }
 
-const project = async (page: Page): Promise<unknown> => page.goto(`${docket.origin}/projects/HARB`);
+const project = async (page: Page): Promise<unknown> =>
+  page.goto(`${docket.origin}/projects/HARB/milestones`);
+
+/** Opens the menu of a milestone and takes an entry. */
+async function act(page: Page, name: string, entry: string): Promise<void> {
+  await section(page)
+    .getByRole('button', { name: `Actions of ${name}` })
+    .click();
+  await section(page).getByRole('button', { name: entry, exact: true }).click();
+}
 
 test('AC-038: the page shows the progress, and each change of an agent', async ({ page }) => {
   const number = await save({ name: 'Pier', horizon: 'now' });
@@ -79,7 +88,7 @@ test('the owner adds, edits, reaches and deletes a milestone', async ({ page }) 
   await expect(rows(page)).toContainText(['Next']);
   await expect(rows(page).locator('strong', { hasText: 'ropes' })).toBeVisible();
 
-  await section(page).getByRole('button', { name: 'Edit milestone Pier' }).click();
+  await act(page, 'Pier', 'Edit');
   const edit = page.getByRole('dialog', { name: 'Edit milestone Pier' });
   await expect(edit.getByLabel('Description')).toHaveValue('Lamps and **ropes**.');
   await edit.getByLabel('Name').fill('Quay');
@@ -89,18 +98,19 @@ test('the owner adds, edits, reaches and deletes a milestone', async ({ page }) 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rows(page)).toContainText(['31 Mar 2027']);
 
-  await section(page).getByRole('button', { name: 'Mark reached Quay' }).click();
+  await act(page, 'Quay', 'Mark reached');
   await expect(rows(page)).toContainText(['Reached']);
-  await section(page).getByRole('button', { name: 'Reopen Quay' }).click();
+  await act(page, 'Quay', 'Reopen');
   await expect(rows(page)).not.toContainText(['Reached']);
 
-  await section(page).getByRole('button', { name: 'Delete Quay' }).click();
+  await act(page, 'Quay', 'Delete');
   const confirm = page.getByRole('dialog', { name: 'Delete Quay' });
   await confirm.getByRole('button', { name: 'Back' }).click();
   await expect(rows(page)).toHaveCount(1);
-  await section(page).getByRole('button', { name: 'Delete Quay' }).click();
+  await act(page, 'Quay', 'Delete');
   await confirm.getByRole('button', { name: 'Delete milestone' }).click();
   await expect(rows(page)).toHaveCount(0);
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('list', { name: 'Deleted' })).toContainText('Milestone');
 });
 
@@ -113,6 +123,7 @@ test('AC-002: a task has its milestone on the page and in both forms', async ({ 
   await add.getByLabel('Title').fill('Show tide times');
   await add.getByLabel('Milestone').selectOption({ label: 'Quay' });
   await add.getByRole('button', { name: 'Create task' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Tasks', exact: true }).click();
   await page.getByRole('link', { name: /Show tide times/ }).click();
   const facts = page.getByRole('complementary', { name: 'Facts' });
   await expect(facts).toContainText('Quay');
@@ -148,7 +159,7 @@ test('AC-043: a found milestone leads to its place on the project page', async (
   await expect(link).toBeVisible();
   await link.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-${last}`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-${last}`);
   const row = page.locator(`#milestone-${last}`);
   await expect(row).toBeFocused();
   await expect(row).toBeInViewport();

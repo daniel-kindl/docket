@@ -35,9 +35,14 @@ const section = (page: Page): Locator => page.getByRole('region', { name: 'Statu
 const review = (page: Page): Locator =>
   section(page).getByRole('list', { name: 'Review' }).getByRole('listitem');
 
-/** Opens the statuses, which a project page shows on request. */
-async function show(page: Page): Promise<void> {
-  await section(page).locator('summary').click();
+/** Opens a status and asks to remove it. */
+async function startRemoval(page: Page, name: string): Promise<Locator> {
+  await section(page)
+    .getByRole('button', { name: `Edit status ${name}` })
+    .click();
+  const dialog = page.getByRole('dialog', { name: `Edit status ${name}` });
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  return dialog;
 }
 
 async function addPlaytest(): Promise<void> {
@@ -53,16 +58,18 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   const id = await owner.task('HARB', 'Show tide times');
   const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
   await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
-  await page.goto(`${docket.origin}/projects/HARB`);
-  await show(page);
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
   await expect(section(page).getByRole('list')).toHaveCount(7);
-  await expect(review(page)).toContainText('Docket');
-  await expect(section(page).getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+  await section(page).getByRole('button', { name: 'Edit status Review' }).click();
+  const first = page.getByRole('dialog', { name: 'Edit status Review' });
+  await expect(first).toContainText('Created by Docket');
+  // The last status of a category stays.
+  await expect(first.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await first.getByRole('button', { name: 'Cancel' }).click();
 
-  await section(page).getByRole('button', { name: 'New status' }).focus();
+  await section(page).getByRole('button', { name: 'New status in Review' }).focus();
   await page.keyboard.press('Enter');
-  const add = page.getByRole('dialog', { name: 'New status' });
-  await add.getByLabel('Category').selectOption({ label: 'Review' });
+  const add = page.getByRole('dialog', { name: 'New status in Review' });
   await add.getByLabel('Name').fill('Play');
   await page.keyboard.press('Enter');
   await expect(review(page)).toHaveCount(2);
@@ -89,16 +96,16 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the status');
 
   await page.goto(`${docket.origin}/projects/HARB`);
-  await show(page);
-  const row = page.getByRole('link', { name: /Show tide times/ });
+  const row = page.locator('main [data-task]').filter({ hasText: 'Show tide times' });
   await expect(row).toContainText('Playtest');
-  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
-  const remove = page.getByRole('dialog', { name: 'Remove status Playtest' });
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
+  const remove = await startRemoval(page, 'Playtest');
   await expect(remove.getByLabel('Move tasks to')).toBeVisible();
   await remove.getByLabel('Move tasks to').selectOption({ label: 'Review' });
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(review(page)).toHaveCount(1);
+  await page.getByRole('main').getByRole('link', { name: 'Tasks', exact: true }).click();
   await expect(row).toContainText('Review');
 
   // With one status, there is nothing to choose.
@@ -111,14 +118,15 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
 
 test('AC-003: a status without a task needs no target', async ({ page }) => {
   await addPlaytest();
-  await page.goto(`${docket.origin}/projects/HARB`);
-  await show(page);
-  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
-  const remove = page.getByRole('dialog', { name: 'Remove status Playtest' });
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
+  const remove = await startRemoval(page, 'Playtest');
   await expect(remove.getByLabel('Move tasks to')).toHaveCount(0);
   await remove.getByRole('button', { name: 'Back' }).click();
-  await expect(review(page)).toHaveCount(2);
-  await section(page).getByRole('button', { name: 'Remove status Playtest' }).click();
+  await expect(remove.getByLabel('Name')).toHaveValue('Playtest');
+  // The focus stays in the dialog when its step changes.
+  await page.keyboard.press('Tab');
+  await expect(remove.getByLabel('Name')).toBeFocused();
+  await remove.getByRole('button', { name: 'Remove', exact: true }).click();
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(review(page)).toHaveCount(1);
 });
@@ -138,14 +146,21 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     expect(overflow, name).toEqual([0, 0]);
     expect((await new AxeBuilder({ page }).analyze()).violations, name).toEqual([]);
   };
-  const open = async (name: string): Promise<void> => {
+  const open = async (name: string, step?: string): Promise<void> => {
     const button = page.getByRole('button', { name, exact: true });
     expect((await button.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
     await button.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    if (step !== undefined) {
+      await dialog.getByRole('button', { name: step, exact: true }).click();
+      await expect(dialog.getByRole('button', { name: `${step} status` })).toBeVisible();
+    }
     await fits(name);
-    for (const control of await dialog.locator('button, input, select').all()) {
+    for (const control of await dialog
+      .locator('button, input, select')
+      .filter({ visible: true })
+      .all()) {
       expect((await control.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
     }
     await page.keyboard.press('Escape');
@@ -153,13 +168,13 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
   };
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    await page.goto(`${docket.origin}/projects/HARB`);
-    await show(page);
+    await page.goto(`${docket.origin}/projects/HARB/settings`);
     await expect(section(page)).toContainText(long);
     await fits('project');
-    for (const name of ['New status', `Edit status ${long}`, `Remove status ${long}`]) {
+    for (const name of ['New status in Ready', `Edit status ${long}`]) {
       await open(name);
     }
+    await open(`Edit status ${long}`, 'Remove');
     await page.goto(`${docket.origin}/tasks/${id}`);
     await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
     await fits('task');

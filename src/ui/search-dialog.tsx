@@ -67,7 +67,7 @@ function groupsOf(query: string, data: FindPage): { name: string; results: Resul
     {
       name: 'Milestones',
       results: milestones.map(({ milestone, project, name, matches, ...when }) => ({
-        href: `/projects/${project}#milestone-${milestone}`,
+        href: `/projects/${project}/milestones#milestone-${milestone}`,
         sign: <Icon name="flag" />,
         title: marked(name, matches),
         detail: `${project}, ${milestoneWhen(when)}`,

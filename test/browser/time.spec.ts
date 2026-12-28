@@ -106,10 +106,24 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   docket.advance(7);
   await login(page, docket);
   await page.getByRole('link', { name: 'Time', exact: true }).click();
-  await expect(page.getByLabel('From')).toHaveValue('2027-01-04');
-  await expect(page.getByLabel('To')).toHaveValue('2027-01-10');
-  const cells = ['1 h 35 min', '20 min', '1 h 35 min', '7 min'];
-  for (const name of ['Total', 'Harbor', new RegExp(id)]) {
+  const heading = page.getByRole('group', { name: 'Period' }).getByRole('heading');
+  await expect(heading).toHaveText('4 – 10 Jan 2027');
+  const cells = ['1 h 35', '20 min', '1 h 35', '7 min'];
+  await expect(page.locator('.totals dd')).toHaveText(cells);
+  await expect(page.locator('.totals dt')).toHaveText([
+    'Agents work',
+    'Agents review',
+    'Your timer',
+    'Waiting for you',
+  ]);
+  const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
+  await expect(bars).toHaveCount(7);
+  await expect(bars.first()).toContainText(
+    '4 Jan 2027: Agents work 1 h 35, Agents review 20 min, Your timer 1 h 35',
+  );
+  await expect(bars.first()).toContainText('3 h 30');
+  await expect(bars.nth(1)).toContainText('5 Jan 2027: No time');
+  for (const name of ['Harbor', new RegExp(id)]) {
     const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
     await expect(row.getByRole('cell')).toHaveText(cells);
   }
@@ -124,13 +138,47 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   await page.setViewportSize({ width: 390, height: 800 });
   await checkPage(page);
   await page.getByRole('link', { name: 'Previous' }).click();
-  await expect(page.getByLabel('From')).toHaveValue('2026-12-28');
+  await expect(heading).toHaveText('28 Dec 2026 – 3 Jan 2027');
   await expect(page.getByText('No time')).toBeVisible();
   await page.getByRole('link', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Dates' }).click();
+  await expect(page.getByLabel('To')).toHaveValue('2027-01-10');
   await page.getByLabel('From').fill('2027-01-05');
+  await checkPage(page);
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByText('No time')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dates' })).toHaveAttribute('aria-current', 'true');
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10/);
+});
+
+test('a short time beside a long one has each of its parts in the chart', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const long = await owner.task('HARB', 'A long one');
+  const short = await owner.task('HARB', 'A short one');
+  const { claim_id: claim } = (await agent.use('start_task', { task: short })).data;
+  docket.advance(5);
+  await agent.use('comment', { task: short, text: 'Ready', claim_id: claim });
+  await agent.use('release_task', { claim_id: claim, note: 'For another day' });
+  await owner.post(`/api/tasks/${long}/start-timer`);
+  docket.advance(5);
+  await owner.post(`/api/tasks/${long}/stop-timer`);
+  docket.advance(24 * 60);
+  await owner.post(`/api/tasks/${long}/start-timer`);
+  docket.advance(24 * 60);
+  await owner.post(`/api/tasks/${long}/stop-timer`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10`);
+  await expect(page.locator('.chart [data-kind="working"]')).toHaveCount(1);
+  const heights = await page
+    .locator('.chart .stack > span')
+    .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
+  expect(heights.length).toBeGreaterThanOrEqual(3);
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(3);
 });
 
 test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
@@ -156,7 +204,113 @@ test('the time of one project stays with it in the other periods', async ({
   await expect(page).toHaveURL(/from=2026-12-28&to=2027-01-03&project=HARB$/);
   await page.getByRole('link', { name: 'Next' }).click();
   await expect(page).toHaveURL(/from=2027-01-04&to=2027-01-10&project=HARB$/);
+  await page.getByRole('link', { name: 'Month', exact: true }).click();
+  await expect(page).toHaveURL(/from=2027-01-01&to=2027-01-31&project=HARB$/);
+  await expect(page.getByRole('heading', { name: 'January 2027' })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(page).toHaveURL(/from=2026-12-01&to=2026-12-31&project=HARB$/);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await page.getByRole('link', { name: 'Week', exact: true }).click();
+  await expect(page).toHaveURL(/from=2027-01-04&to=2027-01-10&project=HARB$/);
+  await page.getByRole('button', { name: 'Dates' }).click();
   await page.getByLabel('From').fill('2027-01-05');
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
 });
+
+for (const width of [360, 820]) {
+  test(`the names and the values of the bars do not touch at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    const id = await owner.task('HARB', 'A long one');
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(400 * 24 * 60 + 35);
+    await owner.post(`/api/tasks/${id}/stop-timer`).catch(() => undefined);
+    await page.setViewportSize({ width, height: 800 });
+    await login(page, docket);
+    for (const [from, to, count] of [
+      ['2027-01-04', '2027-01-10', 7],
+      ['2027-01-04', '2027-01-15', 12],
+      ['2027-03-01', '2027-03-31', 31],
+      ['2027-01-13', '2027-02-28', 7],
+      ['2027-01-04', '2027-03-28', 12],
+      // Sept is the longest name of a month.
+      ['2027-09-13', '2027-10-31', 7],
+      ['2027-09-06', '2027-11-28', 12],
+      ['2027-01-01', '2027-12-31', 12],
+      ['2020-01-01', '2028-12-31', 9],
+      // The name of a small first bar is wider than the bar.
+      ['2026-09-13', '2027-03-31', 30],
+      ['2000-01-01', '2099-12-31', 25],
+    ] as const) {
+      await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
+      await expect(
+        page.getByRole('list', { name: 'Time by date' }).getByRole('listitem'),
+      ).toHaveCount(count);
+      const outside = await page.locator('.chart').evaluate((chart) => {
+        const area = chart.getBoundingClientRect();
+        const range = document.createRange();
+        return [...chart.querySelectorAll('.name')].flatMap((element) => {
+          range.selectNodeContents(element);
+          const { width: size, left, right } = range.getBoundingClientRect();
+          return size > 0 && (left < area.left || right > area.right) ? [element.textContent] : [];
+        });
+      });
+      expect(outside, `${from} ${to}`).toEqual([]);
+      const widths = await page
+        .locator('.chart .stack')
+        .evaluateAll((stacks) => stacks.map((stack) => stack.getBoundingClientRect().width));
+      expect(Math.min(...widths), `${from} ${to}`).toBeGreaterThan(3);
+      const gaps = await page.locator('.chart').evaluate((chart) =>
+        ['.name', '.value'].flatMap((part) => {
+          const range = document.createRange();
+          const boxes = [...chart.querySelectorAll(part)]
+            .map((element) => {
+              range.selectNodeContents(element);
+              return range.getBoundingClientRect();
+            })
+            .filter((box) => box.width > 0);
+          return boxes.slice(1).map((box, index) => box.left - (boxes[index]?.right ?? 0));
+        }),
+      );
+      expect(gaps.length).toBeGreaterThan(3);
+      expect(Math.min(...gaps), `${from} ${to}`).toBeGreaterThan(0);
+    }
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`the chart of a long period fits in ${colorScheme} at ${width} px`, async ({
+      page,
+      docket,
+      owner,
+    }) => {
+      const id = await owner.task('HARB', 'A long one');
+      await owner.post(`/api/tasks/${id}/start-timer`);
+      docket.advance(40 * 24 * 60);
+      await owner.post(`/api/tasks/${id}/stop-timer`);
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 800 });
+      await login(page, docket);
+      const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
+      for (const [from, to, count, text] of [
+        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: Your timer 24 h'],
+        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: Your timer 158 h'],
+        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: Your timer 662 h'],
+      ] as const) {
+        await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
+        await expect(bars).toHaveCount(count);
+        await expect(bars.filter({ hasText: text })).toHaveCount(1);
+        await checkPage(page);
+      }
+      if (width === 360) {
+        for (const link of await page.locator('.times').getByRole('link').all()) {
+          expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+    });
+  }
+}

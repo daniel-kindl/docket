@@ -43,6 +43,15 @@ export function formatWork(minutes: number): string {
   return hours === 0 ? rest : `${hours}\u00a0h ${rest}`;
 }
 
+/** Tracked time where there is little room, such as 3 h, 1 h 35 or 40 min. */
+export function formatHours(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours === 0
+    ? `${rest}\u00a0min`
+    : `${hours}\u00a0h${rest === 0 ? '' : `\u00a0${String(rest).padStart(2, '0')}`}`;
+}
+
 export function formatMinutes(minutes: number): string {
   const units: [number, string][] = [
     [Math.floor(minutes / 1440), 'd'],

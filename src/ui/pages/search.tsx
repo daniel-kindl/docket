@@ -5,7 +5,7 @@ import { useLocation, useSearch } from 'wouter';
 import { client, queries, sortIn } from '../api.ts';
 import { IdeaRows } from '../idea-rows.tsx';
 import { MilestoneRows } from '../milestone-rows.tsx';
-import { FIRST_TASKS, MOST_TASKS, Pending } from '../parts.tsx';
+import { FIRST_TASKS, Pending } from '../parts.tsx';
 import { TaskResults } from '../results.tsx';
 
 /** A search starts after this pause in the typing. */
@@ -74,7 +74,7 @@ function Results({ query }: { query: string }): JSX.Element | null {
             {goals === 1 ? '1 milestone' : `${goals} milestones`}
           </p>
           <MilestoneRows milestones={data.milestones} />
-          {data.milestones.length < goals && limit < MOST_TASKS && showMore}
+          {data.milestones.length < goals && showMore}
         </>
       )}
       {items > 0 && data !== undefined && (
@@ -83,7 +83,7 @@ function Results({ query }: { query: string }): JSX.Element | null {
             {items === 1 ? '1 item' : `${items} items`}
           </p>
           <IdeaRows ideas={data.ideas} />
-          {data.ideas.length < items && limit < MOST_TASKS && showMore}
+          {data.ideas.length < items && showMore}
         </>
       )}
     </>

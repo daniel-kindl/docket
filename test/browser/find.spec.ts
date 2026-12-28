@@ -188,7 +188,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await expect(group('Milestones').locator('mark')).toHaveText(['Přístav']);
   await expect(group('Dump').locator('mark')).toHaveText(['pristav']);
   await group('Milestones').getByRole('option').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-1`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-1`);
   await expect(dialog(page)).toHaveCount(0);
 
   await button.click();
@@ -256,7 +256,7 @@ test('a found milestone gets the focus also on the open page of its project', as
       return 0;
     };
   });
-  await open(page, docket, '/projects/HARB');
+  await open(page, docket, '/projects/HARB/milestones');
   const row = page.locator('#milestone-30');
   await expect(row).toBeAttached();
   // After the first time, the address is already the one of the row.

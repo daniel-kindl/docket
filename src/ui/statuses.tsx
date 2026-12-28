@@ -1,58 +1,83 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import type { ProjectStatus, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
 import { CATEGORY_NAMES } from './format.ts';
+import { Icon } from './icons.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm } from './parts.tsx';
 
-function StatusRow({ path, status }: { path: string; status: ProjectStatus }): JSX.Element {
+/** The form of a status. To remove it needs a second step, with a target for its tasks. */
+function EditStatus({
+  path,
+  status,
+  close,
+}: {
+  path: string;
+  status: ProjectStatus;
+  close: () => void;
+}): JSX.Element {
+  const [isRemoved, setIsRemoved] = useState(false);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const show = (removal: boolean): void => {
+    setIsRemoved(removal);
+    // The button that had the focus goes.
+    areaRef.current?.focus();
+  };
   const { name, position, tasks, targets, actions } = status;
-  const own = `${path}/${status.status}`;
   return (
-    <li className="row status">
-      <span className="strong wide">{name}</span>
-      <ActorLabel actor={status.created_by} />
-      <DialogButton label="Edit" name={`Edit status ${name}`} title={`Edit status ${name}`}>
-        {(close) => (
+    <div ref={areaRef} tabIndex={-1} className="status-steps">
+      {isRemoved ? (
+        <SendForm
+          method="DELETE"
+          path={path}
+          label="Remove status"
+          tone="danger"
+          cancelLabel="Back"
+          onCancel={() => {
+            show(false);
+          }}
+          onDone={close}
+        >
+          {tasks > 0 && (
+            <Field label="Move tasks to" name="target">
+              <select name="target">
+                {targets.map((target) => (
+                  <option key={target.status} value={target.status}>
+                    {target.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </SendForm>
+      ) : (
+        <>
+          <p className="fact muted">
+            Created by <ActorLabel actor={status.created_by} />
+          </p>
           <ChangeForm
-            path={own}
+            path={path}
             close={close}
             fields={[
               { name: 'name', label: 'Name', value: name, maxLength: 50 },
               { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
             ]}
           />
-        )}
-      </DialogButton>
-      {actions.includes('delete') && (
-        <DialogButton label="Remove" name={`Remove status ${name}`} title={`Remove status ${name}`}>
-          {(close) => (
-            <SendForm
-              method="DELETE"
-              path={own}
-              label="Remove status"
-              tone="danger"
-              cancelLabel="Back"
-              onCancel={close}
-              onDone={close}
+          {actions.includes('delete') && (
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => {
+                show(true);
+              }}
             >
-              {tasks > 0 && (
-                <Field label="Move tasks to" name="target">
-                  <select name="target">
-                    {targets.map((target) => (
-                      <option key={target.status} value={target.status}>
-                        {target.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-            </SendForm>
+              Remove
+            </button>
           )}
-        </DialogButton>
+        </>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -67,39 +92,55 @@ export function ProjectStatuses({
   const path = `/api/projects/${project}/statuses`;
   return (
     <section aria-label="Statuses">
-      <details className="statuses">
-        <summary>Statuses</summary>
-        <div className="heading">
-          <DialogButton label="New status" title="New status">
-            {(close) => (
-              <SendForm path={path} label="Add status" onCancel={close} onDone={close}>
-                <Field label="Category" name="category">
-                  <select name="category">
-                    {Object.entries(CATEGORY_NAMES).map(([category, label]) => (
-                      <option key={category} value={category}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Name" name="name" maxLength={50} />
-              </SendForm>
-            )}
-          </DialogButton>
-        </div>
+      <h2>Statuses</h2>
+      <dl className="statuses">
         {Object.entries(CATEGORY_NAMES).map(([category, label]) => (
           <div key={category}>
-            <h2 className="group muted">{label}</h2>
-            <ul className="rows" aria-label={label}>
-              {statuses
-                .filter((status) => status.category === category)
-                .map((status) => (
-                  <StatusRow key={status.status} path={path} status={status} />
-                ))}
-            </ul>
+            <dt className="muted">{label}</dt>
+            <dd>
+              <ul aria-label={label}>
+                {statuses
+                  .filter((status) => status.category === category)
+                  .map((status) => (
+                    <li key={status.status}>
+                      <DialogButton
+                        label={status.name}
+                        name={`Edit status ${status.name}`}
+                        title={`Edit status ${status.name}`}
+                        className="status-name"
+                      >
+                        {(close) => (
+                          <EditStatus
+                            path={`${path}/${status.status}`}
+                            status={status}
+                            close={close}
+                          />
+                        )}
+                      </DialogButton>
+                      {/* The first statuses are of Docket, and need no maker. */}
+                      {status.created_by.kind !== 'system' && (
+                        <ActorLabel actor={status.created_by} />
+                      )}
+                    </li>
+                  ))}
+              </ul>
+              <DialogButton
+                label={<Icon name="add" />}
+                name={`New status in ${label}`}
+                title={`New status in ${label}`}
+                className="button quiet"
+              >
+                {(close) => (
+                  <SendForm path={path} label="Add status" onCancel={close} onDone={close}>
+                    <input type="hidden" name="category" value={category} />
+                    <Field label="Name" name="name" maxLength={50} />
+                  </SendForm>
+                )}
+              </DialogButton>
+            </dd>
           </div>
         ))}
-      </details>
+      </dl>
     </section>
   );
 }

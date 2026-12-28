@@ -20,6 +20,8 @@ import { Refusal } from './errors.ts';
 /** A longer pause between two activities is not work. */
 const LONGEST_PAUSE = 2 * 60 * 60 * 1000;
 const MINUTE = 60_000;
+/** The most bars that a chart shows, so that each one has room. */
+const MOST_BARS = 31;
 
 interface StoredEntry {
   number: number;
@@ -32,6 +34,7 @@ interface StoredEntry {
 }
 
 type Durations = Record<TimeKind, number>;
+const KINDS = ['working', 'review', 'timer', 'waiting'] as const;
 
 function nothing(): Durations {
   return { working: 0, review: 0, timer: 0, waiting: 0 };
@@ -374,15 +377,110 @@ export class TimeLog {
     };
   }
 
+  /** The parts of a period that follow each other. The first and the last one can be short. */
+  private partsOf(period: Period): { bar: TimePage['bar']; parts: Period[] } {
+    const yearOf = (day: string): number => Number(day.slice(0, 4));
+    const years = Math.ceil((yearOf(period.to) - yearOf(period.from) + 1) / MOST_BARS);
+    const split = (endOf: (day: string) => string): Period[] => {
+      const parts: Period[] = [];
+      for (let from = period.from; from <= period.to;) {
+        const end = endOf(from);
+        const to = end < period.to ? end : period.to;
+        parts.push({ from, to });
+        from = this.days.add(to, 1);
+      }
+      return parts;
+    };
+    const kinds = [
+      { bar: 'day', days: 1, endOf: (day: string) => day },
+      { bar: 'week', days: 7, endOf: (day: string) => this.days.weekAround(day).to },
+      { bar: 'month', days: 31, endOf: (day: string) => this.days.monthOf(day, 0).to },
+    ] as const;
+    const length = this.days.count(period);
+    for (const { bar, days, endOf } of kinds) {
+      if (length <= MOST_BARS * days) {
+        const parts = split(endOf);
+        // A short first and last one can make them too many.
+        if (parts.length <= MOST_BARS) {
+          return { bar, parts };
+        }
+      }
+    }
+    // In a very long period, a bar has some years.
+    const endOfYears = (day: string): string =>
+      yearOf(day) + years > yearOf(period.to)
+        ? period.to
+        : `${String(yearOf(day) + years - 1).padStart(4, '0')}-12-31`;
+    return { bar: 'year', parts: split(endOfYears) };
+  }
+
   /** The page shows this week first, and leads to the periods of the same length around it. */
   page(chosen: Period | undefined, project: string | undefined, at: string): TimePage {
     const period = chosen ?? this.days.weekOf(at);
     const { from, to } = period;
+    const now = Date.parse(at);
     const length = this.days.count(period);
+    const isPeriod = (other: Period): boolean => other.from === from && other.to === to;
+    const isMonth = isPeriod(this.days.monthOf(from, 0));
+    const today = this.days.toLocal(at).slice(0, 10);
+    const shown = today >= from && today <= to ? today : from;
+    const { projects, ...report } = this.report(period, project, now);
+    const colors = new Map(
+      this.db
+        .prepare<[], { key: string; color: number }>('SELECT key, color FROM projects')
+        .all()
+        .map(({ key, color }) => [key, color]),
+    );
+    const { bar, parts } = this.partsOf(period);
+    const sums = this.sumsOf(parts, project === undefined ? null : [project], now);
     return {
-      ...this.report(period, project, Date.parse(at)),
-      previous: { from: this.days.add(from, -length), to: this.days.add(from, -1) },
-      next: { from: this.days.add(to, 1), to: this.days.add(to, length) },
+      ...report,
+      projects: projects.map((entry) => ({ ...entry, color: colors.get(entry.key) ?? 1 })),
+      span: isMonth ? 'month' : isPeriod(this.days.weekAround(from)) ? 'week' : 'dates',
+      week: this.days.weekAround(shown),
+      month: this.days.monthOf(shown, 0),
+      previous: isMonth
+        ? this.days.monthOf(from, -1)
+        : { from: this.days.add(from, -length), to: this.days.add(from, -1) },
+      next: isMonth
+        ? this.days.monthOf(from, 1)
+        : { from: this.days.add(to, 1), to: this.days.add(to, length) },
+      bar,
+      bars: this.toBars(parts, sums),
     };
+  }
+
+  /** The seconds that a bar leaves count in the next one, so the bars together have the total. */
+  private toBars(parts: Period[], sums: Durations[]): TimePage['bars'] {
+    const before = nothing();
+    return parts.map((part, index) => {
+      const passed = toMinutes(before);
+      for (const kind of KINDS) {
+        before[kind] += sums[index]?.[kind] ?? 0;
+      }
+      const minutes = toMinutes(before);
+      for (const kind of KINDS) {
+        minutes[kind] -= passed[kind];
+      }
+      return { ...part, minutes };
+    });
+  }
+
+  /** The time in each of these periods, which follow each other, over the projects. */
+  private sumsOf(parts: Period[], projects: string[] | null, now: number): Durations[] {
+    const ranges = parts.map(({ from, to }) => ({
+      from: this.days.startOf(from),
+      to: this.days.startOf(this.days.add(to, 1)),
+      sum: nothing(),
+    }));
+    const [first, last] = [ranges[0], ranges.at(-1)];
+    if (first !== undefined && last !== undefined) {
+      for (const row of this.between(first.from, last.to, projects)) {
+        for (const { from, to, sum } of ranges) {
+          sum[row.kind] += duration(row, now, from, to);
+        }
+      }
+    }
+    return ranges.map(({ sum }) => sum);
   }
 }

@@ -9,7 +9,10 @@ export function MilestoneRows({ milestones }: { milestones: ListedMilestone[] })
     <ul>
       {milestones.map(({ milestone, project, name, state, target, horizon, progress }) => (
         <li key={milestone}>
-          <Link href={`/projects/${project}#milestone-${milestone}`} className="row status">
+          <Link
+            href={`/projects/${project}/milestones#milestone-${milestone}`}
+            className="row status"
+          >
             <span className="muted id">{project}</span>
             <span className="wide">{name}</span>
             {state === 'reached' && <span className="muted">Reached</span>}

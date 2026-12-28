@@ -1,5 +1,6 @@
 // Slice 8: the time of agents, the timer of the owner and the totals.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { TimePage } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { approve, code, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
 
@@ -369,6 +370,113 @@ describe('AC-033: totals', () => {
       const report = await claude.use('report_time', { from: day, to: day });
       expect(report.data, day).toMatchObject({ minutes: { timer: hours * 60 } });
     }
+  });
+
+  it('come with bars that together have the whole period', async () => {
+    const id = await owner.task('HARB', 'Long');
+    // From Monday 4 January, 10:00 in Prague, over both changes of the clock.
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(400 * 24 * 60);
+    owner = await docket.login();
+    const read = async (from: string, to: string): Promise<TimePage> =>
+      (await page(`?from=${from}&to=${to}`)) as TimePage;
+    const hours = ({ bars }: TimePage): number[] => bars.map(({ minutes }) => minutes.timer / 60);
+
+    const week = await read('2027-01-04', '2027-01-10');
+    expect(week).toMatchObject({ span: 'week', bar: 'day', projects: [{ color: 1 }] });
+    expect(week.bars[0]).toMatchObject({ from: '2027-01-04', to: '2027-01-04' });
+    expect(hours(week)).toEqual([14, 24, 24, 24, 24, 24, 24]);
+
+    const march = await read('2027-03-01', '2027-03-31');
+    expect(march).toMatchObject({
+      span: 'month',
+      bar: 'day',
+      previous: { from: '2027-02-01', to: '2027-02-28' },
+      next: { from: '2027-04-01', to: '2027-04-30' },
+    });
+    expect(hours(march)).toEqual(march.bars.map(({ from }) => (from === '2027-03-28' ? 23 : 24)));
+    expect(march.bars).toHaveLength(31);
+
+    // The first and the last week are short.
+    const weeks = await read('2027-03-03', '2027-04-06');
+    expect(weeks).toMatchObject({ span: 'dates', bar: 'week' });
+    expect(weeks.bars.map(({ from, to }) => [from, to])).toEqual([
+      ['2027-03-03', '2027-03-07'],
+      ['2027-03-08', '2027-03-14'],
+      ['2027-03-15', '2027-03-21'],
+      ['2027-03-22', '2027-03-28'],
+      ['2027-03-29', '2027-04-04'],
+      ['2027-04-05', '2027-04-06'],
+    ]);
+    expect(hours(weeks)).toEqual([120, 168, 168, 167, 168, 48]);
+
+    const year = await read('2027-01-01', '2027-12-31');
+    expect(year).toMatchObject({ span: 'dates', bar: 'month' });
+    expect(year.bars).toHaveLength(12);
+    expect(year.bars[1]).toMatchObject({ from: '2027-02-01', to: '2027-02-28' });
+    expect(hours(year)[9]).toBe(31 * 24 + 1);
+    const decade = await read('2020-06-01', '2029-06-30');
+    expect(decade).toMatchObject({ span: 'dates', bar: 'year' });
+    expect(decade.bars.map(({ from }) => from.slice(0, 4))).toHaveLength(10);
+    // Never more than 31 bars, also with a short first and last one.
+    const months = await read('2027-01-31', '2027-09-04');
+    expect(months).toMatchObject({ bar: 'month', bars: { length: 9 } });
+    const years = await read('2027-01-31', '2029-09-01');
+    expect(years).toMatchObject({ bar: 'year', bars: { length: 3 } });
+    // With more than 31 years, a bar has some of them.
+    const century = await read('2000-03-01', '2099-12-31');
+    expect(century.bars).toHaveLength(25);
+    expect(century.bars[0]).toMatchObject({ from: '2000-03-01', to: '2003-12-31' });
+    expect(century.bars.at(-1)).toMatchObject({ from: '2096-01-01', to: '2099-12-31' });
+    for (const { bars, minutes } of [week, march, weeks, year, decade, months, years, century]) {
+      expect(bars.reduce((sum, bar) => sum + bar.minutes.timer, 0)).toBe(minutes.timer);
+    }
+  });
+
+  it('come with bars that lose no minute at midnight', async () => {
+    const id = await owner.task('HARB', 'Late');
+    // Half a minute before midnight in Prague, for one minute.
+    docket.advance(13 * 60 + 59.5);
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(1);
+    await owner.post(`/api/tasks/${id}/stop-timer`);
+    const { bars, minutes } = (await page()) as TimePage;
+    expect(minutes.timer).toBe(1);
+    expect(bars.map((bar) => bar.minutes.timer)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+  });
+
+  it('lead to the week and the month around today, or around the first day', async () => {
+    docket.advance(9 * 24 * 60);
+    owner = await docket.login();
+    expect(await page('?from=2027-01-01&to=2027-01-31')).toMatchObject({
+      span: 'month',
+      week: { from: '2027-01-11', to: '2027-01-17' },
+      month: { from: '2027-01-01', to: '2027-01-31' },
+    });
+    expect(await page('?from=2027-03-03&to=2027-03-05')).toMatchObject({
+      span: 'dates',
+      week: { from: '2027-03-01', to: '2027-03-07' },
+      month: { from: '2027-03-01', to: '2027-03-31' },
+      previous: { from: '2027-02-28', to: '2027-03-02' },
+      next: { from: '2027-03-06', to: '2027-03-08' },
+    });
+  });
+
+  it('have the bars of the chosen project, and agents get no chart', async () => {
+    await owner.project('Dock', 'DOCK');
+    const dock = await owner.task('DOCK', 'Other project');
+    await owner.post(`/api/tasks/${dock}/start-timer`);
+    docket.advance(45);
+    await owner.post(`/api/tasks/${dock}/stop-timer`);
+    const week = { from: '2027-01-04', to: '2027-01-10' };
+    const query = '?from=2027-01-04&to=2027-01-10&project=';
+    const first = async (key: string): Promise<unknown> =>
+      ((await page(query + key)) as TimePage).bars[0]?.minutes;
+    expect(await first('DOCK')).toEqual({ ...NOTHING, timer: 45 });
+    expect(await first('HARB')).toEqual(NOTHING);
+    const { data } = await claude.use('report_time', week);
+    expect(Object.keys(data)).not.toContain('bars');
+    expect(JSON.stringify(data)).not.toContain('color');
   });
 
   it('refuse a wrong period and an unknown project', async () => {

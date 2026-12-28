@@ -26,7 +26,7 @@ import { Icon } from '../icons.tsx';
 import { NewMilestone } from '../milestones.tsx';
 import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
 import { useIsNarrow } from '../nav.tsx';
-import { Field, Pending } from '../parts.tsx';
+import { Field, Pending, Ring } from '../parts.tsx';
 import { PlanHead } from '../plan-head.tsx';
 import '../roadmap.css';
 
@@ -116,19 +116,6 @@ function lanesOf(starts: number[]): number[] {
   });
 }
 
-/** How much of a milestone is completed. The words next to it say the same. */
-function Ring({ completed, total }: RoadmapMilestone['progress']): JSX.Element {
-  const share = total === 0 ? 0 : (completed / total) * 100;
-  return (
-    <svg className="ring" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      {share > 0 && (
-        <circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${share} 100`} />
-      )}
-    </svg>
-  );
-}
-
 function Milestone({
   project,
   milestone,
@@ -152,7 +139,7 @@ function Milestone({
   const number = milestone.milestone;
   const canMove = actions.includes('move');
   const isDraggable = canMove && canDrag;
-  const href = `/projects/${project}#milestone-${number}`;
+  const href = `/projects/${project}/milestones#milestone-${number}`;
   useEffect(() => {
     const element = ref.current;
     return element === null || !isDraggable

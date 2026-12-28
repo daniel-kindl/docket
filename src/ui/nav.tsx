@@ -86,11 +86,7 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
   return (
     <div className="boards">
       <div className="group-name">
-        <NavLink
-          href="/projects"
-          isCurrent={path.startsWith('/projects') && !path.endsWith('/board')}
-          onClick={onClick}
-        >
+        <NavLink href="/projects" isCurrent={path === '/projects'} onClick={onClick}>
           Projects
         </NavLink>
       </div>
@@ -107,6 +103,10 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
               <NavLink
                 key={project.key}
                 href={`/projects/${project.key}/board`}
+                isCurrent={
+                  path.startsWith(`/projects/${project.key}/`) ||
+                  path === `/projects/${project.key}`
+                }
                 describedBy={`open-${project.key}`}
                 onClick={onClick}
               >

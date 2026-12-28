@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject }
 import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
+import { MoreActions, type MenuItem } from './decision.tsx';
 import { Icon } from './icons.tsx';
-import { ActorLabel, DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
+import { ActorLabel, DialogButton, Field, FormEnd, Markdown, Ring, SendForm } from './parts.tsx';
 
 interface Fields {
   name: string;
@@ -162,41 +163,6 @@ export function NewMilestone(): JSX.Element | null {
   );
 }
 
-/** Marks a milestone as reached, or opens it again. */
-function StateButton({
-  path,
-  milestone,
-}: {
-  path: string;
-  milestone: ProjectMilestone;
-}): JSX.Element {
-  const isReached = milestone.state === 'reached';
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => send('PATCH', path, { state: isReached ? 'open' : 'reached' }),
-  });
-  const { name } = milestone;
-  return (
-    <>
-      <button
-        type="button"
-        className="button"
-        aria-label={isReached ? `Reopen ${name}` : `Mark reached ${name}`}
-        disabled={isPending}
-        onClick={() => {
-          mutate();
-        }}
-      >
-        {isReached ? 'Reopen' : 'Mark reached'}
-      </button>
-      {error !== null && (
-        <span className="danger" role="alert">
-          {error.message}
-        </span>
-      )}
-    </>
-  );
-}
-
 /** What the router sends when the address changes, also to the same one, and the browser. */
 const MOVES = ['pushState', 'replaceState', 'popstate'];
 
@@ -238,43 +204,75 @@ function MilestoneRow({
   const { name, description, state, progress, actions } = milestone;
   const own = `${path}/${milestone.milestone}`;
   const id = `milestone-${milestone.milestone}`;
+  const isReached = state === 'reached';
   const rowRef = useRef<HTMLLIElement>(null);
   useNamed(rowRef, id);
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => send('PATCH', own, { state: isReached ? 'open' : 'reached' }),
+  });
+  const edit: MenuItem = {
+    label: 'Edit',
+    title: `Edit milestone ${name}`,
+    dialog: (close) => <MilestoneForm path={own} milestone={milestone} close={close} />,
+  };
+  const change: MenuItem = {
+    label: isReached ? 'Reopen' : 'Mark reached',
+    onSelect: () => {
+      if (!isPending) {
+        mutate();
+      }
+    },
+  };
+  const remove: MenuItem = {
+    label: 'Delete',
+    title: `Delete ${name}`,
+    dialog: (close) => (
+      <SendForm
+        method="DELETE"
+        path={own}
+        label="Delete milestone"
+        tone="danger"
+        cancelLabel="Back"
+        onCancel={close}
+        onDone={close}
+      />
+    ),
+  };
   return (
-    <li ref={rowRef} id={id} tabIndex={-1} className="row status goal">
-      <span className="strong wide">{name}</span>
-      {state === 'reached' && <span className="muted">Reached</span>}
-      <span className="muted">{milestoneWhen(milestone)}</span>
-      <span className="progress">
+    <li ref={rowRef} id={id} tabIndex={-1} className="milestone">
+      <Ring {...progress} />
+      <div className="milestone-name">
+        <span className="strong">{name}</span>
         <progress
           value={progress.completed}
           max={Math.max(progress.total, 1)}
           aria-label={`Progress of ${name}`}
         />
-        {progress.completed} of {progress.total}
+      </div>
+      <span className="milestone-facts muted">
+        <span>
+          {progress.completed} of {progress.total}
+        </span>
+        <span>{milestoneWhen(milestone)}</span>
+        {isReached && (
+          <span className="reached">
+            <Icon name="check" />
+            Reached
+          </span>
+        )}
+        <ActorLabel actor={milestone.created_by} />
       </span>
-      <ActorLabel actor={milestone.created_by} />
-      <DialogButton label="Edit" name={`Edit milestone ${name}`} title={`Edit milestone ${name}`}>
-        {(close) => <MilestoneForm path={own} milestone={milestone} close={close} />}
-      </DialogButton>
-      <StateButton path={own} milestone={milestone} />
-      {actions.includes('delete') && (
-        <DialogButton label="Delete" name={`Delete ${name}`} title={`Delete ${name}`}>
-          {(close) => (
-            <SendForm
-              method="DELETE"
-              path={own}
-              label="Delete milestone"
-              tone="danger"
-              cancelLabel="Back"
-              onCancel={close}
-              onDone={close}
-            />
-          )}
-        </DialogButton>
+      <MoreActions
+        name={`Actions of ${name}`}
+        items={[edit, change, ...(actions.includes('delete') ? [remove] : [])]}
+      />
+      {error !== null && (
+        <p className="danger" role="alert">
+          {error.message}
+        </p>
       )}
       {description !== '' && (
-        <div className="about-goal">
+        <div className="milestone-text">
           <Markdown text={description} />
         </div>
       )}
@@ -285,25 +283,35 @@ function MilestoneRow({
 /** The milestones of a project, in the order that the server gives. */
 export function ProjectMilestones({
   project,
+  color,
   milestones,
 }: {
   project: string;
+  color: number;
   milestones: ProjectMilestone[];
 }): JSX.Element {
   const path = pathOf(project);
   return (
-    <section aria-label="Milestones">
-      <div className="heading">
-        <h2>Milestones</h2>
-        <DialogButton label="New milestone" title="New milestone">
-          {(close) => <MilestoneForm path={path} close={close} />}
-        </DialogButton>
-      </div>
-      <ul className="rows">
-        {milestones.map((milestone) => (
-          <MilestoneRow key={milestone.milestone} path={path} milestone={milestone} />
-        ))}
-      </ul>
+    <section className="panel" aria-label="Milestones" data-color={color}>
+      {milestones.length > 0 && (
+        <ul className="milestones">
+          {milestones.map((milestone) => (
+            <MilestoneRow key={milestone.milestone} path={path} milestone={milestone} />
+          ))}
+        </ul>
+      )}
+      <DialogButton
+        label={
+          <>
+            <Icon name="add" />
+            New milestone
+          </>
+        }
+        title="New milestone"
+        className="button quiet"
+      >
+        {(close) => <MilestoneForm path={path} close={close} />}
+      </DialogButton>
     </section>
   );
 }

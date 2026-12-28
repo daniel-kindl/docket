@@ -452,7 +452,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const key = c.req.param('key');
     rules.projects.edit(key, await readBody(c, webInputs.projectEdit));
     ok('update_project', key);
-    return c.json({});
+    return c.json(rules.getProject(key));
   });
   app.delete('/api/projects/:key', (c) => {
     const key = c.req.param('key');

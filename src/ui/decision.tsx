@@ -340,7 +340,14 @@ export type MenuItem = { label: string; isPhoneOnly?: boolean; isLast?: boolean 
 );
 
 /** What the owner needs less often. Escape or a click elsewhere closes it. */
-export function MoreActions({ items }: { items: MenuItem[] }): JSX.Element {
+export function MoreActions({
+  items,
+  name = 'More actions',
+}: {
+  items: MenuItem[];
+  /** What the button is called, when the page has several. */
+  name?: string;
+}): JSX.Element {
   const areaRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -378,7 +385,7 @@ export function MoreActions({ items }: { items: MenuItem[] }): JSX.Element {
         ref={buttonRef}
         type="button"
         className="button quiet"
-        aria-label="More actions"
+        aria-label={name}
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen(!isOpen);

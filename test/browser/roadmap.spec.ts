@@ -173,7 +173,7 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await expectBetween(page, 'Chain', '2027-04-01', '2027-07-01');
 
   await card(page, 'Pier').getByRole('link', { name: 'Pier' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-${pier}`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-${pier}`);
 });
 
 test('AC-039: a drag to another month says the date and survives a reload', async ({

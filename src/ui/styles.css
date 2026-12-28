@@ -778,6 +778,35 @@ dialog h2 {
   margin-left: auto;
 }
 
+.ring {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color) 24%, transparent);
+  stroke-width: 4;
+}
+
+.ring circle + circle {
+  stroke: var(--color);
+}
+
+/* The key of a project on its color */
+.project-key {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color);
+  color: light-dark(#ffffff, #0d1210);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .priority {
   display: inline-flex;
   align-items: center;
@@ -1064,6 +1093,12 @@ dialog h2 {
   border-radius: 12px;
   background: var(--raised);
   box-shadow: var(--lift-high);
+}
+
+/* In a row or a heading, there is more room below. */
+:is(.milestone, .heading) .popup {
+  top: calc(100% + 8px);
+  bottom: auto;
 }
 
 .more-actions .glyph {
@@ -1842,60 +1877,6 @@ summary .entry {
   padding: 8px 16px;
 }
 
-/* The statuses of a project, which open on request */
-
-.statuses > summary {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  font-weight: 600;
-}
-
-.statuses > summary:focus-visible {
-  outline-offset: -2px;
-}
-
-/* The milestones of a project, each with its progress */
-
-.goal {
-  flex-wrap: wrap;
-}
-
-.goal .progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.goal progress {
-  width: 96px;
-  accent-color: var(--muted);
-}
-
-.about-goal {
-  flex-basis: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* What a project is */
-
-.about {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
-  padding: 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.about > * {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.address {
-  overflow-wrap: anywhere;
-}
-
 .check {
   display: flex;
   align-items: center;
@@ -2308,52 +2289,7 @@ th {
   padding-top: 8px;
 }
 
-.period {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-}
-
-.period .field {
-  flex: 1;
-  width: auto;
-  min-width: 132px;
-}
-
-@media (max-width: 800px) {
-  .period .field {
-    min-width: 172px;
-  }
-}
-
 .own {
   display: flex;
   gap: 8px;
-}
-
-.times {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.times th,
-.times td {
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-  font-weight: inherit;
-  text-align: right;
-  vertical-align: top;
-  overflow-wrap: normal;
-}
-
-.times th:first-child {
-  padding-left: 16px;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.times th:last-child,
-.times td:last-child {
-  padding-right: 16px;
 }

@@ -165,7 +165,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
   const key = movable === undefined ? undefined : keyOf(movable);
   const href =
     entry.kind === 'target'
-      ? `/projects/${entry.project}#milestone-${entry.milestone}`
+      ? `/projects/${entry.project}/milestones#milestone-${entry.milestone}`
       : `/tasks/${entry.task}`;
   useEffect(() => {
     const element = ref.current;

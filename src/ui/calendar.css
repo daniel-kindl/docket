@@ -267,57 +267,8 @@
   padding: 0 16px 8px;
 }
 
-.period-links {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.period-links > h2 {
-  min-width: 132px;
-  font-size: 15px;
-  text-align: center;
-}
-
-.step {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  border-radius: 9px;
-  color: var(--muted);
-}
-
-.step:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.chips.last {
-  margin-left: auto;
-}
-
 /* The days with something are one below the other, and the page scrolls. */
 @media (max-width: 800px) {
-  .chips.last {
-    margin-left: -4px;
-  }
-
-  .period-links {
-    order: 1;
-    flex: 1 0 100%;
-  }
-
-  .period-links > h2 {
-    flex: 1;
-  }
-
-  .step {
-    width: 44px;
-    height: 44px;
-  }
-
   .calendar {
     flex: none;
     margin: 0 12px 16px;

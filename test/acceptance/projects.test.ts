@@ -470,6 +470,43 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     expect(await read('/api/home')).toMatchObject({ working: [{ id, project }] });
   });
 
+  it('shows what waits, who works and the next milestone', async () => {
+    await owner.project('Anchor', 'ANCH');
+    const row = async (key: string): Promise<unknown> => {
+      const { projects } = (await read('/api/projects')) as { projects: { key: string }[] };
+      return projects.find((project) => project.key === key);
+    };
+    expect(await row('HARB')).toMatchObject({ color: 1, waiting: 0, agents: [], next: null });
+
+    const done = await owner.task('HARB', 'Show tide times');
+    const asked = await owner.task('HARB', 'Pick a color');
+    const { claim_id: first } = (await claude.use('start_task', { task: done })).data;
+    await submit(claude, first);
+    await approve(claude, done);
+    await finish(claude, first);
+    const { claim_id: second } = (await claude.use('start_task', { task: asked })).data;
+    await claude.use('ask_owner', { claim_id: second, question: 'Which color?' });
+    await claude.use('start_task', { task: await owner.task('HARB', 'Draw the map') });
+    // The nearest one that is not reached.
+    for (const [name, target] of [
+      ['Later', '2027-03-01'],
+      ['Pier', '2027-01-10'],
+      ['Quay', '2027-02-01'],
+    ] as const) {
+      await owner.post('/api/projects/HARB/milestones', { name, target });
+    }
+    await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
+    await owner.send('PATCH', `/api/tasks/${asked}`, { changes: { milestone: 3 } });
+    expect(await row('HARB')).toMatchObject({
+      waiting: 2,
+      agents: [{ kind: 'agent', name: 'Antigravity' }],
+      next: { milestone: 3, name: 'Quay', progress: { completed: 0, total: 1 } },
+    });
+    expect(await row('ANCH')).toMatchObject({ color: 2, waiting: 0, agents: [], next: null });
+    const { data } = await claude.use('list_projects', {});
+    expect(JSON.stringify(data)).not.toMatch(/"(color|waiting|agents|next)"/);
+  });
+
   it('comes in parts when it is long, without a second claim', async () => {
     const description = 'Line "one"\n'.repeat(2_800).slice(0, 30_000);
     await saveProject({ project: 'HARB', description });
