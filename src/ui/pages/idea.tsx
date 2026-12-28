@@ -9,6 +9,7 @@ import { useGivenFiles } from '../attach.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
   AddedList,
@@ -524,17 +525,17 @@ export function OpenIdea({
   onDeleted: () => void;
 }): JSX.Element {
   const { data: idea, error } = useQuery(queries.idea(number));
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { headingRef, onFocus } = useKeptFocus();
   const inputRef = useRef<HTMLInputElement>(null);
   const isThere = idea !== undefined;
   useEffect(() => {
     if (takesFocus && isThere && document.activeElement === document.body) {
       headingRef.current?.focus();
     }
-  }, [takesFocus, isThere]);
+  }, [takesFocus, isThere, headingRef]);
   const isGone = idea === undefined || (error instanceof ApiError && error.status === 404);
   return (
-    <div className="narrow-page idea-page">
+    <div className="narrow-page idea-page" onFocus={onFocus}>
       <title>{`Idea ${number} · Docket`}</title>
       <Link href={back} className="back">
         Dump

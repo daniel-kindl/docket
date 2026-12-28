@@ -61,6 +61,7 @@ export function BoardList({
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const { isFolded, toggle } = useFolding();
+  const folding = columns.filter(canFold);
   const shown = inOrder(columns).flatMap((column) => (isFolded(column) ? [] : column.cards));
   // By label, a task is in the column of each of its labels.
   const cards = [...new Map(shown.map((card) => [card.id, card])).values()];
@@ -104,18 +105,20 @@ export function BoardList({
         </table>
       )}
       {newTask}
-      <div className="folding">
-        {columns.filter(canFold).map((column) => (
-          <FoldButton
-            key={column.column}
-            column={column}
-            isFolded={isFolded(column)}
-            onFold={() => {
-              toggle(column.column);
-            }}
-          />
-        ))}
-      </div>
+      {folding.length > 0 && (
+        <div className="folding">
+          {folding.map((column) => (
+            <FoldButton
+              key={column.column}
+              column={column}
+              isFolded={isFolded(column)}
+              onFold={() => {
+                toggle(column.column);
+              }}
+            />
+          ))}
+        </div>
+      )}
       {bar}
     </div>
   );

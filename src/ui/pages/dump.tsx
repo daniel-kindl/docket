@@ -22,7 +22,7 @@ const withState = (path: string, state: string): string =>
   state === FIRST_STATE ? path : `${path}?${new URLSearchParams({ state }).toString()}`;
 
 function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
-  const { number, line, excerpt, image, created_by, minutes, files, tasks } = idea;
+  const { number, line, excerpt, image, created_by, minutes, files, tasks, more_tasks } = idea;
   const [task] = tasks;
   return (
     <li className={image === null ? 'idea' : 'idea pictured'}>
@@ -46,7 +46,7 @@ function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
           {task !== undefined && (
             <span>
               Used in <Link href={`/tasks/${task.id}`}>{task.title}</Link>
-              {tasks.length > 1 && ` and ${tasks.length - 1} more`}
+              {more_tasks > 0 && ` and ${more_tasks} more`}
             </span>
           )}
         </div>

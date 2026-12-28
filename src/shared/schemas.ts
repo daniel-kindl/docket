@@ -1336,6 +1336,8 @@ export interface FindPage {
   /** All found items that are not archived, and all archived ones. */
   ideas_total: number;
   archived_ideas_total: number;
+  /** Both together. */
+  all_ideas_total: number;
 }
 
 /** What an agent left for the next one. */
@@ -1614,6 +1616,8 @@ export interface IdeaRow {
   files: number;
   /** The tasks that use it. */
   tasks: { id: string; title: string }[];
+  /** How many tasks come after the first one. */
+  more_tasks: number;
 }
 
 export interface IdeaList {
