@@ -184,7 +184,8 @@ it('AC-061: a full disk refuses what it cannot save, and shows the rest', async 
   expect(answer.json()).toMatchObject({
     error: { message: expect.stringContaining('disk') as string },
   });
-  expect(docket.log).toContain('"result":"disk_full"');
+  // The log takes a moment through the pipe.
+  await expect.poll(() => docket?.log).toContain('"result":"disk_full"');
   const image = Buffer.concat([await picture(10, 10), Buffer.alloc(900_000)]);
   expect((await owner.upload(id, 'pier.png', image)).status).toBe(507);
   await expect(
@@ -196,7 +197,7 @@ it('AC-061: a full disk refuses what it cannot save, and shows the rest', async 
       })),
     }),
   ).rejects.toThrow('disk');
-  expect(docket.log).toContain('"action":"create_tasks","result":"disk_full"');
+  await expect.poll(() => docket?.log).toContain('"action":"create_tasks","result":"disk_full"');
   // Each of these wants to store the last use, which takes the rest of the space.
   for (let count = 0; count < 20; count++) {
     docket.advance(2);
