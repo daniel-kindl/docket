@@ -1,0 +1,555 @@
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('../../../src/ui/fonts/mona-sans-latin.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+/* The colors of the app, from its DESIGN.md. The top and the end are night in both themes. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #17191d);
+  --side: light-dark(#f3f4f6, #101215);
+  --raised: light-dark(#fff, #24272d);
+  --ink: light-dark(#14161a, #f1f2f4);
+  --mid: light-dark(#555b66, #adb2bc);
+  --line: light-dark(#e3e5e9, #2b2e35);
+  --ring: light-dark(#d6d9df, #3a3e47);
+  --go: light-dark(#0d8341, #35c274);
+  --on-go: light-dark(#fff, #04200f);
+  --urgent: light-dark(#b3261e, #ff8a80);
+  --focus: light-dark(#2f6bea, #6d9bff);
+  --night: #14161a;
+  --night-raised: #24272d;
+  --night-line: #3a3e47;
+  --night-mid: #adb2bc;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: clip;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    450 17px/1.5 'Mona Sans',
+    system-ui,
+    sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+img,
+svg {
+  display: block;
+}
+
+svg {
+  width: 100%;
+  height: auto;
+}
+
+svg path {
+  fill: currentColor;
+}
+
+h1,
+.big {
+  letter-spacing: -0.05em;
+  font-weight: 750;
+  text-wrap: balance;
+}
+
+h3 {
+  letter-spacing: -0.025em;
+}
+
+.wide {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.button {
+  display: inline-block;
+  padding: 12px 22px;
+  border: 1px solid var(--ring);
+  border-radius: 9px;
+  background: var(--raised);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+/* Top */
+
+.top {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 300px;
+  background: var(--night);
+  color: #fff;
+}
+
+.mark {
+  position: absolute;
+  top: 150px;
+  right: max(-60px, calc(50vw - 640px));
+  width: 746px;
+  color: var(--night-raised);
+}
+
+header {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  color: #fff;
+}
+
+header.wide {
+  padding-top: 14px;
+}
+
+.name {
+  width: 116px;
+  padding: 10px 0;
+}
+
+nav {
+  display: flex;
+  color: var(--night-mid);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+nav a {
+  padding: 11px 14px;
+}
+
+nav a:last-child {
+  margin-right: -14px;
+}
+
+h1 {
+  position: relative;
+  padding: 182px 0 44px;
+  font-size: clamp(44px, 8.6vw, 118px);
+  line-height: 0.98;
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  gap: 12px;
+}
+
+.top .button,
+.end .button {
+  border-color: #5b616d;
+  background: transparent;
+  color: #fff;
+}
+
+.top .main {
+  border-color: #fff;
+  background: #fff;
+  color: var(--night);
+}
+
+picture img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.hero {
+  position: relative;
+  margin-top: -230px;
+}
+
+.hero img {
+  box-shadow: 0 30px 70px #0000002e;
+}
+
+/* The life of one task */
+
+.life {
+  margin-top: 110px;
+  padding: 0;
+  list-style: none;
+}
+
+.life > li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: 56px;
+  padding: 76px 0;
+}
+
+.life > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.sign {
+  width: 150px;
+  height: 150px;
+}
+
+i.sign {
+  display: block;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+img.sign {
+  padding: 10px;
+}
+
+.life h2 {
+  font-size: clamp(30px, 3.6vw, 46px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.life h2 small {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+
+.case {
+  padding: 38px;
+  border-radius: 14px;
+  background: var(--side);
+}
+
+.paper {
+  padding: 26px 28px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--page);
+  font-size: 15px;
+}
+
+.paper h3 {
+  margin-bottom: 8px;
+  font-size: 23px;
+  font-weight: 720;
+  line-height: 1.18;
+}
+
+.paper h4 {
+  margin-top: 14px;
+  font-size: 15px;
+}
+
+.paper ol {
+  padding-left: 20px;
+}
+
+.paper .button {
+  padding: 8px 15px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.paper .go {
+  border-color: transparent;
+  background: var(--go);
+  color: var(--on-go);
+}
+
+.facts {
+  margin-bottom: 16px;
+  color: var(--mid);
+  font-size: 14px;
+}
+
+.urgent {
+  color: var(--urgent);
+}
+
+.label {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.field {
+  margin-top: 5px;
+  padding: 9px 12px;
+  border: 1px solid var(--ring);
+  border-radius: 7px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* Pictures */
+
+.big {
+  font-size: clamp(38px, 6vw, 82px);
+  line-height: 1;
+}
+
+.wide > section {
+  padding-top: 170px;
+}
+
+.page {
+  margin-top: 88px;
+}
+
+.page h3 {
+  margin-bottom: 18px;
+  font-size: 30px;
+  font-weight: 720;
+}
+
+.phones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 44px;
+  margin-top: 60px;
+}
+
+.phones img {
+  border-radius: 26px;
+}
+
+/* End */
+
+.end {
+  overflow: hidden;
+  background: var(--night);
+  color: #fff;
+}
+
+section.end {
+  margin-top: 180px;
+  padding: 120px 0 90px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  margin-top: 56px;
+}
+
+.columns h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  font-size: 19px;
+}
+
+.columns pre {
+  min-height: 236px;
+  margin-bottom: 18px;
+  padding: 28px;
+  border-radius: 13px;
+  background: var(--night-raised);
+  font:
+    500 14px/1.85 ui-monospace,
+    'SF Mono',
+    Menlo,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  padding: 22px 0;
+  border-top: 1px solid var(--night-line);
+  color: var(--night-mid);
+  font-size: 15px;
+}
+
+.links a {
+  padding: 10px 0;
+}
+
+.links a:first-child {
+  margin-right: auto;
+}
+
+/* The end of the page cuts the name. */
+.last {
+  display: block;
+  margin: 40px 0 -4.2%;
+}
+
+@media (hover: hover) {
+  nav a:hover,
+  .links a:hover {
+    color: #fff;
+  }
+
+  .top .button:hover,
+  .end .button:hover {
+    border-color: #fff;
+  }
+
+  .top .main:hover {
+    background: #e3e5e9;
+  }
+}
+
+@media (max-width: 800px) {
+  .wide {
+    padding: 0 18px;
+  }
+
+  .top {
+    padding-bottom: 330px;
+  }
+
+  .mark {
+    top: 230px;
+    right: -120px;
+    width: 440px;
+  }
+
+  nav a {
+    padding: 11px 9px;
+  }
+
+  nav a:last-child {
+    margin-right: -9px;
+  }
+
+  h1 {
+    padding: 132px 0 30px;
+  }
+
+  .hero,
+  .page picture {
+    display: block;
+    max-width: 300px;
+    margin: 0 auto;
+  }
+
+  .hero {
+    margin-top: -270px;
+  }
+
+  .hero img,
+  .page img {
+    border-radius: 26px;
+  }
+
+  .life {
+    margin-top: 60px;
+  }
+
+  .life > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 52px 0;
+  }
+
+  .sign {
+    width: 76px;
+    height: 76px;
+  }
+
+  img.sign {
+    padding: 0;
+  }
+
+  .case {
+    padding: 14px;
+  }
+
+  .paper {
+    padding: 20px 18px;
+  }
+
+  .wide > section {
+    padding-top: 96px;
+  }
+
+  .page {
+    margin-top: 52px;
+  }
+
+  .phones {
+    display: flex;
+    gap: 16px;
+    margin-right: -18px;
+    padding-right: 18px;
+    overflow-x: auto;
+  }
+
+  /* The board is at the top of the page already. */
+  .phones picture:last-child {
+    display: none;
+  }
+
+  .phones picture {
+    flex: none;
+    width: min(70vw, 300px);
+  }
+
+  section.end {
+    margin-top: 96px;
+    padding: 80px 0 50px;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+  }
+
+  .columns pre {
+    min-height: 0;
+    padding: 20px;
+    font-size: 13px;
+  }
+
+  .links {
+    gap: 0 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

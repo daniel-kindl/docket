@@ -53,6 +53,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `Dockerfile`, `compose.yaml`             | The image, and an example for a home server                                                                                   |
 | `src/ui/worker/`, `src/ui/shares.ts`     | The worker of the browser, which takes what the phone shares, and its storage. No offline use, and no copy of a page          |
 | `src/ui/public/`                         | The manifest and the icons of the installed app                                                                               |
+| `website/`                               | The website, with its own packages and [design](website/DESIGN.md). A push of it to `main` publishes it                       |
 | `src/ui/`                                | React pages                                                                                                                   |
 | `src/ui/nav.tsx`, `pages/board.tsx`      | The sidebar and the bar on the phone; the board with its dragging                                                             |
 | `test/support/docket.ts`                 | Starts the built server on a free port with an empty data folder, a clock that the test moves and an empty pretended internet |
@@ -70,4 +71,9 @@ Node 24 or later. Run `npm ci` once, and `npx playwright install chromium` for t
 | `npm run container`                           | Builds the image and tests it, with podman or docker. CI does it too. Run it after a change of `Dockerfile`, `backup.ts` or the start. About a minute                                                                              |
 | `npm run real:github`                         | Reads public pull requests from the real GitHub. Not in the gate: it needs the network and `DOCKET_GITHUB_TOKEN_FILE`. Run it after a change of `github.ts`                                                                        |
 | `npm run real:speed -- fill <address>`        | Fills a new, empty Docket that runs with `DOCKET_LOGIN=off` with 5,000 tasks. Then `measure` and `board` in place of `fill` measure its speed (AC-062). Not in the gate: it takes minutes. Never run it on a Docket with real work |
+| `cd website && npm ci && npm run check`       | The gate of the website, as in CI                                                                                                                                                                                                  |
 | `npm run format`                              | Formats all files                                                                                                                                                                                                                  |
+
+## Release
+
+The owner decides on each release. Set the version in `package.json`, `compose.yaml` and each skill, and merge that. Start the workflow `release.yml` by hand on `main` to try it without publishing. Then push the tag `v<version>`, which publishes the image. Last, create the GitHub release with `compose.yaml` as a file, because the website links to it there.

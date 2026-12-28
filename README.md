@@ -11,7 +11,14 @@
 [![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-0C6A4D)](#connect-an-agent)
 [![license](https://img.shields.io/github/license/daniel-kindl/docket)](LICENSE)
 
+**[daniel-kindl.github.io/docket](https://daniel-kindl.github.io/docket/)**
+
 A self-hosted work board for one person and their AI agents.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/desk-dark-board.webp">
+  <img src="website/src/assets/desk-light-board.webp" alt="The board of Docket. Three tasks wait for the owner, and three agents work on others.">
+</picture>
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
