@@ -539,19 +539,21 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
     const { ids, opens, milestones, ideas, archived } = rules.find({ query, kinds, filter, sort });
     const tasks = rules.listRows(ids.slice(0, limit));
-    const colors = rules.projects.colors();
+    const names = rules.projects.names();
     return c.json({
       tasks: tasks.map((task) => ({
         ...task,
-        color: colors.get(task.id.replace(/-\d+$/, '')) ?? 1,
+        project_name: names.get(task.id.replace(/-\d+$/, '')) ?? '',
         matches: matchesIn(task.title, query),
       })),
       total: ids.length,
       opens,
       sort: sort ?? null,
-      milestones: rules.projects.milestones
-        .rows(milestones.slice(0, limit))
-        .map((row) => ({ ...row, matches: matchesIn(row.name, query) })),
+      milestones: rules.projects.milestones.rows(milestones.slice(0, limit)).map((row) => ({
+        ...row,
+        project_name: names.get(row.project) ?? '',
+        matches: matchesIn(row.name, query),
+      })),
       milestones_total: milestones.length,
       ideas: rules.ideas
         .rows(ideas.slice(0, limit))

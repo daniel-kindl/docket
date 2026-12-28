@@ -47,11 +47,10 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
 }
 
 const field = (page: Page): Locator => page.getByRole('searchbox', { name: 'Search' });
-const rows = (page: Page): Locator => page.getByRole('main').locator('[data-task]');
 const main = (page: Page): Locator => page.getByRole('main');
-const dialog = (page: Page): Locator => page.getByRole('dialog', { name: 'Search' });
-const input = (page: Page): Locator => dialog(page).getByRole('combobox', { name: 'Search' });
-const results = (page: Page): Locator => dialog(page).getByRole('option');
+const group = (page: Page, name: string): Locator => main(page).getByRole('region', { name });
+const rows = (page: Page): Locator => group(page, 'Tasks').getByRole('listitem');
+const results = (page: Page): Locator => main(page).getByRole('listitem');
 
 async function expectClean(page: Page, name: string): Promise<void> {
   const overflow = await page.evaluate(
@@ -74,20 +73,16 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await open(page, docket, '/search');
   await expect(field(page)).toBeFocused();
   await expect(rows(page)).toHaveCount(0);
-  await expect(main(page)).not.toContainText('No task found.');
+  await expect(main(page)).not.toContainText('Nothing found');
   const length = await page.evaluate(() => history.length);
   await field(page).pressSequentially('pristavni', { delay: 30 });
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page)).toContainText('HARB-1');
   await expect(rows(page)).toContainText('Přístavní světlo');
-  await expect(rows(page)).toContainText('High');
+  await expect(rows(page)).toContainText('Harbor, Ready');
   await expect(main(page)).toContainText('1 task');
   await expect(page).toHaveURL(`${docket.origin}/search?q=pristavni`);
   expect(await page.evaluate(() => history.length)).toBe(length);
 
-  // Enter does nothing without a task that the query names.
-  await field(page).press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/search?q=pristavni`);
   await page.reload();
   await expect(field(page)).toHaveValue('pristavni');
   await expect(rows(page)).toHaveCount(1);
@@ -98,10 +93,13 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await expect(field(page)).toHaveValue('pristavni');
 
   await field(page).fill('nothing here');
-  await expect(main(page)).toContainText('No task found.');
+  await expect(main(page).getByRole('status')).toHaveText('Nothing found');
   await expect(rows(page)).toHaveCount(0);
+  // Without a result, Enter leads nowhere.
+  await field(page).press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/search?q=nothing+here`);
   await field(page).fill('');
-  await expect(main(page)).not.toContainText('No task found.');
+  await expect(main(page)).not.toContainText('Nothing found');
   await expect(page).toHaveURL(`${docket.origin}/search`);
 });
 
@@ -140,15 +138,12 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   await owner.task('HARB', 'First');
   await open(page, docket, '/board');
   await page.keyboard.press('/');
-  await expect(input(page)).toBeFocused();
-  await expect(input(page)).toHaveValue('');
+  await expect(page).toHaveURL(`${docket.origin}/search`);
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue('');
   // In a field, the key writes.
   await page.keyboard.type('a/b');
-  await expect(input(page)).toHaveValue('a/b');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(page).toHaveURL(`${docket.origin}/board`);
+  await expect(field(page)).toHaveValue('a/b');
 
   await page.goto(`${docket.origin}/search?q=first`);
   await expect(field(page)).toBeFocused();
@@ -156,12 +151,12 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   await page.keyboard.press('/');
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('first');
-  await expect(dialog(page)).toHaveCount(0);
+  await page.goto(`${docket.origin}/board`);
   await page.getByRole('button', { name: 'New task' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).focus();
   await page.keyboard.press('/');
-  await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page).toHaveURL(`${docket.origin}/board`);
 });
 
 test('R-043: the search finds each kind from each page, and marks the match', async ({
@@ -175,70 +170,59 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   expect((await owner.post('/api/ideas', { content: 'Old pristav maps' })).status).toBe(201);
   await open(page, docket, '/board');
-  const button = page.getByRole('navigation').getByRole('button', { name: 'Search' });
-  await button.click();
-  await expect(input(page)).toBeFocused();
+  const link = page.getByRole('navigation').getByRole('link', { name: 'Search' });
+  await link.click();
+  await expect(field(page)).toBeFocused();
   await expect(results(page)).toHaveCount(0);
-  await input(page).fill('pristav');
-  await expect(results(page)).toHaveCount(5);
-  const group = (name: string): Locator => dialog(page).getByRole('group', { name });
-  await expect(group('Tasks').getByRole('option')).toHaveCount(2);
-  await expect(group('Tasks').locator('mark')).toHaveText(['Přístav']);
-  await expect(group('Tasks')).toContainText('HARB-1, Ready');
-  await expect(group('Milestones').locator('mark')).toHaveText(['Přístav']);
-  await expect(group('Dump').locator('mark')).toHaveText(['pristav']);
-  await group('Milestones').getByRole('option').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-1`);
-  await expect(dialog(page)).toHaveCount(0);
-
-  await button.click();
-  await expect(input(page)).toHaveValue('');
-  await input(page).fill('pristav');
-  await results(page).filter({ hasText: 'All results' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/search?q=pristav`);
-  await expect(field(page)).toHaveValue('pristav');
+  await field(page).fill('pristav');
+  await expect(results(page)).toHaveCount(4);
   await expect(rows(page)).toHaveCount(2);
+  await expect(group(page, 'Tasks').locator('mark')).toHaveText(['Přístav']);
+  await expect(group(page, 'Tasks')).toContainText('Harbor, Ready');
+  await expect(group(page, 'Milestones').locator('mark')).toHaveText(['Přístav']);
+  await expect(group(page, 'Ideas').locator('mark')).toHaveText(['pristav']);
+  await group(page, 'Milestones').getByRole('link').click();
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-1`);
+
+  await link.click();
+  await expect(field(page)).toHaveValue('');
 });
 
-test('R-044: the keyboard selects a result and opens it', async ({ page, docket, owner }) => {
+test('R-044: the arrow keys go through the results, and Enter opens one', async ({
+  page,
+  docket,
+  owner,
+}) => {
   for (const name of ['One', 'Two', 'Three']) {
     await owner.task('HARB', `needle ${name}`);
   }
-  await open(page, docket, '/board');
-  const button = page.getByRole('navigation').getByRole('button', { name: 'Search' });
-  await button.press('Enter');
-  await input(page).fill('needle');
-  await expect(results(page)).toHaveCount(4);
-  const selected = dialog(page).getByRole('option', { selected: true });
-  const expectSelected = async (text: string): Promise<void> => {
-    await expect(selected).toHaveCount(1);
-    await expect(selected).toContainText(text);
-    const id = (await selected.getAttribute('id')) ?? '';
-    await expect(input(page)).toHaveAttribute('aria-activedescendant', id);
-    await expect(input(page)).toBeFocused();
-  };
-  await expectSelected('HARB-1');
+  await open(page, docket, '/search');
+  await field(page).fill('needle');
+  await expect(rows(page)).toHaveCount(3);
+  const link = (index: number): Locator => rows(page).nth(index).getByRole('link');
   await page.keyboard.press('ArrowDown');
-  await expectSelected('HARB-2');
+  await expect(link(0)).toBeFocused();
   await page.keyboard.press('ArrowUp');
+  await expect(field(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expectSelected('All results');
+  await expect(link(2)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expectSelected('HARB-1');
+  await expect(field(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-3`);
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-2`);
 
-  // Closed without a result, the focus is back where it was.
-  await button.press('Enter');
-  await dialog(page).getByRole('button', { name: 'Close' }).press('Enter');
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(button).toBeFocused();
+  // From the field, Enter opens the first one, and the way back leads to the text.
+  await page.goBack();
+  await expect(field(page)).toBeFocused();
+  await field(page).press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await page.goBack();
+  await expect(field(page)).toHaveValue('needle');
 });
 
-test('a found milestone gets the focus also on the open page of its project', async ({
+test('a found milestone gets the focus on the page of its project, each time', async ({
   page,
   docket,
   owner,
@@ -247,39 +231,28 @@ test('a found milestone gets the focus also on the open page of its project', as
     const goal = { name: `Goal ${count}x`, horizon: 'now' };
     expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   }
-  // The browser can draw before the dialog closes. Here it always does.
-  await page.addInitScript(() => {
-    window.requestAnimationFrame = (draw) => {
-      queueMicrotask(() => {
-        draw(performance.now());
-      });
-      return 0;
-    };
-  });
   await open(page, docket, '/projects/HARB/milestones');
   const row = page.locator('#milestone-30');
   await expect(row).toBeAttached();
-  // After the first time, the address is already the one of the row.
   for (const time of ['click', 'click again', 'Enter', 'Enter again']) {
     await page.getByRole('main').evaluate((main) => {
       main.scrollTo(0, 0);
     });
     await expect(row, time).not.toBeInViewport();
-    await page.getByRole('navigation').getByRole('button', { name: 'Search' }).click();
-    await input(page).fill('goal 30x');
+    await page.getByRole('navigation').getByRole('link', { name: 'Search' }).click();
+    await field(page).fill('goal 30x');
     await expect(results(page).first()).toContainText('Goal 30x');
     if (time.startsWith('Enter')) {
       await page.keyboard.press('Enter');
     } else {
-      await results(page).first().click();
+      await results(page).first().getByRole('link').click();
     }
-    await expect(dialog(page)).toHaveCount(0);
     await expect(row, time).toBeFocused();
     await expect(row, time).toBeInViewport();
   }
 });
 
-test('the list of the text before has no selection, and Enter follows the text', async ({
+test('Enter follows the text, also when the list is the one of the text before', async ({
   page,
   docket,
   owner,
@@ -287,77 +260,22 @@ test('the list of the text before has no selection, and Enter follows the text',
   for (const name of ['alpha one', 'alpha two', 'beta']) {
     await owner.task('HARB', name);
   }
-  await open(page, docket, '/board');
-  await page.keyboard.press('/');
-  await input(page).fill('alpha');
-  await expect(results(page)).toHaveCount(3);
+  await open(page, docket, '/search');
+  await field(page).fill('alpha');
+  await expect(results(page)).toHaveCount(2);
   const late = Promise.withResolvers<undefined>();
   await page.route('**/api/find?query=beta*', async (route) => {
     await late.promise;
     await route.continue();
   });
-  await input(page).fill('beta');
+  await field(page).fill('beta');
+  // The old results leave in a moment, and the focus must not go with them.
   await page.keyboard.press('ArrowDown');
-  await expect(results(page)).toHaveCount(3);
-  await expect(dialog(page).getByRole('option', { selected: true })).toHaveCount(0);
-  await expect(input(page)).not.toHaveAttribute('aria-activedescendant');
+  await expect(results(page)).toHaveCount(2);
+  await expect(field(page)).toBeFocused();
   await page.keyboard.press('Enter');
   late.resolve(undefined);
   await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-3`);
-});
-
-test('AC-043: Enter in the dialog opens the task of an ID, also at once', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await owner.task('HARB', 'First');
-  await owner.task('HARB', 'Second');
-  await open(page, docket, '/board');
-  await page.keyboard.press('/');
-  await input(page).fill('harb-2');
-  await input(page).press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-2`);
-  await expect(dialog(page)).toHaveCount(0);
-});
-
-test('the dialog leads to the archived ideas when nothing is found', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  expect((await owner.post('/api/ideas', { content: 'needle idea' })).status).toBe(201);
-  expect((await owner.post('/api/ideas/1/archive', {})).status).toBeLessThan(300);
-  await open(page, docket, '/board');
-  await page.keyboard.press('/');
-  await input(page).fill('needle');
-  await expect(dialog(page).getByRole('status')).toHaveText('Nothing found');
-  await expect(results(page)).toHaveText(['Look in the archived ideas']);
-  await input(page).press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/search?q=needle&archived=true`);
-  await expect(main(page)).toContainText('needle idea');
-});
-
-test('the dialog says when Docket refuses, and shows a hostile title as text', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  const title = '<img src=x onerror="document.title=\'taken\'"> needle';
-  await owner.task('HARB', title);
-  await open(page, docket, '/board');
-  await page.keyboard.press('/');
-  await input(page).fill('needle');
-  await expect(results(page).first()).toContainText(title);
-  await expect(dialog(page).locator('img')).toHaveCount(0);
-  await page.route('**/api/find?*', async (route) => {
-    await route.fulfill({
-      status: 500,
-      json: { error: { code: 'failed', message: 'Docket has an internal error.' } },
-    });
-  });
-  await input(page).fill('other');
-  await expect(dialog(page).getByRole('alert')).toHaveText('Docket has an internal error.');
 });
 
 test('the page says when Docket refuses', async ({ page, docket, owner }) => {
@@ -397,29 +315,23 @@ test('R-044: the search on a phone, through More, without a sideways scroll', as
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, docket);
   await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
-  await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(1);
-  await expect(input(page)).toBeFocused();
-  await input(page).fill('needle');
+  await main(page).getByRole('link', { name: 'Search' }).click();
+  await expect(field(page)).toBeFocused();
+  await field(page).fill('needle');
   await expect(results(page)).toHaveCount(13);
-  expect(await dialog(page).boundingBox()).toEqual({ x: 0, y: 0, width: 360, height: 640 });
-  for (const control of [
-    input(page),
-    dialog(page).getByRole('button', { name: 'Close' }),
-    ...(await results(page).all()),
-  ]) {
+  for (const control of [field(page), ...(await results(page).getByRole('link').all())]) {
     const box = await control.boundingBox();
     expect(box?.height, await control.innerText()).toBeGreaterThanOrEqual(44);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
   }
-  // The field stays in sight while the selection goes through the list.
   await page.keyboard.press('ArrowUp');
   await expect(results(page).last()).toBeInViewport({ ratio: 1 });
-  await expect(input(page)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('ArrowDown');
+  await expect(field(page)).toBeInViewport({ ratio: 1 });
   // The cross at the end of the field is as large as a finger too.
-  const field = await input(page).boundingBox();
-  await page.mouse.click((field?.x ?? 0) + (field?.width ?? 0) - 40, (field?.y ?? 0) + 4);
-  await expect(input(page)).toHaveValue('');
+  const box = await field(page).boundingBox();
+  await page.mouse.click((box?.x ?? 0) + (box?.width ?? 0) - 48, (box?.y ?? 0) + 12);
+  await expect(field(page)).toHaveValue('');
 });
 
 for (const [width, scheme] of [
@@ -437,14 +349,11 @@ for (const [width, scheme] of [
     expect((await owner.post('/api/ideas', { content: 'needle' })).status).toBe(201);
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ colorScheme: scheme });
-    await open(page, docket, '/board');
-    await page.keyboard.press('/');
-    await input(page).fill('needle');
-    await expect(results(page)).toHaveCount(3);
-    await expectClean(page, 'dialog');
-    await results(page).last().click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(rows(page)).toHaveCount(1);
-    await expectClean(page, 'page');
+    await open(page, docket, '/search?q=needle');
+    await expect(results(page)).toHaveCount(2);
+    await expectClean(page, 'results');
+    await field(page).fill('nothing here');
+    await expect(main(page).getByRole('status')).toHaveText('Nothing found');
+    await expectClean(page, 'nothing');
   });
 }

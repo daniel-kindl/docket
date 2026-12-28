@@ -101,10 +101,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
       const expected = Object.entries(counts).flatMap(([maker, times]) =>
         Array.from({ length: times }, () => `${maker}: ${names[maker] ?? ''}`),
       );
-      // The Dump has its list and an item beside it.
-      const area = page.locator(
-        path === '/dump' ? '.queue' : path.startsWith('/dump/') ? '.decision' : 'main',
-      );
+      const area = page.getByRole('main');
       await expect.poll(async () => (await readActors(area)).sort(), path).toEqual(expected.sort());
     };
     for (const [path, times] of Object.entries(PAGES)) {
@@ -115,7 +112,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     for (const [index, view] of views.entries()) {
       await see(`/views/${view}`, { [NAMES[index] ?? '']: 1 });
     }
-    const ofItem = page.locator('.decision .meta .actor').first();
+    const ofItem = page.locator('.idea-page .meta .actor').first();
     await page.goto(`${docket.origin}/dump/1`);
     await expect(ofItem).toHaveText('You');
     // The view of one key.

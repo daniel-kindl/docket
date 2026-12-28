@@ -52,8 +52,10 @@ async function open(page: Page, docket: Docket, path: string): Promise<void> {
 
 const main = (page: Page): Locator => page.getByRole('main');
 const field = (page: Page): Locator => page.getByRole('searchbox', { name: 'Search' });
-const tasks = (page: Page): Locator => main(page).locator('[data-task]');
-const ideas = (page: Page): Locator => main(page).locator('[data-idea]');
+const tasks = (page: Page): Locator =>
+  main(page).getByRole('region', { name: 'Tasks' }).getByRole('link');
+const ideas = (page: Page): Locator =>
+  main(page).getByRole('region', { name: 'Ideas' }).getByRole('link');
 const archived = (page: Page): Locator => page.getByRole('checkbox', { name: 'Archived ideas' });
 
 async function add(owner: Owner, content: string): Promise<void> {
@@ -79,7 +81,7 @@ test('AC-043: the found items are below the tasks, with their state', async ({
   await field(page).fill('needle');
   await expect(tasks(page)).toHaveCount(1);
   await expect(ideas(page)).toHaveCount(1);
-  await expect(main(page)).toContainText('1 item');
+  await expect(main(page)).toContainText('1 idea');
   await expect(ideas(page)).toContainText('needle idea');
   await expect(ideas(page)).toContainText('New');
   const taskBox = await tasks(page).boundingBox();
@@ -107,13 +109,13 @@ test('AC-048: archived items show on request, and the address keeps it', async (
   const { status } = await owner.post('/api/ideas/1/archive', {});
   expect(status).toBeLessThan(300);
   await open(page, docket, '/search?q=needle');
-  await expect(main(page)).toContainText('No task found.');
+  await expect(main(page)).toContainText('Nothing found');
   await expect(ideas(page)).toHaveCount(0);
   await expect(archived(page)).not.toBeChecked();
   await archived(page).check();
   await expect(ideas(page)).toHaveCount(1);
   await expect(ideas(page)).toContainText('Archived');
-  await expect(main(page)).not.toContainText('No task found.');
+  await expect(main(page)).not.toContainText('Nothing found');
   await expect(page).toHaveURL(`${docket.origin}/search?q=needle&archived=true`);
   await page.reload();
   await expect(archived(page)).toBeChecked();
@@ -135,7 +137,7 @@ test('the items show while tasks are left, more on request', async ({ page, dock
   await open(page, docket, '/search?q=needle');
   await expect(tasks(page)).toHaveCount(50);
   await expect(ideas(page)).toHaveCount(50);
-  await expect(main(page)).toContainText('55 items');
+  await expect(main(page)).toContainText('55 ideas');
   await page.getByRole('button', { name: 'Show more' }).last().click();
   await expect(ideas(page)).toHaveCount(55);
   await expect(tasks(page)).toHaveCount(55);

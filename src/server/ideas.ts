@@ -257,6 +257,7 @@ export class Ideas {
       created_at: row.created_at,
       minutes: Math.floor((Date.parse(this.now()) - Date.parse(row.created_at)) / 60_000),
       files: row.files,
+      tasks: this.listTasks(row.number).map(({ id, title }) => ({ id, title })),
     };
   }
 

@@ -1321,7 +1321,7 @@ export interface Matches {
 
 /** The tasks that the search shows. */
 export interface FindPage {
-  tasks: (TaskRow & Matches & { color: number })[];
+  tasks: (TaskRow & Matches & { project_name: string })[];
   /** All found tasks, also the ones that are not in this answer. */
   total: number;
   /** The task that the query names by its ID. */
@@ -1329,7 +1329,7 @@ export interface FindPage {
   /** The sort that the request asked for. */
   sort: ViewSort | null;
   /** The found milestones, at most as many as the limit, and all of them. */
-  milestones: (ListedMilestone & Matches)[];
+  milestones: (ListedMilestone & Matches & { project_name: string })[];
   milestones_total: number;
   /** The found items of the Dump, the newest first, at most as many as the limit. */
   ideas: (IdeaRow & Matches)[];
@@ -1612,6 +1612,8 @@ export interface IdeaRow {
   minutes: number;
   /** How many files the item has. */
   files: number;
+  /** The tasks that use it. */
+  tasks: { id: string; title: string }[];
 }
 
 export interface IdeaList {

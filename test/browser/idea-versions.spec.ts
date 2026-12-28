@@ -73,7 +73,7 @@ test('AC-071: the owner restores a version that an agent replaced, with the keyb
   await claude.use('save_idea', { idea: 1, version: 2, text: 'Changed by the agent' });
   await open(page, docket, '/dump');
   await expect(
-    page.locator('[data-idea]').getByRole('img', { name: 'Agent Claude' }),
+    page.getByRole('list', { name: 'Ideas' }).getByRole('img', { name: 'Agent Claude' }),
   ).toBeVisible();
   await page.goto(`${docket.origin}/dump/1`);
   // At the item, who made and who changed it, and at the version that the agent wrote.

@@ -7,8 +7,8 @@ interface Marked {
 }
 
 interface Found {
-  tasks: (Marked & { title: string; color: number })[];
-  milestones: (Marked & { name: string })[];
+  tasks: (Marked & { title: string; project_name: string })[];
+  milestones: (Marked & { name: string; project_name: string })[];
   ideas: (Marked & { line: string })[];
 }
 
@@ -63,7 +63,7 @@ it('marks nothing in the title when the word is elsewhere', async () => {
   expect(await partsOf('HARB-2')).toEqual([]);
 });
 
-it('marks milestones and ideas too, and gives a task the color of its project', async () => {
+it('marks milestones and ideas too, and names their projects', async () => {
   await owner.project('Tides', 'TIDE');
   await owner.task('HARB', 'needle');
   await owner.task('TIDE', 'needle');
@@ -71,15 +71,11 @@ it('marks milestones and ideas too, and gives a task the color of its project', 
   expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   expect((await owner.post('/api/ideas', { content: 'My needle' })).status).toBe(201);
   const { tasks, milestones, ideas } = await find('needle');
-  expect(milestones).toMatchObject([{ name: 'A needle', matches: [[2, 8]] }]);
+  expect(milestones).toMatchObject([
+    { name: 'A needle', project_name: 'Harbor', matches: [[2, 8]] },
+  ]);
   expect(ideas).toMatchObject([{ line: 'My needle', matches: [[3, 9]] }]);
-  const { projects } = (await owner.get('/api/projects')).json() as {
-    projects: { key: string; color: number }[];
-  };
-  const colorOf = (key: string): number | undefined =>
-    projects.find((project) => project.key === key)?.color;
-  expect(tasks.map(({ color }) => color)).toEqual([colorOf('HARB'), colorOf('TIDE')]);
-  expect(colorOf('HARB')).not.toBe(colorOf('TIDE'));
+  expect(tasks.map(({ project_name }) => project_name)).toEqual(['Harbor', 'Tides']);
 });
 
 it('keeps the answer of the tool as it was', async () => {
@@ -87,5 +83,5 @@ it('keeps the answer of the tool as it was', async () => {
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   const text = JSON.stringify((await agent.use('find', { query: 'needle' })).data);
   expect(text).toContain('needle');
-  expect(text).not.toMatch(/"(?:matches|color)"/);
+  expect(text).not.toMatch(/"(?:matches|project_name)"/);
 });

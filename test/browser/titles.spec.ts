@@ -105,11 +105,11 @@ test('R-048: the list and the form for a task use the title', async ({
   await owner.project('Harbor', 'HARB');
   await add(owner, 'http://harbor.test/chart');
   await open(page, docket, '/dump');
-  const row = page.getByRole('main').locator('[data-idea]');
+  const row = page.getByRole('list', { name: 'Ideas' }).getByRole('listitem');
   await expect(row).toContainText('harbor.test/chart');
   await site.answer('Harbor chart');
   await expect(row).toContainText('Harbor chart');
-  await row.click();
+  await row.getByRole('link').click();
   await page.getByRole('button', { name: 'Make a task' }).click();
   await expect(page.getByRole('dialog').getByLabel('Title')).toHaveValue('Harbor chart');
 });

@@ -158,9 +158,9 @@ export class Projects {
     return this.db.prepare<[], StoredProject>(PROJECTS).all();
   }
 
-  /** The color of each project. */
-  colors(): Map<string, number> {
-    return new Map(this.listStored().map(({ key, color }) => [key, color]));
+  /** The name of each project. */
+  names(): Map<string, string> {
+    return new Map(this.listStored().map(({ key, name }) => [key, name]));
   }
 
   find(key: string): StoredProject {
