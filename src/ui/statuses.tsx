@@ -5,7 +5,7 @@ import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
 import { CATEGORY_NAMES } from './format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm } from './parts.tsx';
-import { MakerLabel, Section } from './structure.tsx';
+import { Section } from './structure.tsx';
 
 /** The form of a status. To remove it needs a second step, with a target for its tasks. */
 function EditStatus({
@@ -114,7 +114,10 @@ export function ProjectStatuses({
                         />
                       )}
                     </DialogButton>
-                    <MakerLabel actor={status.created_by} />
+                    {/* The first statuses are of Docket, and need no maker. Their form names it. */}
+                    {status.created_by.kind !== 'system' && (
+                      <ActorLabel actor={status.created_by} />
+                    )}
                   </li>
                 ))}
               </ul>

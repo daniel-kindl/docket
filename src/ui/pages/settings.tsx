@@ -10,7 +10,7 @@ import { formatTime, GITHUB_PROBLEMS } from '../format.ts';
 import { ActorLabel, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
-import { MakerLabel, ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
+import { ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
 
 function LogOut(): JSX.Element {
   const { mutate, isPending, error } = useMutation({
@@ -266,18 +266,20 @@ function Archive({ archived }: Pick<ProjectList, 'archived'>): JSX.Element {
             <div>
               <span className="strong">{workspace.name}</span>
               <span className="muted">Workspace</span>
-              <MakerLabel actor={workspace.created_by} />
+              <ActorLabel actor={workspace.created_by} />
             </div>
             <WorkspaceActions workspace={workspace} />
           </li>
         ))}
-        {projects.map(({ key, name, workspace_name, actions }) => (
+        {projects.map(({ key, name, open_tasks, workspace_name, actions }) => (
           <li key={key}>
             <div>
               <Link href={`/projects/${key}`} className="strong">
                 {name}
               </Link>
               <span className="muted">Project in {workspace_name}</span>
+              <span className="muted">{key}</span>
+              <span className="muted">{open_tasks} open</span>
             </div>
             {actions.includes('restore') && (
               <ArchiveButton path={`/api/projects/${key}`} archive={false} name={name} />

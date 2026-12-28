@@ -637,6 +637,8 @@ export function ChangeForm({
         const shown = {
           name,
           value: values[name] ?? '',
+          // The form closes after the save, so nothing that the owner writes now would stay.
+          readOnly: isPending,
           onChange: ({ target }: { target: { value: string } }): void => {
             setValues({ ...values, [name]: target.value });
           },

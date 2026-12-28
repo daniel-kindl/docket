@@ -336,7 +336,7 @@ test('a project of an archived workspace comes back with it', async ({ page }) =
   await page.goto(`${docket.origin}/settings`);
   const entries = page.getByRole('list', { name: 'Archived' }).getByRole('listitem');
   await expect(entries).toHaveCount(2);
-  await expect(entries.nth(1)).toContainText('HarborProject in Ports');
+  await expect(entries.nth(1)).toContainText('HarborProject in PortsHARB0 open');
   await expect(entries.nth(1).getByRole('button')).toHaveCount(0);
   await entries.nth(0).getByRole('button', { name: 'Restore' }).click();
   await expect(entries).toHaveCount(0);

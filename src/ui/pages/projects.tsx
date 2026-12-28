@@ -6,7 +6,7 @@ import { queries } from '../api.ts';
 import { milestoneWhen } from '../format.ts';
 import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '../parts.tsx';
 import '../projects.css';
-import { MakerLabel, NewProject, WorkspaceActions } from '../structure.tsx';
+import { NewProject, WorkspaceActions } from '../structure.tsx';
 
 function ProjectRow({ project }: { project: Project }): JSX.Element {
   const { key, name, description, open_tasks, waiting, agents, next } = project;
@@ -73,7 +73,7 @@ export function ProjectsPage(): JSX.Element {
               <section key={workspace.workspace} className="workspace">
                 <div className="heading">
                   <h2>{workspace.name}</h2>
-                  <MakerLabel actor={workspace.created_by} />
+                  <ActorLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>
                 {projects.length === 0 ? (
