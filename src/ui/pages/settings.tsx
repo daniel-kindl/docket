@@ -179,7 +179,7 @@ function Agents(): JSX.Element {
       ) : (
         <>
           {data.keys.length > 0 && (
-            <ul className="entries" aria-label="Keys">
+            <ul className="records" aria-label="Keys">
               {data.keys.map((entry) => (
                 <KeyRow key={entry.number} entry={entry} />
               ))}
@@ -254,7 +254,7 @@ function Connections({ home }: { home: Home }): JSX.Element {
   const { backup, github, notifications } = home;
   const last = backup === null || backup.at === null ? null : formatTime(backup.at);
   return (
-    <ul className="entries" aria-label="Connections">
+    <ul className="records" aria-label="Connections">
       <Connection
         name="Backup"
         state={backup === null ? 'off' : backup.failed ? 'bad' : last === null ? 'off' : 'good'}
@@ -308,7 +308,7 @@ function Archive(): JSX.Element {
       {archived.workspaces.length + archived.projects.length === 0 ? (
         <p className="muted">Nothing</p>
       ) : (
-        <ul className="entries" aria-label="Archived">
+        <ul className="records" aria-label="Archived">
           {archived.workspaces.map((workspace) => (
             <ArchivedWorkspace key={workspace.workspace} workspace={workspace} />
           ))}

@@ -646,7 +646,7 @@ function BoardHead({
           </Link>
         )}
         {fields > 0 && (
-          <Link href={addressOf(path, '', isList)} className="button plain">
+          <Link href={addressOf(path, '', isList)} className="button bare">
             Clear
           </Link>
         )}

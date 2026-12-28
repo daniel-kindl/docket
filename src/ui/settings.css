@@ -24,14 +24,14 @@
   margin-top: 16px;
 }
 
-.entries {
+.records {
   margin: 0;
   padding: 0;
   border-top: 1px solid var(--line);
   list-style: none;
 }
 
-.entries > li {
+.records > li {
   display: flex;
   align-items: center;
   gap: 8px 16px;
@@ -40,13 +40,13 @@
   border-bottom: 1px solid var(--line);
 }
 
-.entries .wide {
+.records .wide {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.entries h2 {
+.records h2 {
   font-size: 14px;
 }
 
@@ -103,7 +103,7 @@
     min-width: 44px;
   }
 
-  .entries a.strong {
+  .records a.strong {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
