@@ -295,6 +295,8 @@ test('a slow answer is an answer', async ({ page }) => {
 
 test('a browser without a network says so, until it is back', async ({ page, context }) => {
   await login(page);
+  // The heading of the page comes before its data, and without data there is no time to show.
+  await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await context.setOffline(true);
   await expect(banner).toBeVisible({ timeout: 15_000 });
