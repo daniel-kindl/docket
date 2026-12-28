@@ -213,7 +213,7 @@ export function FilterForm({
         </button>
         <button
           type="button"
-          className="button plain"
+          className="button bare"
           autoFocus={isBack}
           onClick={() => {
             setIsSaving(true);

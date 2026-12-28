@@ -213,11 +213,26 @@ export function PlainText({ text }: { text: string }): JSX.Element | null {
 
 // Loading and errors
 
+/** The shape of a list that is not there yet. It comes late, so that a fast page does not blink. */
+export function Skeleton(): JSX.Element {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {[1, 2, 3, 4].map((entry) => (
+        <div key={entry}>
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Pending({ error }: { error: Error | null }): JSX.Element {
   return error === null ? (
-    <p className="pending muted" role="status">
-      Loading
-    </p>
+    <div className="pending" role="status">
+      <span className="hidden-text">Loading</span>
+      <Skeleton />
+    </div>
   ) : (
     <p className="pending danger" role="alert">
       {error.message}

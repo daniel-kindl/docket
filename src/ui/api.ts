@@ -1,5 +1,6 @@
 // The only connection to the server. The UI draws the answers and has no rules of its own.
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
   Board,
@@ -10,7 +11,7 @@ import type {
   Home,
   IdeaList,
   IdeaPage,
-  Key,
+  KeyList,
   ProjectList,
   ProjectPage,
   Roadmap,
@@ -31,13 +32,31 @@ export class ApiError extends Error {
   }
 }
 
+/** A server that hangs. The page waited long enough, so it does not try twice more before it says so. */
+export class LateError extends ApiError {
+  constructor() {
+    super(0, 'Docket does not answer.');
+  }
+}
+
+/** A read without an answer after this time has none. A save can take longer, such as a large file. */
+export const LATE = 15_000;
+/** The rest of an answer that has begun can take this long. */
+const LATE_END = 60_000;
+
+/** These store nothing that the owner could lose, so they have the limit of a read. */
+const LIKE_READS = ['/api/login', '/api/tasks/choices'];
+
 export async function send(method: string, path: string, body?: unknown): Promise<unknown> {
-  return call(path, {
+  const request = {
     method,
     ...(body === undefined
       ? {}
       : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-  });
+  };
+  return method === 'GET' || LIKE_READS.includes(path)
+    ? callInTime(path, request)
+    : call(path, request);
 }
 
 /** The page has what the server saved, also when it cannot load again after that. */
@@ -57,20 +76,46 @@ export async function sendFile(path: string, file: File, request?: string): Prom
   return call(`${path}?${search.toString()}`, { method: 'POST', body: file });
 }
 
-async function call(path: string, request: RequestInit): Promise<unknown> {
+/** A proxy answers so for a server behind it. Docket has only one error of its own there. */
+const GATEWAY = [502, 503, 504];
+
+async function callInTime(path: string, request: RequestInit): Promise<unknown> {
+  const limit = new AbortController();
+  const stop = (): void => {
+    limit.abort();
+  };
+  let timer = window.setTimeout(stop, LATE);
+  try {
+    return await call(path, { ...request, signal: limit.signal }, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(stop, LATE_END);
+    });
+  } catch (error) {
+    throw limit.signal.aborted ? new LateError() : error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function call(path: string, request: RequestInit, onStart?: () => void): Promise<unknown> {
   const response = await fetch(path, request).catch(() => {
     throw new ApiError(0, 'Docket does not answer.');
   });
+  onStart?.();
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
-      error?: { message: string; current?: CurrentText | CurrentIdea };
+      error?: { code?: unknown; message?: unknown; current?: CurrentText | CurrentIdea };
     };
-    throw new ApiError(
-      response.status,
-      error?.message ?? 'Docket does not answer.',
-      error?.current,
-    );
+    // A proxy can have a limit of its own. Docket got nothing then, but it runs.
+    if (response.status === 413 && typeof error?.code !== 'string') {
+      throw new ApiError(413, 'The request is too large.');
+    }
+    // Each other error comes from a proxy before a Docket that does not run.
+    const isGateway = GATEWAY.includes(response.status) && error?.code !== 'github_unavailable';
+    throw typeof error?.code === 'string' && typeof error.message === 'string' && !isGateway
+      ? new ApiError(response.status, error.message, error.current)
+      : new ApiError(0, 'Docket does not answer.');
   }
   // The connection ended within the answer.
   if (answer === null) {
@@ -79,10 +124,17 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
   return answer;
 }
 
-function toLogin(error: Error): void {
-  if (error instanceof ApiError && error.status === 401 && location.pathname !== '/login') {
+/** Removes the answers of this session, once: the login page has an answer of its own there. */
+export function openLogin(): void {
+  if (location.pathname !== '/login') {
     client.clear();
     navigate('/login');
+  }
+}
+
+function toLogin(error: Error): void {
+  if (error instanceof ApiError && error.status === 401) {
+    openLogin();
   }
 }
 
@@ -102,46 +154,153 @@ async function refresh(): Promise<void> {
   await client.invalidateQueries();
 }
 
+/** The queries without an answer of Docket. One part of a page can fail while the others load. */
+const failed = new Set<string>();
+/** Of when the page is while Docket does not answer: of its oldest part, or 0 without anything. */
+let lostAt: number | undefined;
+let again: number | undefined;
+const watchers = new Set<() => void>();
+
+function checkLost(): void {
+  const shown = [...failed]
+    .map((hash) => client.getQueryCache().get(hash))
+    .filter((query) => query?.isActive() === true);
+  const times = shown.map((query) => query?.state.dataUpdatedAt ?? 0).filter((at) => at > 0);
+  const now = shown.length === 0 ? undefined : times.length === 0 ? 0 : Math.min(...times);
+  if (now === lostAt) {
+    return;
+  }
+  lostAt = now;
+  if (now === undefined) {
+    window.clearInterval(again);
+    again = undefined;
+  } else {
+    again ??= window.setInterval(() => {
+      // A slow answer needs its time, and a hidden page asks when it is seen again.
+      if (client.isFetching() === 0 && !document.hidden) {
+        void refresh();
+      }
+    }, ASK_AGAIN);
+  }
+  for (const watcher of watchers) {
+    watcher();
+  }
+}
+
+export function useLostAt(): number | undefined {
+  return useSyncExternalStore(
+    (watcher) => {
+      watchers.add(watcher);
+      return () => {
+        watchers.delete(watcher);
+      };
+    },
+    () => lostAt,
+  );
+}
+
 export const client: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: toLogin }),
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      toLogin(error);
+      if (error instanceof ApiError && error.status === 0) {
+        failed.add(query.queryHash);
+      } else {
+        failed.delete(query.queryHash);
+      }
+      checkLost();
+    },
+    onSuccess: (_, query) => {
+      failed.delete(query.queryHash);
+      checkLost();
+    },
+  }),
   mutationCache: new MutationCache({
     onError: toLogin,
     onSuccess: async () => refresh(),
   }),
   defaultOptions: {
-    // Only a server that does not answer is worth another try.
+    // The browser can be wrong about the network, and a paused request would say nothing.
+    mutations: { networkMode: 'always' },
     queries: {
-      retry: (count, error) => count < 2 && error instanceof ApiError && error.status === 0,
+      networkMode: 'always',
+      // Only a server that does not answer is worth another try.
+      retry: (count, error) =>
+        count < 2 &&
+        error instanceof ApiError &&
+        error.status === 0 &&
+        !(error instanceof LateError),
     },
   },
 });
 
+// The part of a page that failed can go away with its page.
+client
+  .getQueryCache()
+  .subscribe(({ type, query: { queryHash } }: { type: string; query: { queryHash: string } }) => {
+    if (type === 'removed') {
+      failed.delete(queryHash);
+    }
+    if (type === 'removed' || type === 'observerAdded' || type === 'observerRemoved') {
+      checkLost();
+    }
+  });
+
+/** While Docket does not answer, the page asks this often. */
+const ASK_AGAIN = 5_000;
 /** The browser connects again after a lost connection, but not after a refused one. */
 const CONNECT_AGAIN = 2_000;
 
 /** Loads what the page shows again after each change on the server and each new connection. */
 export function followChanges(): () => void {
-  let source: EventSource;
+  let source: EventSource | undefined;
   let timer: number | undefined;
+  let hasAsked = false;
   const follow = (): void => {
     void refresh();
   };
+  const disconnect = (): void => {
+    window.clearTimeout(timer);
+    source?.close();
+  };
   const connect = (): void => {
-    source = new EventSource('/api/events');
-    source.onopen = follow;
-    source.onmessage = follow;
-    source.onerror = () => {
-      if (source.readyState === EventSource.CLOSED) {
-        // Without a session, this leads to the login.
+    const stream = new EventSource('/api/events');
+    source = stream;
+    stream.onopen = () => {
+      hasAsked = false;
+      follow();
+    };
+    stream.onmessage = follow;
+    stream.onerror = () => {
+      // The answer says whether Docket is there. Without a session, it leads to the login.
+      // More of them would cancel each other.
+      if (!hasAsked) {
+        hasAsked = true;
         follow();
+      }
+      if (stream.readyState === EventSource.CLOSED) {
         timer = window.setTimeout(connect, CONNECT_AGAIN);
       }
     };
   };
-  connect();
+  // Without HTTPS, a browser has only six connections to one address for all its pages. So a page
+  // that nobody sees has none.
+  const onSeen = (): void => {
+    disconnect();
+    if (!document.hidden) {
+      hasAsked = false;
+      connect();
+    }
+  };
+  onSeen();
+  document.addEventListener('visibilitychange', onSeen);
+  window.addEventListener('offline', follow);
+  window.addEventListener('online', follow);
   return () => {
-    window.clearTimeout(timer);
-    source.close();
+    document.removeEventListener('visibilitychange', onSeen);
+    window.removeEventListener('offline', follow);
+    window.removeEventListener('online', follow);
+    disconnect();
   };
 }
 
@@ -291,6 +450,6 @@ export const queries = {
     }),
   keys: queryOptions({
     queryKey: ['keys'],
-    queryFn: async () => (await send('GET', '/api/keys')) as { keys: Key[] },
+    queryFn: async () => (await send('GET', '/api/keys')) as KeyList,
   }),
 };

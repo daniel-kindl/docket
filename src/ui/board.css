@@ -291,17 +291,17 @@ form > .filter-end {
   width: 100%;
 }
 
-.filter-end > .plain {
+.filter-end > .bare {
   margin-left: auto;
 }
 
-.button.plain {
+.button.bare {
   border-color: transparent;
   background: none;
   color: var(--muted);
 }
 
-.button.plain:hover {
+.button.bare:hover {
   background: var(--hover);
 }
 

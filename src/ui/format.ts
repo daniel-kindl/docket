@@ -24,6 +24,17 @@ export function formatTime(at: string): string {
   return TIME.format(new Date(at));
 }
 
+const CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeStyle: 'short',
+  timeZone: document.documentElement.dataset['timeZone'],
+});
+const HALF_DAY = 12 * 60 * 60 * 1000;
+
+/** The time of a moment that is mostly today. */
+export function formatClock(at: number): string {
+  return (Date.now() - at < HALF_DAY ? CLOCK : TIME).format(at);
+}
+
 /** A format for calendar days, which have no time zone. The year 0000 is the year 1 BC. */
 export function dayFormat(
   options: Intl.DateTimeFormatOptions,

@@ -798,6 +798,9 @@ const MIGRATIONS = [
           FROM projects) AS ordered
     WHERE ordered.key = projects.key;
   `,
+  `
+  ALTER TABLE keys ADD COLUMN used_at TEXT;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

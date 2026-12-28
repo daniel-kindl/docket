@@ -1,5 +1,5 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   useCallback,
   useEffect,
@@ -10,13 +10,15 @@ import {
 } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
-import { client, followChanges, queries, send } from './api.ts';
+import { followChanges, queries, useLostAt } from './api.ts';
+import { formatClock } from './format.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { SearchDialog } from './search-dialog.tsx';
+import { NewProject } from './structure.tsx';
 import { ViewButton } from './view-button.tsx';
 
 /** The same widths as in the styles. */
@@ -90,6 +92,9 @@ function Boards({ list, onClick }: { list: ProjectList; onClick?: () => void }):
           Projects
         </NavLink>
       </div>
+      {list.projects.length === 0 && (
+        <NewProject workspaces={list.workspaces} className="new-view" onDone={onClick} />
+      )}
       {used.map(({ workspace, name }) => (
         <div key={workspace} className="workspace" role="group" aria-label={name}>
           {used.length > 1 && (
@@ -197,23 +202,16 @@ function LastLinks({
   );
 }
 
-/** The views, the projects, the keys and the way out. */
+/** The views, the projects and the settings. */
 function Below({
-  withLogout,
+  hasProblem,
   onClick,
 }: {
-  withLogout: boolean;
+  hasProblem: boolean;
   onClick?: () => void;
 }): JSX.Element {
-  const [, navigate] = useLocation();
+  const [path] = useLocation();
   const { data } = useQuery(queries.projects);
-  const logout = useMutation({
-    mutationFn: async () => send('POST', '/api/logout'),
-    onSuccess: () => {
-      client.clear();
-      navigate('/login');
-    },
-  });
   return (
     <>
       {data !== undefined && (
@@ -223,22 +221,44 @@ function Below({
         </>
       )}
       <div className="boards last">
-        <NavLink href="/keys" icon="key" onClick={onClick}>
-          Keys
+        <NavLink
+          href={hasProblem ? '/settings/connections' : '/settings'}
+          icon="settings"
+          isCurrent={path.startsWith('/settings')}
+          onClick={onClick}
+        >
+          Settings
+          {hasProblem && <Problem />}
         </NavLink>
-        {withLogout && (
-          <button
-            type="button"
-            onClick={() => {
-              logout.mutate();
-            }}
-          >
-            <Icon name="logout" />
-            Log out
-          </button>
-        )}
       </div>
     </>
+  );
+}
+
+function Problem(): JSX.Element {
+  return (
+    <span className="count problem">
+      <Icon name="warning" />
+      <span className="hidden-text">A connection has a problem</span>
+    </span>
+  );
+}
+
+/** What the page shows is old, because Docket does not answer. */
+function Lost(): JSX.Element {
+  const lostAt = useLostAt();
+  return (
+    <div className="lost" role="status">
+      {lostAt !== undefined && (
+        <p>
+          <Icon name="warning" />
+          <span>
+            Docket does not answer.
+            {lostAt > 0 && ` This is the state of ${formatClock(lostAt)}.`}
+          </span>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -317,9 +337,10 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       navigate('/dump', { replace: true });
     }
   }, [showShare, navigate]);
-  const withLogout = data?.login === true;
+  const hasProblem = data?.has_problem === true;
   return (
     <div className="shell">
+      <Lost />
       <nav aria-label="Main">
         <div className="brand">
           <span className="logo">
@@ -393,6 +414,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
                 <>
                   <Icon name="list" />
                   More
+                  {hasProblem && <Problem />}
                 </>
               }
               title="More"
@@ -402,7 +424,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
                 <div className="menu">
                   <PlanLink onClick={close} />
                   <LastLinks onClick={close} onSearch={search} />
-                  <Below withLogout={withLogout} onClick={close} />
+                  <Below hasProblem={hasProblem} onClick={close} />
                   <button type="button" className="button" onClick={close}>
                     Close
                   </button>
@@ -415,7 +437,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             <PlanLink />
             <DumpLink />
             <LastLinks onSearch={search} />
-            <Below withLogout={withLogout} />
+            <Below hasProblem={hasProblem} />
           </>
         )}
       </nav>

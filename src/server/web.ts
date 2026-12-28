@@ -16,6 +16,7 @@ import type { FileStore } from './images.ts';
 import type { Live } from './live.ts';
 import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
+import type { Notifier } from './notifier.ts';
 import type { Doer, OnceAddress, Rules } from './rules.ts';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
@@ -47,6 +48,7 @@ export interface Parts {
   ideaFiles: FileStore;
   github: GitHub;
   backup: Backup;
+  notifier: Notifier;
   live: Live;
   log: Log;
   ui: UiFiles;
@@ -119,7 +121,20 @@ function idOf(address: OnceAddress): string | undefined {
 }
 
 export function createWeb(parts: Parts): Hono<Env> {
-  const { access, rules, files, ideaFiles, github, backup, live, log, ui, origins, login } = parts;
+  const {
+    access,
+    rules,
+    files,
+    ideaFiles,
+    github,
+    backup,
+    notifier,
+    live,
+    log,
+    ui,
+    origins,
+    login,
+  } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
     log({ actor: 'owner', action, id, result: 'ok', item });
@@ -437,8 +452,23 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
 
   app.get('/api/home', (c) =>
-    c.json({ ...rules.getHome(), login, github: github.problem, backup: backup.state }),
+    c.json({
+      ...rules.getHome(),
+      login,
+      github: github.problem,
+      backup: backup.state,
+      notifications: notifier.state,
+      has_problem:
+        backup.state?.failed === true ||
+        (github.problem !== null && github.problem !== 'missing') ||
+        notifier.state === 'failed',
+    }),
   );
+  app.post('/api/notifications/test', async (c) => {
+    await notifier.test();
+    ok('test_notifications');
+    return c.json({});
+  });
 
   app.get('/api/projects', (c) => c.json({ ...rules.projects.list(), views: rules.views.names() }));
   app.post('/api/projects', async (c) => {
@@ -840,7 +870,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
 
-  app.get('/api/keys', (c) => c.json({ keys: access.listKeys() }));
+  app.get('/api/keys', (c) =>
+    c.json({
+      keys: access.listKeys(),
+      addresses: [...origins.values()].map((origin) => new URL('/mcp', origin).href),
+    }),
+  );
   app.post('/api/keys', async (c) => {
     const { name } = await readBody(c, webInputs.keyName);
     const key = access.createKey(name);

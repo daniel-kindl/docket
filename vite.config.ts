@@ -12,6 +12,8 @@ export default defineConfig({
     outDir: '../../dist/ui',
     emptyOutDir: true,
     assetsInlineLimit: 0,
+    // A browser does not load the styles of a part again after they failed once.
+    cssCodeSplit: false,
     chunkSizeWarningLimit: 700,
     rolldownOptions: {
       input: {

@@ -1,18 +1,11 @@
 // The button that opens the dialog of a view. The form has a chunk of its own.
-import { lazy, Suspense, type JSX } from 'react';
+import type { JSX } from 'react';
 import type { ViewPage } from '../shared/schemas.ts';
+import { chunk } from './chunk.tsx';
 import { Icon } from './icons.tsx';
-import { DialogButton, Pending } from './parts.tsx';
+import { DialogButton } from './parts.tsx';
 
-const ViewForm = lazy(async () => {
-  try {
-    const form = await import('./view-form.tsx');
-    return { default: form.ViewForm };
-  } catch {
-    const error = new Error('Docket does not answer. Load the page again.');
-    return { default: () => <Pending error={error} /> };
-  }
-});
+const ViewForm = chunk('view-form', async () => (await import('./view-form.tsx')).ViewForm);
 
 export function ViewButton({
   view,
@@ -41,16 +34,14 @@ export function ViewButton({
       {...(className === undefined ? {} : { className })}
     >
       {(close) => (
-        <Suspense fallback={<Pending error={null} />}>
-          <ViewForm
-            {...(view === undefined ? {} : { view })}
-            close={close}
-            onDone={(number) => {
-              close();
-              onDone?.(number);
-            }}
-          />
-        </Suspense>
+        <ViewForm
+          {...(view === undefined ? {} : { view })}
+          close={close}
+          onDone={(number) => {
+            close();
+            onDone?.(number);
+          }}
+        />
       )}
     </DialogButton>
   );

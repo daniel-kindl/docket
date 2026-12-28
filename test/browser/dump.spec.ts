@@ -96,14 +96,14 @@ test('AC-045: the owner adds an item from two pages, with the button and the sho
     links: [{ url: 'https://example.com/clock' }],
   });
 
-  await page.goto(`${docket.origin}/keys`);
+  await page.goto(`${docket.origin}/settings`);
   await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
   await page.keyboard.press('Alt+i');
   await expect(dialog.getByLabel('Idea')).toHaveValue('');
   await page.keyboard.type('From the keys page');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(`${docket.origin}/keys`);
+  await expect(page).toHaveURL(`${docket.origin}/settings`);
   await saved(page).getByRole('link', { name: 'Idea 2 saved' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump/2`);
   await expect(page.getByRole('heading', { name: 'From the keys page', level: 1 })).toBeVisible();
@@ -126,7 +126,7 @@ test('AC-045: with the server off, the text stays until the server has it', asyn
   docket,
   owner,
 }) => {
-  await open(page, docket, '/keys');
+  await open(page, docket, '/settings');
   await page.keyboard.press('Alt+i');
   const dialog = dialogOf(page, 'Add idea');
   const field = dialog.getByLabel('Idea');
@@ -152,6 +152,24 @@ test('AC-045: with the server off, the text stays until the server has it', asyn
   await expect(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
   await page.keyboard.press('Alt+i');
   await expect(field).toHaveValue('');
+});
+
+test('the list of the Dump reaches each of more than 1,000 items', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 1_001; count++) {
+    await add(owner, `Item ${count}`);
+  }
+  await open(page, docket);
+  await sidebar(page).getByRole('link', { name: 'Dump' }).click();
+  for (let shown = 50; shown < 1_001; shown += 50) {
+    await expect(rows(page)).toHaveCount(shown);
+    await main(page).getByRole('button', { name: 'Show more' }).click();
+  }
+  await expect(rows(page)).toHaveCount(1_001);
+  await expect(rows(page).last()).toContainText('Item 1');
 });
 
 test('the Dump lists items by state, shows more and follows changes', async ({
@@ -513,7 +531,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('on a phone, the bar has the Dump, and an idea under Add', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await open(page, docket, '/keys');
+  await open(page, docket, '/settings');
   await expect(sidebar(page).getByRole('button', { name: 'Add idea' })).toHaveCount(0);
   await sidebar(page).getByRole('button', { name: 'Add' }).click();
   await dialogOf(page, 'Add').getByRole('button', { name: 'Idea' }).click();

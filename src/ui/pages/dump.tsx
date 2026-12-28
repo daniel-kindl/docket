@@ -14,9 +14,8 @@ import { useIsPhone } from '../nav.tsx';
 import { ActorLabel, Pending, PlainText } from '../parts.tsx';
 import { IdeaSheet } from './idea.tsx';
 
-/** One page of the list, and as many as the server gives at most. */
+/** How many ideas the list shows at first, and adds on request. */
 const PAGE = 50;
-const MOST = 1_000;
 
 const withState = (path: string, state: string | null): string =>
   state === null ? path : `${path}?${new URLSearchParams({ state }).toString()}`;
@@ -142,17 +141,15 @@ function Ideas({ state, opened }: { state: string | null; opened?: string }): JS
             <span className="muted">
               {data.ideas.length} of {data.total}
             </span>
-            {limit < MOST && (
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setLimit(Math.min(limit + PAGE, MOST));
-                }}
-              >
-                Show more
-              </button>
-            )}
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setLimit(limit + PAGE);
+              }}
+            >
+              Show more
+            </button>
           </div>
         )}
       </div>

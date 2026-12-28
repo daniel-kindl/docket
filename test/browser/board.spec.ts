@@ -305,7 +305,7 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
   await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Harbor' })).toHaveAccessibleDescription('0 open');
-  for (const name of ['Projects', 'Time', 'Keys']) {
+  for (const name of ['Projects', 'Time', 'Settings']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole('button', { name: 'New task' })).toBeVisible();
@@ -370,7 +370,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
   await expect(nav.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Keys' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Board', exact: true }).tap();
   await page.getByRole('button', { name: `Move ${id}` }).tap();
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
@@ -381,10 +381,9 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
 
   await nav.getByRole('button', { name: 'More' }).tap();
   const more = page.getByRole('dialog', { name: 'More' });
-  for (const name of ['Projects', 'Harbor', 'Time', 'Keys']) {
+  for (const name of ['Projects', 'Harbor', 'Time', 'Settings']) {
     await expect(more.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  await expect(more.getByRole('button', { name: 'Log out' })).toBeVisible();
   await more.getByRole('link', { name: 'Harbor' }).tap();
   await expect(more).toBeHidden();
   await expect(page).toHaveURL(/\/projects\/HARB\/board$/);

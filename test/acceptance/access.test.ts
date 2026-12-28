@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { KeyList } from '../../src/shared/schemas.ts';
 import {
   type Answer,
   Agent,
@@ -201,6 +203,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['DELETE', '/api/ideas/1/tags?tag=one'],
     ['DELETE', '/api/ideas/notes/1'],
     ['POST', '/api/logout'],
+    ['POST', '/api/notifications/test'],
     ['GET', '/api/unknown'],
   ];
 
@@ -427,4 +430,47 @@ describe('start and log', () => {
       await own.stop();
     }
   });
+});
+
+it('shows the last use of a key to about a minute, and where agents reach Docket', async () => {
+  const read = async (): Promise<KeyList> => (await owner.get('/api/keys')).json() as KeyList;
+  const { number, key } = await owner.key('Lantern');
+  const used = async (): Promise<string | null | undefined> =>
+    (await read()).keys.find((entry) => entry.number === number)?.used_at;
+  expect(await used()).toBeNull();
+  const agent = await Agent.connect(docket, key);
+  const first = await used();
+  expect(first).toBe(docket.now.toISOString());
+  docket.advance(0.5);
+  await agent.use('list_projects');
+  expect(await used()).toBe(first);
+  docket.advance(0.5);
+  await agent.use('list_projects');
+  expect(await used()).toBe(docket.now.toISOString());
+  await agent.close();
+  expect((await read()).addresses).toEqual([`${docket.origin}/mcp`, `${SECURE_ORIGIN}/mcp`]);
+});
+
+it('a key of version 20 works after the upgrade, and its first use is stored', async () => {
+  const key = `dkt_${'o'.repeat(43)}`;
+  const hash = createHash('sha256').update(key).digest('hex');
+  const old = await Docket.start({
+    database: 'version-20.sql',
+    statements: `INSERT INTO keys (name, key_hash, created_at) VALUES ('Old lamp', '${hash}', '2027-01-04T08:00:00.000Z')`,
+  });
+  try {
+    const reader = await old.login();
+    const entry = async (): Promise<unknown> =>
+      ((await reader.get('/api/keys')).json() as KeyList).keys.find(
+        ({ name }) => name === 'Old lamp',
+      );
+    const before = { created_at: '2027-01-04T08:00:00.000Z', revoked_at: null };
+    expect(await entry()).toMatchObject({ ...before, used_at: null });
+    const agent = await Agent.connect(old, key);
+    await agent.use('list_projects');
+    await agent.close();
+    expect(await entry()).toMatchObject({ ...before, used_at: old.now.toISOString() });
+  } finally {
+    await old.stop();
+  }
 });

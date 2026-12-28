@@ -1,23 +1,24 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { use, useEffect, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { Actor, BackupState, Home, Task } from '../../shared/schemas.ts';
+import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { leave, queries, send } from '../api.ts';
 import { Ending, QuestionPart, TaskActions, TaskHead, WriteAnswer } from '../decision.tsx';
-import { actorName, formatMinutes, GITHUB_PROBLEMS } from '../format.ts';
+import { actorName, formatMinutes } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { useIsPhone } from '../nav.tsx';
+import { WriteTaskContext } from '../quick.tsx';
 import {
   ActorIcon,
   Images,
   Markdown,
   Pending,
+  Skeleton,
   PlainText,
   PriorityMark,
   Progress,
   Proof,
   PullRequests,
-  Time,
 } from '../parts.tsx';
 
 /** The questions or the Done tasks. Each entry shows what the owner must know to choose one. */
@@ -250,50 +251,9 @@ function Decision({ task, isOpened }: { task: Task; isOpened: boolean }): JSX.El
   );
 }
 
-function BackupStatus({ backup }: { backup: BackupState | null }): JSX.Element {
-  const time = backup === null || backup.at === null ? null : <Time at={backup.at} />;
-  return (
-    <span
-      role="status"
-      aria-label="Backup"
-      className={backup?.failed === true ? 'danger' : 'muted'}
-    >
-      {backup === null ? (
-        'No backup'
-      ) : backup.failed ? (
-        <>Backup failed{time !== null && <>. Last {time}</>}</>
-      ) : (
-        time !== null && <>Backup {time}</>
-      )}
-    </span>
-  );
-}
-
-/** The timer, and what works for the owner in the background. */
-function State({ data: { timer, github, backup } }: { data: Home }): JSX.Element {
-  return (
-    <div className="background">
-      {timer !== null && (
-        <Link href={`/tasks/${timer.task}`}>
-          Timer {timer.task} {formatMinutes(timer.minutes)}
-        </Link>
-      )}
-      {github !== null && (
-        <span
-          role="status"
-          aria-label="GitHub"
-          className={github === 'missing' ? 'muted' : 'danger'}
-        >
-          {GITHUB_PROBLEMS[github]}
-        </span>
-      )}
-      <BackupStatus backup={backup} />
-    </div>
-  );
-}
-
 export function HomePage({ opened }: { opened?: string }): JSX.Element {
   const { data, error } = useQuery(queries.home);
+  const writeTask = use(WriteTaskContext);
   const isPhone = useIsPhone();
   const [shown, setShown] = useState<string>();
   const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
@@ -317,15 +277,28 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
         <h1>Inbox</h1>
       </header>
       {data === undefined ? (
-        <Pending error={error} />
+        <>
+          <div className="queue">
+            <Pending error={error} />
+          </div>
+          <div className="decision wide-only">{error === null && <Skeleton />}</div>
+        </>
       ) : (
         <>
           {task === undefined && (
             <div className="decision clear">
-              <h2 className="title">Inbox is clear</h2>
-              <Link href="/board" className="button main">
-                Open the board
-              </Link>
+              <h2 className="title">
+                {data.has_tasks ? 'Inbox is clear' : 'Write your first task'}
+              </h2>
+              {data.has_tasks ? (
+                <Link href="/board" className="button main">
+                  Open the board
+                </Link>
+              ) : (
+                <button type="button" className="button main" onClick={writeTask}>
+                  New task
+                </button>
+              )}
             </div>
           )}
           <div className="queue">
@@ -338,7 +311,22 @@ export function HomePage({ opened }: { opened?: string }): JSX.Element {
           )}
           <aside className="side" aria-label="State">
             {data.working.length > 0 && <AtWork tasks={data.working} />}
-            <State data={data} />
+            {!data.has_keys && (
+              <section>
+                <h2 className="group">At work</h2>
+                <Link href="/settings" className="button">
+                  <Icon name="key" />
+                  Connect an agent
+                </Link>
+              </section>
+            )}
+            {data.timer !== null && (
+              <div className="background">
+                <Link href={`/tasks/${data.timer.task}`}>
+                  Timer {data.timer.task} {formatMinutes(data.timer.minutes)}
+                </Link>
+              </div>
+            )}
           </aside>
         </>
       )}

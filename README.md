@@ -29,7 +29,7 @@ You need Docker with Compose, or Podman. The image is for x86-64 and needs no AV
    docker compose up -d
    ```
 
-4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Keys**, and [connect it](#connect-an-agent).
+4. Open one of the addresses, log in and create a project. Then create a key for each agent under **Settings**, and [connect it](#connect-an-agent).
 
 The port is open to your home network, also when a firewall such as `ufw` runs, because Docker goes around it. Plain HTTP sends the password and the keys without encryption.
 
@@ -77,7 +77,7 @@ Docket updates its database at the start, or stops without a change to it. An ol
 
 ## Copies and restore
 
-Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. The **Inbox** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
+Once a day, Docket writes a complete copy into the folder of `DOCKET_BACKUP`, while it runs. The first copy comes at the first start, and a missed one at the next start. The old copy stays until the new one is complete, so the disk needs room for two. **Settings > Connections** shows the time of the last copy, or that it failed. The log has the reason, such as `ENOSPC` for a full disk, and Docket tries again after an hour.
 
 - There is one copy. For older ones and for the loss of the disk, let your own backup program save this folder. Set `DOCKET_BACKUP_TIME` to a time before it starts.
 - A copy has all your texts, images and files, and the hashes of the password and the keys. Something that you delete stays in it until the next copy.
@@ -112,7 +112,7 @@ node dist/server/main.js set-password
 npm start
 ```
 
-Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Keys**.
+Open <http://localhost:8420>, log in and create a project. Then create a key for each agent under **Settings**.
 
 ## Settings
 

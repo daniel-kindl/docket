@@ -329,12 +329,25 @@ export class Docket {
     }
     await new Promise((resolve) => {
       child.once('exit', resolve);
-      if (IMAGE === undefined) {
-        child.kill(signal);
-      } else {
-        spawnSync(CONTAINER_CLI, ['kill', `--signal=${signal}`, this.container]);
-      }
+      this.signal(signal);
     });
+  }
+
+  private signal(signal: NodeJS.Signals): void {
+    if (IMAGE === undefined) {
+      this.child?.kill(signal);
+    } else {
+      spawnSync(CONTAINER_CLI, ['kill', `--signal=${signal}`, this.container]);
+    }
+  }
+
+  /** The server keeps its connections and answers nothing, until `wake`. */
+  hang(): void {
+    this.signal('SIGSTOP');
+  }
+
+  wake(): void {
+    this.signal('SIGCONT');
   }
 
   async restart(): Promise<void> {

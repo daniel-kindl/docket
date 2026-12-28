@@ -73,12 +73,12 @@ test('React has no warning on any page', async ({ page }) => {
       '/projects',
       '/projects/HARB',
       '/tasks/HARB-1',
-      '/keys',
+      '/settings',
       '/search?q=same',
     ]) {
       await page.goto(docket.origin + path);
       await expect(page.getByRole('heading').first()).toBeVisible();
-      for (const name of ['New project', 'New task', 'Rename Claude']) {
+      for (const name of ['New project', 'New task', 'New key']) {
         const button = page.getByRole('main').getByRole('button', { name });
         if ((await button.count()) > 0) {
           await button.click();
