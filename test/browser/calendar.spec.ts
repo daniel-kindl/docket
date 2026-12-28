@@ -82,7 +82,7 @@ const entry = (page: Page, link: string): Locator =>
     .filter({ has: page.getByRole('link', { name: link, exact: true }) });
 const announced = (page: Page, text: string): Locator =>
   page.getByRole('status').filter({ hasText: text });
-const title = (page: Page): Locator => page.getByRole('heading', { level: 2 });
+const title = (page: Page): Locator => page.getByRole('main').getByRole('heading', { level: 1 });
 
 /** Holds an entry and moves it to the middle of a day. The caller releases it. */
 async function hold(page: Page, link: string, to: Locator): Promise<void> {
@@ -140,7 +140,6 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
-  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
   await expect(title(page)).toHaveText('January 2027');
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
   await expect(day(page, '6 Jan 2027')).toContainText('Due');
@@ -786,12 +785,16 @@ test('targets with one name say their project and number', async ({
   expect(other.ok).toBe(true);
   await target(agent, 'Pier', '2027-01-06');
   await open(page, docket);
-  for (const about of ['HARB #1', 'ANCH #2', 'HARB #3']) {
+  for (const [project, about] of [
+    ['Harbor', 'HARB #1'],
+    ['Anchor', 'ANCH #2'],
+    ['Harbor', 'HARB #3'],
+  ] as const) {
     const own = entry(page, 'Pier').filter({ hasText: about });
     await expect(own).toHaveCount(1);
-    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${about}`);
+    await expect(own.getByRole('link')).toHaveAccessibleDescription(`Target ${project} ${about}`);
     const button = own.getByRole('button', { name: 'Move Pier', exact: true });
-    await expect(button).toHaveAccessibleDescription(`Target ${about}`);
+    await expect(button).toHaveAccessibleDescription(`Target ${project} ${about}`);
     await button.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Move Pier' });
     await expect(dialog).toContainText(about);
@@ -892,4 +895,47 @@ test('a year with five digits is refused in the dialog of the calendar', async (
   await expect(dialog).toBeVisible();
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toHaveCount(1);
   expect(sent).toEqual([]);
+});
+
+test('"Move" does not cover a long name on a phone', async ({ page, docket, owner }) => {
+  const name = 'Show the tide times of all of the harbors on the islands for a whole week';
+  await due(owner, name, '2027-01-06');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, docket);
+  const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
+  const right = await page.locator('.cal-name').evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.max(...[...range.getClientRects()].map((line) => line.right));
+  });
+  expect(move).not.toBeNull();
+  expect(right).toBeLessThanOrEqual(move?.x ?? 0);
+});
+
+test('"Move" has its own line on a narrow touch screen', async ({ browser, docket, owner }) => {
+  await due(owner, 'Show the tide times', '2027-01-06');
+  const context = await browser.newContext({
+    viewport: { width: 801, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await open(page, docket);
+  const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
+  const kind = page.locator('.cal-kind');
+  const text = await kind.boundingBox();
+  expect(move).not.toBeNull();
+  expect((text?.y ?? 0) + (text?.height ?? 0)).toBeLessThanOrEqual(move?.y ?? 0);
+  // The name of the project has the whole width.
+  await expect(kind).toHaveCSS('padding-right', '0px');
+  await context.close();
+});
+
+test('today stands out also at the end of the month before', async ({ page, docket }) => {
+  docket.advance(85 * 24 * 60);
+  await open(page, docket, '/plan/calendar?date=2027-04-10');
+  await expect(title(page)).toHaveText('April 2027');
+  const number = (date: string): Locator => page.locator(`[data-date="${date}"] .cal-number`);
+  await expect(number('2027-03-30')).toHaveCSS('font-weight', '750');
+  await expect(number('2027-03-31')).toHaveCSS('font-weight', '450');
 });

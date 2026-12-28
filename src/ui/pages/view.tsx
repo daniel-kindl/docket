@@ -9,7 +9,7 @@ import { ProjectMenu } from '../project-menu.tsx';
 import { TaskResults } from '../results.tsx';
 import { ViewButton } from '../view-button.tsx';
 import { BoardView } from './board.tsx';
-import { calendarIn, CalendarLinks, CalendarView } from './calendar.tsx';
+import { calendarIn, CalendarLinks, CalendarView, nameOfPeriod } from './calendar.tsx';
 import { RoadmapView, ScaleLinks } from './roadmap.tsx';
 
 function Head({ view }: { view: ViewData }): JSX.Element {
@@ -17,13 +17,17 @@ function Head({ view }: { view: ViewData }): JSX.Element {
   return (
     <>
       <title>{`${name} · Docket`}</title>
-      <header className="top">
+      <header className={view.layout === 'list' ? 'top' : 'top quiet'}>
         <h1>{name}</h1>
         <ActorLabel actor={created_by} />
         <span className="space" />
         <ProjectMenu label={name} view={view.view} />
         {view.layout === 'roadmap' && <ScaleLinks />}
-        {view.layout === 'calendar' && <CalendarLinks calendar={view} />}
+        {view.layout === 'calendar' && (
+          <CalendarLinks calendar={view}>
+            <h2>{nameOfPeriod(view)}</h2>
+          </CalendarLinks>
+        )}
         <ViewButton view={view} />
         {actions.includes('delete') && (
           <DialogButton label="Delete" title={`Delete ${name}`}>

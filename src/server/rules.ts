@@ -1543,8 +1543,8 @@ export class Rules {
     return {
       today,
       range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
-      rows: projects.map(({ key, name, color }) => ({
-        project: { key, name, color },
+      rows: projects.map(({ key, name }) => ({
+        project: { key, name },
         milestones: milestones
           .filter(({ project }) => project === key)
           .map(({ project: _, ...milestone }) => milestone),
@@ -1570,15 +1570,15 @@ export class Rules {
     };
     const order = view?.selection.order ?? null;
     const recorded = recordedDays(shown, today);
-    const colors = new Map(this.projectsOf(scope).map(({ key, color }) => [key, color]));
+    const names = new Map(this.projectsOf(scope).map(({ key, name }) => [key, name]));
     const targets = this.projects.milestones
-      .targets([...colors.keys()], shown)
+      .targets([...names.keys()], shown)
       .map(({ milestone, project, name, state, target }): Placed => [
         target,
         {
           kind: 'target',
           project,
-          color: colors.get(project) ?? 1,
+          project_name: names.get(project) ?? project,
           milestone,
           name,
           state,

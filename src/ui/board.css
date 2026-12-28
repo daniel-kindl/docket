@@ -1,8 +1,4 @@
 /* The board scrolls inside its own area, and each column scrolls its cards. */
-.top:has(~ :is(.board, .board-list)) {
-  padding: 32px 44px 12px;
-}
-
 .board {
   display: flex;
   flex: 0 1 auto;
@@ -93,32 +89,6 @@
 
 .card.waiting .meta {
   color: inherit;
-}
-
-/* It is there for the pointer that is over the card, and for the keyboard. */
-.move {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  min-width: 44px;
-  min-height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--card);
-  color: inherit;
-  font-size: 13px;
-  font-weight: 650;
-  opacity: 0;
-}
-
-.move:focus-visible,
-.card:hover > .move {
-  opacity: 1;
-}
-
-.move:hover {
-  text-decoration: underline;
 }
 
 .folding {
@@ -272,22 +242,6 @@ form > .filter-end {
     flex: 1 1 40%;
   }
 
-  .top:has(~ :is(.board, .board-list)) {
-    padding: 16px 16px 12px;
-  }
-
-  .top:has(~ :is(.board, .board-list)) > h1 {
-    flex: 1 0 100%;
-  }
-
-  .top:has(~ :is(.board, .board-list)) > .space {
-    display: none;
-  }
-
-  .top:has(~ :is(.board, .board-list)) > .segments {
-    flex: 0 1 auto;
-  }
-
   /* The columns are one below the other, and the page scrolls. */
   .board {
     flex: none;
@@ -319,14 +273,6 @@ form > .filter-end {
     min-height: 44px;
   }
 
-  .move {
-    opacity: 1;
-    right: 2px;
-    bottom: 0;
-    min-width: 52px;
-    min-height: 44px;
-  }
-
   /* A title of one line is high enough for a finger, because it goes over the space around it. */
   .card-title {
     display: block;
@@ -341,9 +287,5 @@ form > .filter-end {
 @media (pointer: coarse) {
   .card .card-title {
     pointer-events: none;
-  }
-
-  .move {
-    opacity: 1;
   }
 }

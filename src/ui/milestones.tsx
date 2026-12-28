@@ -148,16 +148,7 @@ function PlanForm({ data, close }: { data: ProjectList; close: () => void }): JS
 export function NewMilestone(): JSX.Element | null {
   const { data } = useQuery(queries.projects);
   return data === undefined || data.projects.length === 0 ? null : (
-    <DialogButton
-      label={
-        <>
-          <Icon name="add" />
-          New milestone
-        </>
-      }
-      title="New milestone"
-      className="button first"
-    >
+    <DialogButton label="New milestone" title="New milestone" className="button">
       {(close) => <PlanForm data={data} close={close} />}
     </DialogButton>
   );

@@ -137,7 +137,7 @@ export class Milestones {
     const options = { order: TIME_KEYS.join(', '), ...(counted === undefined ? {} : { counted }) };
     return this.select('project', projects, options).map((stored) => {
       const { created_by: _, ...listed } = toListed(stored);
-      return { ...listed, actions: ['move'] };
+      return { ...listed, open: stored.total - stored.completed, actions: ['move'] };
     });
   }
 

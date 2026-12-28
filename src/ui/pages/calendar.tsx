@@ -6,7 +6,15 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useId, useRef, useState, type JSX } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type {
   Calendar,
@@ -18,7 +26,6 @@ import type {
 import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
 import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
-import { Icon } from '../icons.tsx';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
 import { useIsPhone } from '../nav.tsx';
 import { Field, Pending } from '../parts.tsx';
@@ -54,11 +61,21 @@ export function calendarIn(search: string): Record<string, string> {
   );
 }
 
+export const nameOfPeriod = ({ span, period }: Calendar): string =>
+  span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to);
+
 /** The month or week before and after, today, and the two layouts. */
-export function CalendarLinks({ calendar }: { calendar: Calendar }): JSX.Element {
+export function CalendarLinks({
+  calendar,
+  children,
+}: {
+  calendar: Calendar;
+  /** The name of the period, where the page has another title. */
+  children?: ReactNode;
+}): JSX.Element {
   const [path] = useLocation();
   const { date } = calendarIn(useSearch());
-  const { span, period, previous, next } = calendar;
+  const { span, previous, next } = calendar;
   const to = (other: CalendarSpan, day: string | undefined): string => {
     const search = new URLSearchParams({
       ...(other === 'month' ? {} : { span: other }),
@@ -69,22 +86,22 @@ export function CalendarLinks({ calendar }: { calendar: Calendar }): JSX.Element
   return (
     <>
       <div className="period-links" role="group" aria-label="Period">
+        {children}
         {previous !== null && (
-          <Link href={to(span, previous)} className="step" aria-label="Previous">
-            <Icon name="back" />
+          <Link href={to(span, previous)} className="button">
+            Previous
           </Link>
         )}
-        <h2>{span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to)}</h2>
-        {next !== null && (
-          <Link href={to(span, next)} className="step" aria-label="Next">
-            <Icon name="open" />
-          </Link>
-        )}
-        <Link href={to(span, undefined)} className="button quiet">
+        <Link href={to(span, undefined)} className="button">
           Today
         </Link>
+        {next !== null && (
+          <Link href={to(span, next)} className="button">
+            Next
+          </Link>
+        )}
       </div>
-      <div className="chips few last" role="group" aria-label="Layout">
+      <div className="segments" role="group" aria-label="Layout">
         {(Object.keys(SPAN_NAMES) as CalendarSpan[]).map((other) => (
           <Link
             key={other}
@@ -192,7 +209,6 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
     <li
       ref={ref}
       className={classes.join(' ')}
-      data-color={entry.color}
       onClick={({ target }) => {
         // The whole card opens what it is. Its link and its button do their own.
         if (target instanceof Element && target.closest('a, button') === null) {
@@ -200,28 +216,37 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
         }
       }}
     >
-      {entry.kind !== 'due' && <Icon name={entry.kind === 'target' ? 'flag' : 'check'} />}
       <span className="cal-text">
         {/* The card is what the owner drags, not the link. */}
         <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
-          {entry.kind === 'target' ? entry.name : `${entry.task} ${entry.title}`}
+          {entry.kind === 'target' ? (
+            entry.name
+          ) : (
+            <>
+              <span className="hidden-text">{entry.task} </span>
+              {entry.title}
+            </>
+          )}
         </Link>
         <span id={kindId} className="cal-kind">
-          <span className="hidden-text">{KIND_NAMES[entry.kind]} </span>
-          {/* The ID of a task has the project already. */}
-          {entry.kind === 'target' && numberOf(entry)}
+          <span className={entry.kind === 'completed' ? '' : 'hidden-text'}>
+            {KIND_NAMES[entry.kind]}{' '}
+          </span>
+          {entry.project_name}
+          {/* Two milestones of a project can have the same name. */}
+          {entry.kind === 'target' && <span className="hidden-text"> {numberOf(entry)}</span>}
         </span>
       </span>
       {movable !== undefined && (
         <button
           type="button"
-          className="cal-move"
+          className="move"
           data-move={key}
           aria-label={`Move ${nameOf(movable)}`}
           aria-describedby={kindId}
           onClick={onMove}
         >
-          <Icon name="move" />
+          Move
         </button>
       )}
     </li>
@@ -537,7 +562,7 @@ export function CalendarPage(): JSX.Element {
   const shown = isRefused ? undefined : data;
   return (
     <>
-      <PlanHead layout="calendar">
+      <PlanHead layout="calendar" {...(shown === undefined ? {} : { title: nameOfPeriod(shown) })}>
         {shown !== undefined && <CalendarLinks calendar={shown} />}
       </PlanHead>
       {shown === undefined ? (
