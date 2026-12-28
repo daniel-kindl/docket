@@ -87,10 +87,11 @@ function OwnEntry({ entry }: { entry: TimeEntry }): JSX.Element {
   );
 }
 
-export function TimeTotals({ task }: { task: Task }): JSX.Element {
-  return (
+export function TimeTotals({ task }: { task: Task }): JSX.Element | null {
+  const kinds = KINDS.filter((kind) => task.time[kind] > 0);
+  return kinds.length === 0 ? null : (
     <ul aria-label="Time">
-      {KINDS.map((kind) => (
+      {kinds.map((kind) => (
         <li key={kind} aria-label={TIME_KINDS[kind]}>
           <span>{TIME_KINDS[kind]}</span> {formatWork(task.time[kind])}
         </li>

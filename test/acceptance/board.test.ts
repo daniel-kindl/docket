@@ -181,7 +181,7 @@ describe('R-035: the columns of a board', () => {
       ...CATEGORIES.filter((category) => category !== 'done'),
     ]);
     expect(columns.filter(({ waits }) => waits).map(({ name }) => name)).toEqual(['Needs you']);
-    expect(columns.map(({ total }) => total)).toEqual([0, 2, 0, 0, 0, 0, 0]);
+    expect(columns.map(({ total }) => total)).toEqual([0, 0, 2, 0, 0, 0, 0]);
     expect(await ids('Ready')).toEqual([first, second]);
   });
 
@@ -646,7 +646,7 @@ describe('the effect of a move on a board', () => {
 
   it('refuses a column that does not exist, and a status of another project', async () => {
     await owner.project('Lantern', 'LANT');
-    const foreign = (await board('LANT')).columns[0]?.column ?? 0;
+    const foreign = (await board('LANT')).columns[1]?.column ?? 0;
     const id = await owner.task('HARB', 'A task');
     const before = await task(id);
     for (const column of [foreign, 9999]) {

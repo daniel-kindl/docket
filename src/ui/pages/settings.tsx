@@ -104,7 +104,7 @@ function KeyRow({ entry }: { entry: Key }): JSX.Element {
       </div>
       {revoked_at === null && (
         <MoreActions
-          name={`Actions of ${name}`}
+          name={`More actions of ${name}`}
           items={[
             {
               label: 'Rename',

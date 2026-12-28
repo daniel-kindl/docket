@@ -464,11 +464,11 @@ describe('the columns of a board view', () => {
     expect(one.columns).toEqual(project_.columns);
     const two = await page(await save({ scope: { projects: ['HARB', 'ANCH'] }, layout: 'board' }));
     expect(two.columns?.map(({ column }) => column)).toEqual([
+      'waiting',
       'backlog',
       'ready',
       'active',
       'review',
-      'waiting',
       'completed',
       'cancelled',
     ]);

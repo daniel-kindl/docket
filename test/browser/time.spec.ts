@@ -85,7 +85,7 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   await entries.getByRole('button', { name: /^Delete/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await expect(entries).toHaveCount(0);
-  await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('0 min');
+  await expect(totals).toHaveCount(0);
 });
 
 test('AC-033: the totals of a week, on the desktop and on the phone', async ({

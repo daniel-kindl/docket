@@ -108,7 +108,7 @@ test('a drag on the board of a project puts a card into a status', async ({
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/projects/HARB/board');
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
-  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Playtest'));
+  await dragFar(page, card(page, 'Ready', 'Show tide times'), column(page, 'Playtest'));
   await expect(card(page, 'Playtest', 'Show tide times')).toBeVisible();
   await page.reload();
   await expect(card(page, 'Playtest', 'Show tide times')).toBeVisible();
