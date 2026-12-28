@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { useLocation } from 'wouter';
-import { queries } from '../api.ts';
+import { Redirect } from 'wouter';
+import { leave, queries } from '../api.ts';
 import { Brand, Field, Pending, SendForm } from '../parts.tsx';
 
 export function LoginPage(): JSX.Element {
   const { data, error } = useQuery(queries.login);
-  const [, navigate] = useLocation();
+  if (data?.logged_in === true) {
+    return <Redirect to={`/${location.search}`} replace />;
+  }
   return (
     <main className="login">
       <title>Log in · Docket</title>
@@ -20,7 +22,7 @@ export function LoginPage(): JSX.Element {
           path="/api/login"
           label="Log in"
           onDone={() => {
-            navigate(`/${location.search}`);
+            leave('/login', `/${location.search}`, { replace: true });
           }}
         >
           <Field label="Password" name="password" type="password" autoComplete="current-password" />

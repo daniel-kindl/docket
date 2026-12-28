@@ -15,6 +15,7 @@ import type {
   TaskRow,
 } from '../shared/schemas.ts';
 import { send } from './api.ts';
+import { useDraft } from './draft.ts';
 import {
   actorName,
   formatDay,
@@ -341,6 +342,7 @@ export function SendForm({
   method = 'POST',
   path,
   label,
+  draft,
   onDone,
   onCancel,
   cancelLabel,
@@ -350,6 +352,8 @@ export function SendForm({
   method?: 'POST' | 'PATCH' | 'DELETE';
   path: string;
   label: string;
+  /** Keeps what the owner wrote under this name, until they send it or select "Cancel". */
+  draft?: string | undefined;
   onDone?: (answer: unknown) => void;
   onCancel?: () => void;
   cancelLabel?: string;
@@ -357,9 +361,11 @@ export function SendForm({
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
+  const { keep, forget } = useDraft(formRef, draft);
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (body: unknown) => send(method, path, body),
     onSuccess: (answer) => {
+      forget();
       formRef.current?.reset();
       onDone?.(answer);
     },
@@ -367,6 +373,7 @@ export function SendForm({
   return (
     <form
       ref={formRef}
+      onChange={keep}
       onSubmit={(event) => {
         event.preventDefault();
         mutate(Object.fromEntries(new FormData(event.currentTarget)));
@@ -377,7 +384,17 @@ export function SendForm({
         label={label}
         error={error}
         isPending={isPending}
-        onCancel={onCancel}
+        onCancel={
+          onCancel === undefined
+            ? undefined
+            : () => {
+                // "Back" is another word, which leaves the text.
+                if (cancelLabel === undefined) {
+                  forget();
+                }
+                onCancel();
+              }
+        }
         cancelLabel={cancelLabel}
         tone={tone}
       />
@@ -414,6 +431,13 @@ export function Dialog({
       ref={dialogRef}
       className={className}
       aria-label={title}
+      onCancel={({ target, currentTarget }) => {
+        // The page must know of Escape at once, or a shortcut right after it does nothing.
+        // A field for a file sends this event too.
+        if (target === currentTarget) {
+          onChange(false);
+        }
+      }}
       onClose={({ currentTarget }) => {
         // The event comes late, so the dialog can be open again.
         onChange(currentTarget.open);

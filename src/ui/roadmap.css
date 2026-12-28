@@ -111,8 +111,10 @@
   overflow-wrap: anywhere;
 }
 
-.road > h2 > a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .road > h2 > a:hover {
+    text-decoration: underline;
+  }
 }
 
 .road-line {
@@ -205,8 +207,10 @@
   width: 180px;
 }
 
-.goal-card:hover > .goal-name {
-  text-decoration: underline;
+@media (hover: hover) {
+  .goal-card:hover > .goal-name {
+    text-decoration: underline;
+  }
 }
 
 .goal-card.dragged {

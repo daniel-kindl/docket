@@ -149,12 +149,13 @@ test('what has the focus is not under the head of the list', async ({ page, dock
     await owner.task('HARB', `Task ${count}`);
   }
   await addView(owner);
+  await open(page, docket, '/views/1');
   for (const [width, height] of [
     [1280, 700],
     [360, 740],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await open(page, docket, '/views/1');
+    await page.reload();
     await expect(rows(page)).toHaveCount(40);
     const control = box(page, 'HARB-20');
     const isSeen = async (): Promise<boolean> =>

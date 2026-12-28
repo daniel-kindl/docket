@@ -12,6 +12,7 @@ import type {
   IdeaList,
   IdeaPage,
   KeyList,
+  LoginState,
   ProjectList,
   ProjectPage,
   Roadmap,
@@ -146,9 +147,9 @@ export const MOVES = ['pushState', 'replaceState', 'popstate'];
  * Leaves a page after its last action. The answer is complete only when all lists are new, and
  * until then the owner can open another page, which must stay.
  */
-export function leave(from: string, to: string): void {
+export function leave(from: string, to: string, options?: { replace: boolean }): void {
   if (location.pathname === from) {
-    navigate(to);
+    navigate(to, options);
   }
 }
 
@@ -203,7 +204,7 @@ export function useLostAt(): number | undefined {
   );
 }
 
-export const client: QueryClient = new QueryClient({
+export const client = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       toLogin(error);
@@ -339,7 +340,7 @@ export function boardIn(search: string): string {
 export const queries = {
   login: queryOptions({
     queryKey: ['login'],
-    queryFn: async () => (await send('GET', '/api/login')) as { password_set: boolean },
+    queryFn: async () => (await send('GET', '/api/login')) as LoginState,
   }),
   home: queryOptions({
     queryKey: ['home'],

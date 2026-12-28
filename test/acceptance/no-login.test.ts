@@ -22,6 +22,7 @@ it('AC-072: the owner works without a password and a session', async () => {
   expect(login.status).toBe(302);
   expect(login.headers['location']).toBe('/');
   expect((await owner.get('/api/home')).json()).toMatchObject({ login: false });
+  expect((await owner.get('/api/login')).json()).toMatchObject({ logged_in: true });
   expect((await new Owner(docket, SECURE_ORIGIN).get('/api/home')).status).toBe(200);
 
   await owner.project('Harbor', 'HARB');

@@ -33,6 +33,7 @@ import {
 import { ApiError, boardIn, queries, send } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
+import { useDraft } from '../draft.ts';
 import { followEdge } from '../drag.ts';
 import { FilterForm } from '../filter-form.tsx';
 import { useIsPhone } from '../nav.tsx';
@@ -319,6 +320,12 @@ function MoveDialog({
   const [chosen, setChosen] = useState(dropped);
   const [error, setError] = useState<Error | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // The same text as in "Send back" on the page of the task.
+  const { keep, forget } = useDraft(
+    formRef,
+    chosen === undefined ? undefined : `send-back ${card.id}`,
+  );
   useEffect(() => {
     if (ref.current?.open === false) {
       ref.current.showModal();
@@ -357,6 +364,8 @@ function MoveDialog({
         </div>
       ) : (
         <form
+          ref={formRef}
+          onChange={keep}
           onSubmit={(event) => {
             event.preventDefault();
             const comment = new FormData(event.currentTarget).get('comment');
@@ -366,6 +375,7 @@ function MoveDialog({
               setError(problem);
               setIsPending(false);
               if (problem === null) {
+                forget();
                 close();
               }
             })();
@@ -374,7 +384,15 @@ function MoveDialog({
           <Field label="Comment" name="comment">
             <textarea name="comment" rows={4} maxLength={1_200} required autoFocus />
           </Field>
-          <FormEnd label="Move task" error={error} isPending={isPending} onCancel={close} />
+          <FormEnd
+            label="Move task"
+            error={error}
+            isPending={isPending}
+            onCancel={() => {
+              forget();
+              close();
+            }}
+          />
         </form>
       )}
     </dialog>

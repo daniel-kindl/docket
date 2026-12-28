@@ -70,8 +70,10 @@
   letter-spacing: -0.02em;
 }
 
-.project-row:hover .project-name {
-  text-decoration: underline;
+@media (hover: hover) {
+  .project-row:hover .project-name {
+    text-decoration: underline;
+  }
 }
 
 .needs-you {
@@ -146,8 +148,10 @@
   font-weight: 650;
 }
 
-.status-name:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .status-name:hover {
+    text-decoration: underline;
+  }
 }
 
 .status-steps {

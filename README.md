@@ -1,10 +1,28 @@
-# Docket
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+    <img src="docs/brand/wordmark.svg" alt="Docket" width="248">
+  </picture>
+</h1>
+
+[![check](https://img.shields.io/github/actions/workflow/status/daniel-kindl/docket/check.yml?branch=main&label=check)](https://github.com/daniel-kindl/docket/actions/workflows/check.yml)
+[![release](https://img.shields.io/github/v/release/daniel-kindl/docket?label=release)](https://github.com/daniel-kindl/docket/releases)
+[![image](https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/daniel-kindl/docket/pkgs/container/docket)
+[![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-0C6A4D)](#connect-an-agent)
+[![license](https://img.shields.io/github/license/daniel-kindl/docket)](LICENSE)
 
 A self-hosted work board for one person and their AI agents.
 
 You write a task. An agent takes it, does the work, gets it reviewed by another agent and hands it over with the steps to check it. You complete it or send it back. In a project where you allow it, an agent can complete a task that has no pull request.
 
-Docket has workspaces and projects, each with its own statuses and milestones, tasks with comments, images, pull requests and tracked time, a board of one project and of all projects, a roadmap on which you move milestones, a calendar with due dates, milestone targets, finished tasks and tracked time, on which you move dates, the agent flow for several agents at the same time, questions to you, search and filters, saved views as a board, a list, a calendar or a roadmap, whose board and list can also be grouped by priority, label, milestone or project, lists that you can sort and in which you change several tasks at once, a Dump for ideas as text, links with the titles of their pages and files from which you make tasks, and keys.
+- **Inbox.** One page with what waits for you: finished work and questions.
+- **Agents.** Claude Code, Codex, Antigravity and each other agent with MCP work at the same time. [27 tools](#tools) cover the work, and three [skills](#install-the-skills) say when to use them.
+- **Board, list and saved views**, for one project or for all, with filters, sorting, groups and changes to several tasks at once.
+- **Plan.** A roadmap of milestones, and a calendar with due dates, finished work and tracked time.
+- **Dump.** Ideas as text, links and files, from which you or an agent makes tasks.
+- **Pull requests.** Docket shows their state and completes a task when they are merged.
+- **Time.** Docket records the time of agents and of waiting by itself, and yours with a timer.
+- **Phone.** Each page works on a phone. You can install Docket there and share to it.
 
 ## Install it on a home server
 
@@ -231,4 +249,6 @@ A one-time address works once, for ten minutes, without the key. Whoever has it 
 
 Apache-2.0
 
-The logos in `src/ui/logos` are trademarks of Anthropic, OpenAI and Google. The license does not cover them. The file of the Codex logo is from Lobe Icons (MIT).
+The font, Mona Sans, has the [SIL Open Font License](src/ui/fonts/OFL.txt).
+
+The logos in `src/ui/logos` are trademarks of Anthropic, OpenAI and Google. The license does not cover them. The file of the Codex logo is from Lobe Icons ([MIT](src/ui/logos/LICENSE-lobe-icons.txt)).

@@ -59,7 +59,7 @@ typography:
 
 # Design
 
-This is the end state of the quiet design. [docs/plan.md](docs/plan.md), slices 27 to 32, says which pages have it. The others keep their layout of before, in the new colors.
+This is the quiet design. Each page has it.
 
 ## Character
 

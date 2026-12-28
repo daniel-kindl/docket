@@ -303,8 +303,10 @@ nav > a {
   text-decoration: none;
 }
 
-nav > a:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  nav > a:hover {
+    color: var(--ink);
+  }
 }
 
 nav > a[aria-current] {
@@ -348,8 +350,10 @@ nav > .waiting > h2 {
   font-size: 13px;
 }
 
-.waiting-list a:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .waiting-list a:hover {
+    background: var(--hover);
+  }
 }
 
 .waiting-list [aria-current] {
@@ -442,8 +446,10 @@ nav > [role='status'] a {
   white-space: nowrap;
 }
 
-.button:hover {
-  border-color: var(--field);
+@media (hover: hover) {
+  .button:hover {
+    border-color: var(--field);
+  }
 }
 
 .button.main {
@@ -453,8 +459,10 @@ nav > [role='status'] a {
   font-weight: 650;
 }
 
-.button.main:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .button.main:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .button.quiet {
@@ -464,8 +472,10 @@ nav > [role='status'] a {
   color: var(--mid);
 }
 
-.button.quiet:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .button.quiet:hover {
+    color: var(--ink);
+  }
 }
 
 .button.danger {
@@ -1021,9 +1031,14 @@ select:has(> option[value='low']:checked) {
   text-decoration: none;
 }
 
-.part li:where(:not(.prose *)) a:where(:not(.prose *)):hover,
 .part li:where(:not(.prose *)) a:where(:not(.prose *))[aria-current] {
   text-decoration: underline;
+}
+
+@media (hover: hover) {
+  .part li:where(:not(.prose *)) a:where(:not(.prose *)):hover {
+    text-decoration: underline;
+  }
 }
 
 .part li:where(:not(.prose *)) .actor {
@@ -1077,8 +1092,10 @@ select:has(> option[value='low']:checked) {
   background: none;
 }
 
-.popup > .button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .popup > .button:hover {
+    background: var(--hover);
+  }
 }
 
 /* The boards of the projects, the views and more, on the board and on the phone */
@@ -1121,8 +1138,10 @@ select:has(> option[value='low']:checked) {
   overflow-wrap: anywhere;
 }
 
-.places > div > :is(a, .plain):hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .places > div > :is(a, .plain):hover {
+    background: var(--hover);
+  }
 }
 
 .places > div > [aria-current] {
@@ -1157,8 +1176,10 @@ select:has(> option[value='low']:checked) {
   overflow-wrap: anywhere;
 }
 
-.cards a:hover {
-  border-color: var(--field);
+@media (hover: hover) {
+  .cards a:hover {
+    border-color: var(--field);
+  }
 }
 
 .cards a > span {
@@ -1261,8 +1282,10 @@ mark {
   text-decoration: none;
 }
 
-.meta a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .meta a:hover {
+    text-decoration: underline;
+  }
 }
 
 .conflict {
@@ -1481,8 +1504,10 @@ mark {
   font-weight: 600;
 }
 
-.drop:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .drop:hover {
+    background: var(--hover);
+  }
 }
 
 .drop.file {
@@ -1604,8 +1629,10 @@ input[type='search']::-webkit-search-cancel-button {
   text-decoration: none;
 }
 
-.row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .row:hover {
+    background: var(--hover);
+  }
 }
 
 .row:focus-visible {
@@ -1733,13 +1760,17 @@ th {
   opacity: 0;
 }
 
-.move:focus-visible,
-li:hover > .move {
+.move:focus-visible {
   opacity: 1;
 }
 
-.move:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  li:hover > .move {
+    opacity: 1;
+  }
+  .move:hover {
+    text-decoration: underline;
+  }
 }
 
 @media (pointer: coarse) {
@@ -2124,8 +2155,10 @@ li:hover > .move {
   font-weight: 450;
 }
 
-.hit:hover > .strong {
-  text-decoration: underline;
+@media (hover: hover) {
+  .hit:hover > .strong {
+    text-decoration: underline;
+  }
 }
 
 @media (max-width: 800px) {
