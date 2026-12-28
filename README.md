@@ -10,7 +10,6 @@
 <p align="center">A self-hosted work board for you and your AI agents.</p>
 
 <p align="center">
-  <a href="https://daniel-kindl.github.io/docket/">Website</a> ·
   <a href="docs/install.md">Install</a> ·
   <a href="docs/agents.md">Connect an agent</a> ·
   <a href="https://github.com/daniel-kindl/docket/releases">Releases</a>
@@ -74,11 +73,11 @@ docker compose run --rm docket set-password
 docker compose up -d
 ```
 
-Open Docket, create a project and a key, and connect Claude Code:
+Open Docket, create a project and a key, and connect Claude Code. Use the address of your server:
 
 ```sh
 claude mcp add --scope user --transport http \
-  docket http://localhost:8420/mcp \
+  docket http://<server>:8420/mcp \
   --header "Authorization: Bearer <key>"
 ```
 
