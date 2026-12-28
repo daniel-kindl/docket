@@ -23,6 +23,7 @@
   --night-raised: #24272d;
   --night-line: #3a3e47;
   --night-mid: #adb2bc;
+  --night-edge: #5b616d;
 }
 
 * {
@@ -167,7 +168,7 @@ h1 {
 
 .top .button,
 .end .button {
-  border-color: #5b616d;
+  border-color: var(--night-edge);
   background: transparent;
   color: #fff;
 }

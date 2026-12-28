@@ -7,6 +7,9 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
   { ignores: ['dist/', '.astro/', 'node_modules/'] },
   {
+    linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' },
+  },
+  {
     files: ['**/*.{mjs,ts,astro}'],
     extends: [
       js.configs.recommended,

@@ -7,6 +7,7 @@ colors:
   night-raised: '#24272D'
   night-line: '#3A3E47'
   night-mid: '#ADB2BC'
+  night-edge: '#5B616D'
 typography:
   family: 'Mona Sans, system-ui, sans-serif'
   body: '17px'
