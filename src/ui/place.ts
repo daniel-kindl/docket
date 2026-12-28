@@ -1,5 +1,6 @@
 // Where a page is after it opens.
 import { useLayoutEffect, useRef, type RefObject, type UIEventHandler } from 'react';
+import { useLocation } from 'wouter';
 import { MOVES } from './api.ts';
 
 /** With these, the owner takes over the position. */
@@ -76,8 +77,8 @@ function holdPlace(area: HTMLElement, top: number, onEnd: () => void): () => voi
 
 /**
  * A page opens at its top, and Back and Forward open it where the owner left it. The browser does
- * this only for a whole document, and here `main` scrolls. A column of the board that scrolls by
- * itself starts at its top.
+ * this only for a whole document, and here `main` scrolls. `useAreaPlace` does it for an area inside
+ * the page.
  */
 export function usePlace(path: string): {
   ref: RefObject<HTMLElement | null>;
@@ -108,4 +109,28 @@ export function usePlace(path: string): {
       }
     },
   };
+}
+
+/** Where the owner left the areas inside the pages. */
+const areas = new Map<string, ScrollToOptions>();
+
+/** Like `usePlace`, for an area that scrolls by itself. It is shown together with its content. */
+export function useAreaPlace(
+  ref: RefObject<HTMLElement | null>,
+  name: string,
+  isShown = true,
+): void {
+  const [path] = useLocation();
+  useLayoutEffect(() => {
+    const area = ref.current;
+    if (area === null) {
+      return undefined;
+    }
+    const key = `${path} ${name}`;
+    const start = { top: 0, left: 0 };
+    area.scrollTo(isReturn ? (areas.get(key) ?? start) : start);
+    return () => {
+      areas.set(key, { top: area.scrollTop, left: area.scrollLeft });
+    };
+  }, [ref, path, name, isShown]);
 }
