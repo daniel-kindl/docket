@@ -67,7 +67,7 @@ test('the quick form remembers another project, and leads to the first one', asy
 test('the quick form takes a description, a priority and a due date', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await page.reload();
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.keyboard.press('Alt+n');
   const dialog = page.getByRole('dialog', { name: 'New task' });
   await dialog.getByLabel('Title').fill('Show tide times');
   await dialog.getByLabel('Description').fill('For one *week*.');
