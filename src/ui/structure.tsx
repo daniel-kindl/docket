@@ -8,9 +8,9 @@ import { MoreActions, type MenuItem } from './decision.tsx';
 import { ChangeForm } from './edit.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
 
-/** Who made a thing. That the owner or Docket did, is the usual case and says nothing. */
-export function AgentLabel({ actor }: { actor: Actor }): JSX.Element | null {
-  return actor.kind === 'agent' ? <ActorLabel actor={actor} /> : null;
+/** Who made a thing. The first ones are of Docket, and need no maker. */
+export function MakerLabel({ actor }: { actor: Actor }): JSX.Element | null {
+  return actor.kind === 'system' ? null : <ActorLabel actor={actor} />;
 }
 
 /** What the router sends when the address changes, also to the same one, and the browser. */

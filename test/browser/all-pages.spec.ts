@@ -24,15 +24,16 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/dump/:number': { path: '/dump/1', mark: 'annotate_idea.note' },
   '/projects': { path: '/projects', mark: 'save_project.name' },
   '/projects/:key/board': { path: '/projects/HARB/board', mark: 'create_tasks.title' },
-  '/projects/:key': { path: '/projects/HARB', mark: 'create_tasks.title' },
+  '/projects/:key': { path: '/projects/HARB', mark: 'save_project.description' },
+  // Addresses of before
   '/projects/:key/milestones': { path: '/projects/HARB/milestones', mark: 'save_milestone.name' },
   '/projects/:key/settings': { path: '/projects/HARB/settings', mark: 'save_status.name' },
   '/tasks/:id': { path: '/tasks/HARB-1', mark: 'comment.text' },
   '/time': { path: '/time', mark: 'create_tasks.title' },
   '/settings': { path: '/settings', mark: 'key.name' },
+  // Addresses of before
   '/settings/connections': { path: '/settings/connections', mark: 'Backup' },
-  '/settings/archive': { path: '/settings/archive', mark: 'Archived' },
-  // An address of before
+  '/settings/archive': { path: '/settings/archive', mark: 'key.name' },
   '/keys': { path: '/keys', mark: 'key.name' },
 };
 /** The other tasks, which have texts of their own. */
@@ -360,11 +361,6 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
       const active = main.locator('script, iframe, [onerror], a[href^="javascript"]');
       expect(await active.count(), path).toBe(0);
     }
-    const description = attack.marks.get('save_project.description') ?? 'no such mark';
-    await page.goto(`${docket.origin}/projects/HARB/settings`);
-    const field = page.getByRole('form', { name: 'Project' }).getByLabel('Description');
-    await expect(field).toHaveValue(new RegExp(description));
-    seen += description;
     await page.goto(`${docket.origin}/views/2`);
     await page.getByRole('button', { name: 'Edit view' }).click();
     for (const [field, label] of Object.entries(IN_FORM)) {

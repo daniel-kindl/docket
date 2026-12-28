@@ -9,10 +9,10 @@ import { IDEA_STATE_NAMES } from '../format.ts';
 import '../head.css';
 import { ProjectMilestones } from '../milestones.tsx';
 import { NewTask } from '../new-task.tsx';
-import { DialogButton, Markdown, OutsideLink, Pending } from '../parts.tsx';
+import { ActorLabel, DialogButton, Markdown, OutsideLink, Pending, Time } from '../parts.tsx';
 import '../projects.css';
 import { ProjectStatuses } from '../statuses.tsx';
-import { AgentLabel, ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
+import { ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
 
 function About({ project }: { project: ProjectData }): JSX.Element {
   const { key, workspace, description, repository, created_by } = project;
@@ -24,7 +24,9 @@ function About({ project }: { project: ProjectData }): JSX.Element {
           <span>
             {key}, {workspace.name}
           </span>
-          <AgentLabel actor={created_by} />
+          <span className="fact">
+            Created by <ActorLabel actor={created_by} />
+          </span>
           {repository !== null && (
             <span className="address">
               <OutsideLink href={repository}>{repository.replace(/^https:\/\//, '')}</OutsideLink>
@@ -71,14 +73,18 @@ function Ideas({ ideas }: Pick<ProjectData, 'ideas'>): JSX.Element {
   return (
     <Section title="Ideas">
       <ul aria-label="Ideas">
-        {ideas.map(({ number, title, state }) => (
+        {ideas.map(({ number, title, state, by, at }) => (
           <li key={number}>
             <div>
               <Link href={`/dump/${number}`} className="strong">
                 Idea {number} {title}
               </Link>
+              <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+              <ActorLabel actor={by} />
             </div>
-            <span>{IDEA_STATE_NAMES[state]}</span>
+            <span>
+              <Time at={at} />
+            </span>
           </li>
         ))}
       </ul>

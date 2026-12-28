@@ -350,7 +350,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Edit' }).click();
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
-      await page.goto(`${docket.origin}/projects/HARB`);
+      await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
       await expect(page.getByText('Blocked', { exact: true })).toBeVisible();
       await check();
     });

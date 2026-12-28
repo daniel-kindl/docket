@@ -5,7 +5,7 @@ import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
 import { DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
-import { AgentLabel, Section, useNamed } from './structure.tsx';
+import { MakerLabel, Section, useNamed } from './structure.tsx';
 
 interface Fields {
   name: string;
@@ -204,7 +204,7 @@ function MilestoneRow({
         <span className="strong">{name}</span>
         <span className="muted">{milestoneWhen(milestone)}</span>
         {isReached && <span className="success">Reached</span>}
-        <AgentLabel actor={milestone.created_by} />
+        <MakerLabel actor={milestone.created_by} />
       </div>
       <span>
         {progress.total === 0 ? 'No tasks' : `${progress.completed} of ${progress.total} completed`}

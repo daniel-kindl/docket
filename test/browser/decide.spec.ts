@@ -126,7 +126,7 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   }
   const done = await handOver(owner, agent, 'Done');
   await login(page, docket);
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await expect(page.locator('main [data-task]').filter({ hasText: 'Failed' })).toContainText(
     'Needs you',
   );
@@ -300,7 +300,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.locator('.task-status')).toBeVisible();
         await check();
       }
-      await page.goto(`${docket.origin}/projects/HARB`);
+      await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
       await expect(page.getByText('Needs you')).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/waiting/${done}`);

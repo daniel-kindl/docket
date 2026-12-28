@@ -182,7 +182,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await expect(group(page, 'Milestones').locator('mark')).toHaveText(['Přístav']);
   await expect(group(page, 'Ideas').locator('mark')).toHaveText(['pristav']);
   await group(page, 'Milestones').getByRole('link').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/milestones#milestone-1`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-1`);
 
   await link.click();
   await expect(field(page)).toHaveValue('');
@@ -231,7 +231,7 @@ test('a found milestone gets the focus on the page of its project, each time', a
     const goal = { name: `Goal ${count}x`, horizon: 'now' };
     expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   }
-  await open(page, docket, '/projects/HARB/milestones');
+  await open(page, docket, '/projects/HARB');
   const row = page.locator('#milestone-30');
   await expect(row).toBeAttached();
   for (const time of ['click', 'click again', 'Enter', 'Enter again']) {

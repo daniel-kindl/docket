@@ -106,33 +106,33 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   docket.advance(7);
   await login(page, docket);
   await page.getByRole('link', { name: 'Time', exact: true }).click();
-  const heading = page.getByRole('group', { name: 'Period' }).getByRole('heading');
+  const heading = page.getByRole('main').getByRole('heading');
   await expect(heading).toHaveText('4 – 10 Jan 2027');
   const cells = ['1 h 35', '20 min', '1 h 35', '7 min'];
   await expect(page.locator('.totals dd')).toHaveText(cells);
   await expect(page.locator('.totals dt')).toHaveText([
-    'Agents work',
-    'Agents review',
-    'Your timer',
-    'Waiting for you',
+    'Agents worked',
+    'Agents reviewed',
+    'You worked',
+    'Waited for you',
   ]);
   const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
   await expect(bars).toHaveCount(7);
   await expect(bars.first()).toContainText(
-    '4 Jan 2027: Agents work 1 h 35, Agents review 20 min, Your timer 1 h 35',
+    '4 Jan 2027: Agents worked 1 h 35, Agents reviewed 20 min, You worked 1 h 35',
   );
   await expect(bars.first()).toContainText('3 h 30');
   await expect(bars.nth(1)).toContainText('5 Jan 2027: No time');
-  for (const name of ['Harbor', new RegExp(id)]) {
+  for (const name of ['Harbor', /^A long title/]) {
     const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
     await expect(row.getByRole('cell')).toHaveText(cells);
   }
   await expect(page.getByRole('columnheader')).toHaveText([
     'Project',
-    'Working',
-    'Review',
-    'Your timer',
-    'Waiting',
+    'Worked',
+    'Reviewed',
+    'You',
+    'Waited',
   ]);
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
@@ -297,9 +297,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await login(page, docket);
       const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
       for (const [from, to, count, text] of [
-        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: Your timer 24 h'],
-        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: Your timer 158 h'],
-        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: Your timer 662 h'],
+        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: You worked 24 h'],
+        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: You worked 158 h'],
+        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: You worked 662 h'],
       ] as const) {
         await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
         await expect(bars).toHaveCount(count);

@@ -120,7 +120,7 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
 
 test('AC-030: the page names each problem of the token', async ({ page, github, docket }) => {
   await login(page, docket);
-  await page.goto(`${docket.origin}/settings/connections`);
+  await page.goto(`${docket.origin}/settings`);
   const problem = page.getByRole('status', { name: 'GitHub' });
   await expect(problem).toHaveText('No problem');
   github.writeToken();

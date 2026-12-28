@@ -184,6 +184,9 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');
   await page.getByRole('button', { name: 'Create task' }).click();
+  // The page of the project does not show its tasks, so the new one opens.
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   const row = page.locator('main [data-task]').filter({ hasText: 'Before the storm' });
   await expect(row).toContainText('Urgent');
   await expect(row).toContainText('6 Jan 2027');
@@ -196,7 +199,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
     await page.setViewportSize({ width, height: 800 });
     await page.goto(docket.origin);
     await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
-    await page.goto(`${docket.origin}/projects/HARB`);
+    await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
     await expect(row).toContainText('Stale');
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((violation) => violation.id)).toEqual([]);

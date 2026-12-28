@@ -11,7 +11,7 @@ import '../head.css';
 import { ActorLabel, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
-import { AgentLabel, ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
+import { MakerLabel, ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
 
 function LogOut(): JSX.Element {
   const { mutate, isPending, error } = useMutation({
@@ -267,7 +267,7 @@ function Archive({ archived }: Pick<ProjectList, 'archived'>): JSX.Element {
             <div>
               <span className="strong">{workspace.name}</span>
               <span className="muted">Workspace</span>
-              <AgentLabel actor={workspace.created_by} />
+              <MakerLabel actor={workspace.created_by} />
             </div>
             <WorkspaceActions workspace={workspace} />
           </li>
