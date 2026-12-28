@@ -443,7 +443,7 @@ test('a saved change shows also when the page cannot load again', async ({ page 
   await expect(form.getByLabel('Name')).toHaveValue('Harbor');
   await page.route('**/api/projects/HARB', async (route) => {
     await (route.request().method() === 'GET'
-      ? route.fulfill({ status: 500, json: { error: { message: 'Broken' } } })
+      ? route.fulfill({ status: 500, json: { error: { code: 'failed', message: 'Broken' } } })
       : route.continue());
   });
   await form.getByLabel('Name').fill('  Harbour ');

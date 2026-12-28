@@ -40,6 +40,8 @@ export class Access {
   constructor(
     private readonly db: Db,
     private readonly now: Clock,
+    /** After the stored last use of a key has changed. */
+    private readonly onUse: () => void = () => undefined,
   ) {}
 
   setPassword(password: string): void {
@@ -154,9 +156,12 @@ export class Access {
       .get(hashSecret(key));
     if (found !== undefined) {
       const now = this.now();
-      this.db
+      const { changes } = this.db
         .prepare('UPDATE keys SET used_at = ? WHERE number = ? AND ifnull(used_at, ?) <= ?')
         .run(now.toISOString(), found.number, '', new Date(now.getTime() - USE_STEP).toISOString());
+      if (changes > 0) {
+        this.onUse();
+      }
     }
     return found;
   }

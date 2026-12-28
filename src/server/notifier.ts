@@ -31,11 +31,14 @@ export class Notifier {
     private readonly log: Log,
     private readonly onChange: () => void,
   ) {
+    // An older Docket stored only the results of the questions.
     this.hasFailed =
       db
-        .prepare<[], string>(
-          `SELECT notification FROM questions
-           WHERE notification IN ('sent', 'failed') ORDER BY row DESC LIMIT 1`,
+        .prepare<[], string | null>(
+          `SELECT ifnull(
+             (SELECT value FROM settings WHERE name = 'notification'),
+             (SELECT notification FROM questions
+              WHERE notification IN ('sent', 'failed') ORDER BY row DESC LIMIT 1))`,
         )
         .pluck()
         .get() === 'failed';
@@ -52,6 +55,9 @@ export class Notifier {
       throw new Refusal('conflict', 'Notifications are off.', next);
     }
     const isSent = await this.post(this.ntfy, 'Docket sends notifications', '/');
+    if (this.stopped.signal.aborted) {
+      throw new Refusal('conflict', 'Docket stops.', 'Try again.');
+    }
     this.record(!isSent);
     if (!isSent) {
       throw new Refusal('conflict', 'ntfy did not take the message.', 'Check its address.');
@@ -163,6 +169,12 @@ export class Notifier {
 
   private record(hasFailed: boolean): void {
     this.hasFailed = hasFailed;
+    this.db
+      .prepare(
+        `INSERT INTO settings (name, value) VALUES ('notification', ?)
+         ON CONFLICT (name) DO UPDATE SET value = excluded.value`,
+      )
+      .run(hasFailed ? 'failed' : 'sent');
     this.onChange();
   }
 }

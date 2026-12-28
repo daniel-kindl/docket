@@ -312,18 +312,22 @@ function Archive(): JSX.Element {
           {archived.workspaces.map((workspace) => (
             <ArchivedWorkspace key={workspace.workspace} workspace={workspace} />
           ))}
-          {archived.projects.map(({ key, name, color, open_tasks }) => (
+          {archived.projects.map(({ key, name, color, open_tasks, workspace_name, actions }) => (
             <li key={key}>
               <span className="dot" data-color={color} />
               <div className="wide">
                 <Link href={`/projects/${key}`} className="strong">
                   {name}
                 </Link>
-                <div className="muted">
-                  {key}, {open_tasks} open
+                <div className="facts muted">
+                  <span>{key}</span>
+                  <span>{open_tasks} open</span>
+                  <span>{workspace_name}</span>
                 </div>
               </div>
-              <ArchiveButton path={`/api/projects/${key}`} archive={false} name={name} />
+              {actions.includes('restore') && (
+                <ArchiveButton path={`/api/projects/${key}`} archive={false} name={name} />
+              )}
             </li>
           ))}
         </ul>

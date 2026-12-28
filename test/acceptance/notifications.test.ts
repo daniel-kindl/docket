@@ -184,6 +184,8 @@ describe('a test message', () => {
     expect(refused.text + docket.log).not.toContain(TOPIC);
     expect(ntfy.messages).toHaveLength(2);
     expect(await shown()).toEqual(['failed', true]);
+    await docket.restart();
+    expect(await shown()).toEqual(['failed', true]);
     expect(await send()).toBe(200);
     expect(await shown()).toEqual(['on', false]);
   });
@@ -202,5 +204,9 @@ describe('a test message', () => {
     expect(await shown()).toEqual(['failed', true]);
     await docket.restart();
     expect(await shown()).toEqual(['failed', true]);
+    // The test is the newer result.
+    expect(await send()).toBe(200);
+    await docket.restart();
+    expect(await shown()).toEqual(['on', false]);
   });
 });

@@ -1847,12 +1847,18 @@ export interface Project {
   next: Pick<ListedMilestone, 'milestone' | 'name' | 'progress'> | null;
 }
 
+export interface ArchivedProject extends Project {
+  workspace_name: string;
+  /** In an archived workspace, only the workspace can be restored. */
+  actions: 'restore'[];
+}
+
 export interface ProjectList {
   /** Those that are not archived, in their order, as the other lists are. */
   workspaces: Workspace[];
   projects: Project[];
   /** A project is archived also when its workspace is. */
-  archived: { workspaces: Workspace[]; projects: Project[] };
+  archived: { workspaces: Workspace[]; projects: ArchivedProject[] };
   /** The newest first. */
   deleted: Deletion[];
   /** Where the owner created a task last. */

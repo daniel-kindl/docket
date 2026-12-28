@@ -122,7 +122,7 @@ function startServer(): void {
     version: readVersion(),
     origins: config.origins,
     login: config.login,
-    access: new Access(db, now),
+    access: new Access(db, now, live.changed),
     rules,
     files,
     ideaFiles,

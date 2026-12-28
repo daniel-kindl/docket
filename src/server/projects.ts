@@ -272,7 +272,17 @@ export class Projects {
     return {
       workspaces: shown(0),
       projects: rows(false),
-      archived: { workspaces: shown(1), projects: rows(true) },
+      archived: {
+        workspaces: shown(1),
+        projects: rows(true).map((project) => {
+          const stored = projects.find(({ key }) => key === project.key);
+          return {
+            ...project,
+            workspace_name: stored?.workspace_name ?? '',
+            actions: stored?.workspace_archived === 0 ? ['restore'] : [],
+          };
+        }),
+      },
       deleted: this.listDeleted(`kind IN ('project', 'workspace', 'view', 'idea')`),
       last_used: last ?? null,
     };

@@ -237,7 +237,7 @@ describe('AC-001 in part: workspaces and projects', () => {
     expect(await webList()).toMatchObject({
       workspaces: [{ name: 'Ports' }, { name: 'General' }],
       projects: [{ key: 'ANCH' }],
-      archived: { workspaces: [], projects: [{ key: 'HARB' }] },
+      archived: { workspaces: [], projects: [{ key: 'HARB', actions: ['restore'] }] },
     });
     await ok(patch('/api/projects/HARB', { repository: '', description: null, archived: false }));
     expect(await read('/api/projects/HARB')).toMatchObject({

@@ -82,9 +82,10 @@ test('a key is shown once, with the address for agents, and says when it was use
   await expect(row).not.toContainText('Used');
   docket.advance(5);
   await (await Agent.connect(docket, key)).close();
-  await page.reload();
-  await expect(created).toHaveCount(0);
   await expect(row).toContainText('Used 4 Jan 2027, 10:05');
+  await page.reload();
+  await expect(row).toContainText('Used 4 Jan 2027, 10:05');
+  await expect(created).toHaveCount(0);
 });
 
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
@@ -141,12 +142,26 @@ test('without an answer, each page says so and of when it is, until Docket is ba
   await expect(page.locator('main [data-task]')).toHaveCount(2);
 });
 
-test('the error of a proxy is no answer, and a slow one is an answer', async ({ page }) => {
+for (const [name, answer] of [
+  ['a page', { contentType: 'text/html', body: '<h1>Bad gateway</h1>' }],
+  ['a text', { json: { error: 'Bad gateway' } }],
+  ['a message', { json: { error: { message: 'Bad gateway' } } }],
+] as const) {
+  test(`the error of a proxy with ${name} is no answer of Docket`, async ({ page }) => {
+    await login(page);
+    const banner = page.getByText(/^Docket does not answer\./);
+    await page.route('**/api/home', async (route) => route.fulfill({ status: 502, ...answer }));
+    await owner.project('Harbor', 'HARB');
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await page.unroute('**/api/home');
+    await expect(banner).toHaveCount(0, { timeout: 15_000 });
+  });
+}
+
+test('a slow answer is an answer', async ({ page }) => {
   await login(page);
   const banner = page.getByText(/^Docket does not answer\./);
-  await page.route('**/api/home', async (route) =>
-    route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
-  );
+  await page.route('**/api/home', async (route) => route.abort());
   await owner.project('Harbor', 'HARB');
   await expect(banner).toBeVisible({ timeout: 15_000 });
   await page.unroute('**/api/home');
@@ -156,6 +171,56 @@ test('the error of a proxy is no answer, and a slow one is an answer', async ({ 
   });
   await expect(banner).toHaveCount(0, { timeout: 15_000 });
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a browser without a network says so, until it is back', async ({ page, context }) => {
+  await login(page);
+  const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
+  await context.setOffline(true);
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await context.setOffline(false);
+  await expect(banner).toHaveCount(0, { timeout: 15_000 });
+});
+
+test('hidden pages leave the connections to the page that the owner sees', async ({
+  page,
+  context,
+}) => {
+  await login(page);
+  const show = async (of: Page, isHidden: boolean): Promise<void> =>
+    of.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, isHidden);
+  const pages = [page];
+  while (pages.length < 8) {
+    await show(pages.at(-1) ?? page, true);
+    const next = await context.newPage();
+    await next.goto(`${docket.origin}/projects`);
+    await expect(next.getByRole('heading', { level: 1 })).toHaveText('Projects');
+    pages.push(next);
+  }
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await owner.project('Harbor', 'HARB');
+  await show(page, false);
+  await expect(page.getByRole('main').getByText('Harbor')).toBeVisible();
+});
+
+test('a project of an archived workspace comes back with it', async ({ page }) => {
+  await owner.post('/api/workspaces', { name: 'Ports' });
+  await owner.post('/api/projects', { name: 'Harbor', key: 'HARB', workspace: '2' });
+  await owner.send('PATCH', '/api/workspaces/2', { archived: true });
+  await login(page);
+  await page.goto(`${docket.origin}/settings/archive`);
+  const entries = page.getByRole('list', { name: 'Archived' }).getByRole('listitem');
+  await expect(entries).toHaveCount(2);
+  await expect(entries.nth(1)).toContainText('HARB0 openPorts');
+  await expect(entries.nth(1).getByRole('button')).toHaveCount(0);
+  await entries.nth(0).getByRole('button', { name: 'Restore' }).click();
+  await expect(entries).toHaveCount(0);
+  await owner.send('PATCH', '/api/projects/HARB', { archived: true });
+  await entries.getByRole('button', { name: 'Restore' }).click();
+  await expect(entries).toHaveCount(0);
 });
 
 test('a page that waits for its data shows its shape', async ({ page }) => {

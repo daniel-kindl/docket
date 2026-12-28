@@ -65,12 +65,12 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
-      error?: { message: string; current?: CurrentText | CurrentIdea };
+      error?: { code?: unknown; message?: unknown; current?: CurrentText | CurrentIdea };
     };
-    // Without a reason, the answer comes from a proxy before a Docket that does not run.
-    throw error === undefined
-      ? new ApiError(0, 'Docket does not answer.')
-      : new ApiError(response.status, error.message, error.current);
+    // Another form of answer comes from a proxy before a Docket that does not run.
+    throw typeof error?.code === 'string' && typeof error.message === 'string'
+      ? new ApiError(response.status, error.message, error.current)
+      : new ApiError(0, 'Docket does not answer.');
   }
   // The connection ended within the answer.
   if (answer === null) {
@@ -130,8 +130,8 @@ function setLost(isLost: boolean): void {
     : undefined;
   if (isLost) {
     again = window.setInterval(() => {
-      // A slow answer needs its time.
-      if (client.isFetching() === 0) {
+      // A slow answer needs its time, and a hidden page asks when it is seen again.
+      if (client.isFetching() === 0 && !document.hidden) {
         void refresh();
       }
     }, ASK_AGAIN);
@@ -170,8 +170,11 @@ export const client: QueryClient = new QueryClient({
     onSuccess: async () => refresh(),
   }),
   defaultOptions: {
-    // Only a server that does not answer is worth another try.
+    // The browser can be wrong about the network, and a paused request would say nothing.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
+      // Only a server that does not answer is worth another try.
       retry: (count, error) => count < 2 && error instanceof ApiError && error.status === 0,
     },
   },
@@ -184,35 +187,54 @@ const CONNECT_AGAIN = 2_000;
 
 /** Loads what the page shows again after each change on the server and each new connection. */
 export function followChanges(): () => void {
-  let source: EventSource;
+  let source: EventSource | undefined;
   let timer: number | undefined;
   let hasAsked = false;
   const follow = (): void => {
     void refresh();
   };
+  const disconnect = (): void => {
+    window.clearTimeout(timer);
+    source?.close();
+  };
   const connect = (): void => {
-    source = new EventSource('/api/events');
-    source.onopen = () => {
+    const stream = new EventSource('/api/events');
+    source = stream;
+    stream.onopen = () => {
       hasAsked = false;
       follow();
     };
-    source.onmessage = follow;
-    source.onerror = () => {
+    stream.onmessage = follow;
+    stream.onerror = () => {
       // The answer says whether Docket is there. Without a session, it leads to the login.
       // More of them would cancel each other.
       if (!hasAsked) {
         hasAsked = true;
         follow();
       }
-      if (source.readyState === EventSource.CLOSED) {
+      if (stream.readyState === EventSource.CLOSED) {
         timer = window.setTimeout(connect, CONNECT_AGAIN);
       }
     };
   };
-  connect();
+  // Without HTTPS, a browser has only six connections to one address for all its pages. So a page
+  // that nobody sees has none.
+  const onSeen = (): void => {
+    disconnect();
+    if (!document.hidden) {
+      hasAsked = false;
+      connect();
+    }
+  };
+  onSeen();
+  document.addEventListener('visibilitychange', onSeen);
+  window.addEventListener('offline', follow);
+  window.addEventListener('online', follow);
   return () => {
-    window.clearTimeout(timer);
-    source.close();
+    document.removeEventListener('visibilitychange', onSeen);
+    window.removeEventListener('offline', follow);
+    window.removeEventListener('online', follow);
+    disconnect();
   };
 }
 
