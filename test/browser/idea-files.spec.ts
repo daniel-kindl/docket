@@ -703,15 +703,18 @@ for (const [what, address, text] of [
     const sent = page.waitForRequest(isSave);
     await save(page);
     await sent;
-    // The browser hides a dialog first and tells the page later. This holds the message.
+    // A browser can hide a dialog without a question first, and tell the page later.
+    // This holds both messages.
     await page.evaluate(() => {
-      window.addEventListener(
-        'close',
-        (event) => {
-          event.stopImmediatePropagation();
-        },
-        { capture: true, once: true },
-      );
+      for (const type of ['cancel', 'close']) {
+        window.addEventListener(
+          type,
+          (event) => {
+            event.stopImmediatePropagation();
+          },
+          { capture: true, once: true },
+        );
+      }
     });
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
