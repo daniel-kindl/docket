@@ -12,9 +12,12 @@ import { ViewButton } from './view-button.tsx';
 export function Views({
   views,
   current,
+  onOpen,
 }: {
   views: ProjectList['views'];
   current?: number | undefined;
+  /** Also when the page shows the view already. */
+  onOpen?: () => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
   return (
@@ -25,6 +28,7 @@ export function Views({
           key={view}
           href={`/views/${view}`}
           aria-current={view === current ? 'true' : undefined}
+          onClick={onOpen}
         >
           {name}
         </Link>
@@ -116,7 +120,13 @@ export function ProjectMenu({
               </Fragment>
             ))}
           </div>
-          <Views views={data.views} current={view} />
+          <Views
+            views={data.views}
+            current={view}
+            onOpen={() => {
+              setIsOpen(false);
+            }}
+          />
           <div>
             <Link href="/projects">Projects</Link>
           </div>
