@@ -39,6 +39,7 @@ import { FilterForm } from '../filter-form.tsx';
 import { useIsPhone } from '../nav.tsx';
 import { formatDay, formatMinutes } from '../format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, Pending, PriorityMark } from '../parts.tsx';
+import { MORE_CARDS, useMore } from '../more.ts';
 import { ProjectMenu } from '../project-menu.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from '../new-task.tsx';
@@ -214,6 +215,7 @@ function Column({
   by,
   hasProject,
   onMove,
+  onMore,
   end,
 }: {
   column: BoardColumn;
@@ -221,6 +223,7 @@ function Column({
   /** Whether the cards name their project. */
   hasProject: boolean;
   onMove: (card: BoardCard) => void;
+  onMore: () => void;
   /** What is below the cards. */
   end: ReactNode;
 }): JSX.Element {
@@ -250,6 +253,16 @@ function Column({
           />
         ))}
       </ul>
+      {cards.length < total && (
+        <button
+          type="button"
+          className="end-task"
+          aria-label={`Show more of ${name}`}
+          onClick={onMore}
+        >
+          Show more
+        </button>
+      )}
       {end}
     </section>
   );
@@ -402,10 +415,13 @@ type Columns = Omit<Board, 'total'>;
 export function BoardView({
   query,
   head,
+  onMore,
   newTask,
 }: {
   query: UseQueryResult<Columns>;
   head: (board: Columns) => ReactNode;
+  /** Asks for more of the finished tasks. */
+  onMore: () => void;
   /** The button below the cards of Ready. */
   newTask?: ReactNode;
 }): JSX.Element {
@@ -583,6 +599,7 @@ export function BoardView({
               onMove={(card) => {
                 setAsked({ card, from: column.column });
               }}
+              onMore={onMore}
               end={column === ready && newTask}
             />
           ))}
@@ -705,8 +722,12 @@ function BoardHead({
 export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element {
   const search = useSearch();
   const filter = boardIn(search);
+  const [more, setMore] = useMore(filter);
+  const onMore = (): void => {
+    setMore(more + MORE_CARDS);
+  };
   const query = useQuery({
-    ...queries.board(projectKey, filter),
+    ...queries.board(projectKey, filter, more),
     // The board of before stays until the filtered one is there.
     placeholderData: keepPreviousData,
   });
@@ -724,7 +745,7 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
       <NewTask project={projectKey} className="end-task" />
     );
   if (!isList) {
-    return <BoardView query={query} head={head} newTask={newTask} />;
+    return <BoardView query={query} head={head} onMore={onMore} newTask={newTask} />;
   }
   const { data, error } = query;
   if (data === undefined || (error instanceof ApiError && error.status === 404)) {
@@ -733,7 +754,12 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   return (
     <>
       {head(data)}
-      <BoardList columns={data.columns} hasProject={data.project === null} newTask={newTask} />
+      <BoardList
+        columns={data.columns}
+        hasProject={data.project === null}
+        onMore={onMore}
+        newTask={newTask}
+      />
     </>
   );
 }

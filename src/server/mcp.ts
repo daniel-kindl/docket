@@ -27,6 +27,7 @@ import {
 import { READY_RULE } from '../shared/ready.ts';
 import { hashSecret, type AgentKey } from './access.ts';
 import { Refusal } from './errors.ts';
+import { describeFailure } from './failure.ts';
 import { readPulls, type GitHub, type Reads } from './github.ts';
 import type { FileStore } from './images.ts';
 
@@ -78,7 +79,7 @@ Docket measures the time of your claim from your calls, so you report no time. A
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
-A saved view holds a scope, a filter, a sort order, a layout and a grouping of its board. A roadmap view shows the milestones of its scope, and its filter selects the tasks that their progress counts. A calendar view shows the due dates and completions of the tasks that its filter selects, and the milestone targets and the tracked time of the projects of its scope. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
+A saved view holds a scope, a filter, a sort order, a layout and a grouping of its board or list. A roadmap view shows the milestones of its scope, and its filter selects the tasks that their progress counts. A calendar view shows the due dates and completions of the tasks that its filter selects, and the milestone targets and the tracked time of the projects of its scope. find and next_task take its number as view. list_projects shows the views, and save_view creates and edits them.
 
 A milestone is a goal of one project, with a target date or one of now, next and later. save_milestone creates and edits one, and create_tasks and update_task put a task into it. list_projects shows each with its progress: the Completed tasks of all that are not Cancelled. Only the owner deletes one.
 
@@ -147,7 +148,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   save_status:
     'Adds a status to a category of a project, or renames or orders one. The first status of a category is its default, which each move to the category uses. The category of a status never changes.',
   save_view:
-    'Creates a saved view with a name, a scope, a layout and optionally a filter, a sort and a grouping of the board, or edits the one that view names. A field that is absent stays as it is.',
+    'Creates a saved view with a name, a scope, a layout and optionally a filter, a sort and a grouping of the board or the list, or edits the one that view names. A field that is absent stays as it is.',
   get_file:
     'Returns a one-time address for the original of an image of a task or a file of an item, which works with GET for ten minutes, and a small version of an image.',
 };
@@ -1228,11 +1229,14 @@ async function callTool(
     }
     return answer(data, false, picture);
   } catch (error) {
+    const action = isToolName(name) ? name : 'unknown_tool';
     if (!(error instanceof Refusal)) {
-      throw error;
+      const { message, entry } = describeFailure(error, action);
+      log({ actor: 'system', ...entry });
+      // The agent gets this as an error of the protocol, because no code of a tool says it.
+      throw new Error(message, { cause: error });
     }
     const { code, message, next, task, claim, current } = error;
-    const action = isToolName(name) ? name : 'unknown_tool';
     log({ ...who, claim, action, id: task, result: code });
     return answer({ error: { code, message, next, current } }, true);
   }

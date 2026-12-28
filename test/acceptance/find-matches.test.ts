@@ -50,6 +50,9 @@ it.each([
   ['words that a sign joins', 'Read tide-tables', 'tide-tab', ['tide', 'tab']],
   ['only the parts that follow each other', "Don't touch the tides", "don't", ['Don', 't']],
   ['whole letters of Hangul', '한강 하늘', '하', ['하']],
+  ['a sigma at the end of a word', 'Οδοσήμανση ΟΔΟΣ', 'οδος', ['Οδοσ', 'ΟΔΟΣ']],
+  ['a sigma that is no longer at the end', 'Κόσμος', 'κός', ['Κόσ']],
+  ['no accent that the index keeps', 'Κόσμος κοσμος', 'κοσ', ['κοσ']],
   ['no other start of a part', 'HARB-2 blocks Harbor 2027', 'harb-2 har', ['HARB', '2', 'Har']],
 ])('marks %s', async (_, title, query, parts) => {
   await owner.task('HARB', title);

@@ -57,8 +57,9 @@ import {
   entersDone,
   needsComment,
   readColumns,
+  readGroupedList,
   readGroups,
-  type Cards,
+  type BoardCards,
   type Place,
 } from './board.ts';
 import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } from './calendar.ts';
@@ -399,7 +400,19 @@ function lastReopening(moves: Move[]): Reasoned | null {
 }
 
 /** What the address of a board says: the filter, the columns and the sort. */
-type BoardAddress = Filter & { group?: ViewGroup | undefined; sort?: ViewSort | undefined };
+type BoardAddress = Filter & {
+  group?: ViewGroup | undefined;
+  sort?: ViewSort | undefined;
+  more?: number;
+};
+
+interface ViewAddress {
+  /** The tasks of a list. */
+  limit: number;
+  /** The finished cards of each column of a board besides the first ones. */
+  more: number;
+  sort?: ViewSort | undefined;
+}
 
 /** What the address of a calendar says. */
 interface CalendarAddress {
@@ -1474,7 +1487,7 @@ export class Rules {
   // Boards, the roadmap and the calendar
 
   /** The board of one project or of all that are not archived, with the tasks of a filter. */
-  getBoard(key?: string, { group, sort, ...filter }: BoardAddress = {}): Board {
+  getBoard(key?: string, { group, sort, more = 0, ...filter }: BoardAddress = {}): Board {
     const project = key === undefined ? null : this.projects.page(key);
     const condition = join(
       [
@@ -1489,7 +1502,7 @@ export class Rules {
       .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${condition.where}`)
       .pluck()
       .get(...condition.values);
-    const cards = { ...condition, order: sort === undefined ? null : orderOf(sort) };
+    const cards = { ...condition, order: sort === undefined ? null : orderOf(sort), more };
     return {
       project:
         project === null
@@ -1504,7 +1517,7 @@ export class Rules {
   private readBoard(
     scope: ViewScope,
     group: ViewGroup | null | undefined,
-    cards: Cards,
+    cards: BoardCards,
   ): Pick<Board, 'by' | 'columns'> {
     const now = this.now().toISOString();
     if (group !== null && group !== undefined) {
@@ -1657,7 +1670,10 @@ export class Rules {
    * What the page of a view shows: the first tasks of a list, or the columns of a board. A given
    * sort orders a list in place of the stored one, which stays.
    */
-  getView(number: number, limit: number, sort?: ViewSort, address: CalendarAddress = {}): ViewPage {
+  getView(
+    number: number,
+    { limit, more, sort, ...address }: ViewAddress & CalendarAddress,
+  ): ViewPage {
     const { layout, ...view } = this.views.show(number);
     const page = {
       ...view,
@@ -1666,12 +1682,18 @@ export class Rules {
       filter_statuses: this.views.statusNames(view.filter.statuses ?? []),
       filter_milestones: this.views.milestoneNames(view.filter.milestones ?? []),
     };
-    if (layout === 'list') {
-      const { ids } = this.find({ view: number, sort });
-      const tasks = this.listRows(ids.slice(0, limit));
-      return { ...page, sort: sort ?? view.sort, layout, tasks, total: ids.length };
-    }
     const { condition, order } = this.views.selection(number);
+    if (layout === 'list') {
+      const { ids, groups } =
+        view.group === null
+          ? { ...this.find({ view: number, sort }), groups: null }
+          : readGroupedList(this.db, view.group, view.scope, {
+              ...condition,
+              order: sort === undefined ? order : orderOf(sort),
+            });
+      const tasks = this.listRows(ids.slice(0, limit));
+      return { ...page, sort: sort ?? view.sort, layout, tasks, groups, total: ids.length };
+    }
     if (layout === 'roadmap') {
       return { ...page, layout, ...this.getRoadmap(view.scope, condition) };
     }
@@ -1679,7 +1701,7 @@ export class Rules {
       const selection = { condition, order };
       return { ...page, layout, ...this.getCalendar(address, { scope: view.scope, selection }) };
     }
-    const cards = { ...condition, order };
+    const cards = { ...condition, order, more };
     return { ...page, layout, ...this.readBoard(view.scope, view.group, cards) };
   }
 

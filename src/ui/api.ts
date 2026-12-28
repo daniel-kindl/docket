@@ -21,6 +21,7 @@ import type {
   TimePage,
   ViewPage,
 } from '../shared/schemas.ts';
+import { FIRST_TASKS } from './more.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -386,15 +387,20 @@ export const queries = {
       queryFn: async () =>
         (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
     }),
-  board: (project: string | undefined, address = '') =>
+  board: (project: string | undefined, address: string, more: number) =>
     queryOptions({
-      queryKey: ['board', project ?? '', address],
+      queryKey: ['board', project ?? '', address, more],
       queryFn: async () => {
         const path =
           project === undefined
             ? '/api/board'
             : `/api/projects/${encodeURIComponent(project)}/board`;
-        return (await send('GET', address === '' ? path : `${path}?${address}`)) as Board;
+        const search = new URLSearchParams(address);
+        if (more > 0) {
+          search.set('more', String(more));
+        }
+        const query = search.toString();
+        return (await send('GET', query === '' ? path : `${path}?${query}`)) as Board;
       },
       // The times of the cards go on.
       refetchInterval: 60_000,
@@ -424,11 +430,16 @@ export const queries = {
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
       },
     }),
-  view: (number: string, limit: number, sort: Record<string, string> = {}) =>
+  /** `more` entries besides the first ones of a list, or of each column with finished tasks. */
+  view: (number: string, more: number, sort: Record<string, string> = {}) =>
     queryOptions({
-      queryKey: ['view', number, limit, sort],
+      queryKey: ['view', number, more, sort],
       queryFn: async () => {
-        const search = new URLSearchParams({ limit: String(limit), ...sort });
+        const search = new URLSearchParams({
+          limit: String(FIRST_TASKS + more),
+          more: String(more),
+          ...sort,
+        });
         const path = `/api/views/${encodeURIComponent(number)}?${search.toString()}`;
         return (await send('GET', path)) as ViewPage;
       },

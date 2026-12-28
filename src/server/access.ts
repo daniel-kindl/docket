@@ -4,6 +4,7 @@ import type { Key, NewKey } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import { isDiskFull } from './failure.ts';
 
 const MINUTE = 60_000;
 const LOGIN_WINDOW = 15 * MINUTE;
@@ -13,6 +14,17 @@ const USE_STEP = 60_000;
 const SESSION_IDLE = 30 * 24 * 60 * MINUTE;
 const PASSWORD_LENGTH = 12;
 const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 };
+
+/** On a full disk, the owner and the agents can still read. The last use is not worth a refusal. */
+function unlessFull(write: () => void): void {
+  try {
+    write();
+  } catch (error) {
+    if (!isDiskFull(error)) {
+      throw error;
+    }
+  }
+}
 
 /** For random secrets only. A password needs scrypt. */
 export function hashSecret(secret: string): string {
@@ -124,19 +136,23 @@ export class Access {
   /** A session is valid for the address on which it began, and only there. */
   useSession(token: string, origin: string): boolean {
     const now = this.now();
-    this.db
-      .prepare('DELETE FROM sessions WHERE used_at <= ?')
-      .run(new Date(now.getTime() - SESSION_IDLE).toISOString());
-    return (
+    const isValid = this.hasSession(token, origin, now);
+    unlessFull(() => {
       this.db
-        .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ? AND origin = ?')
-        .run(now.toISOString(), hashSecret(token), origin).changes === 1
-    );
+        .prepare('DELETE FROM sessions WHERE used_at <= ?')
+        .run(new Date(now.getTime() - SESSION_IDLE).toISOString());
+      if (isValid) {
+        this.db
+          .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?')
+          .run(now.toISOString(), hashSecret(token));
+      }
+    });
+    return isValid;
   }
 
   /** Unlike `useSession`, this does not extend the session. */
-  hasSession(token: string, origin: string): boolean {
-    const oldest = new Date(this.now().getTime() - SESSION_IDLE).toISOString();
+  hasSession(token: string, origin: string, now = this.now()): boolean {
+    const oldest = new Date(now.getTime() - SESSION_IDLE).toISOString();
     return (
       this.db
         .prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND origin = ? AND used_at > ?')
@@ -156,12 +172,15 @@ export class Access {
       .get(hashSecret(key));
     if (found !== undefined) {
       const now = this.now();
-      const { changes } = this.db
-        .prepare('UPDATE keys SET used_at = ? WHERE number = ? AND ifnull(used_at, ?) <= ?')
-        .run(now.toISOString(), found.number, '', new Date(now.getTime() - USE_STEP).toISOString());
-      if (changes > 0) {
-        this.onUse();
-      }
+      const step = new Date(now.getTime() - USE_STEP).toISOString();
+      unlessFull(() => {
+        const { changes } = this.db
+          .prepare('UPDATE keys SET used_at = ? WHERE number = ? AND ifnull(used_at, ?) <= ?')
+          .run(now.toISOString(), found.number, '', step);
+        if (changes > 0) {
+          this.onUse();
+        }
+      });
     }
     return found;
   }

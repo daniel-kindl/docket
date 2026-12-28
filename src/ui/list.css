@@ -139,6 +139,26 @@
   border-bottom: 0;
 }
 
+/* The name of a group, above its tasks */
+
+.tasks tbody tr.group,
+.tasks tbody tr.group:hover {
+  background: none;
+  cursor: default;
+}
+
+.tasks .group > th {
+  padding: 24px 16px 8px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+h2.group {
+  padding: 24px 16px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
 /* The list layout of a board */
 
 .board-list {

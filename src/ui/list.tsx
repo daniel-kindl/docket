@@ -2,10 +2,10 @@
 // phone. The server sorts, and the address keeps the sort. The owner selects tasks here.
 import { useRef, type JSX, type MouseEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { TaskRow, ViewSort } from '../shared/schemas.ts';
-import { formatDay, PRIORITY_NAMES } from './format.ts';
+import type { ListGroup, TaskRow, ViewSort } from '../shared/schemas.ts';
+import { formatDay } from './format.ts';
 import { useIsPhone } from './nav.tsx';
-import { ActorIcon, FIRST_TASKS, TaskMarks, TaskRowContent } from './parts.tsx';
+import { ActorIcon, PriorityMark, TaskMarks, TaskRowContent } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
@@ -19,6 +19,27 @@ const FIELDS = {
   status: 'Status',
 };
 type Field = keyof typeof FIELDS;
+
+/** The tasks of one group, or all of a list without groups. */
+interface Part {
+  group: ListGroup | null;
+  tasks: TaskRow[];
+}
+
+/** The groups are one after the other. The last one can have more tasks than the list. */
+function partsOf(tasks: TaskRow[], groups: ListGroup[] | null): Part[] {
+  if (groups === null) {
+    return [{ group: null, tasks }];
+  }
+  let start = 0;
+  return groups
+    .map((group) => {
+      const part = { group, tasks: tasks.slice(start, start + group.total) };
+      start += group.total;
+      return part;
+    })
+    .filter((part) => part.tasks.length > 0);
+}
 
 interface Sorting {
   by: string;
@@ -118,11 +139,11 @@ function SortHeader({
 }
 
 function Table({
-  tasks,
+  parts,
   sort,
   all,
   ...picking
-}: Picking & { tasks: TaskRow[]; sort: ViewSort | null; all: JSX.Element }): JSX.Element {
+}: Picking & { parts: Part[]; sort: ViewSort | null; all: JSX.Element }): JSX.Element {
   const [, navigate] = useLocation();
   const sorting = useSorting();
   const open = (id: string, { target }: MouseEvent): void => {
@@ -142,34 +163,45 @@ function Table({
           <th scope="col">Holder</th>
         </tr>
       </thead>
-      <tbody>
-        {tasks.map((task) => (
-          <tr
-            key={task.id}
-            data-task={task.id}
-            className={picking.selected.has(task.id) ? 'picked' : undefined}
-            onClick={(event) => {
-              open(task.id, event);
-            }}
-          >
-            <td className="select">
-              <Pick id={task.id} {...picking} />
-            </td>
-            <td className="muted short">{task.id}</td>
-            <td className="subject">
-              <Link href={`/tasks/${task.id}`} className="strong">
-                {task.title}
-              </Link>{' '}
-              <TaskMarks task={{ ...task, priority: 'normal', due: null }} />
-            </td>
-            <td className="short">{PRIORITY_NAMES[task.priority]}</td>
-            <td className="short">{task.due !== null && formatDay(task.due)}</td>
-            <td className="muted goal">{task.milestone?.name}</td>
-            <td className="muted">{task.status.name}</td>
-            <td>{task.holder !== null && <ActorIcon actor={task.holder} />}</td>
-          </tr>
-        ))}
-      </tbody>
+      {parts.map(({ group, tasks }) => (
+        <tbody key={group?.column ?? ''}>
+          {group !== null && (
+            <tr className="group">
+              <th scope="rowgroup" colSpan={Object.keys(FIELDS).length + 2}>
+                {group.name} <span className="muted">{group.total}</span>
+              </th>
+            </tr>
+          )}
+          {tasks.map((task) => (
+            <tr
+              key={task.id}
+              data-task={task.id}
+              className={picking.selected.has(task.id) ? 'picked' : undefined}
+              onClick={(event) => {
+                open(task.id, event);
+              }}
+            >
+              <td className="select">
+                <Pick id={task.id} {...picking} />
+              </td>
+              <td className="muted short">{task.id}</td>
+              <td className="subject">
+                <Link href={`/tasks/${task.id}`} className="strong">
+                  {task.title}
+                </Link>{' '}
+                <TaskMarks task={{ ...task, priority: 'normal', due: null }} />
+              </td>
+              <td className="short">
+                <PriorityMark priority={task.priority} />
+              </td>
+              <td className="short">{task.due !== null && formatDay(task.due)}</td>
+              <td className="muted goal">{task.milestone?.name}</td>
+              <td className="muted">{task.status.name}</td>
+              <td>{task.holder !== null && <ActorIcon actor={task.holder} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      ))}
     </table>
   );
 }
@@ -210,8 +242,9 @@ function PhoneHead({ all }: { all: JSX.Element }): JSX.Element {
   );
 }
 
-function Rows({ tasks, ...picking }: Picking & { tasks: TaskRow[] }): JSX.Element {
-  return (
+function Rows({ part, ...picking }: Picking & { part: Part }): JSX.Element {
+  const { group, tasks } = part;
+  const list = (
     <ul className="rows">
       {tasks.map((task) => (
         <li key={task.id} data-task={task.id} className="pickable">
@@ -223,26 +256,36 @@ function Rows({ tasks, ...picking }: Picking & { tasks: TaskRow[] }): JSX.Elemen
       ))}
     </ul>
   );
+  return group === null ? (
+    list
+  ) : (
+    <section aria-label={group.name}>
+      <h2 className="group">
+        {group.name} <span className="muted">{group.total}</span>
+      </h2>
+      {list}
+    </section>
+  );
 }
 
 /** A list of which the server gives the first tasks and the number of all. */
 export function ListView({
   tasks,
+  groups,
   total,
-  limit,
   sort,
   onMore,
 }: {
   tasks: TaskRow[];
+  groups: ListGroup[] | null;
   total: number;
-  /** How many the page asked for. */
-  limit: number;
   sort: ViewSort | null;
-  onMore: (limit: number) => void;
+  onMore: () => void;
 }): JSX.Element {
   const isPhone = useIsPhone();
   const allRef = useRef<HTMLInputElement | null>(null);
   const ids = tasks.map(({ id }) => id);
+  const parts = partsOf(tasks, groups);
   const { chosen, setSelected, announced, picking, bar } = useSelection(ids, {
     className: isPhone ? 'selection below' : 'selection',
     onEmpty: () => {
@@ -279,20 +322,16 @@ export function ListView({
           {isPhone ? (
             <>
               <PhoneHead all={all} />
-              <Rows tasks={tasks} {...picking} />
+              {parts.map((part) => (
+                <Rows key={part.group?.column ?? ''} part={part} {...picking} />
+              ))}
             </>
           ) : (
-            <Table tasks={tasks} sort={sort} all={all} {...picking} />
+            <Table parts={parts} sort={sort} all={all} {...picking} />
           )}
           {total > tasks.length && (
             <div className="total">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  onMore(limit + FIRST_TASKS);
-                }}
-              >
+              <button type="button" className="button" onClick={onMore}>
                 Show more
               </button>
             </div>
