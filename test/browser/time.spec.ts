@@ -151,6 +151,36 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10/);
 });
 
+test('a short time beside a long one has each of its parts in the chart', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const long = await owner.task('HARB', 'A long one');
+  const short = await owner.task('HARB', 'A short one');
+  const { claim_id: claim } = (await agent.use('start_task', { task: short })).data;
+  docket.advance(5);
+  await agent.use('comment', { task: short, text: 'Ready', claim_id: claim });
+  await agent.use('release_task', { claim_id: claim, note: 'For another day' });
+  await owner.post(`/api/tasks/${long}/start-timer`);
+  docket.advance(5);
+  await owner.post(`/api/tasks/${long}/stop-timer`);
+  docket.advance(24 * 60);
+  await owner.post(`/api/tasks/${long}/start-timer`);
+  docket.advance(24 * 60);
+  await owner.post(`/api/tasks/${long}/stop-timer`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10`);
+  await expect(page.locator('.chart [data-kind="working"]')).toHaveCount(1);
+  const heights = await page
+    .locator('.chart .stack > span')
+    .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
+  expect(heights.length).toBeGreaterThanOrEqual(3);
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(3);
+});
+
 test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'A long one');
   await owner.post(`/api/tasks/${id}/start-timer`);

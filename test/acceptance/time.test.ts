@@ -418,12 +418,17 @@ describe('AC-033: totals', () => {
     const decade = await read('2020-06-01', '2029-06-30');
     expect(decade).toMatchObject({ span: 'dates', bar: 'year' });
     expect(decade.bars.map(({ from }) => from.slice(0, 4))).toHaveLength(10);
+    // Never more than 31 bars, also with a short first and last one.
+    const months = await read('2027-01-31', '2027-09-04');
+    expect(months).toMatchObject({ bar: 'month', bars: { length: 9 } });
+    const years = await read('2027-01-31', '2029-09-01');
+    expect(years).toMatchObject({ bar: 'year', bars: { length: 3 } });
     // With more than 31 years, a bar has some of them.
     const century = await read('2000-03-01', '2099-12-31');
     expect(century.bars).toHaveLength(25);
     expect(century.bars[0]).toMatchObject({ from: '2000-03-01', to: '2003-12-31' });
     expect(century.bars.at(-1)).toMatchObject({ from: '2096-01-01', to: '2099-12-31' });
-    for (const { bars, minutes } of [week, march, weeks, year, decade, century]) {
+    for (const { bars, minutes } of [week, march, weeks, year, decade, months, years, century]) {
       expect(bars.reduce((sum, bar) => sum + bar.minutes.timer, 0)).toBe(minutes.timer);
     }
   });

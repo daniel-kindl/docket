@@ -64,7 +64,10 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
                 {formatHours(sum).replace('h\u00a0', 'h ')}
               </span>
             )}
-            <span className="stack" style={{ '--share': sum / most } as CSSProperties}>
+            <span
+              className="stack"
+              style={{ '--share': sum / most, '--parts': parts.length } as CSSProperties}
+            >
               {parts.map((kind) => (
                 <span
                   key={kind}
