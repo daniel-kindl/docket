@@ -19,7 +19,7 @@ import {
   PullRequests,
 } from '../parts.tsx';
 import { InboxContext, Waiting } from '../waiting.tsx';
-import { focusOnOpen } from '../place.ts';
+import { focusInPlace } from '../place.ts';
 
 /** What needs nothing of the owner: a name, and a line for each task. */
 function Quiet({
@@ -177,7 +177,7 @@ function Entry({
     // The list in the sidebar keeps the focus.
     const isFromPage = heading?.closest('.inbox')?.contains(document.activeElement) === true;
     if (isOpened && (isFromPage || matchMedia('(max-width: 800px)').matches)) {
-      focusOnOpen(heading);
+      focusInPlace(heading);
     }
   }, [isOpened, task.id, headingRef]);
   const { question, images, description } = task;

@@ -519,3 +519,32 @@ test('Back finds the place in an entry of the Inbox on the phone', async ({
   await expect(link).toBeInViewport();
   expect(await position(page)).toBe(before);
 });
+
+test('Back from a cancelled task finds the place in the Inbox', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await owner.project('Harbor', 'HARB');
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const id = await owner.task('HARB', 'Show tide times', 'A line of a long text\n\n'.repeat(60));
+  const { claim_id } = (await agent.use('start_task', { task: id })).data;
+  await agent.use('ask_owner', { claim_id, question: 'Which harbor?' });
+  await agent.use('cancel_task', {
+    task: await owner.task('HARB', 'Draw the map', 'A line of a long text\n\n'.repeat(60)),
+    reason: 'There is a map.',
+  });
+  await page.goto(`${docket.origin}/login`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Which harbor?' })).toBeVisible();
+  const link = page.getByRole('main').getByRole('link', { name: 'Draw the map' });
+  await link.scrollIntoViewIfNeeded();
+  const before = await position(page);
+  expect(before).toBeGreaterThan(400);
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Draw the map' })).toBeFocused();
+  expect(await position(page)).toBe(0);
+  await page.goBack();
+  // The title of the task is gone, and the one of the first entry takes the focus.
+  await expect(page.getByRole('heading', { name: 'Which harbor?' })).toBeFocused();
+  await expect(link).toBeInViewport();
+  expect(await position(page)).toBe(before);
+});
