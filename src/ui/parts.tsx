@@ -422,6 +422,13 @@ export function Dialog({
       ref={dialogRef}
       className={className}
       aria-label={title}
+      onCancel={({ target, currentTarget }) => {
+        // The page must know of Escape at once, or a shortcut right after it does nothing.
+        // A field for a file sends this event too.
+        if (target === currentTarget) {
+          onChange(false);
+        }
+      }}
       onClose={({ currentTarget }) => {
         // The event comes late, so the dialog can be open again.
         onChange(currentTarget.open);

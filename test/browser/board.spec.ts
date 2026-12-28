@@ -308,7 +308,7 @@ test('the form of a project keeps its text apart from another project', async ({
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog', { name: 'New task' });
   const openForm = async (project: string): Promise<void> => {
-    await page.getByRole('navigation').getByRole('link', { name: 'Projects', exact: true }).click();
+    await openProjects(page);
     await main.getByRole('link', { name: project }).first().click();
     await main.getByRole('button', { name: 'New task' }).first().click();
   };
