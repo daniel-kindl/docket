@@ -14,12 +14,15 @@ export function QuickTaskForm({
   close,
   onDone,
   path = '/api/tasks',
+  draft,
   title,
   text,
   facts,
 }: {
   /** Where the task is sent. */
   path?: string;
+  /** Where the form keeps what is not sent. */
+  draft?: string;
   /** The title that the form suggests. */
   title?: string;
   /** The fields between the title and the project, and beside the project. */
@@ -61,6 +64,7 @@ export function QuickTaskForm({
     <SendForm
       path={path}
       label="Create task"
+      draft={draft}
       onCancel={close}
       onDone={(answer) => {
         onDone((answer as { id: string }).id);
@@ -103,6 +107,7 @@ export function QuickTask({
           data={data}
           error={error}
           close={close}
+          draft="new task"
           onDone={(id) => {
             onDone(id);
             close();

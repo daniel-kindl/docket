@@ -66,8 +66,10 @@
   --card: var(--waiting);
 }
 
-.card:hover .card-title {
-  text-decoration: underline;
+@media (hover: hover) {
+  .card:hover .card-title {
+    text-decoration: underline;
+  }
 }
 
 .card.dragged {
@@ -118,9 +120,14 @@
   overflow-wrap: anywhere;
 }
 
-.fold:hover,
 .fold[aria-expanded='true'] {
   color: var(--ink);
+}
+
+@media (hover: hover) {
+  .fold:hover {
+    color: var(--ink);
+  }
 }
 
 .fold[aria-expanded='true'] {
@@ -154,8 +161,10 @@
   cursor: pointer;
 }
 
-.options > label:hover {
-  border-color: var(--field);
+@media (hover: hover) {
+  .options > label:hover {
+    border-color: var(--field);
+  }
 }
 
 .options > label:has(:checked) {
@@ -194,8 +203,10 @@ form > .filter-end {
   color: var(--mid);
 }
 
-.button.bare:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .button.bare:hover {
+    background: var(--hover);
+  }
 }
 
 .fields {
@@ -217,8 +228,10 @@ form > .filter-end {
   font-weight: 600;
 }
 
-.end-task:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .end-task:hover {
+    color: var(--ink);
+  }
 }
 
 /* A card without facts has no line for them, and "Move" is beside its title. */

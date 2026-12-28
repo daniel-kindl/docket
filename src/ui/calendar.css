@@ -118,8 +118,10 @@
   display: none;
 }
 
-.cal-time > summary:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .cal-time > summary:hover {
+    background: var(--hover);
+  }
 }
 
 .cal-time li {
@@ -175,8 +177,10 @@
   -webkit-touch-callout: none;
 }
 
-.cal-entry:hover .cal-name {
-  text-decoration: underline;
+@media (hover: hover) {
+  .cal-entry:hover .cal-name {
+    text-decoration: underline;
+  }
 }
 
 .cal-entry.dragged {

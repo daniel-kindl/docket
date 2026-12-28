@@ -274,6 +274,20 @@ describe('AC-054 and AC-055: the login', () => {
     expect((await other.get('/api/projects')).status).toBe(401);
     expect((await owner.get('/api/projects')).status).toBe(200);
   });
+
+  it('says to the login page whether the browser has a session of this address', async () => {
+    const state = async (browser: Owner): Promise<unknown> =>
+      (await browser.get('/api/login')).json();
+    const isLoggedIn = (logged_in: boolean): object => ({ password_set: true, logged_in });
+    const other = await docket.login();
+    expect(await state(other)).toEqual(isLoggedIn(true));
+    const elsewhere = new Owner(docket, SECURE_ORIGIN);
+    expect(await state(elsewhere)).toEqual(isLoggedIn(false));
+    elsewhere.cookie = other.cookie.replace('docket=', '__Host-docket=');
+    expect(await state(elsewhere)).toEqual(isLoggedIn(false));
+    await other.post('/api/logout');
+    expect(await state(other)).toEqual(isLoggedIn(false));
+  });
 });
 
 describe('AC-054 in part: limits that need their own server', () => {
@@ -321,7 +335,11 @@ describe('AC-054 in part: limits that need their own server', () => {
     expect((await session.get('/api/projects')).status).toBe(200);
     own.advance(29 * day);
     expect((await session.get('/api/projects')).status).toBe(200);
-    own.advance(30 * day + 1);
+    // The login page does not count as a use.
+    own.advance(29 * day);
+    expect((await session.get('/api/login')).json()).toMatchObject({ logged_in: true });
+    own.advance(day + 1);
+    expect((await session.get('/api/login')).json()).toMatchObject({ logged_in: false });
     expect((await session.get('/api/projects')).status).toBe(401);
   });
 
@@ -329,6 +347,7 @@ describe('AC-054 in part: limits that need their own server', () => {
     const session = await own.login();
     expect(own.command(['set-password'], 'another long password\n').status).toBe(0);
     expect((await session.get('/api/projects')).status).toBe(401);
+    expect((await session.get('/api/login')).json()).toMatchObject({ logged_in: false });
     expect(await attempt(PASSWORD)).toBe(401);
     expect(await attempt('another long password')).toBe(200);
     expect(own.storedBytes()).not.toContain('another long password');
@@ -341,7 +360,10 @@ describe('start and log', () => {
   it('says how to set a password when there is none', async () => {
     const fresh = await Docket.start({ password: false });
     try {
-      expect((await fresh.call('/api/login')).json()).toEqual({ password_set: false });
+      expect((await fresh.call('/api/login')).json()).toEqual({
+        password_set: false,
+        logged_in: false,
+      });
       const answer = await new Owner(fresh, fresh.origin).post('/api/login', { password: '' });
       expect(answer.status).toBe(401);
     } finally {
