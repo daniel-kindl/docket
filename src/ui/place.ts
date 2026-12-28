@@ -131,15 +131,24 @@ export function useAreaPlace(
   const [path] = useLocation();
   const name = `${path}?${useSearch()} ${area}`;
   const openedRef = useRef('');
+  const awaitedRef = useRef('');
   useLayoutEffect(() => {
     const { current } = ref;
-    if (current === null || (isReturn && !isReady)) {
+    if (current === null) {
+      return undefined;
+    }
+    if (isReturn && !isReady) {
+      awaitedRef.current = name;
       return undefined;
     }
     if (openedRef.current !== name) {
       openedRef.current = name;
       const start = { top: 0, left: 0 };
-      current.scrollTo(isReturn ? (left.get(name) ?? start) : start);
+      // The owner who scrolls while the page waits for its data has the position already.
+      if (isReturn || awaitedRef.current !== name) {
+        current.scrollTo(isReturn ? (left.get(name) ?? start) : start);
+      }
+      awaitedRef.current = '';
       // A column that comes later, with a live change, starts at its top.
       left.delete(name);
     }
