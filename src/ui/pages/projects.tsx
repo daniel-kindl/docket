@@ -4,7 +4,6 @@ import { Link } from 'wouter';
 import type { Project } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { milestoneWhen } from '../format.ts';
-import '../head.css';
 import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '../parts.tsx';
 import '../projects.css';
 import { MakerLabel, NewProject, WorkspaceActions } from '../structure.tsx';

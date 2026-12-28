@@ -160,7 +160,9 @@ function ProjectTime({
   project: Report['projects'][number];
   isAlone: boolean;
 }): JSX.Element {
-  const [isOpen, setIsOpen] = useState(isAlone);
+  // Until the owner opens or closes it, the period decides.
+  const [chosen, setChosen] = useState<boolean>();
+  const isOpen = chosen ?? isAlone;
   return (
     <tbody>
       <tr className="strong">
@@ -170,7 +172,7 @@ function ProjectTime({
             className="time-project"
             aria-expanded={isOpen}
             onClick={() => {
-              setIsOpen(!isOpen);
+              setChosen(!isOpen);
             }}
           >
             {project.name}

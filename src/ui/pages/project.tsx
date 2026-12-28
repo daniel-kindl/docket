@@ -6,7 +6,6 @@ import type { ProjectPage as ProjectData } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, saveProject } from '../api.ts';
 import { ChangeForm } from '../edit.tsx';
 import { IDEA_STATE_NAMES } from '../format.ts';
-import '../head.css';
 import { ProjectMilestones } from '../milestones.tsx';
 import { NewTask } from '../new-task.tsx';
 import { ActorLabel, DialogButton, Markdown, OutsideLink, Pending, Time } from '../parts.tsx';

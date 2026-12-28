@@ -420,16 +420,6 @@ export const queries = {
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
       },
     }),
-  /** The tasks of one project, also of an archived one. */
-  tasksOf: (project: string, limit: number, sort: Record<string, string> = {}) =>
-    queryOptions({
-      queryKey: ['find', 'project', project, limit, sort],
-      queryFn: async () => {
-        const filter = JSON.stringify({ projects: [project] });
-        const search = new URLSearchParams({ filter, limit: String(limit), ...sort });
-        return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
-      },
-    }),
   view: (number: string, limit: number, sort: Record<string, string> = {}) =>
     queryOptions({
       queryKey: ['view', number, limit, sort],

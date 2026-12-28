@@ -179,6 +179,54 @@ test('a short time beside a long one has each of its parts in the chart', async 
     .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
   expect(heights.length).toBeGreaterThanOrEqual(3);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(3);
+  // The parts of a bar are on each other, without a space.
+  const spaces = await page
+    .locator('.chart .stack')
+    .evaluateAll((bars) =>
+      bars.map((bar) =>
+        [...bar.children].reduce(
+          (rest, part) => rest - part.getBoundingClientRect().height,
+          bar.getBoundingClientRect().height,
+        ),
+      ),
+    );
+  expect(Math.max(...spaces.map(Math.abs))).toBeLessThan(0.5);
+});
+
+test('a project shows its tasks when it is alone, or when the owner opens it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  for (const [project, title] of [
+    ['HARB', 'Show tide times'],
+    ['ANCH', 'Forge the ring'],
+  ] as const) {
+    const id = await owner.task(project, title);
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(5);
+    await owner.post(`/api/tasks/${id}/stop-timer`);
+  }
+  const alone = await owner.task('HARB', 'Paint the pier');
+  docket.advance(7 * 24 * 60);
+  await owner.post(`/api/tasks/${alone}/start-timer`);
+  docket.advance(5);
+  await owner.post(`/api/tasks/${alone}/stop-timer`);
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2027-01-04&to=2027-01-10`);
+  const harbor = page.getByRole('button', { name: 'Harbor' });
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Forge the ring' })).toHaveCount(0);
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Show tide times' })).toHaveCount(0);
 });
 
 test('tracked time of more than a day keeps its minutes', async ({ page, docket, owner }) => {
@@ -244,6 +292,8 @@ for (const width of [360, 820]) {
       // The name of a small first bar is wider than the bar.
       ['2026-09-13', '2027-03-31', 30],
       ['2000-01-01', '2099-12-31', 25],
+      // The last bar has a name too.
+      ['2027-04-05', '2027-09-26', 25],
     ] as const) {
       await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
       await expect(

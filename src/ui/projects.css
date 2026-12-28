@@ -5,10 +5,6 @@
   padding: 12px 44px 64px;
 }
 
-.top.narrow {
-  max-width: 1048px;
-}
-
 .sections > .part .actor {
   font-weight: 450;
 }
@@ -108,10 +104,6 @@
 
 .milestones {
   margin-bottom: 10px;
-}
-
-.milestone > .danger {
-  flex-basis: 100%;
 }
 
 .status-line {

@@ -39,11 +39,15 @@
   flex: 1;
 }
 
+.connections > li > [role='status'] {
+  max-width: none;
+}
+
 .connections > li > .danger {
   color: var(--alarm);
 }
 
-.test {
+.connections .test {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

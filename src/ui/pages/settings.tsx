@@ -7,7 +7,6 @@ import type { Home, Key, NewKey, ProjectList } from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
 import { MoreActions } from '../decision.tsx';
 import { formatTime, GITHUB_PROBLEMS } from '../format.ts';
-import '../head.css';
 import { ActorLabel, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -61,7 +60,7 @@ function CopyField({ label, value }: { label: string; value: string }): JSX.Elem
         <button
           type="button"
           className="button"
-          aria-label={`Copy ${label.toLowerCase()}`}
+          aria-label={`${isCopied ? 'Copied' : 'Copy'} ${label.toLowerCase()}`}
           onClick={() => {
             clipboard.writeText(value).then(
               () => {

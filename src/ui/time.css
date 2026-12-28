@@ -83,6 +83,7 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column-reverse;
+  gap: 0;
   width: min(44px, 100%);
   height: calc(var(--share) * 210px);
   /* A short time beside a long one is still seen. */
@@ -110,10 +111,15 @@
   text-align: center;
 }
 
-/* The first name can be wider than its small bar and the room beside it. */
+/* The first and the last name can be wider than their small bars and the room beside them. */
 .chart:not(.few) > li:first-child > .name {
   margin-left: -15px;
   text-align: left;
+}
+
+.chart:not(.few) > li:last-child > .name {
+  margin-right: -15px;
+  text-align: right;
 }
 
 .times {
@@ -203,6 +209,10 @@
 
   .chart:not(.few) > li:first-child > .name {
     margin-left: -11px;
+  }
+
+  .chart:not(.few) > li:last-child > .name {
+    margin-right: -11px;
   }
 
   .times th,
