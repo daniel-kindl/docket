@@ -532,6 +532,29 @@ test('on a phone, the lines of a card are below each other', async ({
   expect(agentLine?.y).toBeGreaterThanOrEqual((facts?.y ?? 0) + (facts?.height ?? 0));
 });
 
+for (const width of [360, 1280]) {
+  test(`"Move" does not cover the title of a card at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    const title = 'Show the tide times of all of the harbors on the islands for a whole week';
+    await owner.task('HARB', title);
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, docket, '/projects/HARB/board');
+    const found = card(page, 'Ready', title);
+    await found.hover();
+    const move = await found.getByRole('button', { name: /^Move/ }).boundingBox();
+    const right = await found.locator('.card-title').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return Math.max(...[...range.getClientRects()].map((line) => line.right));
+    });
+    expect(move).not.toBeNull();
+    expect(right).toBeLessThanOrEqual(move?.x ?? 0);
+  });
+}
+
 test('the column Needs you has the questions and the Done tasks', async ({
   page,
   docket,
