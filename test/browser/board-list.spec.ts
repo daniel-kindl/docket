@@ -70,6 +70,21 @@ async function ask(docket: Docket, owner: Owner, id: string): Promise<void> {
 const priorityOf = async (owner: Owner, id: string): Promise<string> =>
   ((await owner.get(`/api/tasks/${id}`)).json() as { priority: string }).priority;
 
+test('a question names its status when the category has several', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Pick a map');
+  await ask(docket, owner, id);
+  await open(page, docket, '/projects/HARB/board?layout=list');
+  await expect(rows(page).getByRole('cell', { name: 'Question', exact: true })).toBeVisible();
+  await owner.post('/api/projects/HARB/statuses', { category: 'ready', name: 'Prepared' });
+  await expect(
+    rows(page).getByRole('cell', { name: 'Question, Ready', exact: true }),
+  ).toBeVisible();
+});
+
 test('the board and the list are one page, for all projects and for one', async ({
   page,
   docket,
