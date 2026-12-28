@@ -150,10 +150,6 @@
     min-height: 44px;
   }
 
-  .chips.last {
-    margin-left: -4px;
-  }
-
   .period-links {
     order: 1;
     flex: 1 0 100%;
