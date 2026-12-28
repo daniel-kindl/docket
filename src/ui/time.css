@@ -91,12 +91,15 @@
   gap: 2px;
   width: min(64px, 100%);
   height: calc(var(--share) * 210px);
+  /* A short time beside a long one is still seen: 3px for each part, and the gaps. */
+  min-height: calc(var(--parts) * 5px - 2px);
   overflow: hidden;
   border-radius: 6px;
 }
 
 .chart .stack > span {
   flex: var(--part) 1 0;
+  min-height: 3px;
   background: var(--kind);
 }
 

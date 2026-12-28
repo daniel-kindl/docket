@@ -379,35 +379,39 @@ export class TimeLog {
 
   /** The parts of a period that follow each other. The first and the last one can be short. */
   private partsOf(period: Period): { bar: TimePage['bar']; parts: Period[] } {
-    const length = this.days.count(period);
-    const bar =
-      length <= MOST_BARS
-        ? 'day'
-        : length <= MOST_BARS * 7
-          ? 'week'
-          : length <= MOST_BARS * 31
-            ? 'month'
-            : 'year';
     const yearOf = (day: string): number => Number(day.slice(0, 4));
     const years = Math.ceil((yearOf(period.to) - yearOf(period.from) + 1) / MOST_BARS);
-    const endOf = {
-      day: (day: string) => day,
-      week: (day: string) => this.days.weekAround(day).to,
-      month: (day: string) => this.days.monthOf(day, 0).to,
-      // In a very long period, a bar has some years.
-      year: (day: string) =>
-        yearOf(day) + years > yearOf(period.to)
-          ? period.to
-          : `${String(yearOf(day) + years - 1).padStart(4, '0')}-12-31`,
-    }[bar];
-    const parts: Period[] = [];
-    for (let from = period.from; from <= period.to;) {
-      const end = endOf(from);
-      const to = end < period.to ? end : period.to;
-      parts.push({ from, to });
-      from = this.days.add(to, 1);
+    const split = (endOf: (day: string) => string): Period[] => {
+      const parts: Period[] = [];
+      for (let from = period.from; from <= period.to;) {
+        const end = endOf(from);
+        const to = end < period.to ? end : period.to;
+        parts.push({ from, to });
+        from = this.days.add(to, 1);
+      }
+      return parts;
+    };
+    const kinds = [
+      { bar: 'day', days: 1, endOf: (day: string) => day },
+      { bar: 'week', days: 7, endOf: (day: string) => this.days.weekAround(day).to },
+      { bar: 'month', days: 31, endOf: (day: string) => this.days.monthOf(day, 0).to },
+    ] as const;
+    const length = this.days.count(period);
+    for (const { bar, days, endOf } of kinds) {
+      if (length <= MOST_BARS * days) {
+        const parts = split(endOf);
+        // A short first and last one can make them too many.
+        if (parts.length <= MOST_BARS) {
+          return { bar, parts };
+        }
+      }
     }
-    return { bar, parts };
+    // In a very long period, a bar has some years.
+    const endOfYears = (day: string): string =>
+      yearOf(day) + years > yearOf(period.to)
+        ? period.to
+        : `${String(yearOf(day) + years - 1).padStart(4, '0')}-12-31`;
+    return { bar: 'year', parts: split(endOfYears) };
   }
 
   /** The page shows this week first, and leads to the periods of the same length around it. */
