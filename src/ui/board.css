@@ -221,9 +221,20 @@ form > .filter-end {
   color: var(--ink);
 }
 
-/* A card without facts has no line for them. */
+/* A card without facts has no line for them, and "Move" is beside its title. */
 .card > .meta:empty {
   display: none;
+}
+
+.card:has(> .move):not(:has(> .meta:not(:empty))) > .card-title {
+  padding-right: 52px;
+}
+
+/* Where "Move" always shows, nothing is below it. */
+@media (max-width: 800px), (pointer: coarse) {
+  .card:has(> .move) > :is(.card-title, .meta) {
+    padding-right: 52px;
+  }
 }
 
 @media (max-width: 800px) {
@@ -268,10 +279,6 @@ form > .filter-end {
     min-width: 44px;
     margin: -12px 0;
     padding: 12px 0;
-  }
-
-  .card .meta {
-    padding-right: 52px;
   }
 }
 
