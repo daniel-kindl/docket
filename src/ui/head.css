@@ -70,6 +70,32 @@
   font-size: 15px;
 }
 
+/* The period of Time, until it follows (docs/plan.md, slice 31) */
+.period-links:has(> .step) {
+  gap: 4px;
+}
+
+.step + h2 {
+  min-width: 132px;
+  margin-right: 0;
+  text-align: center;
+}
+
+.step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: 9px;
+  color: var(--muted);
+}
+
+.step:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
 /* The pages of the quiet design. The others follow (docs/plan.md, slice 31). */
 .quiet.top {
   padding: 32px 44px 12px;
