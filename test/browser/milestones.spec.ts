@@ -152,7 +152,7 @@ test('AC-043: a found milestone leads to its place on the project page', async (
   const last = await save({ name: 'Lantern', horizon: 'later' });
   await page.goto(`${docket.origin}/search?q=lantern`);
   const link = page.getByRole('main').getByRole('link', { name: /Lantern/ });
-  await expect(link).toContainText('HARB');
+  await expect(link).toContainText('Harbor');
   // The box asks for more kinds of items, and the milestones stay.
   await page.getByRole('checkbox', { name: 'Archived ideas' }).check();
   await expect(page).toHaveURL(/archived=true/);

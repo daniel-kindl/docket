@@ -773,7 +773,7 @@ export function AddedList<Item extends Added>({
       ...(listRef.current?.querySelectorAll<HTMLElement>(':scope > li > .line > button') ?? []),
     ];
     const next = buttons[deleted?.index ?? 0] ?? buttons.at(-1);
-    (next ?? document.querySelector('.decision .title, main h1'))?.focus();
+    (next ?? document.querySelector('main h1'))?.focus();
   });
   return items.length === 0 ? null : (
     <section>

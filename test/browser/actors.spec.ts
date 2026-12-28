@@ -44,7 +44,6 @@ const PAGES: Record<string, number> = {
   '/projects/HARB/settings': 1,
   // Comments, images.
   '/tasks/HARB-1': 2,
-  '/dump': 1,
   // Items of the Dump.
   '/search?q=by': 1,
 };
@@ -101,21 +100,21 @@ test('AC-067: each page names the maker, also after a key got another name', asy
       const expected = Object.entries(counts).flatMap(([maker, times]) =>
         Array.from({ length: times }, () => `${maker}: ${names[maker] ?? ''}`),
       );
-      // The Dump has its list and an item beside it.
-      const area = page.locator(
-        path === '/dump' ? '.queue' : path.startsWith('/dump/') ? '.decision' : 'main',
-      );
+      const area = page.getByRole('main');
       await expect.poll(async () => (await readActors(area)).sort(), path).toEqual(expected.sort());
     };
     for (const [path, times] of Object.entries(PAGES)) {
       await see(path, { Owner: times, Claude: times, Codex: times });
     }
+    // A task was made of the item of the owner.
+    await see('/dump', { Claude: 1, Codex: 1 });
+    await see('/dump?state=used', { Owner: 1 });
     // Files, tags, notes, tasks, projects and other items. The owner made one of the tasks.
     await see('/dump/1', { Owner: 1, Claude: 6, Codex: 6 });
     for (const [index, view] of views.entries()) {
       await see(`/views/${view}`, { [NAMES[index] ?? '']: 1 });
     }
-    const ofItem = page.locator('.decision .meta .actor').first();
+    const ofItem = page.locator('.idea-page .meta .actor').first();
     await page.goto(`${docket.origin}/dump/1`);
     await expect(ofItem).toHaveText('You');
     // The view of one key.

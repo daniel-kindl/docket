@@ -246,6 +246,7 @@ export class Ideas {
 
   private toListed(row: Row): IdeaRow {
     const line = titleOf(row);
+    const tasks = this.listTasks(row.number).map(({ id, title }) => ({ id, title }));
     return {
       number: row.number,
       line,
@@ -257,6 +258,8 @@ export class Ideas {
       created_at: row.created_at,
       minutes: Math.floor((Date.parse(this.now()) - Date.parse(row.created_at)) / 60_000),
       files: row.files,
+      tasks,
+      more_tasks: Math.max(0, tasks.length - 1),
     };
   }
 

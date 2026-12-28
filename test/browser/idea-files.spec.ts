@@ -65,7 +65,8 @@ const main = (page: Page): Locator => page.getByRole('main');
 const addDialog = (page: Page): Locator => page.getByRole('dialog', { name: 'Add idea' });
 const chosen = (page: Page): Locator =>
   addDialog(page).getByRole('list', { name: 'Files' }).getByRole('listitem');
-const rows = (page: Page): Locator => main(page).locator('[data-idea]');
+const rows = (page: Page): Locator =>
+  main(page).getByRole('list', { name: 'Ideas' }).getByRole('listitem');
 const others = (page: Page): Locator =>
   main(page).getByRole('list', { name: 'Files' }).getByRole('listitem');
 const images = (page: Page): Locator =>
@@ -302,7 +303,7 @@ test('the page of an item shows its files, takes more and deletes them', async (
   await expect(others(page)).toHaveCount(2);
 });
 
-test('the menu of an item asks for files, and a paste beside the list starts another', async ({
+test('the menu of an item asks for files, and a paste on the list starts another', async ({
   page,
   docket,
   owner,
@@ -310,14 +311,15 @@ test('the menu of an item asks for files, and a paste beside the list starts ano
   await attach(docket, owner, undefined, 'map.png', await picture(400, 200));
   await open(page, docket);
   await expect(rows(page).locator('img')).toHaveAttribute('src', '/api/ideas/files/1/preview');
-  await expect(images(page)).toHaveCount(1);
-  // The owner did not open this item, so what they paste or drop is a new one.
+  // On the list, what the owner pastes or drops is a new item.
   for (const event of ['paste', 'drop'] as const) {
     expect(await give(page.locator('body'), event, [paper('given.pdf')])).toBe(true);
     await expect(chosen(page)).toContainText('given.pdf');
     await addDialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(addDialog(page)).toBeHidden();
   }
+  await rows(page).getByRole('link').click();
+  await expect(images(page)).toHaveCount(1);
   await expect(others(page)).toHaveCount(0);
   const asked = page.waitForEvent('filechooser');
   await main(page).getByRole('button', { name: 'More actions' }).click();
@@ -333,7 +335,7 @@ test('a file that is dropped on the way to a new idea starts one', async ({
   owner,
 }) => {
   await owner.post('/api/ideas', { content: 'Papers' });
-  await open(page, docket, '/dump/1');
+  await open(page, docket, '/dump');
   const way = main(page).getByRole('button', { name: 'Text, link or file' });
   expect(await give(way, 'drop', [paper('tides.pdf')])).toBe(true);
   await expect(chosen(page)).toContainText('tides.pdf');
@@ -486,6 +488,7 @@ test('a refusal on the page of an item stays when more files come during the upl
 }) => {
   await owner.post('/api/ideas', { content: 'Papers' });
   await open(page, docket, '/dump/1');
+  await expect(page.getByRole('region', { name: 'Idea 1' })).toBeVisible();
   const release = await holdUploads(page);
   const sent = page.waitForRequest(/\/files\?/);
   await give(page.locator('body'), 'drop', [paper('empty.pdf', Buffer.alloc(0))]);

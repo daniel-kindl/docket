@@ -89,7 +89,8 @@ test('React has no warning on any page', async ({ page }) => {
       }
     }
     // The selection of the list and each of its dialogs.
-    await page.goto(`${docket.origin}/search?q=Text`);
+    await owner.post('/api/views', { name: 'list', scope: 'all', layout: 'list' });
+    await page.goto(`${docket.origin}/views/1`);
     await page.getByRole('checkbox', { name: 'Select all' }).check();
     for (const name of ['Status', 'Priority', 'Due']) {
       await page.getByRole('button', { name, exact: true }).first().click();
@@ -111,7 +112,7 @@ test('React has no warning on any page', async ({ page }) => {
     for (const group of ['priority', 'project', 'label']) {
       await owner.post('/api/views', { name: group, scope: 'all', layout: 'board', group });
     }
-    for (const view of [1, 2, 3]) {
+    for (const view of [2, 3, 4]) {
       await page.goto(`${docket.origin}/views/${view}`);
       await expect(page.getByRole('listitem').filter({ hasText: 'In work' }).first()).toBeVisible();
     }
@@ -140,7 +141,7 @@ test('React has no warning on any page', async ({ page }) => {
     await owner.post('/api/ideas', { content: 'same\nhttps://example.com/a' });
     await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'changed' });
     await owner.post('/api/ideas/1/task', { title: 'From it', project: 'HARB' });
-    await page.goto(`${docket.origin}/dump`);
+    await page.goto(`${docket.origin}/dump?state=used`);
     await expect(page.locator('[data-idea]')).toHaveCount(1);
     await page.goto(`${docket.origin}/dump/1`);
     for (const name of ['Make a task', 'Edit', 'Earlier versions', 'Delete']) {

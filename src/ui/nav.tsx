@@ -1,6 +1,5 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
 import {
-  createContext,
   useCallback,
   useEffect,
   useState,
@@ -16,7 +15,6 @@ import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
-import { SearchDialog } from './search-dialog.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
 
 /** The same widths as in the styles. */
@@ -48,14 +46,16 @@ export function useIsPhone(): boolean {
 function NavLink({
   href,
   isCurrent,
+  shortcut,
   children,
 }: {
   href: string;
   isCurrent: boolean;
+  shortcut?: string;
   children: ReactNode;
 }): JSX.Element {
   return (
-    <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
+    <Link href={href} aria-current={isCurrent ? 'page' : undefined} aria-keyshortcuts={shortcut}>
       {children}
     </Link>
   );
@@ -74,9 +74,6 @@ export function ConnectionProblem(): JSX.Element {
 export const settingsPath = (hasProblem: boolean): string =>
   hasProblem ? '/settings/connections' : '/settings';
 
-/** Opens the search, which the frame has. */
-export const SearchContext = createContext<() => void>(() => undefined);
-
 /** The pages under each entry. The rest of the entries have only their own. */
 function entryOf(path: string, isPhone: boolean): string {
   const [first = ''] = path.split('/').slice(1);
@@ -90,15 +87,7 @@ function entryOf(path: string, isPhone: boolean): string {
 }
 
 /** The entries of the sidebar, and on the phone those of the bar at the bottom. */
-function Entries({
-  inbox: { data },
-  isPhone,
-  onSearch,
-}: {
-  inbox: Inbox;
-  isPhone: boolean;
-  onSearch: () => void;
-}): JSX.Element {
+function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean }): JSX.Element {
   const [path] = useLocation();
   const entry = entryOf(path, isPhone);
   const waiting = data?.waiting ?? 0;
@@ -132,15 +121,9 @@ function Entries({
         </NavLink>
       ) : (
         <>
-          <button
-            type="button"
-            className="to-search"
-            aria-keyshortcuts="/"
-            aria-current={entry === 'search' ? 'page' : undefined}
-            onClick={onSearch}
-          >
+          <NavLink href="/search" isCurrent={entry === 'search'} shortcut="/">
             Search
-          </button>
+          </NavLink>
           <NavLink href={settingsPath(problem !== false)} isCurrent={entry === 'settings'}>
             Settings{problem}
           </NavLink>
@@ -168,7 +151,8 @@ function Lost(): JSX.Element {
 }
 
 /** The key `/` opens the search, when no field takes it and no dialog is open. */
-function useSearchKey(onOpen: () => void): void {
+function useSearchKey(): void {
+  const [, navigate] = useLocation();
   useEffect(() => {
     const open = (event: KeyboardEvent): void => {
       const { key, ctrlKey, metaKey, altKey, target } = event;
@@ -182,10 +166,9 @@ function useSearchKey(onOpen: () => void): void {
         return;
       }
       event.preventDefault();
-      // The page of the search has a field of its own.
       const field = document.getElementById('search');
       if (field === null) {
-        onOpen();
+        navigate('/search');
       } else {
         field.focus();
       }
@@ -194,7 +177,7 @@ function useSearchKey(onOpen: () => void): void {
     return () => {
       window.removeEventListener('keydown', open);
     };
-  }, [onOpen]);
+  }, [navigate]);
 }
 
 /** The worker opens this address when the browser did not keep a share. */
@@ -205,11 +188,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const inbox = useInbox();
   const isPhone = useIsPhone();
   useEffect(followChanges, []);
-  const [isSearching, setIsSearching] = useState(false);
-  const search = useCallback(() => {
-    setIsSearching(true);
-  }, []);
-  useSearchKey(search);
+  useSearchKey();
   const [isWriting, setIsWriting] = useState(false);
   const writeTask = useCallback(() => {
     setIsWriting(true);
@@ -247,7 +226,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       <Lost />
       <nav aria-label="Main">
         {!isPhone && <div className="brand">docket</div>}
-        <Entries inbox={inbox} isPhone={isPhone} onSearch={search} />
+        <Entries inbox={inbox} isPhone={isPhone} />
         {!isPhone && <Waiting inbox={inbox} hasCurrent />}
         <div role="status">
           {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
@@ -271,7 +250,6 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           </div>
         )}
       </nav>
-      <SearchDialog isOpen={isSearching} onChange={setIsSearching} />
       <QuickTask
         isOpen={isWriting}
         onChange={setIsWriting}
@@ -357,9 +335,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         )}
         <WriteTaskContext value={writeTask}>
           <AddIdeaContext value={addIdea}>
-            <SearchContext value={search}>
-              <InboxContext value={inbox}>{children}</InboxContext>
-            </SearchContext>
+            <InboxContext value={inbox}>{children}</InboxContext>
           </AddIdeaContext>
         </WriteTaskContext>
       </main>

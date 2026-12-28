@@ -144,30 +144,17 @@ test('a header sorts, turns around and goes back, and the address keeps it', asy
   }
 });
 
-test('the search sorts too, and keeps the sort while the owner types', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await three(owner);
-  await open(page, docket, '/search?q=a');
-  await header(page, 'Title').getByRole('button').click();
-  await expect(page).toHaveURL(`${docket.origin}/search?q=a&sort=title`);
-  await page.getByRole('searchbox').fill('b');
-  await expect(page).toHaveURL(`${docket.origin}/search?q=b&sort=title`);
-  await expect(header(page, 'Title')).toHaveAttribute('aria-sort', 'ascending');
-});
-
 test('what has the focus is not under the head of the list', async ({ page, docket, owner }) => {
   for (let count = 1; count <= 40; count++) {
     await owner.task('HARB', `Task ${count}`);
   }
+  await addView(owner);
   for (const [width, height] of [
     [1280, 700],
     [360, 740],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await open(page, docket, '/search?q=task');
+    await open(page, docket, '/views/1');
     await expect(rows(page)).toHaveCount(40);
     const control = box(page, 'HARB-20');
     const isSeen = async (): Promise<boolean> =>
@@ -214,7 +201,8 @@ test('the keyboard selects one, all and a range', async ({ page, docket, owner }
   for (let count = 1; count <= 5; count++) {
     await owner.task('HARB', `Task ${count}`);
   }
-  await open(page, docket, '/search?q=task');
+  await addView(owner);
+  await open(page, docket, '/views/1');
   await expect(rows(page)).toHaveCount(5);
   await expect(bar(page)).toHaveCount(0);
   const place = await rows(page).first().boundingBox();

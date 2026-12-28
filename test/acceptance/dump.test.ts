@@ -265,6 +265,8 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_at: '2027-01-04T09:03:00.000Z',
         minutes: 1,
         files: 0,
+        tasks: [],
+        more_tasks: 0,
       },
       {
         number: 3,
@@ -277,6 +279,8 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_at: '2027-01-04T09:02:00.000Z',
         minutes: 2,
         files: 0,
+        tasks: [],
+        more_tasks: 0,
       },
     ]);
     for (const query of ['?state=open', '?limit=0', '?other=1']) {
@@ -927,6 +931,8 @@ describe('a database of version 17', () => {
     await open({ database: 'version-17.sql' });
     const by = { kind: 'agent', name: 'Mistral' };
     expect(await numbers()).toEqual([6, 5, 4, 2, 1]);
+    const used = (await list('?state=used')).ideas.find(({ number }) => number === 6);
+    expect(used).toMatchObject({ tasks: [{ id: 'HARB-9' }, { id: 'HARB-10' }], more_tasks: 1 });
     expect(await idea(6)).toMatchObject({
       tags: [
         { tag: 'Akustika', by },
