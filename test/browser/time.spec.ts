@@ -187,3 +187,32 @@ test('the time of one project stays with it in the other periods', async ({
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`the chart of a long period fits in ${colorScheme} at ${width} px`, async ({
+      page,
+      docket,
+      owner,
+    }) => {
+      const id = await owner.task('HARB', 'A long one');
+      await owner.post(`/api/tasks/${id}/start-timer`);
+      docket.advance(40 * 24 * 60);
+      await owner.post(`/api/tasks/${id}/stop-timer`);
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 800 });
+      await login(page, docket);
+      const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
+      for (const [from, to, count, text] of [
+        ['2027-01-01', '2027-01-31', 31, '14 Jan 2027: Your timer 24 h'],
+        ['2027-01-04', '2027-02-28', 8, '4 – 10 Jan 2027: Your timer 158 h'],
+        ['2027-01-01', '2027-12-31', 12, '1 – 31 Jan 2027: Your timer 662 h'],
+      ] as const) {
+        await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
+        await expect(bars).toHaveCount(count);
+        await expect(bars.filter({ hasText: text })).toHaveCount(1);
+        await checkPage(page);
+      }
+    });
+  }
+}

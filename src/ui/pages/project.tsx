@@ -185,7 +185,7 @@ function ProjectForm({ project }: { project: ProjectData }): JSX.Element {
       <Field label="Place" type="number" min={1} {...field('position')} />
       <FormEnd label="Save" error={error} isPending={isPending} />
       <p className="muted" role="status">
-        {isSuccess && 'Saved'}
+        {isSuccess && Object.keys(edits).length === 0 && 'Saved'}
       </p>
     </form>
   );
@@ -208,7 +208,7 @@ function Settings({ project }: { project: ProjectData }): JSX.Element {
             </span>
           )}
         </div>
-        <ProjectForm project={project} />
+        <ProjectForm key={key} project={project} />
         <AgentsComplete project={project} />
         <ProjectStatuses project={key} statuses={statuses} />
         <Deleted entries={deleted} />
@@ -249,7 +249,7 @@ export function ProjectPage({
   return (
     <>
       <Head project={data} tab={tab} />
-      {tab === 'tasks' && <Tasks project={data} />}
+      {tab === 'tasks' && <Tasks key={data.key} project={data} />}
       {tab === 'milestones' && (
         <ProjectMilestones project={data.key} color={data.color} milestones={data.milestones} />
       )}
