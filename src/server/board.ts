@@ -67,6 +67,7 @@ interface CardRow {
   holder: string | null;
   holder_claim: number | null;
   handed_by: string | null;
+  handed_claim: number | null;
   project: string;
   milestone: string | null;
   checks: number;
@@ -111,9 +112,7 @@ export interface Cards {
 const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
   questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
   holders.name AS holder, claims.number AS holder_claim,
-  CASE WHEN category = 'done' THEN (
-    SELECT keys.name FROM handovers JOIN keys ON keys.number = handovers.key
-    WHERE handovers.task = tasks.id ORDER BY submission DESC LIMIT 1) END AS handed_by,
+  handers.name AS handed_by, handovers.claim AS handed_claim,
   projects.name AS project, milestones.name AS milestone, json_array_length(checklist) AS checks,
   (SELECT count(*) FROM json_each(checklist) WHERE value ->> 'done') AS checked`;
 
@@ -122,6 +121,9 @@ const CARD_JOINS = `
   LEFT JOIN milestones ON milestones.number = tasks.milestone
   LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
   LEFT JOIN keys AS holders ON holders.number = claims.key
+  LEFT JOIN handovers ON category = 'done' AND handovers.task = tasks.id AND handovers.submission = (
+    SELECT max(submission) FROM handovers AS others WHERE others.task = tasks.id)
+  LEFT JOIN keys AS handers ON handers.number = handovers.key
   LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
 
 /** One query for all cards. `by` says what a column is, besides the one of the waiting tasks. */
@@ -154,7 +156,7 @@ function toCard(
   state: string,
   status: BoardCard['status'] = null,
 ): BoardCard {
-  const { category, holder, holder_claim, handed_by } = row;
+  const { category, holder, holder_claim, handed_by, handed_claim } = row;
   const isFinished = category === 'completed' || category === 'cancelled';
   return {
     id: row.id,
@@ -166,7 +168,10 @@ function toCard(
       holder === null || holder_claim === null
         ? null
         : { kind: 'agent', name: holder, claim: holder_claim },
-    handed_by: handed_by === null ? null : { kind: 'agent', name: handed_by },
+    handed_by:
+      handed_by === null || handed_claim === null
+        ? null
+        : { kind: 'agent', name: handed_by, claim: handed_claim },
     minutes: category === 'active' || category === 'review' ? minutesBetween(row.since, now) : null,
     priority: row.priority === 'normal' ? null : row.priority,
     due: row.due,

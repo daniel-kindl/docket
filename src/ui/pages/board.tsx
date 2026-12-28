@@ -160,9 +160,9 @@ function Card({
         {title}
       </Link>
       <CardFacts card={card} hasProject={hasProject} />
-      {actor !== null && (
+      {(actor !== null || minutes !== null) && (
         <span className="meta">
-          <ActorLabel actor={actor} />
+          {actor !== null && <ActorLabel actor={actor} />}
           {minutes !== null && <span>{formatMinutes(minutes)}</span>}
         </span>
       )}
