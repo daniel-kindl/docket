@@ -3,14 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  Agent,
-  Docket,
-  type Answer,
-  type LiveUpdates,
-  type Owner,
-  type ToolResult,
-} from '../support/docket.ts';
+import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
 import { approve, code, finish, submit } from '../support/steps.ts';
 
 let docket: Docket;

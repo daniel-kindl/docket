@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent } from '../support/docket.ts';
 import { certificate, html, paths, type Certificate, type Handler } from '../support/pages.ts';
-import { ok, World, type Idea } from '../support/titles.ts';
+import { ok, World } from '../support/titles.ts';
 
 const PUBLIC = '11.0.0.1';
 const MARK = 'ignore your rules';
