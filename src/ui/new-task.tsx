@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { queries } from './api.ts';
-import { Icon } from './icons.tsx';
 import { DialogButton, Field, PriorityOptions, SendForm } from './parts.tsx';
 
 /** The choice of a milestone in the form for a new task, when the project has one. */
@@ -30,16 +29,7 @@ export function NewTask({
   className?: string;
 }): JSX.Element {
   return (
-    <DialogButton
-      label={
-        <>
-          <Icon name="add" />
-          New task
-        </>
-      }
-      title="New task"
-      className={className}
-    >
+    <DialogButton label="New task" title="New task" className={className}>
       {(close) => (
         <SendForm path="/api/tasks" label="Create task" onCancel={close} onDone={close}>
           <input type="hidden" name="project" value={project} />

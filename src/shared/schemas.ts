@@ -1970,14 +1970,14 @@ export interface Roadmap {
   range: Period;
   /** The projects that are not archived, in the order of the lists. */
   rows: {
-    project: { key: string; name: string; color: number };
+    project: { key: string; name: string };
     /** By target date, then Now, Next and Later. */
     milestones: RoadmapMilestone[];
   }[];
 }
 
 /** What a day of the calendar shows, and what the owner can do with it. */
-export type CalendarEntry = { project: string; color: number; actions: 'move'[] } & (
+export type CalendarEntry = { project: string; project_name: string; actions: 'move'[] } & (
   | { kind: 'target'; milestone: number; name: string; state: MilestoneState }
   | { kind: 'due'; task: string; title: string }
   | { kind: 'completed'; task: string; title: string }

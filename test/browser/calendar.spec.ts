@@ -82,7 +82,7 @@ const entry = (page: Page, link: string): Locator =>
     .filter({ has: page.getByRole('link', { name: link, exact: true }) });
 const announced = (page: Page, text: string): Locator =>
   page.getByRole('status').filter({ hasText: text });
-const title = (page: Page): Locator => page.getByRole('heading', { level: 2 });
+const title = (page: Page): Locator => page.getByRole('main').getByRole('heading');
 
 /** Holds an entry and moves it to the middle of a day. The caller releases it. */
 async function hold(page: Page, link: string, to: Locator): Promise<void> {
@@ -140,7 +140,6 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
-  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
   await expect(title(page)).toHaveText('January 2027');
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
   await expect(day(page, '6 Jan 2027')).toContainText('Due');

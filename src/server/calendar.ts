@@ -76,14 +76,15 @@ interface TaskRow {
   id: string;
   title: string;
   project: string;
-  color: number;
+  project_name: string;
   day: string;
 }
 
 /** An entry and the day that it is on. */
 export type Placed = [string, CalendarEntry];
 
-const COLOR = '(SELECT color FROM projects WHERE projects.key = tasks.project) AS color';
+const PROJECT_NAME =
+  '(SELECT name FROM projects WHERE projects.key = tasks.project) AS project_name';
 
 /** The tasks that are due on the shown days. A finished one is not due any more. */
 export function readDue(
@@ -94,16 +95,16 @@ export function readDue(
 ): Placed[] {
   return db
     .prepare<(string | number)[], TaskRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, ${COLOR}
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, color, day }) => [
+    .map(({ id, title, project, project_name, day }) => [
       day,
-      { kind: 'due', project, color, task: id, title, actions: ['move'] },
+      { kind: 'due', project, project_name, task: id, title, actions: ['move'] },
     ]);
 }
 
@@ -122,16 +123,16 @@ export function readCompleted(
   const start = (date: string): string => new Date(days.startOf(date)).toISOString();
   return db
     .prepare<(string | number)[], TaskRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day, ${COLOR}
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day, ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.category = 'completed' AND tasks.since >= ? AND tasks.since < ?
          AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(start(first), start(days.add(last, 1)), ...chosen.values)
-    .map(({ id, title, project, color, day }) => [
+    .map(({ id, title, project, project_name, day }) => [
       days.toLocal(day).slice(0, 10),
-      { kind: 'completed', project, color, task: id, title, actions: [] },
+      { kind: 'completed', project, project_name, task: id, title, actions: [] },
     ]);
 }
 

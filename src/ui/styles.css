@@ -2077,6 +2077,38 @@ th {
   min-height: 44px;
 }
 
+/* On a card: for the pointer that is over it, and for the keyboard. A finger always sees it. */
+.move {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  min-width: 44px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--card);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  opacity: 0;
+}
+
+.move:focus-visible,
+li:hover > .move {
+  opacity: 1;
+}
+
+.move:hover {
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .move {
+    opacity: 1;
+  }
+}
+
 /* Phone */
 
 @media (min-width: 801px) {
@@ -2106,6 +2138,14 @@ th {
 }
 
 @media (max-width: 800px) {
+  .move {
+    right: 2px;
+    bottom: 0;
+    min-width: 52px;
+    min-height: 44px;
+    opacity: 1;
+  }
+
   :root {
     --control-height: 44px;
   }

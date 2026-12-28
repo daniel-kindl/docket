@@ -150,7 +150,7 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
   await expect(part(page, 'Anchor', 'Now').getByRole('listitem')).toContainText(['Rope']);
   await expect(part(page, 'Buoy', 'Next').getByRole('listitem')).toContainText(['Lamp']);
-  for (const text of ['Pier', '15 Feb 2027', '0 of 0']) {
+  for (const text of ['Pier', '15 Feb 2027']) {
     await expect(card(page, 'Pier')).toContainText(text);
   }
   await expect(card(page, 'Chain')).toContainText('Reached');
@@ -682,26 +682,32 @@ test('the owner adds a milestone on the plan', async ({ page, docket, owner }) =
   await expect(part(page, 'Buoy', 'Time line').getByRole('listitem')).toContainText(['Lamp']);
 });
 
-test('without room for the time line, the milestones are a list by month', async ({
+test('without room for the time line, the milestones are a list', async ({
   page,
   docket,
+  owner,
   agent,
 }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  const pier = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  const task = await owner.task('HARB', 'Drive the piles');
+  await owner.send('PATCH', `/api/tasks/${task}`, { changes: { milestone: pier } });
   await save(agent, 'HARB', 'Mole', { target: '2027-02-20' });
   await save(agent, 'HARB', 'Slip', { target: '2027-03-01' });
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
-  const labels = row(page, 'Harbor').locator('.goal-label');
-  await expect(labels).toHaveText(['Feb 2027', 'Mar 2027', 'Later']);
-  await page.getByRole('link', { name: 'Quarters' }).click();
-  await expect(labels).toHaveText(['Q1 2027', 'Later']);
+  const cards = row(page, 'Harbor').getByRole('listitem');
+  await expect(cards).toHaveText([
+    /Pier15 Feb 20271 open/,
+    /Mole20 Feb 2027/,
+    /Slip1 Mar 2027/,
+    /QuayLater/,
+  ]);
   await page.getByRole('button', { name: 'Move Quay' }).click();
   const dialog = page.getByRole('dialog', { name: 'Move Quay' });
   await dialog.getByLabel('When').selectOption({ label: 'Now' });
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(labels).toHaveText(['Q1 2027', 'Now']);
+  await expect(cards.last()).toContainText('Now');
   await expect(page.getByRole('button', { name: 'Move Quay' })).toBeFocused();
   // The time line comes back with the room, and opens at today.
   await page.setViewportSize({ width: 1600, height: 800 });

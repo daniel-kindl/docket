@@ -2,11 +2,8 @@
 .calendar {
   flex: 0 1 auto;
   min-height: 0;
-  margin: 0 16px 16px;
+  margin: 8px 44px 32px;
   overflow: auto;
-  border-radius: 14px;
-  background: var(--panel);
-  box-shadow: var(--lift);
 }
 
 .cal-grid {
@@ -23,13 +20,14 @@
   z-index: 2;
   top: 0;
   border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--page);
+  color: var(--mid);
   font-size: 13px;
   font-weight: 600;
 }
 
 .cal-weekdays span {
-  padding: 8px 12px;
+  padding: 8px 6px;
 }
 
 /* What has the focus scrolls out from under the weekdays. */
@@ -42,8 +40,8 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  min-height: 116px;
-  padding: 4px;
+  min-height: 104px;
+  padding: 6px;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -60,13 +58,14 @@
   min-height: 420px;
 }
 
-.cal-day.outside {
-  background: var(--hover);
+.cal-day.outside .cal-number {
+  color: var(--quiet);
+  font-weight: 450;
 }
 
 .cal-day.over {
   background: var(--hover);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -80,16 +79,13 @@
 }
 
 .cal-number {
-  min-width: 26px;
-  padding: 2px 6px;
-  border-radius: 7px;
-  font-weight: 600;
-  text-align: center;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .today .cal-number {
-  background: var(--ink);
-  color: var(--panel);
+  color: var(--alarm);
+  font-weight: 750;
 }
 
 .cal-weekday {
@@ -148,37 +144,29 @@
 }
 
 .cal-entry {
-  display: flex;
   position: relative;
   flex: none;
-  align-items: start;
-  gap: 4px;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border-radius: 8px;
+  background: var(--card);
   font-size: 13px;
+  line-height: 1.35;
   cursor: pointer;
   overflow-wrap: anywhere;
+
+  --card: var(--side);
 }
 
-.cal-entry.due,
 .cal-entry.target {
-  background: color-mix(in srgb, var(--color) 16%, var(--panel));
-  font-weight: 600;
+  color: var(--page);
+
+  --card: var(--ink);
 }
 
 .cal-entry.completed {
-  color: var(--muted);
-}
+  color: var(--mid);
 
-.cal-entry > .glyph {
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0 -2px;
-  color: var(--color);
-}
-
-.cal-entry.completed > .glyph {
-  color: var(--accent);
+  --card: transparent;
 }
 
 .cal-entry.movable {
@@ -187,22 +175,18 @@
   -webkit-touch-callout: none;
 }
 
-.cal-entry:hover {
-  background: color-mix(in srgb, var(--color) 24%, var(--panel));
+.cal-entry:hover .cal-name {
+  text-decoration: underline;
 }
 
 .cal-entry.dragged {
   opacity: 0.4;
 }
 
-.cal-text {
-  flex: 1;
-  min-width: 0;
-}
-
 .cal-name {
   display: -webkit-box;
   overflow: hidden;
+  font-weight: 650;
   text-decoration: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -219,60 +203,31 @@
 .cal-kind {
   display: block;
   font-size: 12px;
-  font-weight: 500;
 }
 
-.cal-move {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: -2px -6px -2px 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-}
-
-.cal-move:hover {
-  background: var(--hover);
-}
-
-.cal-move > .glyph {
-  width: 16px;
-  height: 16px;
-}
-
-/* A mouse drags. Its button takes no room of the title until the card is in use. */
-@media (hover: hover) and (min-width: 801px) {
-  .cal-move {
-    position: absolute;
-    top: 4px;
-    right: 8px;
-    background: var(--raised);
-    box-shadow: var(--lift);
-    opacity: 0;
-  }
-
-  .cal-move:focus-visible,
-  .cal-entry:hover > .cal-move,
-  .cal-entry:focus-within > .cal-move {
-    opacity: 1;
-  }
+.cal-entry > .move {
+  right: 2px;
+  bottom: 2px;
+  min-height: 24px;
+  font-size: 12px;
 }
 
 .cal-problem,
 .cal-empty {
-  padding: 0 16px 8px;
+  padding: 0 44px 8px;
 }
 
 /* The days with something are one below the other, and the page scrolls. */
 @media (max-width: 800px) {
   .calendar {
     flex: none;
-    margin: 0 12px 16px;
+    margin: 0 16px 16px;
     overflow: hidden;
+  }
+
+  .cal-problem,
+  .cal-empty {
+    padding: 0 16px 8px;
   }
 
   .cal-week {
@@ -288,9 +243,9 @@
   .cal-grid .cal-day,
   .cal-grid.week .cal-day {
     min-height: 0;
-    padding: 8px 12px 12px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    padding: 4px 0 12px;
+    border: 0;
+    border-top: 1px solid var(--line);
   }
 
   .cal-date {
@@ -317,30 +272,27 @@
   }
 
   .cal-entry {
-    align-items: center;
-    padding: 0 0 0 12px;
+    padding: 0 14px 10px;
     font-size: 15px;
-  }
-
-  .cal-entry > .glyph {
-    margin-top: 0;
-  }
-
-  .cal-text {
-    position: relative;
-    padding: 0 0 4px;
   }
 
   .cal-name {
     display: block;
     min-height: 44px;
+    margin-bottom: -10px;
     padding: 10px 0;
   }
 
-  .cal-move {
-    width: 44px;
-    height: 44px;
-    margin: 0;
+  .cal-kind {
+    padding-right: 52px;
+    font-size: 13px;
+  }
+
+  .cal-entry > .move {
+    right: 2px;
+    bottom: 0;
+    min-height: 44px;
+    font-size: 13px;
   }
 }
 
