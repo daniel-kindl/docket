@@ -111,7 +111,10 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   await github.round(docket);
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.getByRole('listitem', { name: 'Completed' })).toContainText('Docket');
+  await expect(page.locator('.task-status')).toHaveText('Completed');
+  await expect(
+    page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first(),
+  ).toContainText('Docket');
   await expect(page.getByRole('list', { name: 'Pull requests' })).toContainText('Merged');
 });
 
@@ -180,7 +183,6 @@ test('Table 2: the owner moves a task from Review to Active', async ({
   await agent.use('submit_for_review', { claim_id: claim, revision: 'r1' });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('To').getByRole('option')).toHaveText([
@@ -192,10 +194,7 @@ test('Table 2: the owner moves a task from Review to Active', async ({
   await dialog.getByLabel('To').selectOption('Active');
   await dialog.getByRole('button', { name: 'Move' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('listitem', { name: 'Active' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  );
+  await expect(page.locator('.task-status')).toHaveText('Active');
   // AC-023: the page keeps each review and submission.
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Submission 1');
 });

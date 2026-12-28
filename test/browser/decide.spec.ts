@@ -144,10 +144,7 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.getByRole('button', { name: 'Cancel task' }).click();
   await dialog.getByLabel('Reason').fill('Not this year');
   await dialog.getByRole('button', { name: 'Cancel task' }).click();
-  await expect(page.getByRole('listitem', { name: 'Cancelled' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  );
+  await expect(page.locator('.task-status')).toHaveText('Cancelled');
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Not this year');
 
   await page.goto(`${docket.origin}/tasks/${done}`);
@@ -157,10 +154,7 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await expect(dialog.getByRole('alert')).toBeVisible();
   await dialog.getByLabel('Comment').fill('Once more');
   await dialog.getByRole('button', { name: 'Send back' }).click();
-  await expect(page.getByRole('listitem', { name: 'Ready' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  );
+  await expect(page.locator('.task-status')).toHaveText('Ready');
 });
 
 test('AC-042: two open pages follow a change and a restart', async ({
@@ -246,11 +240,7 @@ test('AC-042: a change during the first load of a page is not lost', async ({
   await owner.post(`/api/tasks/${id}/complete`);
   await page.waitForTimeout(500);
   isChanged.resolve(undefined);
-  await expect(page.getByRole('listitem', { name: 'Completed' })).toHaveAttribute(
-    'aria-current',
-    'step',
-    { timeout: 2_000 },
-  );
+  await expect(page.locator('.task-status')).toHaveText('Completed', { timeout: 2_000 });
 });
 
 test('a new question does not take away what the owner writes', async ({
@@ -307,7 +297,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('region', { name: id })).toBeVisible();
         await check();
         await page.goto(`${docket.origin}/tasks/${id}`);
-        await expect(page.getByRole('list', { name: 'Steps' })).toBeVisible();
+        await expect(page.locator('.task-status')).toBeVisible();
         await check();
       }
       await page.goto(`${docket.origin}/projects/HARB`);

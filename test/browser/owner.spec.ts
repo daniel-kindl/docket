@@ -144,10 +144,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
 
   await docket.restart();
   await page.goto(`${docket.origin}/tasks/HARB-1`);
-  await expect(page.getByRole('listitem', { name: 'Completed' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  );
+  await expect(page.locator('.task-status')).toHaveText('Completed');
 });
 
 test('the queue is oldest first, and an agent at work is shown', async ({
@@ -352,10 +349,7 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   await page.getByRole('button', { name: 'Move to Ready' }).click();
-  await expect(page.getByRole('listitem', { name: 'Ready' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  );
+  await expect(page.locator('.task-status')).toHaveText('Ready');
 
   await page.goto(`${docket.origin}/settings`);
   await page.getByRole('button', { name: 'Actions of Claude' }).click();

@@ -275,7 +275,7 @@ it('AC-067: a comment has the number of the claim that it was made in, or none',
     comments: { untrusted?: { text: string }; text?: string; by: Who }[];
   };
   expect(answer.comments.map(({ by }) => by).toReversed()).toEqual(expected.map(([, by]) => by));
-  const inHistory = activity.filter((entry) => JSON.stringify(entry).includes('omment'));
+  const inHistory = activity.filter(({ text }) => text === 'Commented');
   expect(inHistory.map(({ by }) => by).toReversed()).toEqual(expected.map(([, by]) => by));
   const logged = docket.log
     .split('\n')

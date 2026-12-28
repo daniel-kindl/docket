@@ -91,8 +91,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await change.getByLabel('Status').selectOption({ label: 'Playtest' });
   await change.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const steps = page.getByRole('list', { name: 'Steps' });
-  await expect(steps.locator('[aria-current="step"]')).toContainText('Playtest');
+  await expect(page.locator('.task-status')).toHaveText('Playtest');
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the status');
 
   await page.goto(`${docket.origin}/projects/HARB`);
@@ -111,8 +110,9 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   // With one status, there is nothing to choose.
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
-  await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Status', exact: true })).toHaveCount(0);
 });
 

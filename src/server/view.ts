@@ -65,7 +65,7 @@ export interface History {
   handovers: Pick<Handover, 'by' | 'at'>[];
   questions: StoredQuestion[];
   changes: StoredChange[];
-  comments: Pick<Comment, 'by' | 'at'>[];
+  comments: Pick<Comment, 'number' | 'by' | 'at'>[];
   images: Pick<Image, 'by' | 'at'>[];
   deletions: { kind: 'comment' | 'image'; by: Actor; at: string }[];
 }
@@ -233,7 +233,10 @@ function moveText(move: Move, previous: Move | undefined): string {
 }
 
 /** Only a change has both values. */
-type Entry = Omit<Activity, 'number' | 'change'> & { change?: FieldChange | undefined };
+type Entry = Omit<Activity, 'number' | 'change' | 'comment'> & {
+  change?: FieldChange | undefined;
+  comment?: number;
+};
 
 const CHANGED: Record<FieldChange['field'], string> = {
   category: 'Moved the task',
@@ -361,7 +364,13 @@ export function toActivity(history: History): Activity[] {
     }));
   const added = [
     ...plain('Added an image', history.images),
-    ...plain('Commented', history.comments),
+    ...history.comments.map(({ number, by, at }): Entry => ({
+      by,
+      at,
+      text: 'Commented',
+      details: [],
+      comment: number,
+    })),
   ];
   // A submission can link the pull requests. This comes first, also in the same millisecond.
   const linking = (submission: Submission): StoredChange[] =>
@@ -433,13 +442,14 @@ export function toActivity(history: History): Activity[] {
   ];
   return entries
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .map(({ by, at, text, details, change }, index) => ({
+    .map(({ by, at, text, details, change, comment = null }, index) => ({
       number: index + 1,
       by,
       at,
       text,
       details,
       change: change ?? null,
+      comment,
     }))
     .reverse();
 }

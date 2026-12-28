@@ -1,8 +1,8 @@
 // What happened to a task: who did it, when, and what changed.
 import type { JSX } from 'react';
-import type { Activity, Category, FieldChange, Priority } from '../shared/schemas.ts';
+import type { Category, FieldChange, Priority, Task } from '../shared/schemas.ts';
 import { CATEGORY_NAMES, formatDay, PRIORITY_NAMES } from './format.ts';
-import { ActorLabel, Time } from './parts.tsx';
+import { ActorLabel, DeletePart, Markdown, Time } from './parts.tsx';
 
 function shortValue(field: FieldChange['field'], value: string): string {
   if (value === '') {
@@ -40,22 +40,35 @@ function Change({ change }: { change: FieldChange }): JSX.Element {
   );
 }
 
-export function ActivityList({ entries }: { entries: Activity[] }): JSX.Element {
+export function ActivityList({ task }: { task: Task }): JSX.Element {
   return (
     <ul className="activity" aria-label="Activity">
-      {entries.map(({ number, by, at, text, details, change }) => (
-        <li key={number}>
-          <span className="entry">
-            <ActorLabel actor={by} />
-            <span className="what">{text}</span>
-            <span className="muted">
-              <Time at={at} />
+      {task.activity.map(({ number, by, at, text, details, change, comment }) => {
+        const written = task.comments.find((other) => other.number === comment);
+        return (
+          <li key={number}>
+            <span className="entry">
+              <ActorLabel actor={by} />
+              <span className="what">{text}</span>
+              <span className="muted">
+                <Time at={at} />
+              </span>
             </span>
-          </span>
-          {change !== null && <Change change={change} />}
-          {details.length > 0 && <div className="detail muted">{details.join('\n')}</div>}
-        </li>
-      ))}
+            {written !== undefined && (
+              <div className="line">
+                <Markdown text={written.text} />
+                <DeletePart
+                  path={`/api/comments/${written.number}`}
+                  label="Delete comment"
+                  name={String(written.number)}
+                />
+              </div>
+            )}
+            {change !== null && <Change change={change} />}
+            {details.length > 0 && <div className="detail">{details.join('\n')}</div>}
+          </li>
+        );
+      })}
     </ul>
   );
 }

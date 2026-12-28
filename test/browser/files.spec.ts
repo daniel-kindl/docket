@@ -1,6 +1,6 @@
 // Slice 6: the owner sees images and comments, and adds and deletes them.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
 import { approve, submit } from '../support/steps.ts';
@@ -75,6 +75,14 @@ async function isDrawn(page: Page, name: string): Promise<boolean> {
     .evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0);
 }
 
+/** The entries of the history that have a comment with its text, newest first. */
+function commentsOf(page: Page): Locator {
+  return page
+    .getByRole('list', { name: 'Activity' })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: /^Delete comment/ }) });
+}
+
 test('AC-040 in part: the owner sees the images of a Done task and what agents changed', async ({
   page,
   docket,
@@ -137,9 +145,9 @@ test('both sides comment, and each sees the other', async ({ page, docket, owner
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
   await page.getByLabel('Comment', { exact: true }).fill('Which **unit**?');
-  await page.getByRole('button', { name: 'Comment', exact: true }).click();
-  const comments = page.getByRole('list', { name: 'Comments' });
-  await expect(comments.getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const comments = commentsOf(page);
+  await expect(comments).toHaveCount(1);
   await expect(comments.locator('strong')).toHaveText('unit');
   await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('');
   expect((await agent.use('get_task', { task: id })).data.comments).toMatchObject([
@@ -149,19 +157,18 @@ test('both sides comment, and each sees the other', async ({ page, docket, owner
   // The answer of the agent does not take away what the owner writes.
   await page.getByLabel('Comment', { exact: true }).fill('Half a sentence');
   await agent.use('comment', { task: id, text: 'Metres' });
-  await expect(comments.getByRole('listitem')).toHaveCount(2);
-  await expect(comments.getByRole('listitem').last()).toContainText('Metres');
-  await expect(comments.getByRole('listitem').last()).toContainText('Claude');
+  await expect(comments).toHaveCount(2);
+  await expect(comments.first()).toContainText('Metres');
+  await expect(comments.first()).toContainText('Claude');
   await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Half a sentence');
 
   await comments
-    .getByRole('listitem')
-    .first()
+    .last()
     .getByRole('button', { name: /Delete comment/ })
     .click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete comment' }).click();
-  await expect(comments.getByRole('listitem')).toHaveCount(1);
-  await expect(comments).not.toContainText('Which');
+  await expect(comments).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Activity' })).not.toContainText('Which');
 });
 
 test('AC-057 in part: attack texts and files run nothing and load nothing', async ({
@@ -198,7 +205,7 @@ test('AC-057 in part: attack texts and files run nothing and load nothing', asyn
   });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.getByRole('list', { name: 'Comments' }).getByRole('listitem')).toHaveCount(3);
+  await expect(commentsOf(page)).toHaveCount(3);
   await expect(page.getByRole('img', { name })).toBeVisible();
   await expect.poll(async () => isDrawn(page, name)).toBe(true);
   await expect(page.locator('main iframe, main script, main [onerror]')).toHaveCount(0);
@@ -248,7 +255,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await check();
       }
       await page.goto(`${docket.origin}/tasks/${id}`);
-      await expect(page.getByRole('list', { name: 'Comments' })).toBeVisible();
+      await expect(commentsOf(page)).toHaveCount(2);
       await check();
       await page
         .getByRole('button', { name: /Delete image/ })

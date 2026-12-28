@@ -70,6 +70,20 @@ describe('a comment', () => {
         {},
       ],
     });
+    const { comments, activity } = (await read(id)) as {
+      comments: { number: number }[];
+      activity: { comment: number | null }[];
+    };
+    const [one, two, three, four] = comments.map(({ number }) => number);
+    expect(activity.map((entry) => entry.comment)).toEqual([
+      four,
+      three,
+      null,
+      two,
+      one,
+      null,
+      null,
+    ]);
     expect(docket.log).toMatch(/"claim":2,"action":"comment","id":"HARB-1","result":"ok"/);
     expect(docket.log).toMatch(/"actor":"owner","action":"comment","id":"HARB-1","result":"ok"/);
     expect(docket.log).not.toContain('With a claim');

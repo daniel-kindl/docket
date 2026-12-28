@@ -68,13 +68,13 @@ export function TaskHead({
   task,
   level: Heading,
   headingRef,
-  children,
+  state,
 }: {
   task: Task;
   level: 'h1' | 'h2';
   headingRef?: Ref<HTMLHeadingElement>;
-  /** What comes after the title. */
-  children?: ReactNode;
+  /** Where the task is. The page with it has the priority and the due date as facts. */
+  state?: ReactNode;
 }): JSX.Element {
   const { project, question, priority, due, blocked, stale } = task;
   const { headline, definitions } = splitQuestion(question?.text ?? '');
@@ -89,17 +89,20 @@ export function TaskHead({
         {isAsked ? <Inline text={headline} definitions={definitions} /> : task.title}
       </Heading>
       <div className="meta">
+        {state}
         {question !== null && (
           <span>
             <ActorLabel actor={question.by} /> asks
           </span>
         )}
-        {question === null && priority !== 'normal' && <PriorityMark priority={priority} />}
+        {state === undefined && question === null && priority !== 'normal' && (
+          <PriorityMark priority={priority} />
+        )}
         <span>
           {isAsked && `${task.title}, `}
           <Link href={`/projects/${project.key}`}>{project.name}</Link>, {task.id}
         </span>
-        {due !== null && <span>Due {formatDay(due)}</span>}
+        {state === undefined && due !== null && <span>Due {formatDay(due)}</span>}
         {blocked && <span className="strong">Blocked</span>}
         {stale && <span className="danger">Stale</span>}
         {question !== null && NOTIFICATION_NAMES[question.notification] !== '' && (
@@ -109,7 +112,6 @@ export function TaskHead({
         )}
       </div>
       <TextChange task={task} />
-      {children}
     </div>
   );
 }
@@ -304,7 +306,7 @@ function TextForm({
 }
 
 /** An entry of the menu: a link, a click or a dialog. */
-export type MenuItem = { label: string; isPhoneOnly?: boolean; isLast?: boolean } & (
+export type MenuItem = { label: string; isLast?: boolean } & (
   | { href: string }
   | { onSelect: () => void }
   | { title: string; dialog: (close: () => void) => ReactNode }
@@ -313,10 +315,12 @@ export type MenuItem = { label: string; isPhoneOnly?: boolean; isLast?: boolean 
 /** What the owner needs less often. Escape or a click elsewhere closes it. */
 export function MoreActions({
   items,
+  label = 'More',
   name = 'More actions',
 }: {
   items: MenuItem[];
-  /** What the button is called, when the page has several. */
+  label?: string;
+  /** What the button is called. It starts with the label, or the row says what it belongs to. */
   name?: string;
 }): JSX.Element | null {
   const { areaRef, buttonRef, isOpen, setIsOpen } = usePopup();
@@ -325,10 +329,7 @@ export function MoreActions({
     return null;
   }
   return (
-    <div
-      className={`more-actions ${items.every(({ isPhoneOnly }) => isPhoneOnly === true) ? 'phone-only' : ''}`}
-      ref={areaRef}
-    >
+    <div className="more-actions" ref={areaRef}>
       <button
         ref={buttonRef}
         type="button"
@@ -339,17 +340,13 @@ export function MoreActions({
           setIsOpen(!isOpen);
         }}
       >
-        More
+        {label}
       </button>
       {isOpen && (
         <div className="popup" ref={keepInPage}>
           {items.map((item) =>
             'href' in item ? (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={item.isPhoneOnly === true ? 'button phone-only' : 'button'}
-              >
+              <Link key={item.label} href={item.href} className="button">
                 {item.label}
               </Link>
             ) : (

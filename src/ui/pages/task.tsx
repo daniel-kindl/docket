@@ -1,9 +1,16 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
-import type { Comment, LinkedTask, StatusName, Step, Task } from '../../shared/schemas.ts';
+import type { LinkedTask, Task } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, sendFile } from '../api.ts';
-import { Ending, QuestionPart, TaskActions, TaskHead, type MenuItem } from '../decision.tsx';
+import {
+  Ending,
+  MoreActions,
+  QuestionPart,
+  TaskActions,
+  TaskHead,
+  type MenuItem,
+} from '../decision.tsx';
 import { Checklist, EditTask, hasDraft, type EditStart } from '../edit.tsx';
 import {
   CATEGORY_NAMES,
@@ -13,17 +20,16 @@ import {
   milestoneWhen,
 } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
-import { Icon } from '../icons.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
 import {
-  ActorIcon,
   ActorLabel,
   DeletePart,
+  DialogButton,
   Field,
   Images,
   Links,
   Markdown,
   Pending,
-  PlainText,
   PriorityMark,
   Proof,
   PullRequests,
@@ -32,31 +38,6 @@ import {
 } from '../parts.tsx';
 import { StatusForm } from '../statuses.tsx';
 import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
-
-/** The current step has the name of the status of the task. */
-function Steps({ steps, status }: { steps: Step[]; status: StatusName }): JSX.Element {
-  return (
-    <ol className="steps" aria-label="Steps">
-      {steps.map(({ category, state, by, minutes }) => {
-        const name = state === 'current' ? status.name : CATEGORY_NAMES[category];
-        return (
-          <li
-            key={category}
-            className={state}
-            aria-label={name}
-            aria-current={state === 'current' ? 'step' : undefined}
-          >
-            <span className="line">
-              <span className="strong">{name}</span>
-              {minutes !== null && <span className="muted">{formatMinutes(minutes)}</span>}
-            </span>
-            {by !== null && <ActorLabel actor={by} />}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 function TaskImages({ task }: { task: Task }): JSX.Element | null {
   return task.images.length === 0 ? null : (
@@ -83,60 +64,35 @@ function TaskImages({ task }: { task: Task }): JSX.Element | null {
 /** Comments that are not sent. They are still there after the owner edits the task. */
 const unsent = new Map<string, string>();
 
-function Comments({ task }: { task: Task }): JSX.Element {
+function CommentForm({ task }: { task: string }): JSX.Element {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     // As a default value, the text would come back when the form is empty again.
     if (fieldRef.current !== null) {
-      fieldRef.current.value = unsent.get(task.id) ?? '';
+      fieldRef.current.value = unsent.get(task) ?? '';
     }
-  }, [task.id]);
+  }, [task]);
   return (
-    <section className="stack">
-      {task.comments.length > 0 && <h2>Comments</h2>}
-      {task.comments.length > 0 && (
-        <ul className="comments" aria-label="Comments">
-          {task.comments.map(({ number, by, at, text }: Comment) => (
-            <li key={number}>
-              <div className="line">
-                <span className="entry">
-                  <ActorLabel actor={by} />
-                  <span className="muted">
-                    <Time at={at} />
-                  </span>
-                </span>
-                <DeletePart
-                  path={`/api/comments/${number}`}
-                  label="Delete comment"
-                  name={String(number)}
-                />
-              </div>
-              <Markdown text={text} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <SendForm
-        path={`/api/tasks/${task.id}/comments`}
-        label="Comment"
-        tone="plain"
-        onDone={() => {
-          unsent.delete(task.id);
+    <SendForm
+      path={`/api/tasks/${task}/comments`}
+      label="Send"
+      tone="plain"
+      onDone={() => {
+        unsent.delete(task);
+      }}
+    >
+      <textarea
+        name="text"
+        aria-label="Comment"
+        placeholder="Comment"
+        rows={1}
+        required
+        ref={fieldRef}
+        onChange={({ target }) => {
+          unsent.set(task, target.value);
         }}
-      >
-        <Field label="Comment" name="text">
-          <textarea
-            name="text"
-            rows={2}
-            required
-            ref={fieldRef}
-            onChange={({ target }) => {
-              unsent.set(task.id, target.value);
-            }}
-          />
-        </Field>
-      </SendForm>
-    </section>
+      />
+    </SendForm>
   );
 }
 
@@ -213,11 +169,10 @@ function Linked({ tasks }: { tasks: LinkedTask[] }): JSX.Element {
 
 /** What is known about the task, beside its text. */
 function Facts({ task }: { task: Task }): JSX.Element {
-  const { milestone, holder } = task;
+  const { milestone } = task;
   const reviewer = task.steps.find(({ category }) => category === 'review')?.by ?? null;
   return (
     <dl>
-      <Fact name="Status">{task.status.name}</Fact>
       <Fact name="Priority">
         <PriorityMark priority={task.priority} />
       </Fact>
@@ -239,11 +194,6 @@ function Facts({ task }: { task: Task }): JSX.Element {
       {task.handover !== null && task.handover.revision !== null && (
         <Fact name="Revision">
           <code>{task.handover.revision}</code>
-        </Fact>
-      )}
-      {holder !== null && (
-        <Fact name="Agent">
-          <ActorLabel actor={holder} />
         </Fact>
       )}
       {reviewer !== null && (
@@ -274,9 +224,6 @@ function Facts({ task }: { task: Task }): JSX.Element {
           ))}
         </ul>
       </Fact>
-      <Fact name="Time">
-        <TimeTotals task={task} />
-      </Fact>
       <Fact name="Created by">
         <ActorLabel actor={task.created_by} />{' '}
         <span className="muted">
@@ -294,62 +241,88 @@ const ADD: { label: string; start: EditStart }[] = [
   { label: 'Pull request', start: 'pull_requests' },
 ];
 
-/** What the task does not have yet. All but an image opens the form at its field. */
-function AddMore({
+/** What the task can get. All but an image opens the form at its field. */
+function AddMenu({
   task,
   onEdit,
 }: {
   task: Task;
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null);
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (file: File) => sendFile(`/api/tasks/${task.id}/images`, file),
   });
+  const items = [
+    ...(task.description === '' ? [{ label: 'Description', start: 'description' as const }] : []),
+    ...(task.checklist.length === 0 ? [{ label: 'Checklist', start: 'checklist' as const }] : []),
+    ...ADD,
+  ].map(({ label, start }) => ({
+    label,
+    onSelect: () => {
+      onEdit(start);
+    },
+  }));
   return (
-    <section>
-      <h2>Add</h2>
-      <div className="buttons">
-        {ADD.map(({ label, start }) => (
-          <button
-            key={start}
-            type="button"
-            className="button"
-            onClick={() => {
-              onEdit(start);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        <label className="button file">
-          Image
-          <input
-            type="file"
-            aria-label="Add image"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            disabled={isPending}
-            onChange={({ target }) => {
-              const file = target.files?.[0];
-              if (file !== undefined) {
-                mutate(file);
-              }
-              // The same file can be selected again after an error.
-              target.value = '';
-            }}
-          />
-        </label>
-      </div>
+    <>
+      <MoreActions
+        label="Add"
+        name="Add to the task"
+        items={[
+          ...items,
+          ...(isPending
+            ? []
+            : [
+                {
+                  label: 'Image',
+                  onSelect: () => {
+                    inputRef.current?.click();
+                  },
+                },
+              ]),
+        ]}
+      />
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        aria-label="Add image"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        onChange={({ target }) => {
+          const file = target.files?.[0];
+          if (file !== undefined) {
+            mutate(file);
+          }
+          // The same file can be selected again after an error.
+          target.value = '';
+        }}
+      />
       {error !== null && (
-        <p className="danger" role="alert">
+        <span className="danger" role="alert">
           {error.message}
-        </p>
+        </span>
       )}
-    </section>
+    </>
   );
 }
 
-/** The text of the task, with what the owner can do next below it. */
-function TaskSheet({
+/** The status, and who has the task for how long. */
+function State({ task: { category, status, holder, minutes } }: { task: Task }): JSX.Element {
+  const isFinished = category === 'completed' || category === 'cancelled';
+  return (
+    <span>
+      <span className="strong task-status">{status.name}</span>
+      {holder !== null && (
+        <>
+          , <ActorLabel actor={holder} />
+        </>
+      )}
+      {!isFinished && ` for ${formatMinutes(minutes)}`}
+    </span>
+  );
+}
+
+function Actions({
   task,
   editRef,
   onEdit,
@@ -359,8 +332,6 @@ function TaskSheet({
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
   const timer = useTimer(task);
-  const { question, holder } = task;
-  const note = holder === null ? undefined : task.notes[0];
   const items: MenuItem[] = [
     ...(task.timer_runs
       ? []
@@ -381,15 +352,6 @@ function TaskSheet({
             dialog: (close: () => void) => <StatusForm task={task} close={close} />,
           },
         ]),
-    ...(task.moves.length === 0
-      ? []
-      : [
-          {
-            label: 'Move',
-            title: `Move ${task.id}`,
-            dialog: (close: () => void) => <MoveForm task={task} close={close} />,
-          },
-        ]),
     {
       label: 'Delete',
       isLast: true,
@@ -398,93 +360,89 @@ function TaskSheet({
     },
   ];
   return (
-    <section className="decision" aria-label={task.id}>
-      <div className="content">
-        <Link href="/board" className="back">
-          <Icon name="back" />
-          Board
-        </Link>
-        <TaskHead task={task} level="h1">
-          <Steps steps={task.steps} status={task.status} />
-          {note !== undefined && (
-            <div className="meta note">
-              <ActorIcon actor={note.by} />
-              <PlainText text={note.text} />
-            </div>
-          )}
-        </TaskHead>
-        <Ending task={task} />
-        {question !== null && <QuestionPart task={task.id} question={question} />}
-        {task.handover !== null && (
-          <section className="stack">
-            <h2>Hand-over</h2>
-            <Proof task={task} />
-          </section>
-        )}
-        <TaskImages task={task} />
-        {task.pull_requests.length > 0 && (
-          <section>
-            <h2>Pull requests</h2>
-            <PullRequests pulls={task.pull_requests} />
-          </section>
-        )}
-        {task.description === '' ? (
+    <div className="actions">
+      <TaskActions task={task} items={items}>
+        <button
+          ref={editRef}
+          type="button"
+          className="button"
+          onClick={() => {
+            onEdit('title');
+          }}
+        >
+          Edit
+        </button>
+        {task.timer_runs && (
           <button
-            type="button"
-            className="button quiet"
-            onClick={() => {
-              onEdit('description');
-            }}
-          >
-            <Icon name="add" />
-            Add a description
-          </button>
-        ) : (
-          <section>
-            <h2>Description</h2>
-            <Markdown text={task.description} />
-          </section>
-        )}
-        {task.checklist.length > 0 && <Checklist task={task} />}
-        {task.links.length > 0 && <Links links={task.links} />}
-        <TimeEntries entries={task.time_entries} />
-        <Comments task={task} />
-        <section className="stack">
-          <h2>Activity</h2>
-          <ActivityList entries={task.activity} />
-        </section>
-      </div>
-      <div className="bar">
-        <TaskActions task={task} items={items}>
-          <button
-            ref={editRef}
             type="button"
             className="button"
+            disabled={timer.isPending}
             onClick={() => {
-              onEdit('title');
+              timer.mutate();
             }}
           >
-            Edit
+            Stop timer
           </button>
-          {task.timer_runs && (
-            <button
-              type="button"
-              className="button"
-              disabled={timer.isPending}
-              onClick={() => {
-                timer.mutate();
-              }}
-            >
-              Stop timer
-            </button>
-          )}
-        </TaskActions>
-        {timer.error !== null && (
-          <span className="danger" role="alert">
-            {timer.error.message}
-          </span>
         )}
-      </div>
+        {task.moves.length > 0 && (
+          <DialogButton label="Move" title={`Move ${task.id}`} className="button quiet">
+            {(close) => <MoveForm task={task} close={close} />}
+          </DialogButton>
+        )}
+        <AddMenu task={task} onEdit={onEdit} />
+      </TaskActions>
+      {timer.error !== null && (
+        <span className="danger" role="alert">
+          {timer.error.message}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The text of the task, with what the owner can do next below it. */
+function TaskText({
+  task,
+  editRef,
+  onEdit,
+}: {
+  task: Task;
+  editRef: Ref<HTMLButtonElement>;
+  onEdit: (start: EditStart) => void;
+}): JSX.Element {
+  const { question } = task;
+  return (
+    <section className="stack" aria-label={task.id}>
+      <Ending task={task} />
+      {question !== null && <QuestionPart task={task.id} question={question} />}
+      {task.handover !== null && (
+        <section className="stack">
+          <h2 className="hidden-text">Hand-over</h2>
+          <Proof task={task} />
+        </section>
+      )}
+      {task.description !== '' && (
+        <section className={task.handover === null ? 'lead' : ''}>
+          <h2 className={task.handover === null ? 'hidden-text' : ''}>Description</h2>
+          <Markdown text={task.description} />
+        </section>
+      )}
+      {task.checklist.length > 0 && <Checklist task={task} />}
+      {task.links.length > 0 && <Links links={task.links} />}
+      <TaskImages task={task} />
+      {task.pull_requests.length > 0 && (
+        <section>
+          <h2>Pull requests</h2>
+          <PullRequests pulls={task.pull_requests} />
+        </section>
+      )}
+      <Actions task={task} editRef={editRef} onEdit={onEdit} />
+      <TimeEntries entries={task.time_entries} />
+      <section className="talk">
+        <h2>Activity</h2>
+        <CommentForm task={task.id} />
+        <ActivityList task={task} />
+      </section>
     </section>
   );
 }
@@ -502,24 +460,31 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
     }
     wasEditingRef.current = start !== undefined;
   }, [start]);
+  // After the effect above, so that the end of the form goes to its button.
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <div className="task">
+    <div className="task" onFocus={onFocus}>
       <title>{`${task.id} ${task.title} · Docket`}</title>
-      {start === undefined ? (
-        <TaskSheet task={task} editRef={editRef} onEdit={setStart} />
-      ) : (
-        <EditTask
-          task={task}
-          start={start}
-          onClose={() => {
-            setStart(undefined);
-          }}
-        />
+      {start === undefined && (
+        <TaskHead task={task} level="h1" headingRef={headingRef} state={<State task={task} />} />
       )}
-      <aside className="rail" aria-label="Facts">
-        <Facts task={task} />
-        {start === undefined && <AddMore task={task} onEdit={setStart} />}
-      </aside>
+      <div className="task-parts">
+        {start === undefined ? (
+          <TaskText task={task} editRef={editRef} onEdit={setStart} />
+        ) : (
+          <EditTask
+            task={task}
+            start={start}
+            onClose={() => {
+              setStart(undefined);
+            }}
+          />
+        )}
+        <aside aria-label="Facts">
+          <Facts task={task} />
+          <TimeTotals task={task} />
+        </aside>
+      </div>
     </div>
   );
 }

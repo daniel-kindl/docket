@@ -986,24 +986,37 @@ dialog h2 {
   margin-left: -12px;
 }
 
-.small-facts {
+.small-facts,
+.task aside {
   display: grid;
   gap: 4px;
   margin: 0;
   font-size: 13px;
 }
 
-.small-facts > div {
+.task aside > :is(dl, ul) {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.task aside {
+  gap: 24px;
+}
+
+:is(.small-facts, .task dl) > div,
+[aria-label='Time'] > li {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
   gap: 12px;
 }
 
-.small-facts dt {
+:is(.small-facts, .task aside) dt,
+[aria-label='Time'] > li > span {
   color: var(--quiet);
 }
 
-.small-facts dd {
+:is(.small-facts, .task aside) dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -1522,57 +1535,66 @@ mark {
 /* Task */
 
 .task {
-  display: grid;
-  flex: 1;
-  grid-template: 'sheet rail' minmax(0, 1fr) / minmax(0, 1fr) 292px;
-  min-height: 0;
+  padding: 32px 44px 64px;
 }
 
-.rail {
+.task-parts {
   display: grid;
-  grid-area: rail;
+  grid-template-columns: minmax(0, 640px) minmax(0, 300px);
+  gap: 64px;
+  align-items: start;
+  margin-top: 28px;
+}
+
+.task-parts > section {
   gap: 24px;
   align-content: start;
-  min-width: 0;
-  overflow: auto;
-  padding: 40px 16px 24px 8px;
 }
 
-.rail h2 {
+.task-parts h2 {
   margin-bottom: 8px;
-  color: var(--muted);
-  font-size: 13px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
-.rail dl {
+.task-parts .actions {
+  margin-top: 8px;
+}
+
+.talk {
+  margin-top: 16px;
+}
+
+.talk > form {
   display: grid;
-  gap: 12px;
-  margin: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 8px;
 }
 
-.rail dl > div {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 8px;
+.talk > form > .danger {
+  grid-column: 1 / -1;
 }
 
-.rail dt {
-  color: var(--muted);
+.talk textarea {
+  min-height: var(--control-height);
+  field-sizing: content;
+  max-height: 320px;
 }
 
-.rail dd {
-  min-width: 0;
-  margin: 0;
-  font-weight: 550;
-  overflow-wrap: anywhere;
+.edit-task .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px 0;
+  width: 100%;
+  background: var(--page);
 }
 
-.rail dd .muted {
-  font-weight: 450;
-}
-
-.rail .labels {
-  margin: 0;
+.edit-task :is(button, input, textarea, select) {
+  scroll-margin-bottom: 120px;
 }
 
 .linked {
@@ -1580,46 +1602,8 @@ mark {
   gap: 4px;
 }
 
-.steps {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 4px;
-  margin-top: 16px;
-  font-size: 12px;
-}
-
-.steps li {
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  min-width: 0;
-  padding-top: 8px;
-  background: linear-gradient(var(--line) 0 0) top / 100% 4px no-repeat;
-  overflow-wrap: anywhere;
-}
-
-.steps .passed {
-  background-image: linear-gradient(var(--accent) 0 0);
-}
-
-.steps .current {
-  background-image: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%);
-}
-
-.steps .current .strong {
-  font-weight: 750;
-}
-
-.steps .line {
-  flex-wrap: wrap;
-  justify-content: start;
-  gap: 0 8px;
-}
-
-.steps .open,
-.steps .passed .strong {
-  color: var(--muted);
+.task-status {
+  color: var(--ink);
 }
 
 .meta a {
@@ -1628,15 +1612,6 @@ mark {
 
 .meta a:hover {
   text-decoration: underline;
-}
-
-.rail .actor {
-  vertical-align: middle;
-}
-
-.note {
-  flex-wrap: nowrap;
-  margin-top: 12px;
 }
 
 .conflict {
@@ -1657,18 +1632,15 @@ mark {
   min-width: 0;
 }
 
-.decision [name='title'] {
+.edit-task [name='title'] {
   min-height: 48px;
   font-size: 18px;
   font-weight: 650;
 }
 
-.activity {
-  display: grid;
-  gap: 12px;
-}
-
-.activity li {
+.activity > li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
@@ -1688,17 +1660,12 @@ mark {
   min-width: 160px;
 }
 
-.activity li > div {
-  margin-left: 30px;
-}
-
 /* What a task has */
 
 .labels {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 8px;
 }
 
 .labels li {
@@ -1798,10 +1765,6 @@ mark {
   white-space: pre-wrap;
 }
 
-.activity li > details {
-  margin-left: 28px;
-}
-
 .images {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
@@ -1834,18 +1797,16 @@ mark {
   border-radius: 12px;
 }
 
-.images .line,
-.comments .line {
+.images .line {
   align-items: center;
 }
 
-.comments {
-  display: grid;
-  gap: 16px;
+.activity .line {
+  align-items: start;
 }
 
-.comments .prose {
-  margin-left: 28px;
+.activity .prose {
+  min-width: 0;
 }
 
 /* The label is the button. The field itself keeps the focus and the keyboard. */
@@ -2160,13 +2121,13 @@ th {
     grid-template-columns: 220px minmax(0, 1fr);
   }
 
-  .task {
-    grid-template-columns: minmax(0, 1fr) 240px;
+  .task-parts {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 32px;
   }
 
-  .rail dl > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+  .task aside :is(dl > div, li) {
+    grid-template-columns: 84px minmax(0, 1fr);
   }
 }
 
@@ -2238,6 +2199,7 @@ th {
   }
 
   .inbox,
+  .task,
   .more-page {
     padding: 16px 16px 32px;
   }
@@ -2451,8 +2413,7 @@ th {
     padding: 40px 24px;
   }
 
-  .split.opened > .decision,
-  .task > .decision {
+  .split.opened > .decision {
     display: flex;
     flex: 1;
     margin: 0;
@@ -2496,21 +2457,14 @@ th {
     margin: -12px 0;
   }
 
-  .steps .actor .cut {
-    display: none;
-  }
-
-  .task {
-    display: block;
+  .task-parts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin-top: 24px;
   }
 
   .activity .entry > .muted {
     flex-basis: 100%;
-    margin-left: 30px;
-  }
-
-  .rail {
-    padding: 24px 16px;
   }
 
   .row {
