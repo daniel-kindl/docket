@@ -123,17 +123,6 @@
   position: relative;
 }
 
-.road-line > p {
-  position: sticky;
-  left: var(--names);
-  grid-area: 1 / 1;
-  align-self: center;
-  width: max-content;
-  margin-left: 8px;
-  padding: 4px 8px;
-  background: var(--page);
-}
-
 .dated {
   display: grid;
   grid-area: 1 / 1;

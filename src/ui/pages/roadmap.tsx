@@ -621,7 +621,7 @@ export function RoadmapView({
                     <section key={key} className="road" aria-label={name}>
                       <ProjectName project={project} />
                       <div className="road-line">
-                        {milestones.length === 0 && <p className="muted">No milestones</p>}
+                        {milestones.length === 0 && <p className="hidden-text">No milestones</p>}
                         <Target project={key} className="dated" label="Time line">
                           {dated.map((milestone, index) =>
                             card(key, milestone, {
