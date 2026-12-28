@@ -275,14 +275,15 @@ nav {
 }
 
 .brand {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  display: block;
+  flex: none;
+  width: 80px;
+  height: 18px;
+  fill: currentColor;
 }
 
 nav > .brand {
-  padding: 0 12px 24px;
+  margin: 0 12px 24px;
 }
 
 nav > a {
@@ -819,6 +820,11 @@ select:has(> option[value='low']:checked) {
 .entry-open .stack {
   align-content: start;
   gap: 24px;
+}
+
+/* The first step of an empty Inbox. */
+.entry-open > .title + .actions {
+  margin-top: 20px;
 }
 
 /* A long question is still the headline, but it must stay easy to read. */
@@ -1726,7 +1732,11 @@ th {
 
 .login h1 {
   margin-bottom: 8px;
-  font-size: 34px;
+}
+
+.login .brand {
+  width: 142px;
+  height: 32px;
 }
 
 .login :is(.button, input) {

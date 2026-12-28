@@ -12,7 +12,7 @@ import { followChanges, useLostAt } from './api.ts';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
-import { Dialog, DialogButton, useShortcut } from './parts.tsx';
+import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
@@ -225,7 +225,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
     <div className="shell">
       <Lost />
       <nav aria-label="Main">
-        {!isPhone && <div className="brand">docket</div>}
+        {!isPhone && <Brand />}
         <Entries inbox={inbox} isPhone={isPhone} />
         {!isPhone && <Waiting inbox={inbox} hasCurrent />}
         <div role="status">
@@ -286,7 +286,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       <main {...place}>
         {isPhone && (
           <div className="phone-head">
-            <div className="brand">docket</div>
+            <Brand />
             <DialogButton label="Add" title="Add">
               {(close) => (
                 <div className="choices">

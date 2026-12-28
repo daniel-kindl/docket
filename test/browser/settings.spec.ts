@@ -159,6 +159,8 @@ for (const [name, answer] of [
 ] as const) {
   test(`the error of a proxy with ${name} is no answer of Docket`, async ({ page }) => {
     await login(page);
+    // Without its first answer, the page shows the same words a second time, in its content.
+    await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
     const banner = page.getByText(/^Docket does not answer\./);
     await page.route('**/api/home', async (route) => route.fulfill({ status: 502, ...answer }));
     await owner.project('Harbor', 'HARB');

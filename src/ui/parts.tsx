@@ -27,6 +27,15 @@ import {
   IDEA_STATE_NAMES,
 } from './format.ts';
 
+const WORDMARK = new URL('./wordmark.svg', import.meta.url).href;
+
+/** The logo as the whole name, in the color of the text around it. */
+export const Brand = (): JSX.Element => (
+  <svg className="brand" role="img" aria-label="Docket">
+    <use href={`${WORDMARK}#docket`} />
+  </svg>
+);
+
 // Actors: round for the owner, a square with the logo for an agent, a gear for Docket.
 
 /** The product of an agent, by the name that the owner gave its key. The styles have the logos. */

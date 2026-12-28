@@ -1,6 +1,9 @@
-<img src="src/ui/icon.svg" alt="" width="72" height="72">
-
-# Docket
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+    <img src="docs/brand/wordmark.svg" alt="Docket" width="248">
+  </picture>
+</h1>
 
 [![check](https://img.shields.io/github/actions/workflow/status/daniel-kindl/docket/check.yml?branch=main&label=check)](https://github.com/daniel-kindl/docket/actions/workflows/check.yml)
 [![release](https://img.shields.io/github/v/release/daniel-kindl/docket?label=release)](https://github.com/daniel-kindl/docket/releases)
@@ -14,7 +17,7 @@ You write a task. An agent takes it, does the work, gets it reviewed by another 
 
 - **Inbox.** One page with what waits for you: finished work and questions.
 - **Agents.** Claude Code, Codex, Antigravity and each other agent with MCP work at the same time. [27 tools](#tools) cover the work, and three [skills](#install-the-skills) say when to use them.
-- **Board, list and saved views**, for one project or for all, with filters, sorting and groups.
+- **Board, list and saved views**, for one project or for all, with filters, sorting, groups and changes to several tasks at once.
 - **Plan.** A roadmap of milestones, and a calendar with due dates, finished work and tracked time.
 - **Dump.** Ideas as text, links and files, from which you or an agent makes tasks.
 - **Pull requests.** Docket shows their state and completes a task when they are merged.
