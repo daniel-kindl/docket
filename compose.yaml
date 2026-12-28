@@ -1,4 +1,4 @@
-# Docket on a home server. README.md has the steps.
+# Docket on a home server. docs/install.md has the steps.
 services:
   docket:
     image: ghcr.io/daniel-kindl/docket:0.1.0
