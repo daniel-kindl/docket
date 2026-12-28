@@ -137,16 +137,23 @@ test('"Show more" of the last group leads to its first new result', async ({
   docket,
   owner,
 }) => {
-  for (let count = 1; count <= 51; count++) {
-    await owner.task('HARB', `needle ${count}`);
+  for (let count = 1; count <= 101; count++) {
     await owner.post('/api/ideas', { content: `needle ${count}` });
+  }
+  for (let count = 1; count <= 60; count++) {
+    await owner.task('HARB', `needle ${count}`);
   }
   await open(page, docket, '/search?q=needle');
   const ideas = group(page, 'Ideas');
   await expect(ideas.getByRole('listitem')).toHaveCount(50);
-  await ideas.getByRole('button', { name: 'Show more' }).press('Enter');
-  await expect(ideas.getByRole('listitem')).toHaveCount(51);
-  await expect(ideas.getByRole('listitem').nth(50).getByRole('link')).toBeFocused();
+  const more = ideas.getByRole('button', { name: 'Show more' });
+  await more.press('Enter');
+  await expect(ideas.getByRole('listitem')).toHaveCount(100);
+  // The button is still there and has the focus.
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(ideas.getByRole('listitem')).toHaveCount(101);
+  await expect(ideas.getByRole('listitem').nth(100).getByRole('link')).toBeFocused();
 });
 
 test('R-044: the key / opens the search, and on its page it goes to the field', async ({
