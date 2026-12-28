@@ -513,6 +513,25 @@ test('a task that the owner moves to Active has its time, also without an agent'
   await expect(card(page, 'Active', 'Paint the pier')).toContainText('42 min');
 });
 
+test('on a phone, the lines of a card are below each other', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Show tide times');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, docket);
+  const lines = card(page, 'Needs you', 'Show tide times').locator('.card-title, .meta');
+  await expect(lines).toHaveText(['Show tide times', 'Harbor', /Claude/]);
+  const [title, facts, agentLine] = await Promise.all(
+    [0, 1, 2].map(async (index) => lines.nth(index).boundingBox()),
+  );
+  // The title goes over the space around it, but not over the text of the facts.
+  expect(facts?.y).toBeGreaterThan((title?.y ?? 0) + (title?.height ?? 0) - 13);
+  expect(agentLine?.y).toBeGreaterThanOrEqual((facts?.y ?? 0) + (facts?.height ?? 0));
+});
+
 test('the column Needs you has the questions and the Done tasks', async ({
   page,
   docket,
