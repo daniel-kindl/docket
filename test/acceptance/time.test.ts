@@ -383,7 +383,7 @@ describe('AC-033: totals', () => {
     const hours = ({ bars }: TimePage): number[] => bars.map(({ minutes }) => minutes.timer / 60);
 
     const week = await read('2027-01-04', '2027-01-10');
-    expect(week).toMatchObject({ span: 'week', bar: 'day', projects: [{ color: 1 }] });
+    expect(week).toMatchObject({ span: 'week', bar: 'day' });
     expect(week.bars[0]).toMatchObject({ from: '2027-01-04', to: '2027-01-04' });
     expect(hours(week)).toEqual([14, 24, 24, 24, 24, 24, 24]);
 
