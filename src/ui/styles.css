@@ -967,7 +967,7 @@ select:has(> option[value='low']:checked) {
   font-weight: 700;
 }
 
-.part li {
+.part li:where(:not(.prose *)) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -976,52 +976,52 @@ select:has(> option[value='low']:checked) {
   overflow-wrap: anywhere;
 }
 
-.part li > div {
+.part li:where(:not(.prose *)) > div:where(:not(.prose)) {
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
   min-width: 0;
 }
 
-.part li > div:first-child {
+.part li:where(:not(.prose *)) > div:first-child {
   margin-right: auto;
 }
 
-.part li > span {
+.part li:where(:not(.prose *)) > span {
   max-width: 50%;
   color: var(--mid);
 }
 
-.part li:has(> .danger:not([role='status'])) {
+.part li:where(:not(.prose *)):has(> .danger:not([role='status'])) {
   flex-wrap: wrap;
 }
 
-.part li > .danger:not([role='status']) {
+.part li:where(:not(.prose *)) > .danger:not([role='status']) {
   flex-basis: 100%;
   max-width: none;
   color: var(--alarm);
 }
 
-.part li a {
+.part li:where(:not(.prose *)) a:where(:not(.prose *)) {
   text-decoration: none;
 }
 
-.part li a:hover,
-.part li a[aria-current] {
+.part li:where(:not(.prose *)) a:where(:not(.prose *)):hover,
+.part li:where(:not(.prose *)) a:where(:not(.prose *))[aria-current] {
   text-decoration: underline;
 }
 
-.part li .actor {
+.part li:where(:not(.prose *)) .actor {
   color: var(--mid);
   font-weight: 450;
 }
 
-.part li .strong > .actor {
+.part li:where(:not(.prose *)) .strong > .actor {
   color: var(--ink);
   font-weight: 600;
 }
 
-.part li .excerpt {
+.part li:where(:not(.prose *)) .excerpt {
   font-size: 14px;
 }
 
@@ -1879,11 +1879,11 @@ li:hover > .move {
     margin: auto;
   }
 
-  .part li {
+  .part li:where(:not(.prose *)) {
     min-height: 44px;
   }
 
-  .part li a,
+  .part li:where(:not(.prose *)) a:where(:not(.prose *)),
   .running {
     display: inline-flex;
     align-items: center;

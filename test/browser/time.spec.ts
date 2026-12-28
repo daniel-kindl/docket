@@ -123,7 +123,7 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   );
   await expect(bars.first()).toContainText('3 h 30');
   await expect(bars.nth(1)).toContainText('5 Jan 2027: No time');
-  for (const name of ['Harbor', /^A long title/]) {
+  for (const name of ['Harbor', new RegExp(id)]) {
     const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
     await expect(row.getByRole('cell')).toHaveText(cells);
   }
@@ -225,6 +225,16 @@ test('a project shows its tasks when it is alone, or when the owner opens it', a
   await harbor.click();
   await expect(page.getByRole('link', { name: 'Show tide times' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Forge the ring' })).toHaveCount(0);
+  // The choice counts for one period.
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await expect(harbor).toHaveAttribute('aria-expanded', 'false');
+  await harbor.click();
+  await expect(page.getByRole('link', { name: 'Open project' })).toHaveAttribute(
+    'href',
+    '/projects/HARB',
+  );
   await harbor.click();
   await expect(page.getByRole('link', { name: 'Show tide times' })).toHaveCount(0);
 });

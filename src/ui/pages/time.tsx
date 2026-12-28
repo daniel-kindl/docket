@@ -177,6 +177,11 @@ function ProjectTime({
           >
             {project.name}
           </button>
+          {isOpen && (
+            <Link href={`/projects/${project.key}`} className="time-link muted">
+              Open project
+            </Link>
+          )}
         </th>
         <Cells minutes={project.minutes} />
       </tr>
@@ -184,7 +189,9 @@ function ProjectTime({
         project.tasks.map((task) => (
           <tr key={task.id} className="time-task">
             <th scope="row">
-              <Link href={`/tasks/${task.id}`}>{task.title}</Link>
+              <Link href={`/tasks/${task.id}`}>
+                <span className="muted">{task.id}</span> {task.title}
+              </Link>
             </th>
             <Cells minutes={task.minutes} />
           </tr>
@@ -193,7 +200,7 @@ function ProjectTime({
   );
 }
 
-function Table({ projects }: Pick<Report, 'projects'>): JSX.Element {
+function Table({ from, to, projects }: Pick<Report, 'from' | 'to' | 'projects'>): JSX.Element {
   return (
     <table className="times">
       <thead>
@@ -209,7 +216,12 @@ function Table({ projects }: Pick<Report, 'projects'>): JSX.Element {
         </tr>
       </thead>
       {projects.map((project) => (
-        <ProjectTime key={project.key} project={project} isAlone={projects.length === 1} />
+        // What the owner opens or closes counts for one period.
+        <ProjectTime
+          key={`${project.key} ${from} ${to}`}
+          project={project}
+          isAlone={projects.length === 1}
+        />
       ))}
     </table>
   );
@@ -247,7 +259,7 @@ export function TimePage(): JSX.Element {
             ))}
           </dl>
           <Chart bar={data.bar} bars={data.bars} />
-          <Table projects={data.projects} />
+          <Table from={data.from} to={data.to} projects={data.projects} />
         </div>
       )}
     </>

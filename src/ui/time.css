@@ -177,6 +177,11 @@
   overflow-wrap: anywhere;
 }
 
+.time-link {
+  margin-left: 12px;
+  font-weight: 450;
+}
+
 /* With more bars, there is no room for the values and for each name. */
 @media (max-width: 1100px) {
   .chart:not(.few) .value,
@@ -224,6 +229,7 @@
   .times tbody a,
   .time-project {
     display: inline-flex;
+    gap: 6px;
     align-items: center;
     min-width: 44px;
     min-height: 44px;
