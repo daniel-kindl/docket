@@ -141,10 +141,14 @@
 
 /* The name of a group, above its tasks */
 
-.tasks tbody tr.group,
-.tasks tbody tr.group:hover {
-  background: none;
+.tasks tbody tr.group {
   cursor: default;
+}
+
+@media (hover: hover) {
+  .tasks tbody tr.group:hover {
+    background: none;
+  }
 }
 
 .tasks .group > th {
