@@ -17,7 +17,7 @@ docker compose up -d
 
 Log in with the password of the time of the copy, and look for a task that you know. Then delete `data-old`.
 
-To test a copy without a change to the running Docket, start a second one with it, and open <http://localhost:8421>:
+To test a copy without a change to the running Docket, start a second one with it, and open <http://localhost:8421>. `<version>` is the version that you use, such as `0.1.0`:
 
 ```sh
 cp -a backup/docket-<time> test-data
