@@ -186,3 +186,24 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | The server stops                                         | The page stays, with the time of its state. It recovers by itself              |
 
 - Not run: the light theme, dragging with a finger, and the installed app after the redesign.
+
+## 2026-12-28: the quiet design on the phone
+
+- Docket: commit `2f802a2` of #64, a local server with invented data, with a login.
+- Phone: Galaxy A14, Android 15, Chrome 159, dark theme. An agent did this run.
+
+| Step                                                                             | Result                                                                     |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Log in                                                                           | Works                                                                      |
+| Answer the question of an agent, with the keyboard open                          | Works. The next entry shows                                                |
+| Read a hand-over with its picture and complete the task                          | Works. The next entry shows                                                |
+| Add an idea, with the keyboard open                                              | Works. It is the first entry of the Dump                                   |
+| Search while typing                                                              | Works                                                                      |
+| Open Board, Plan, Calendar, Time, More, Projects, a project, Settings and a task | Works                                                                      |
+| Drag a card to another status with a finger                                      | Works                                                                      |
+| Complete a task with "Move"                                                      | Works                                                                      |
+| Board and Inbox in the light theme                                               | Works                                                                      |
+| The server hangs while Time opens                                                | "Docket does not answer." shows. Time shows when the server goes on        |
+| Scroll down and open another page                                                | Failed: the other page kept the position. Fixed, and right in a second run |
+
+- Not run: the installed app and a share, which the quiet design does not change.

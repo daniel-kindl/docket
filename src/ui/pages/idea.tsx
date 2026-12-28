@@ -26,6 +26,7 @@ import {
   Time,
 } from '../parts.tsx';
 import { QuickTaskForm } from '../quick.tsx';
+import { focusInPlace } from '../place.ts';
 
 const toRows = (idea: CurrentIdea): LinkRow[] =>
   idea.links.map((link, index) => ({ ...link, row: `link-${index}` }));
@@ -530,7 +531,7 @@ export function OpenIdea({
   const isThere = idea !== undefined;
   useEffect(() => {
     if (takesFocus && isThere && document.activeElement === document.body) {
-      headingRef.current?.focus();
+      focusInPlace(headingRef.current);
     }
   }, [takesFocus, isThere, headingRef]);
   const isGone = idea === undefined || (error instanceof ApiError && error.status === 404);

@@ -13,6 +13,7 @@ import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
 import { Dialog, DialogButton, useShortcut } from './parts.tsx';
+import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
@@ -185,6 +186,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path, navigate] = useLocation();
   const inbox = useInbox();
   const isPhone = useIsPhone();
+  const place = usePlace(path);
   useEffect(followChanges, []);
   useSearchKey();
   const [isWriting, setIsWriting] = useState(false);
@@ -281,7 +283,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           />
         )}
       </Dialog>
-      <main>
+      <main {...place}>
         {isPhone && (
           <div className="phone-head">
             <div className="brand">docket</div>

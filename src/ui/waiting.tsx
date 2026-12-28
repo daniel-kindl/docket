@@ -98,7 +98,9 @@ export function Waiting({
       )}
       {timer !== null && (
         <Link href={`/tasks/${timer.task}`} className="running">
-          Timer {timer.task} {formatMinutes(timer.minutes)}
+          <span>
+            Timer <span className="unbroken">{timer.task}</span> {formatMinutes(timer.minutes)}
+          </span>
         </Link>
       )}
     </>

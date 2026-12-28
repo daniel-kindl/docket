@@ -100,7 +100,8 @@ export function TaskHead({
         )}
         <span>
           {isAsked && `${task.title}, `}
-          <Link href={`/projects/${project.key}`}>{project.name}</Link>, {task.id}
+          <Link href={`/projects/${project.key}`}>{project.name}</Link>,{' '}
+          <span className="unbroken">{task.id}</span>
         </span>
         {state === undefined && due !== null && <span>Due {formatDay(due)}</span>}
         {blocked && <span className="strong">Blocked</span>}

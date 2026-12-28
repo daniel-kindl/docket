@@ -178,7 +178,10 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('first');
   await page.goto(`${docket.origin}/board`);
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name: 'New task' })
+    .click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).focus();
   await page.keyboard.press('/');
   await expect(page.getByRole('dialog')).toBeVisible();
