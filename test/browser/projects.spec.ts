@@ -411,6 +411,30 @@ test('the settings keep what the owner writes while an agent changes the project
   await expect(form.getByLabel('Description')).toHaveValue('');
 });
 
+test('the phone has the whole form of a new task on the page of a project', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const button = page.getByRole('main').getByRole('button', { name: 'New task' });
+  expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await dialog.getByLabel('Title').fill('Show tide times');
+  await dialog.getByLabel('Description').fill('For the harbor');
+  await dialog.getByLabel('Priority').selectOption({ label: 'High' });
+  await dialog.getByLabel('Due').fill('2027-01-08');
+  await dialog.getByLabel('Milestone').selectOption({ label: 'Pier' });
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(page.locator('main [data-task="HARB-1"]')).toBeVisible();
+  expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
+    description: 'For the harbor',
+    priority: 'high',
+    due: '2027-01-08',
+    milestone: { name: 'Pier' },
+  });
+});
+
 test('a refused change of the settings says why and keeps the text', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await page.goto(`${docket.origin}/projects/HARB/settings`);

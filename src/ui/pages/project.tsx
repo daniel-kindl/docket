@@ -71,6 +71,8 @@ function Tasks({ project }: { project: ProjectData }): JSX.Element {
   });
   return (
     <>
+      {/* In the head of the phone, the name of the project needs the room. */}
+      <NewTask project={project.key} className="button phone-only add-task" />
       {data === undefined ? (
         <Pending error={error} />
       ) : data.total === 0 ? (
