@@ -110,6 +110,12 @@
   text-align: center;
 }
 
+/* The first name can be wider than its small bar and the room beside it. */
+.chart:not(.few) > li:first-child > .name {
+  margin-left: -15px;
+  text-align: left;
+}
+
 .times {
   margin-top: 40px;
 }
@@ -193,6 +199,10 @@
   /* So wide that the longest one, such as 13 Sept, does not touch the next. */
   .chart .name {
     font-size: 11px;
+  }
+
+  .chart:not(.few) > li:first-child > .name {
+    margin-left: -11px;
   }
 
   .times th,
