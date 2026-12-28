@@ -1235,6 +1235,11 @@ dialog h2 {
   min-width: 0;
 }
 
+.project-menu,
+.project-menu > .button {
+  max-width: 100%;
+}
+
 .popup {
   display: grid;
   position: absolute;
