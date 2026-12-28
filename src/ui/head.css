@@ -88,8 +88,12 @@
     display: none;
   }
 
+  .quiet.top > .period-links,
   .quiet.top > .segments {
     order: 0;
+  }
+
+  .quiet.top > .segments {
     flex: 0 1 auto;
   }
 }
