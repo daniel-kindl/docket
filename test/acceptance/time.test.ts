@@ -423,6 +423,18 @@ describe('AC-033: totals', () => {
     }
   });
 
+  it('come with bars that lose no minute at midnight', async () => {
+    const id = await owner.task('HARB', 'Late');
+    // Half a minute before midnight in Prague, for one minute.
+    docket.advance(13 * 60 + 59.5);
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(1);
+    await owner.post(`/api/tasks/${id}/stop-timer`);
+    const { bars, minutes } = (await page()) as TimePage;
+    expect(minutes.timer).toBe(1);
+    expect(bars.map((bar) => bar.minutes.timer)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+  });
+
   it('lead to the week and the month around today, or around the first day', async () => {
     docket.advance(9 * 24 * 60);
     owner = await docket.login();

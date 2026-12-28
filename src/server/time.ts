@@ -34,6 +34,7 @@ interface StoredEntry {
 }
 
 type Durations = Record<TimeKind, number>;
+const KINDS = ['working', 'review', 'timer', 'waiting'] as const;
 
 function nothing(): Durations {
   return { working: 0, review: 0, timer: 0, waiting: 0 };
@@ -435,8 +436,24 @@ export class TimeLog {
         ? this.days.monthOf(from, 1)
         : { from: this.days.add(to, 1), to: this.days.add(to, length) },
       bar,
-      bars: parts.map((part, index) => ({ ...part, minutes: toMinutes(sums[index] ?? nothing()) })),
+      bars: this.toBars(parts, sums),
     };
+  }
+
+  /** The seconds that a bar leaves count in the next one, so the bars together have the total. */
+  private toBars(parts: Period[], sums: Durations[]): TimePage['bars'] {
+    const before = nothing();
+    return parts.map((part, index) => {
+      const passed = toMinutes(before);
+      for (const kind of KINDS) {
+        before[kind] += sums[index]?.[kind] ?? 0;
+      }
+      const minutes = toMinutes(before);
+      for (const kind of KINDS) {
+        minutes[kind] -= passed[kind];
+      }
+      return { ...part, minutes };
+    });
   }
 
   /** The time in each of these periods, which follow each other, over the projects. */

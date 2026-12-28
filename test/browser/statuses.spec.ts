@@ -123,6 +123,9 @@ test('AC-003: a status without a task needs no target', async ({ page }) => {
   await expect(remove.getByLabel('Move tasks to')).toHaveCount(0);
   await remove.getByRole('button', { name: 'Back' }).click();
   await expect(remove.getByLabel('Name')).toHaveValue('Playtest');
+  // The focus stays in the dialog when its step changes.
+  await page.keyboard.press('Tab');
+  await expect(remove.getByLabel('Name')).toBeFocused();
   await remove.getByRole('button', { name: 'Remove', exact: true }).click();
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(review(page)).toHaveCount(1);
@@ -143,12 +146,16 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     expect(overflow, name).toEqual([0, 0]);
     expect((await new AxeBuilder({ page }).analyze()).violations, name).toEqual([]);
   };
-  const open = async (name: string): Promise<void> => {
+  const open = async (name: string, step?: string): Promise<void> => {
     const button = page.getByRole('button', { name, exact: true });
     expect((await button.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
     await button.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    if (step !== undefined) {
+      await dialog.getByRole('button', { name: step, exact: true }).click();
+      await expect(dialog.getByRole('button', { name: `${step} status` })).toBeVisible();
+    }
     await fits(name);
     for (const control of await dialog
       .locator('button, input, select')
@@ -167,6 +174,7 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     for (const name of ['New status in Ready', `Edit status ${long}`]) {
       await open(name);
     }
+    await open(`Edit status ${long}`, 'Remove');
     await page.goto(`${docket.origin}/tasks/${id}`);
     await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
     await fits('task');

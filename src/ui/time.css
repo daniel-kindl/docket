@@ -176,4 +176,16 @@
   .times .part > th:first-child {
     padding-left: 4px;
   }
+
+  .times tbody > tr > :is(th, td) {
+    padding-block: 0;
+    vertical-align: middle;
+  }
+
+  .times tbody a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

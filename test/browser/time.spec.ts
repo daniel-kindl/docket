@@ -213,6 +213,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(bars.filter({ hasText: text })).toHaveCount(1);
         await checkPage(page);
       }
+      if (width === 360) {
+        for (const link of await page.locator('.times').getByRole('link').all()) {
+          expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        }
+      }
     });
   }
 }

@@ -258,6 +258,15 @@
   max-width: 100%;
 }
 
+.status-steps {
+  display: grid;
+  gap: 16px;
+}
+
+.status-steps:focus {
+  outline: none;
+}
+
 .status-name {
   display: flex;
   flex-wrap: wrap;

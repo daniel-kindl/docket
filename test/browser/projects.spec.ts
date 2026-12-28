@@ -281,14 +281,17 @@ test('a card shows what waits, who works and the next milestone', async ({ page 
   await done('HARB', 'Show tide times');
   const next = await owner.task('HARB', 'Draw the map');
   await claude.use('start_task', { task: next });
+  const reviewer = await Agent.connect(docket, (await owner.key('Claude Reviewer')).key);
+  await reviewer.use('start_task', { task: await owner.task('HARB', 'List the boats') });
   await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
   await owner.send('PATCH', `/api/tasks/${next}`, { changes: { milestone: 1 } });
   await page.goto(`${docket.origin}/projects`);
   const cards = page.getByRole('list', { name: 'General' });
   const harbor = cards.getByRole('listitem').filter({ hasText: 'Harbor' });
   await expect(harbor).toContainText('1 needs you');
-  await expect(harbor).toContainText('2 open');
-  await expect(harbor.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+  await expect(harbor).toContainText('3 open');
+  // Two keys of the same product have the same sign.
+  await expect(harbor.locator('.actor')).toHaveText(['Claude', 'Claude Reviewer']);
   await expect(harbor).toContainText('Pier0 of 1');
   const anchor = cards.getByRole('listitem').filter({ hasText: 'Anchor' });
   await expect(anchor).toContainText('0 open');
@@ -343,6 +346,33 @@ test('the settings keep what the owner writes while an agent changes the project
   await expect(form.getByRole('status')).toHaveText('');
   const stored = (await owner.get('/api/projects/HARB')).json() as { description: string };
   expect(stored.description).toBe('Tides first');
+
+  // Without the change, the field follows the agent again, and a save of another one leaves it.
+  await page.unroute('**/api/projects/HARB');
+  await form.getByLabel('Description').fill('Tides first');
+  await claude.use('save_project', { project: 'HARB', description: 'Of the agent again' });
+  await expect(form.getByLabel('Description')).toHaveValue('Of the agent again');
+  await form.getByLabel('Name').fill('Harbor');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toHaveText('Saved');
+  await expect(form.getByLabel('Description')).toHaveValue('Of the agent again');
+
+  // The old text, written during a save, is a change of what the server gets.
+  const second = Promise.withResolvers<undefined>();
+  await page.route('**/api/projects/HARB', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await second.promise;
+    }
+    await route.continue();
+  });
+  await form.getByLabel('Name').fill('Quay');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByLabel('Name').fill('Harbor');
+  second.resolve(undefined);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quay');
+  await expect(form.getByLabel('Name')).toHaveValue('Harbor');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbor');
 
   // A jump in the history goes from the settings of one project to those of another.
   await page.evaluate(() => {
