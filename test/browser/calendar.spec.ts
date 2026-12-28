@@ -896,3 +896,18 @@ test('a year with five digits is refused in the dialog of the calendar', async (
   await expect(day(page, '6 Jan 2027').getByRole('listitem')).toHaveCount(1);
   expect(sent).toEqual([]);
 });
+
+test('"Move" does not cover a long name on a phone', async ({ page, docket, owner }) => {
+  const name = 'Show the tide times of all of the harbors on the islands for a whole week';
+  await due(owner, name, '2027-01-06');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, docket);
+  const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
+  const right = await page.locator('.cal-name').evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.max(...[...range.getClientRects()].map((line) => line.right));
+  });
+  expect(move).not.toBeNull();
+  expect(right).toBeLessThanOrEqual(move?.x ?? 0);
+});

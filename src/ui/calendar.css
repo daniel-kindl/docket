@@ -283,6 +283,10 @@
     padding: 10px 0;
   }
 
+  .cal-entry:has(> .move) .cal-name {
+    padding-right: 52px;
+  }
+
   .cal-kind {
     padding-right: 52px;
     font-size: 13px;
@@ -301,5 +305,9 @@
 @media (pointer: coarse) {
   .movable .cal-name {
     pointer-events: none;
+  }
+
+  .cal-entry:has(> .move) .cal-kind {
+    padding-right: 52px;
   }
 }
