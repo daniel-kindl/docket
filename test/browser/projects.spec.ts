@@ -435,6 +435,51 @@ test('the phone has the whole form of a new task on the page of a project', asyn
   });
 });
 
+test('a saved change shows also when the page cannot load again', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
+  const form = page.getByRole('form', { name: 'Project' });
+  const complete = page.getByRole('switch', { name: 'Agents complete tasks' });
+  await expect(form.getByLabel('Name')).toHaveValue('Harbor');
+  await page.route('**/api/projects/HARB', async (route) => {
+    await (route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, json: { error: { message: 'Broken' } } })
+      : route.continue());
+  });
+  await form.getByLabel('Name').fill('  Harbour ');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toHaveText('Saved');
+  // As the server has it, without the spaces.
+  await expect(form.getByLabel('Name')).toHaveValue('Harbour');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbour');
+  const failed = page.waitForResponse((answer) => answer.status() === 500);
+  await complete.click();
+  await (await failed).finished();
+  // The switch has shown the answer to the failed load by then.
+  await page.waitForTimeout(200);
+  await expect(complete).toBeChecked();
+});
+
+test('the page of a project reaches each of more than 1,000 tasks', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  for (let first = 1; first <= 1_001; first += 50) {
+    const tasks = Array.from({ length: Math.min(50, 1_002 - first) }, (_, index) => ({
+      project: 'HARB',
+      title: `Task ${first + index}`,
+    }));
+    await claude.use('create_tasks', { tasks });
+  }
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const rows = page.locator('.project-tasks [data-task]');
+  const more = page.getByRole('button', { name: 'Show more' });
+  for (let shown = 50; shown < 1_001; shown += 50) {
+    await expect(rows).toHaveCount(shown);
+    await more.click();
+  }
+  await expect(rows).toHaveCount(1_001);
+  await expect(more).toHaveCount(0);
+});
+
 test('a refused change of the settings says why and keeps the text', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await page.goto(`${docket.origin}/projects/HARB/settings`);

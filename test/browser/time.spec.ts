@@ -211,11 +211,28 @@ for (const width of [360, 820]) {
       ['2027-09-06', '2027-11-28', 12],
       ['2027-01-01', '2027-12-31', 12],
       ['2020-01-01', '2028-12-31', 9],
+      // The name of a small first bar is wider than the bar.
+      ['2026-09-13', '2027-03-31', 30],
+      ['2000-01-01', '2099-12-31', 25],
     ] as const) {
       await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
       await expect(
         page.getByRole('list', { name: 'Time by date' }).getByRole('listitem'),
       ).toHaveCount(count);
+      const outside = await page.locator('.chart').evaluate((chart) => {
+        const area = chart.getBoundingClientRect();
+        const range = document.createRange();
+        return [...chart.querySelectorAll('.name')].flatMap((element) => {
+          range.selectNodeContents(element);
+          const { width: size, left, right } = range.getBoundingClientRect();
+          return size > 0 && (left < area.left || right > area.right) ? [element.textContent] : [];
+        });
+      });
+      expect(outside, `${from} ${to}`).toEqual([]);
+      const widths = await page
+        .locator('.chart .stack')
+        .evaluateAll((stacks) => stacks.map((stack) => stack.getBoundingClientRect().width));
+      expect(Math.min(...widths), `${from} ${to}`).toBeGreaterThan(3);
       const gaps = await page.locator('.chart').evaluate((chart) =>
         ['.name', '.value'].flatMap((part) => {
           const range = document.createRange();

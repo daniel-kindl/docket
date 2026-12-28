@@ -61,7 +61,8 @@
   display: flex;
   gap: clamp(2px, 1.6%, 20px);
   height: 270px;
-  padding-inline: 8px;
+  /* Room for half of the name of a small first or last bar */
+  padding-inline: 16px;
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   list-style: none;

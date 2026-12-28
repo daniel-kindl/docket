@@ -41,6 +41,15 @@ export async function send(method: string, path: string, body?: unknown): Promis
   });
 }
 
+/** The page has what the server saved, also when it cannot load again after that. */
+export async function saveProject(key: string, changes: unknown): Promise<void> {
+  const saved = await send('PATCH', `/api/projects/${key}`, changes);
+  const { queryKey } = queries.project(key);
+  // An answer from before the save must not replace it.
+  await client.cancelQueries({ queryKey });
+  client.setQueryData(queryKey, saved as ProjectPage);
+}
+
 export async function sendFile(path: string, file: File, request?: string): Promise<unknown> {
   const search = new URLSearchParams({
     name: file.name,
