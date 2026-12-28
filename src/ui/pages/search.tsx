@@ -215,8 +215,12 @@ export function SearchPage(): JSX.Element {
     const href =
       found.opens === null ? groupsOf(found)[0]?.results[0]?.href : `/tasks/${found.opens}`;
     if (href !== undefined) {
+      const isSame = wanted === asked;
       // The way back leads to this text, and to as many results.
-      navigate(pathOf(text, isArchived), { replace: true, state: history.state as unknown });
+      navigate(pathOf(text, isArchived), {
+        replace: true,
+        state: isSame ? (history.state as unknown) : null,
+      });
       navigate(href);
     }
   };
