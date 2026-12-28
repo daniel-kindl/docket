@@ -858,3 +858,18 @@ for (const from of ['view', 'board'] as const) {
     await context.close();
   });
 }
+
+test('"Move" does not cover a long name on a phone', async ({ page, docket, agent }) => {
+  const name = 'Show the tide times of all of the harbors on the islands for a whole week';
+  await save(agent, 'HARB', name, { horizon: 'later' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, docket);
+  const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
+  const right = await page.locator('.goal-name').evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.max(...[...range.getClientRects()].map((line) => line.right));
+  });
+  expect(move).not.toBeNull();
+  expect(right).toBeLessThanOrEqual(move?.x ?? 0);
+});
