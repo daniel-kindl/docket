@@ -355,6 +355,11 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
       const active = main.locator('script, iframe, [onerror], a[href^="javascript"]');
       expect(await active.count(), path).toBe(0);
     }
+    const description = attack.marks.get('save_project.description') ?? 'no such mark';
+    await page.goto(`${docket.origin}/projects/HARB/settings`);
+    const field = page.getByRole('form', { name: 'Project' }).getByLabel('Description');
+    await expect(field).toHaveValue(new RegExp(description));
+    seen += description;
     await page.goto(`${docket.origin}/views/2`);
     await page.getByRole('button', { name: 'Edit view' }).click();
     for (const [field, label] of Object.entries(IN_FORM)) {

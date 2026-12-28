@@ -150,7 +150,10 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await fits(name);
-    for (const control of await dialog.locator('button, input, select').all()) {
+    for (const control of await dialog
+      .locator('button, input, select')
+      .filter({ visible: true })
+      .all()) {
       expect((await control.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
     }
     await page.keyboard.press('Escape');
