@@ -1,7 +1,7 @@
 // Slice 16, part B: tasks by milestone in the filter, views, boards and lists
 // (R-006, R-015, R-034 to R-036, AC-034 to AC-036).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
+import { Agent, Docket, type Owner } from '../support/docket.ts';
 
 interface Mini {
   milestone: number;
@@ -78,7 +78,7 @@ async function refusedWeb(
 }
 
 async function use<Data>(name: string, input: Record<string, unknown> = {}): Promise<Data> {
-  const result: ToolResult = await claude.use(name, input);
+  const result = await claude.use(name, input);
   const text = JSON.stringify(result.data);
   expect(result.ok, text).toBe(true);
   expect(text.length).toBeLessThanOrEqual(20_000);

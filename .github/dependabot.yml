@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    commit-message:
+      prefix: chore
+    schedule:
+      interval: weekly
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet.
+      - dependency-name: typescript
+        versions: ['>= 7.0.0']
+    groups:
+      minor:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /
+    commit-message:
+      prefix: chore
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    commit-message:
+      prefix: chore
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

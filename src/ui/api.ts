@@ -204,7 +204,7 @@ export function useLostAt(): number | undefined {
   );
 }
 
-export const client: QueryClient = new QueryClient({
+export const client = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       toLogin(error);

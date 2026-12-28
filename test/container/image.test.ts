@@ -117,7 +117,9 @@ it('has only what the server needs', () => {
   const { out } = cli(['run', '--rm', '--entrypoint=node', IMAGE, '-e', script]);
   const [names = '', tools = ''] = out.trim().split('\n');
   expect(names).toContain('dist/server/main.js');
-  expect(names).toContain('LICENSE');
+  for (const license of ['LICENSE', 'licenses/OFL.txt', 'licenses/LICENSE-lobe-icons.txt']) {
+    expect(JSON.parse(names)).toContain(license);
+  }
   for (const other of ['src', 'test', '.git', 'dist/ui-dev']) {
     expect(JSON.parse(names)).not.toContain(other);
   }
