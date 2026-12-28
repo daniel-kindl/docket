@@ -635,3 +635,34 @@ test('on a phone, the columns are one below the other with Needs you first', asy
   // What is folded is one line of words.
   expect(new Set(tops).size).toBe(5);
 });
+
+test('Completed shows the newest 100 tasks, and more on request', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 102; count++) {
+    const id = await owner.task('HARB', `Task ${count}`);
+    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+    docket.advance(1);
+  }
+  await open(page, docket, '/board');
+  await page.getByRole('button', { name: 'Unfold Completed 102' }).click();
+  const cards = column(page, 'Completed').getByRole('listitem');
+  await expect(cards).toHaveCount(100);
+  await expect(cards.last()).toContainText('Task 3');
+  await page.getByRole('button', { name: 'Show more of Completed' }).click();
+  await expect(cards).toHaveCount(102);
+  await expect(page.getByRole('button', { name: 'Show more of Completed' })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'List', exact: true }).click();
+  const rows = page.locator('[data-task]');
+  await expect(rows).toHaveCount(102);
+  await page.reload();
+  await expect(rows).toHaveCount(102);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  await page.getByRole('button', { name: 'Unfold Completed 102' }).click();
+  await expect(rows).toHaveCount(100);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(rows).toHaveCount(102);
+});

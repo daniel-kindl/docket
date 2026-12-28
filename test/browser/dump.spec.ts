@@ -243,6 +243,13 @@ test('an item has its own page, and Dump leads back to its row', async ({
   await expect(page.getByRole('region', { name: 'Idea 1' })).toContainText('With a text');
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(title(page).last()).toBeFocused();
+  // Also after another page, and after a reload.
+  await sidebar(page).getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(60);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(60);
 
   // An item that the owner archives stays on its page.
   await title(page).last().click();

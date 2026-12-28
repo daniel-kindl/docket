@@ -20,6 +20,7 @@ import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { FILE_LIMIT } from '../shared/schemas.ts';
 import { Refusal } from './errors.ts';
+import { isDiskFull } from './failure.ts';
 import { isComplete, readFormat } from './formats.ts';
 
 /** The names that this module gives. Other files in the folder are not from Docket. */
@@ -172,20 +173,34 @@ export class FileStore {
     const file = await open(path, 'wx', 0o600);
     let size = 0;
     let start = Buffer.alloc(0);
+    let fullDisk: Error | undefined;
     try {
       for await (const chunk of body ?? []) {
         size += chunk.length;
         if (size <= limit) {
-          await file.writeFile(chunk);
+          try {
+            if (fullDisk === undefined) {
+              await file.writeFile(chunk);
+            }
+          } catch (error) {
+            if (!isDiskFull(error)) {
+              throw error;
+            }
+            fullDisk = error;
+          }
           start = start.length < 16 ? Buffer.concat([start, chunk]).subarray(0, 16) : start;
         } else if (size > limit + FILE_LIMIT) {
           break;
         }
-        // A client that still sends does not read the answer, so the rest of the file is read too.
+        // A client that still sends does not read the answer, so the rest of the file is read too,
+        // also when the disk is full.
       }
       await file.sync();
     } finally {
       await file.close();
+    }
+    if (fullDisk !== undefined) {
+      throw fullDisk;
     }
     if (size > limit) {
       throw tooLarge(limit);

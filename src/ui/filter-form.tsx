@@ -137,7 +137,7 @@ export function FilterForm({
   /** The button to the name takes the focus again when the owner comes back from there. */
   const [isBack, setIsBack] = useState(false);
   const { data, error, isSuccess, isPlaceholderData, fetchStatus } = useQuery({
-    ...queries.board(project, draft),
+    ...queries.board(project, draft, 0),
     placeholderData: keepPreviousData,
   });
   const params = new URLSearchParams(draft);

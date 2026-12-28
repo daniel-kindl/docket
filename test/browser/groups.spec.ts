@@ -66,6 +66,13 @@ async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+async function expectClean(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+}
+
 async function addView(owner: Owner, group: string): Promise<void> {
   const answer = await owner.post('/api/views', {
     name: 'Grouped',
@@ -105,6 +112,9 @@ test('the owner makes a grouped view in the form and changes its group', async (
   ]);
   await dialog.getByLabel('Group by').selectOption({ label: 'Priority' });
   await dialog.getByLabel('Layout').selectOption({ label: 'List' });
+  await expect(dialog.getByLabel('Group by')).toHaveValue('priority');
+  await expect(dialog.getByLabel('Group by').locator('option').first()).toHaveText('Nothing');
+  await dialog.getByLabel('Layout').selectOption({ label: 'Calendar' });
   await expect(dialog.getByLabel('Group by')).toHaveCount(0);
   await dialog.getByLabel('Layout').selectOption({ label: 'Board' });
   await expect(dialog.getByLabel('Group by')).toHaveValue('priority');
@@ -127,6 +137,44 @@ test('the owner makes a grouped view in the form and changes its group', async (
   await expect(card(page, 'Ready', 'Show tide times')).not.toContainText('Ready');
   await page.reload();
   await expect(column(page, 'Ready')).toBeVisible();
+});
+
+test('a grouped list names each group above its tasks', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Later', '', { priority: 'low' });
+  for (let count = 1; count <= 51; count++) {
+    await owner.task('HARB', `Task ${count}`, '', { priority: 'high' });
+  }
+  const answer = await owner.post('/api/views', {
+    name: 'Grouped',
+    scope: 'all',
+    layout: 'list',
+    group: 'priority',
+  });
+  expect(answer.status, answer.text).toBe(201);
+  await open(page, docket);
+  const main = page.getByRole('main');
+  const rows = main.locator('[data-task]');
+  await expect(main.getByRole('rowheader')).toHaveText(['High 51']);
+  await expect(rows).toHaveCount(50);
+  // Each priority has its color here too.
+  await expect(rows.first().locator('.priority.high')).toHaveText('High');
+  await main.getByRole('button', { name: 'Show more' }).click();
+  await expect(main.getByRole('rowheader')).toHaveText(['High 51', 'Low 1']);
+  await expect(rows.last()).toContainText('Later');
+  await expectClean(page);
+
+  // Back opens the list as long as it was.
+  await rows.last().getByRole('link', { name: 'Later' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await page.goBack();
+  await expect(rows).toHaveCount(52);
+  await main.getByRole('columnheader', { name: 'Title' }).getByRole('button').click();
+  await expect(main.getByRole('rowheader')).toHaveText(['High 51', 'Low 1']);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(main.getByRole('region', { name: 'High' }).locator('[data-task]')).toHaveCount(51);
+  await expect(main.getByRole('region', { name: 'Low' })).toContainText('Later');
+  await expectClean(page);
 });
 
 test('AC-035: a drag changes the priority, and it survives a reload', async ({

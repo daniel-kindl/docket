@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { Agent, CONTAINER_CLI, Docket, PASSWORD } from '../support/docket.ts';
+import { Agent, type Answer, CONTAINER_CLI, Docket, PASSWORD } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
 
 const IMAGE = process.env['DOCKET_TEST_IMAGE'] ?? '';
@@ -150,6 +150,62 @@ it('AC-061: a full disk keeps the old copy and shows the failure', async () => {
   await owner.task('HARB', 'After the failure');
   expect(readdirSync(join(docket.data, 'files'))).not.toHaveLength(0);
   expect(readFileSync(join(docket.data, 'docket.db')).length).toBeGreaterThan(0);
+});
+
+it('AC-061: a full disk refuses what it cannot save, and shows the rest', async () => {
+  docket = await Docket.start({
+    env: { DOCKET_DATA: '/small', DOCKET_LOGIN: 'on' },
+    containerArgs: ['--tmpfs=/small:rw,size=3m,mode=1777'],
+    // This command would run in another container, which has another disk.
+    password: false,
+  });
+  const node = ['exec', '--interactive', docket.container, 'node'];
+  expect(cli([...node, 'dist/server/main.js', 'set-password'], `${PASSWORD}\n`).status).toBe(0);
+  const owner = await docket.login();
+  await owner.project('Harbor', 'HARB');
+  const id = await owner.task('HARB', 'Show tide times');
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const fill = `
+    const file = require('node:fs').openSync('/small/other', 'w');
+    try {
+      for (;;) require('node:fs').writeSync(file, Buffer.alloc(1024));
+    } catch (error) {
+      console.log(error.code);
+    }`;
+  expect(cli([...node, '-e', fill]).out.trim()).toBe('ENOSPC');
+  const add = async (): Promise<Answer> =>
+    owner.post('/api/tasks', { project: 'HARB', title: 'One more' });
+  // The files of the database can still have a little space.
+  let answer = await add();
+  for (let count = 0; count < 200 && answer.status === 201; count++) {
+    answer = await add();
+  }
+  expect(answer.status).toBe(507);
+  expect(answer.json()).toMatchObject({
+    error: { message: expect.stringContaining('disk') as string },
+  });
+  // The log takes a moment through the pipe.
+  await expect.poll(() => docket?.log).toContain('"result":"disk_full"');
+  const image = Buffer.concat([await picture(10, 10), Buffer.alloc(900_000)]);
+  expect((await owner.upload(id, 'pier.png', image)).status).toBe(507);
+  await expect(
+    agent.use('create_tasks', {
+      tasks: Array.from({ length: 20 }, () => ({
+        project: 'HARB',
+        title: 'From an agent',
+        description: 'x'.repeat(10_000),
+      })),
+    }),
+  ).rejects.toThrow('disk');
+  await expect.poll(() => docket?.log).toContain('"action":"create_tasks","result":"disk_full"');
+  // Each of these wants to store the last use, which takes the rest of the space.
+  for (let count = 0; count < 20; count++) {
+    docket.advance(2);
+    expect((await owner.get(`/api/tasks/${id}`)).status).toBe(200);
+    expect((await agent.use('get_task', { task: id })).ok).toBe(true);
+  }
+  expect(cli([...node, '-e', `require('node:fs').rmSync('/small/other')`]).status).toBe(0);
+  expect((await add()).status).toBe(201);
 });
 
 it('AC-060: saves a large change without a folder for temporary files', async () => {

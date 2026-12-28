@@ -642,7 +642,9 @@ const viewFields = {
     .enum(GROUPS)
     .nullable()
     .optional()
-    .describe('The columns of the board in place of statuses or categories. null clears it'),
+    .describe(
+      'The columns of a board in place of statuses or categories, or the groups of a list. null clears it',
+    ),
   layout: z.enum(VIEW_LAYOUTS).optional().describe('Required for a new view'),
 };
 
@@ -985,6 +987,9 @@ export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpp
 /** Without a most, so that "Show more" reaches the last entry of each list. */
 const pageLimit = z.preprocess(fromForm, z.int().positive().default(50));
 
+/** The finished cards of each column of a board besides the first ones. */
+const moreCards = z.preprocess(fromForm, z.int().nonnegative().default(0));
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const filled = (value: Record<string, unknown>): Record<string, unknown> =>
@@ -1133,6 +1138,7 @@ export const webInputs = {
       due: z.enum([...DAY_WORDS, 'overdue', 'none']).optional(),
       claim: filter.shape.claim,
       group: z.enum(GROUPS).optional(),
+      more: moreCards,
       ...sortFields,
     })
     .refine(hasSort, NO_SORT)
@@ -1144,7 +1150,12 @@ export const webInputs = {
     z.strictObject({ kind: z.literal('target'), milestone: milestoneNumber, date: dueDate }),
   ]),
   viewPage: z
-    .strictObject({ limit: pageLimit, ...sortFields, ...calendarFields })
+    .strictObject({
+      limit: pageLimit,
+      more: moreCards,
+      ...sortFields,
+      ...calendarFields,
+    })
     .refine(hasSort, NO_SORT)
     .transform(toSort),
   login: z.strictObject({ password: z.string().max(1_000) }),
@@ -2032,6 +2043,15 @@ export interface SavedView {
 }
 
 /** What the page of a view shows. */
+/** A group of a list that has tasks. */
+export interface ListGroup {
+  /** What the column of the board has. Two groups can have the same name. */
+  column: string;
+  name: string;
+  /** All tasks of the group, also the ones that are not in the answer. */
+  total: number;
+}
+
 export type ViewPage = Omit<SavedView, 'layout'> & {
   /** The sort that the view has. `sort` is the one of this answer. */
   saved_sort: ViewSort | null;
@@ -2044,6 +2064,8 @@ export type ViewPage = Omit<SavedView, 'layout'> & {
     | {
         layout: 'list';
         tasks: TaskRow[];
+        /** Their groups, one after the other in the order of the tasks. Null without a grouping. */
+        groups: ListGroup[] | null;
         /** All tasks of the view, also the ones that are not in this answer. */
         total: number;
       }

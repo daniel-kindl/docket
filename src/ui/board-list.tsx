@@ -51,18 +51,22 @@ function Row({
 export function BoardList({
   columns,
   hasProject,
+  onMore,
   newTask,
 }: {
   columns: BoardColumn[];
   /** Whether the rows name their project. */
   hasProject: boolean;
+  /** Asks for more of the finished tasks. */
+  onMore: () => void;
   /** The button below the rows. */
   newTask: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const { isFolded, toggle } = useFolding();
   const folding = columns.filter(canFold);
-  const shown = inOrder(columns).flatMap((column) => (isFolded(column) ? [] : column.cards));
+  const open = inOrder(columns).filter((column) => !isFolded(column));
+  const shown = open.flatMap((column) => column.cards);
   // By label, a task is in the column of each of its labels.
   const cards = [...new Map(shown.map((card) => [card.id, card])).values()];
   const { announced, picking, bar } = useSelection(
@@ -103,6 +107,11 @@ export function BoardList({
             ))}
           </tbody>
         </table>
+      )}
+      {open.some((column) => column.cards.length < column.total) && (
+        <button type="button" className="end-task" onClick={onMore}>
+          Show more
+        </button>
       )}
       {newTask}
       {folding.length > 0 && (
