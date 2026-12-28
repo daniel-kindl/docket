@@ -28,6 +28,10 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/projects/:key/settings': { path: '/projects/HARB/settings', mark: 'save_status.name' },
   '/tasks/:id': { path: '/tasks/HARB-1', mark: 'comment.text' },
   '/time': { path: '/time', mark: 'create_tasks.title' },
+  '/settings': { path: '/settings', mark: 'key.name' },
+  '/settings/connections': { path: '/settings/connections', mark: 'Backup' },
+  '/settings/archive': { path: '/settings/archive', mark: 'Archived' },
+  // An address of before
   '/keys': { path: '/keys', mark: 'key.name' },
 };
 /** The other tasks, which have texts of their own. */
@@ -350,7 +354,7 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
 
     let seen = '';
     for (const { path, mark } of VISITS) {
-      const main = await visit(page, docket.origin + path, attack.marks.get(mark));
+      const main = await visit(page, docket.origin + path, attack.marks.get(mark) ?? mark);
       seen += await main.innerText();
       const active = main.locator('script, iframe, [onerror], a[href^="javascript"]');
       expect(await active.count(), path).toBe(0);
@@ -386,7 +390,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await open(page, async (docket, _agent, attack) => {
           const problems: string[] = [];
           for (const { path, mark } of visits) {
-            await visit(page, docket.origin + path, attack.marks.get(mark));
+            await visit(page, docket.origin + path, attack.marks.get(mark) ?? mark);
             const sideways = await page.evaluate(
               () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
             );

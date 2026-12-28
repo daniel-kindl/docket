@@ -53,7 +53,7 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Port' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await dialog.getByLabel('Workspace').selectOption({ label: 'Port' });
   await dialog.getByLabel('Name').fill('Harbor');
@@ -80,7 +80,8 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await page.getByRole('link', { name: 'Archive' }).click();
   const archived = page.getByRole('list', { name: 'Archived' });
   await expect(archived.getByRole('link', { name: /Harbour/ })).toBeVisible();
   await archived.getByRole('link', { name: /Harbour/ }).click();
@@ -90,9 +91,14 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
 
   await press(page, 'Delete', 'Delete project');
   await expect(page).toHaveURL(`${docket.origin}/projects`);
+  const archive = async (): Promise<void> => {
+    await page.goto(`${docket.origin}/settings/archive`);
+  };
+  await archive();
   const deleted = page.getByRole('list', { name: 'Deleted' });
   await expect(deleted.getByRole('listitem')).toContainText('Project');
 
+  await page.goto(`${docket.origin}/projects`);
   const act = async (name: string, entry: string): Promise<void> => {
     await page.getByRole('button', { name: `Actions of ${name}` }).click();
     await page.getByRole('button', { name: entry, exact: true }).click();
@@ -101,12 +107,17 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.getByRole('dialog').getByLabel('Name').fill('Ports');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await act('Ports', 'Archive');
+  await expect(page.getByRole('heading', { name: 'Ports' })).toHaveCount(0);
+  await archive();
   await expect(archived.getByRole('listitem')).toContainText('Ports');
   await page.getByRole('button', { name: 'Restore Ports' }).click();
+  await expect(archived).toHaveCount(0);
+  await page.goto(`${docket.origin}/projects`);
   await expect(page.getByRole('heading', { name: 'Ports' })).toBeVisible();
   await act('Ports', 'Delete');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Ports' })).toHaveCount(0);
+  await archive();
   await expect(deleted.getByRole('listitem')).toHaveCount(2);
 });
 

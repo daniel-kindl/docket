@@ -118,14 +118,18 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
 
 test('AC-030: the page names each problem of the token', async ({ page, github, docket }) => {
   await login(page, docket);
+  await page.goto(`${docket.origin}/settings/connections`);
   const problem = page.getByRole('status', { name: 'GitHub' });
-  await expect(problem).toHaveCount(0);
+  await expect(problem).toHaveText('No problem');
   github.writeToken();
   docket.advance(1);
   await expect(problem).toHaveText('No GitHub token');
+  const warning = page.getByRole('navigation').getByText('A connection has a problem');
+  await expect(warning).toHaveCount(0);
   github.writeToken('wrong');
   docket.advance(1);
   await expect(problem).toHaveText('The GitHub token is not valid');
+  await expect(warning).toBeAttached();
   await checkPage(page);
   github.writeToken(TOKEN);
   github.budget = 0;
@@ -138,7 +142,7 @@ test('AC-030: the page names each problem of the token', async ({ page, github, 
   await expect(problem).toHaveText('GitHub does not answer');
   github.failure = undefined;
   docket.advance(1);
-  await expect(problem).toHaveCount(0);
+  await expect(problem).toHaveText('No problem');
 });
 
 test('AC-002 in part: the owner links pull requests in the form', async ({

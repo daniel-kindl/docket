@@ -1,9 +1,9 @@
 // What belongs to the whole Docket (DESIGN.md): the keys, the connections and the archive.
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX, type ReactNode } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link } from 'wouter';
 import type { Home, Key, NewKey, Workspace } from '../../shared/schemas.ts';
-import { client, queries, send } from '../api.ts';
+import { openLogin, queries, send } from '../api.ts';
 import { MoreActions } from '../decision.tsx';
 import { formatTime, GITHUB_PROBLEMS } from '../format.ts';
 import '../head.css';
@@ -21,13 +21,9 @@ const TABS = {
 type Tab = keyof typeof TABS;
 
 function LogOut(): JSX.Element {
-  const [, navigate] = useLocation();
   const { mutate, isPending, error } = useMutation({
     mutationFn: async () => send('POST', '/api/logout'),
-    onSuccess: () => {
-      client.clear();
-      navigate('/login');
-    },
+    onSuccess: openLogin,
   });
   return (
     <>

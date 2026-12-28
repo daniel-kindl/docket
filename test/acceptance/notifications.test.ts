@@ -1,5 +1,6 @@
 // Slice 4: one notification for each question, without any content.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Home } from '../../src/shared/schemas.ts';
 import { Agent, Docket, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeNtfy, TOPIC } from '../support/ntfy.ts';
 import { requestChanges, submit } from '../support/steps.ts';
@@ -159,5 +160,47 @@ describe('AC-059 in part: without an address', () => {
     const failed = Docket.start({ password: false, env: ntfy.env });
     await expect(failed).rejects.toThrow('DOCKET_NTFY_FILE');
     await expect(failed).rejects.not.toThrow(TOPIC);
+  });
+});
+
+describe('a test message', () => {
+  const send = async (): Promise<number> => (await owner.post('/api/notifications/test')).status;
+  const shown = async (): Promise<unknown> => {
+    const { notifications, has_problem } = (await owner.get('/api/home')).json() as Home;
+    return [notifications, has_problem];
+  };
+
+  it('goes once to ntfy, and the state follows the last message', async () => {
+    await open(ntfy.env);
+    expect(await shown()).toEqual(['on', false]);
+    expect(await send()).toBe(200);
+    expect(ntfy.messages).toMatchObject([
+      { method: 'POST', path: `/${TOPIC}`, body: 'Docket sends notifications' },
+    ]);
+    expect(ntfy.messages[0]?.headers['click']).toBe(`${SECURE_ORIGIN}/`);
+    ntfy.answers = [500];
+    const refused = await owner.post('/api/notifications/test');
+    expect(refused.status).toBe(409);
+    expect(refused.text + docket.log).not.toContain(TOPIC);
+    expect(ntfy.messages).toHaveLength(2);
+    expect(await shown()).toEqual(['failed', true]);
+    expect(await send()).toBe(200);
+    expect(await shown()).toEqual(['on', false]);
+  });
+
+  it('is refused without the setting', async () => {
+    await open({});
+    expect(await send()).toBe(409);
+    expect(await shown()).toEqual(['off', false]);
+  });
+
+  it('that a question did not send is still known after a restart', async () => {
+    await open(ntfy.env);
+    ntfy.answers = [500, 500, 500];
+    const id = await ask();
+    await expect.poll(async () => state(id), { timeout: 10_000 }).toBe('failed');
+    expect(await shown()).toEqual(['failed', true]);
+    await docket.restart();
+    expect(await shown()).toEqual(['failed', true]);
   });
 });

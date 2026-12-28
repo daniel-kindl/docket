@@ -1,0 +1,203 @@
+// Slice 25: the settings of Docket, the login, and the pages without data or without an answer.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { FakeNtfy } from '../support/ntfy.ts';
+
+let ntfy: FakeNtfy;
+let docket: Docket;
+let owner: Owner;
+
+test.beforeEach(async () => {
+  ntfy = await FakeNtfy.start();
+  docket = await Docket.start({ backup: true, env: ntfy.env });
+  owner = await docket.login();
+});
+
+test.afterEach(async () => {
+  await docket.stop();
+  await ntfy.stop();
+});
+
+async function login(page: Page): Promise<void> {
+  await page.goto(docket.origin);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+}
+
+async function checkPage(page: Page, name: string): Promise<void> {
+  expect((await new AxeBuilder({ page }).analyze()).violations, name).toEqual([]);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(wide, name).toBeLessThanOrEqual(0);
+}
+
+test('the first pages lead to a project, a task and a key', async ({ page }) => {
+  await login(page);
+  await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'New project' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await dialog.getByLabel('Name').fill('Harbor');
+  await dialog.getByLabel('Key').fill('HARB');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation').getByRole('button', { name: 'New project' }),
+  ).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Inbox' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('dialog').getByLabel('Title').fill('Show tide times');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Inbox is clear' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Connect an agent' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/settings`);
+  await owner.key('Claude');
+  await page.getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('link', { name: 'Connect an agent' })).toHaveCount(0);
+});
+
+test('a key is shown once, with the address for agents, and says when it was used', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await login(page);
+  await page.goto(`${docket.origin}/keys`);
+  await expect(page).toHaveURL(`${docket.origin}/settings`);
+  await page.getByRole('button', { name: 'New key' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Claude');
+  await page.keyboard.press('Enter');
+  const created = page.getByRole('region', { name: 'New key' });
+  const key = await created.getByRole('textbox', { name: 'Key' }).inputValue();
+  await created.getByRole('button', { name: 'Copy key' }).click();
+  await expect(created.getByText('Copied')).toBeAttached();
+  expect(await page.evaluate(async () => navigator.clipboard.readText())).toBe(key);
+  await expect(page.getByRole('textbox', { name: /^Address/ }).first()).toHaveValue(
+    `${docket.origin}/mcp`,
+  );
+
+  const row = page.getByRole('list', { name: 'Keys' }).getByRole('listitem');
+  await expect(row).not.toContainText('Used');
+  docket.advance(5);
+  await (await Agent.connect(docket, key)).close();
+  await page.reload();
+  await expect(created).toHaveCount(0);
+  await expect(row).toContainText('Used 4 Jan 2027, 10:05');
+});
+
+test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('link', { name: 'Connections' }).click();
+  const state = page.getByRole('status', { name: 'Notifications' });
+  await expect(state).toHaveText('On');
+  const button = page.getByRole('button', { name: 'Send a test' });
+  await button.click();
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  expect(ntfy.messages).toHaveLength(1);
+
+  ntfy.answers = [500];
+  await button.click();
+  await expect(page.getByRole('alert')).toHaveText('ntfy did not take the message.');
+  await expect(state).toHaveText('ntfy did not take the last message');
+  // The sidebar says it on each page, and leads there.
+  await page.goto(docket.origin);
+  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/settings/connections`);
+  await button.click();
+  await expect(state).toHaveText('On');
+  await expect(page.getByText('A connection has a problem')).toHaveCount(0);
+});
+
+test('the owner logs out', async ({ page }) => {
+  await login(page);
+  await page.goto(`${docket.origin}/settings/archive`);
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/login`);
+  await page.getByLabel('Password').fill('wrong');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+});
+
+test('without an answer, each page says so and of when it is, until Docket is back', async ({
+  page,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  await owner.task('HARB', 'Show tide times');
+  await login(page);
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await expect(page.locator('main [data-task]')).toBeVisible();
+  const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
+  await expect(banner).toHaveCount(0);
+  await docket.crash();
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('main [data-task]')).toBeVisible();
+  await checkPage(page, 'without an answer');
+  await docket.resume();
+  await expect(banner).toHaveCount(0, { timeout: 15_000 });
+  await owner.task('HARB', 'Draw the map');
+  await expect(page.locator('main [data-task]')).toHaveCount(2);
+});
+
+test('a page that waits for its data shows its shape', async ({ page }) => {
+  await login(page);
+  const late = Promise.withResolvers<undefined>();
+  await page.route('**/api/time*', async (route) => {
+    await late.promise;
+    await route.continue();
+  });
+  await page.getByRole('link', { name: 'Time' }).click();
+  await expect(page.locator('main .skeleton')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Loading');
+  late.resolve(undefined);
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`the settings have no axe finding in ${colorScheme} at ${width} px`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 800 });
+      await login(page);
+      await checkPage(page, 'first page');
+      await owner.project('Harbor', 'HARB');
+      await owner.send('PATCH', '/api/projects/HARB', { archived: true });
+      await owner.post('/api/workspaces', { name: 'A workspace with a rather long name' });
+      await owner.send('PATCH', '/api/workspaces/2', { archived: true });
+      await owner.key('x'.repeat(40));
+      await owner.key('Old laptop');
+      await owner.post('/api/keys/2/revoke');
+      ntfy.answers = [500];
+      await owner.post('/api/notifications/test');
+      for (const [path, text] of [
+        ['/settings', 'Revoked'],
+        ['/settings/connections', 'Backup'],
+        ['/settings/archive', 'Harbor'],
+      ] as const) {
+        await page.goto(docket.origin + path);
+        await expect(page.getByRole('main')).toContainText(text);
+        await checkPage(page, path);
+        if (width === 360) {
+          for (const control of await page
+            .getByRole('main')
+            .locator('a, button, input')
+            .filter({ visible: true })
+            .all()) {
+            expect((await control.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
+          }
+        }
+      }
+      await page.goto(`${docket.origin}/settings`);
+      await page.getByRole('button', { name: 'New key' }).click();
+      await page.getByRole('dialog').getByLabel('Name').fill('Codex');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('region', { name: 'New key' })).toBeVisible();
+      await checkPage(page, 'new key');
+      await page.getByRole('button', { name: 'Log out' }).click();
+      await expect(page.getByLabel('Password')).toBeVisible();
+      await checkPage(page, 'login');
+    });
+  }
+}

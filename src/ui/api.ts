@@ -71,10 +71,17 @@ async function call(path: string, request: RequestInit): Promise<unknown> {
   return answer;
 }
 
-function toLogin(error: Error): void {
-  if (error instanceof ApiError && error.status === 401 && location.pathname !== '/login') {
+/** Removes the answers of this session, once: the login page has an answer of its own there. */
+export function openLogin(): void {
+  if (location.pathname !== '/login') {
     client.clear();
     navigate('/login');
+  }
+}
+
+function toLogin(error: Error): void {
+  if (error instanceof ApiError && error.status === 401) {
+    openLogin();
   }
 }
 

@@ -82,21 +82,26 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   docket,
 }) => {
   await login(page, docket);
-  await expect(page.getByText('Inbox is clear')).toBeVisible();
+  await expect(page.getByText('Write your first task')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Keys' }).click();
-  await page.getByLabel('Name').fill('Claude');
+  await page.getByRole('link', { name: 'Connect an agent' }).click();
+  await page.getByRole('button', { name: 'New key' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Claude');
   await page.getByRole('button', { name: 'Create key' }).click();
-  const key = await page.getByLabel('New key').inputValue();
+  const key = await page
+    .getByRole('region', { name: 'New key' })
+    .getByLabel('Key')
+    .first()
+    .inputValue();
   expect(key).toMatch(/^dkt_/);
   await page.reload();
-  await expect(page.getByText('Claude')).toBeVisible();
-  await expect(page.getByLabel('New key')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Keys' })).toContainText('Claude');
+  await expect(page.getByRole('region', { name: 'New key' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Projects' }).click();
-  await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByLabel('Name').fill('Harbor');
-  await page.getByLabel('Key').fill('HARB');
+  await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Harbor');
+  await page.getByRole('dialog').getByLabel('Key').fill('HARB');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
 
@@ -257,7 +262,7 @@ test('an agent has the logo of its product, or letters without one', async ({
     await owner.key(name);
   }
   await login(page, docket);
-  await page.goto(`${docket.origin}/keys`);
+  await page.goto(`${docket.origin}/settings`);
   const badge = (name: string): Locator => page.getByRole('img', { name: `Agent ${name}` });
   for (const [name, product] of Object.entries(products)) {
     const address = await badge(name).evaluate(
@@ -352,13 +357,17 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
     'step',
   );
 
-  await page.goto(`${docket.origin}/keys`);
-  await page.getByRole('button', { name: 'Rename Claude' }).click();
+  await page.goto(`${docket.origin}/settings`);
+  await page.getByRole('button', { name: 'Actions of Claude' }).click();
+  await page.getByRole('button', { name: 'Rename' }).click();
   await page.getByLabel('New name').fill('Claude desktop');
   await page.getByRole('button', { name: 'Save' }).click();
-  await page.getByRole('button', { name: 'Revoke Claude desktop' }).click();
+  await page.getByRole('button', { name: 'Actions of Claude desktop' }).click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByRole('button', { name: 'Revoke key' }).click();
-  await expect(page.getByRole('row', { name: /Claude desktop/ })).toContainText('Revoked');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Claude desktop' })).toContainText(
+    'Revoked',
+  );
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Claude desktop');
 });
@@ -388,7 +397,7 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await check('/login');
       await login(page, docket);
-      for (const path of ['/', '/projects', '/projects/HARB', `/tasks/${id}`, '/keys']) {
+      for (const path of ['/', '/projects', '/projects/HARB', `/tasks/${id}`, '/settings']) {
         await check(path);
       }
     });

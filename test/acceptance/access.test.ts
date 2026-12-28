@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { KeyList } from '../../src/shared/schemas.ts';
 import {
   type Answer,
   Agent,
@@ -427,4 +428,23 @@ describe('start and log', () => {
       await own.stop();
     }
   });
+});
+
+it('shows the last use of a key to about a minute, and where agents reach Docket', async () => {
+  const read = async (): Promise<KeyList> => (await owner.get('/api/keys')).json() as KeyList;
+  const { number, key } = await owner.key('Lantern');
+  const used = async (): Promise<string | null | undefined> =>
+    (await read()).keys.find((entry) => entry.number === number)?.used_at;
+  expect(await used()).toBeNull();
+  const agent = await Agent.connect(docket, key);
+  const first = await used();
+  expect(first).toBe(docket.now.toISOString());
+  docket.advance(0.5);
+  await agent.use('list_projects');
+  expect(await used()).toBe(first);
+  docket.advance(0.5);
+  await agent.use('list_projects');
+  expect(await used()).toBe(docket.now.toISOString());
+  await agent.close();
+  expect((await read()).addresses).toEqual([`${docket.origin}/mcp`, `${SECURE_ORIGIN}/mcp`]);
 });

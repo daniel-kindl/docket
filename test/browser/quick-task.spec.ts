@@ -22,7 +22,7 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');
   const id = await owner.task('HARB', 'Show tide times');
-  const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/keys'];
+  const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/settings'];
   for (const [index, path] of paths.entries()) {
     await page.goto(docket.origin + path);
     const add = page.getByRole('navigation').getByRole('button', { name: 'New task' });
@@ -74,7 +74,7 @@ test('the quick form fits on a phone, in both themes', async ({ page }) => {
     await expect(button).toBeInViewport({ ratio: 1 });
     // On the phone, the bar has it under More.
     await page.getByRole('button', { name: 'More' }).click();
-    await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -122,7 +122,7 @@ test('the quick form closes and takes the title also when the projects come late
     await late;
     await route.continue();
   });
-  await page.goto(`${docket.origin}/keys`);
+  await page.goto(`${docket.origin}/settings`);
   await page.keyboard.press('Alt+n');
   await cancel.click();
   await expect(dialog).toBeHidden();
