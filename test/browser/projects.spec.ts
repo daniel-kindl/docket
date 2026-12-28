@@ -304,6 +304,10 @@ test('a row shows what the project is, what waits, who works and the next milest
   await owner.send('PATCH', '/api/projects/HARB', { description: 'The **website** of the pier' });
   await page.goto(`${docket.origin}/projects`);
   const entries = page.getByRole('list', { name: 'General' });
+  // The first workspace is of Docket itself (R-067).
+  await expect(page.locator('.workspace', { has: entries }).locator('.heading .actor')).toHaveText(
+    'Docket',
+  );
   const harbor = entries.getByRole('listitem').filter({ hasText: 'Harbor' });
   await expect(harbor).toContainText('1 needs you');
   await expect(harbor).toContainText('3 open');
@@ -343,10 +347,21 @@ test('the form keeps what the owner writes while an agent changes the project', 
   await expect(page.locator('main h1')).toHaveText('Harbour');
   await expect(dialog.getByLabel('Description')).toHaveValue('Tides first');
 
-  // Only what the owner changed is sent, so the name of the agent stays.
-  const sent = page.waitForRequest((request) => request.method() === 'PATCH');
+  // Only what the owner changed is sent, so the name of the agent stays. While the answer is on
+  // its way, the fields take no text that the end of the dialog would lose.
+  const late = Promise.withResolvers<undefined>();
+  await page.route('**/api/projects/HARB', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      expect(route.request().postDataJSON()).toEqual({ description: 'Tides first' });
+      await late.promise;
+    }
+    await route.continue();
+  });
+  await expect(dialog.getByLabel('Description')).toBeEditable();
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect((await sent).postDataJSON()).toEqual({ description: 'Tides first' });
+  await expect(dialog.getByLabel('Description')).not.toBeEditable();
+  await expect(dialog.getByLabel('Name')).not.toBeEditable();
+  late.resolve(undefined);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('main h1')).toHaveText('Harbour');
   await expect(page.getByRole('region', { name: 'About' })).toContainText('Tides first');

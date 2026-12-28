@@ -2,16 +2,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import { useLocation } from 'wouter';
-import type { Actor, Deletion, Workspace } from '../shared/schemas.ts';
+import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
 import { ChangeForm } from './edit.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
-
-/** Who made a thing. The first ones are of Docket, and need no maker. */
-export function MakerLabel({ actor }: { actor: Actor }): JSX.Element | null {
-  return actor.kind === 'system' ? null : <ActorLabel actor={actor} />;
-}
 
 /** What the router sends when the address changes, also to the same one, and the browser. */
 const MOVES = ['pushState', 'replaceState', 'popstate'];
