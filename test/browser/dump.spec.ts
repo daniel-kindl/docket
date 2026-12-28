@@ -552,3 +552,42 @@ test('on a phone, the bar has the Dump, and the head an idea under Add', async (
   await expect(rows(page)).toContainText('From the phone');
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
+
+test('the focus stays on the choice of the state', async ({ page, docket, owner }) => {
+  await add(owner, 'First');
+  await open(page, docket, '/dump');
+  await expect(rows(page)).toHaveCount(1);
+  await chip(page, 'Used').press('Enter');
+  await expect(main(page)).toContainText('No used ideas');
+  await expect(chip(page, 'Used')).toBeFocused();
+  await chip(page, 'New').press('Enter');
+  await title(page).press('Enter');
+  await main(page).getByRole('link', { name: 'Dump' }).press('Enter');
+  await expect(title(page)).toBeFocused();
+  // The way back counts once.
+  await chip(page, 'Archived').press('Enter');
+  await expect(main(page)).toContainText('No archived ideas');
+  await expect(chip(page, 'Archived')).toBeFocused();
+});
+
+test('a long title of an item is a headline, and fits on a phone', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, `https://example.com/${'tide-tables-of-all-harbors'.repeat(4)}`);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, docket, '/dump/1');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toBeVisible();
+  const size = await heading.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  );
+  expect(size).toBeGreaterThan(20);
+  const overflow = await page.evaluate(() =>
+    [...document.querySelectorAll('html, main')].map(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  );
+  expect(overflow).toEqual([0, 0]);
+});

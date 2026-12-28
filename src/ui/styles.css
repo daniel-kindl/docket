@@ -302,11 +302,11 @@ nav > a {
   text-decoration: none;
 }
 
-:is(nav > a):hover {
+nav > a:hover {
   color: var(--ink);
 }
 
-:is(nav > a)[aria-current] {
+nav > a[aria-current] {
   background: var(--raised);
   box-shadow: var(--small-shadow);
   color: var(--ink);
@@ -1024,8 +1024,6 @@ select:has(> option[value='low']:checked) {
 .part li .excerpt {
   font-size: 14px;
 }
-
-/* The Dump in two panes */
 
 .more-actions,
 .project-menu {
@@ -1804,7 +1802,7 @@ li:hover > .move {
     font-weight: 600;
   }
 
-  :is(nav > a)[aria-current] {
+  nav > a[aria-current] {
     border-color: var(--ink);
     background: none;
     box-shadow: none;
@@ -2102,26 +2100,18 @@ li:hover > .move {
   max-width: 45%;
 }
 
+.hit .actor {
+  color: inherit;
+  font-weight: 450;
+}
+
 .hit:hover > .strong {
   text-decoration: underline;
 }
 
 @media (max-width: 800px) {
-  .hit {
-    display: block;
-  }
-
-  .hit > span {
-    display: block;
-    max-width: none;
-  }
-
   .narrow-page {
     padding: 16px 16px 32px;
-  }
-
-  .search-page .check {
-    min-height: 44px;
   }
 
   /* The cross stays as it is, in the middle of a part that a finger hits. */

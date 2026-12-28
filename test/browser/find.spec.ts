@@ -123,9 +123,11 @@ test('a change shows without a reload, and the list grows on request', async ({
   await open(page, docket, '/search?q=needle');
   await expect(rows(page)).toHaveCount(50);
   await expect(main(page)).toContainText('60 tasks');
-  await page.getByRole('button', { name: 'Show more' }).click();
+  await page.getByRole('button', { name: 'Show more' }).press('Enter');
   await expect(rows(page)).toHaveCount(60);
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  // The button is gone, so the focus goes to the first new result.
+  await expect(rows(page).nth(50).getByRole('link')).toBeFocused();
   await owner.task('HARB', 'needle last');
   await expect(rows(page)).toHaveCount(61);
 });
