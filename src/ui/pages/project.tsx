@@ -1,6 +1,6 @@
 // The page of one project (DESIGN.md): its tasks, its milestones and its settings.
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState, type JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { Link, useSearch } from 'wouter';
 import type { ProjectPage as ProjectData } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sortIn } from '../api.ts';
@@ -131,28 +131,29 @@ function ProjectForm({ project }: { project: ProjectData }): JSX.Element {
   const { key, name, description, repository, position } = project;
   const [edits, setEdits] = useState<Edits>({});
   const stored = { name, description, repository: repository ?? '', position: String(position) };
+  /** What a save sends now. In these fields, also the old text is a change. */
+  const [sent, setSent] = useState<Edits>({});
   /** Only what differs, so that a field with its old text follows the agents again. */
-  const changed = (now: Edits): Edits =>
+  const changed = (now: Edits, during: Edits): Edits =>
     Object.fromEntries(
-      Object.entries(now).filter(([field, value]) => stored[field as keyof Edits] !== value),
+      Object.entries(now).filter(
+        ([field, value]) => field in during || stored[field as keyof Edits] !== value,
+      ),
     );
-  // The state of the request comes a moment later than the click.
-  const isSavingRef = useRef(false);
   const { mutate, isPending, isSuccess, error, reset } = useMutation({
     mutationFn: async (changes: Edits) => send('PATCH', `/api/projects/${key}`, changes),
     // What the owner wrote since then stays.
-    onSuccess: (_, sent) => {
+    onSuccess: (_, saved) => {
+      setSent({});
       setEdits((now) =>
         Object.fromEntries(
-          Object.entries(now).filter(([field, value]) => sent[field as keyof Edits] !== value),
+          Object.entries(now).filter(([field, value]) => saved[field as keyof Edits] !== value),
         ),
       );
     },
     onError: () => {
-      setEdits(changed);
-    },
-    onSettled: () => {
-      isSavingRef.current = false;
+      setSent({});
+      setEdits((now) => changed(now, {}));
     },
   });
   const field = (
@@ -165,9 +166,7 @@ function ProjectForm({ project }: { project: ProjectData }): JSX.Element {
     name: of,
     value: edits[of] ?? stored[of],
     onChange: ({ target }) => {
-      const next = { ...edits, [of]: target.value };
-      // During a save, the old text is a change of what the server gets now.
-      setEdits(isSavingRef.current ? next : changed(next));
+      setEdits(changed({ ...edits, [of]: target.value }, sent));
       if (isSuccess) {
         reset();
       }
@@ -179,9 +178,9 @@ function ProjectForm({ project }: { project: ProjectData }): JSX.Element {
       aria-label="Project"
       onSubmit={(event) => {
         event.preventDefault();
-        const changes = changed(edits);
+        const changes = changed(edits, {});
         if (Object.keys(changes).length > 0) {
-          isSavingRef.current = true;
+          setSent(changes);
           mutate(changes);
         }
       }}

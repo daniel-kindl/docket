@@ -22,6 +22,8 @@ const TOTALS: Record<TimeKind, string> = {
 const STACKED = ['working', 'review', 'timer'] as const;
 /** With more bars than this, a bar has no value above it, and only some have a name. */
 const MOST_NAMED = 12;
+/** On the phone, there is room for this many names beside each other. */
+const MOST_NAMES = 7;
 
 const formatMonth = dayFormat({ month: 'long', year: 'numeric' });
 const BAR_NAMES = {
@@ -46,7 +48,7 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
   const sums = bars.map(({ minutes }) => STACKED.reduce((sum, kind) => sum + minutes[kind], 0));
   const most = Math.max(...sums, 1);
   const name = BAR_NAMES[bar === 'day' && bars.length <= 7 ? 'weekday' : bar];
-  const step = bars.length > MOST_NAMED ? Math.ceil(bars.length / 7) : 1;
+  const step = Math.ceil(bars.length / MOST_NAMES);
   return (
     <ol className="chart" aria-label="Time by date">
       {bars.map(({ from, to, minutes }, index) => {
@@ -59,7 +61,7 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
             <span className="hidden-text">{all}</span>
             {bars.length <= MOST_NAMED && sum > 0 && (
               <span className="value" aria-hidden="true">
-                {formatHours(sum)}
+                {formatHours(sum).replace('h\u00a0', 'h ')}
               </span>
             )}
             <span className="stack" style={{ '--share': sum / most } as CSSProperties}>
@@ -72,7 +74,9 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
               ))}
             </span>
             <span className="name" aria-hidden="true">
-              {index % step === 0 && name(from)}
+              {index % step === 0
+                ? name(from)
+                : bars.length <= MOST_NAMED && <span className="wide-only">{name(from)}</span>}
             </span>
           </li>
         );

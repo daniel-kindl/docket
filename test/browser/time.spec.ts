@@ -188,6 +188,49 @@ test('the time of one project stays with it in the other periods', async ({
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
 });
 
+for (const width of [360, 820]) {
+  test(`the names and the values of the bars do not touch at ${width} px`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    const id = await owner.task('HARB', 'A long one');
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(400 * 24 * 60 + 35);
+    await owner.post(`/api/tasks/${id}/stop-timer`).catch(() => undefined);
+    await page.setViewportSize({ width, height: 800 });
+    await login(page, docket);
+    for (const [from, to, count] of [
+      ['2027-01-04', '2027-01-10', 7],
+      ['2027-01-04', '2027-01-15', 12],
+      ['2027-03-01', '2027-03-31', 31],
+      ['2027-01-13', '2027-02-28', 7],
+      ['2027-01-04', '2027-03-28', 12],
+      ['2027-01-01', '2027-12-31', 12],
+      ['2020-01-01', '2028-12-31', 9],
+    ] as const) {
+      await page.goto(`${docket.origin}/time?from=${from}&to=${to}`);
+      await expect(
+        page.getByRole('list', { name: 'Time by date' }).getByRole('listitem'),
+      ).toHaveCount(count);
+      const gaps = await page.locator('.chart').evaluate((chart) =>
+        ['.name', '.value'].flatMap((part) => {
+          const range = document.createRange();
+          const boxes = [...chart.querySelectorAll(part)]
+            .map((element) => {
+              range.selectNodeContents(element);
+              return range.getBoundingClientRect();
+            })
+            .filter((box) => box.width > 0);
+          return boxes.slice(1).map((box, index) => box.left - (boxes[index]?.right ?? 0));
+        }),
+      );
+      expect(gaps.length).toBeGreaterThan(3);
+      expect(Math.min(...gaps), `${from} ${to}`).toBeGreaterThan(0);
+    }
+  });
+}
+
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [360, 1280]) {
     test(`the chart of a long period fits in ${colorScheme} at ${width} px`, async ({
