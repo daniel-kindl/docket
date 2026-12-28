@@ -643,6 +643,50 @@ test('a new task starts below the cards of Ready', async ({ page, docket, owner 
   await expect(card(page, 'Ready', 'Paint the pier')).toContainText('Lantern');
 });
 
+test('Back opens a board where the owner left it, and a link opens it at its start', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket);
+  const cards = column(page, 'Ready').getByRole('list');
+  const board = page.locator('.board');
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  const places = async (): Promise<number[]> => [
+    await cards.evaluate((area) => area.scrollTop),
+    await board.evaluate((area) => area.scrollLeft),
+  ];
+  await cards.evaluate((area) => {
+    area.scrollTo({ top: 600 });
+  });
+  await board.evaluate((area) => {
+    area.scrollTo({ left: 60 });
+  });
+  expect(await places()).toEqual([600, 60]);
+
+  // A click by Playwright could scroll first.
+  await card(page, 'Ready', 'Task 12')
+    .getByRole('link')
+    .evaluate((link: HTMLElement) => {
+      link.click();
+    });
+  await expect(page.getByRole('heading', { name: 'Task 12', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  expect(await places()).toEqual([600, 60]);
+
+  const sidebar = page.getByRole('navigation');
+  await sidebar.getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await sidebar.getByRole('link', { name: 'Board', exact: true }).click();
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  expect(await places()).toEqual([0, 0]);
+});
+
 test('on a phone, the columns are one below the other with Needs you first', async ({
   page,
   docket,
