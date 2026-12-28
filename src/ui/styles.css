@@ -915,6 +915,14 @@ select:has(> option[value='low']:checked) {
   gap: 12px;
 }
 
+.task dl > div {
+  align-items: baseline;
+}
+
+.unbroken {
+  white-space: nowrap;
+}
+
 :is(.small-facts, .task aside) dt,
 [aria-label='Time'] > li > span {
   color: var(--quiet);

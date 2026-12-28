@@ -413,3 +413,42 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('Nothing waits for you')).toBeVisible();
 });
+
+for (const [name, width] of [
+  ['desktop', 1280],
+  ['phone', 390],
+] as const) {
+  test(`a page opens at its top, and Back finds the old place, on the ${name}`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    for (let number = 1; number <= 20; number += 1) {
+      await owner.post('/api/ideas', {
+        content: `Idea with a title ${number}\n${'A line of a long text\n\n'.repeat(40)}`,
+      });
+    }
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`${docket.origin}/login`);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await nav.getByRole('link', { name: 'Dump' }).click();
+    const last = page.getByRole('link', { name: 'Idea with a title 1', exact: true });
+    await last.scrollIntoViewIfNeeded();
+    const main = page.getByRole('main');
+    const top = async (): Promise<number> => main.evaluate(({ scrollTop }) => scrollTop);
+    const before = await top();
+    expect(before).toBeGreaterThan(400);
+    await nav.getByRole('link', { name: 'Time', exact: true }).click();
+    await expect(page).toHaveURL(`${docket.origin}/time`);
+    await expect.poll(top).toBe(0);
+    await page.goBack();
+    await expect(last).toBeInViewport();
+    expect(await top()).toBe(before);
+    // This page is long too, so it could keep the position.
+    await last.click();
+    await expect(page.getByRole('heading', { name: 'Idea with a title 1' })).toBeVisible();
+    expect(await top()).toBe(0);
+  });
+}

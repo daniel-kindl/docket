@@ -138,6 +138,9 @@ function toLogin(error: Error): void {
   }
 }
 
+/** What the router sends when the address changes, also to the same one, and the browser. */
+export const MOVES = ['pushState', 'replaceState', 'popstate'];
+
 /**
  * Leaves a page after its last action. The answer is complete only when all lists are new, and
  * until then the owner can open another page, which must stay.

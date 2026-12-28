@@ -2,13 +2,17 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type JSX,
   type ReactNode,
+  type RefObject,
+  type UIEventHandler,
 } from 'react';
 import { Link, useLocation } from 'wouter';
-import { followChanges, useLostAt } from './api.ts';
+import { followChanges, MOVES, useLostAt } from './api.ts';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
@@ -178,6 +182,42 @@ function useSearchKey(): void {
   }, [navigate]);
 }
 
+/**
+ * A page opens at its top, and the button Back of the browser opens it where the owner left it.
+ * The browser keeps only the position of a whole document, and here a part of it scrolls.
+ */
+function usePlace(path: string): {
+  ref: RefObject<HTMLElement | null>;
+  onScroll: UIEventHandler<HTMLElement>;
+} {
+  const ref = useRef<HTMLElement>(null);
+  const placesRef = useRef(new Map<string, number>());
+  const isBackRef = useRef(false);
+  useEffect(() => {
+    const note = ({ type }: Event): void => {
+      isBackRef.current = type === 'popstate';
+    };
+    // Before the router, which shows the other page.
+    for (const move of MOVES) {
+      window.addEventListener(move, note, { capture: true });
+    }
+    return () => {
+      for (const move of MOVES) {
+        window.removeEventListener(move, note, { capture: true });
+      }
+    };
+  }, []);
+  useLayoutEffect(() => {
+    ref.current?.scrollTo({ top: isBackRef.current ? (placesRef.current.get(path) ?? 0) : 0 });
+  }, [path]);
+  return {
+    ref,
+    onScroll: ({ currentTarget }) => {
+      placesRef.current.set(path, currentTarget.scrollTop);
+    },
+  };
+}
+
 /** The worker opens this address when the browser did not keep a share. */
 const isNotShared = (): boolean => new URLSearchParams(location.search).has('not-shared');
 
@@ -185,6 +225,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path, navigate] = useLocation();
   const inbox = useInbox();
   const isPhone = useIsPhone();
+  const place = usePlace(path);
   useEffect(followChanges, []);
   useSearchKey();
   const [isWriting, setIsWriting] = useState(false);
@@ -281,7 +322,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           />
         )}
       </Dialog>
-      <main>
+      <main {...place}>
         {isPhone && (
           <div className="phone-head">
             <div className="brand">docket</div>

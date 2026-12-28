@@ -3,13 +3,10 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import { useLocation } from 'wouter';
 import type { Deletion, Workspace } from '../shared/schemas.ts';
-import { send } from './api.ts';
+import { MOVES, send } from './api.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
 import { ChangeForm } from './edit.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
-
-/** What the router sends when the address changes, also to the same one, and the browser. */
-const MOVES = ['pushState', 'replaceState', 'popstate'];
 
 /** A link names a part of the page. It gets the focus, also when the page was open before. */
 export function useNamed(partRef: RefObject<HTMLElement | null>, id: string | undefined): void {

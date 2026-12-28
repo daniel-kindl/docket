@@ -54,7 +54,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Slices 1 to 25 are done. The quiet design (slices 27 to 32) is in work, and slice 26 waits for it. [runs.md](runs.md) has the results of the runs and measurements.
+- Slices 1 to 25 and the quiet design (slices 27 to 32) are done. Slice 26 waits for the owner. [runs.md](runs.md) has the results of the runs and measurements.
 
 ## Slices
 
@@ -170,7 +170,7 @@ Depends on 19. The Dump in two panes, and the search as a dialog.
 Depends on 19. Time, Projects, the project with its tabs, Settings with keys, connections and the archive, the login, and the empty, loading and offline states.
 
 ### 26. The owner accepts the redesign
-Depends on 20 to 25. The run on the phone is done ([runs.md](runs.md)). The owner looks at the redesign and releases V1.
+Depends on 20 to 32. The runs on the phone are done ([runs.md](runs.md)). The owner looks at the redesign and releases V1.
 
 ## The quiet design
 
