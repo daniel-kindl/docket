@@ -1847,7 +1847,7 @@ export interface Project {
   next: Pick<ListedMilestone, 'milestone' | 'name' | 'progress'> | null;
 }
 
-export interface ArchivedProject extends Project {
+interface ArchivedProject extends Project {
   workspace_name: string;
   /** In an archived workspace, only the workspace can be restored. */
   actions: 'restore'[];
