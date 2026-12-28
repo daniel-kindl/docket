@@ -208,8 +208,9 @@ for (const scheme of ['light', 'dark'] as const) {
       });
       await owner.send('PATCH', `/api/tasks/${long}`, { changes: { milestone: 1 } });
       await owner.task('HARB', 'Short');
+      await open(page, docket, '/');
       for (const path of ['/board?layout=list', '/projects/HARB/board?layout=list']) {
-        await open(page, docket, path);
+        await page.goto(docket.origin + path);
         await box(page, long).check();
         await expect(bar(page)).toBeVisible();
         const { violations } = await new AxeBuilder({ page })
@@ -245,8 +246,9 @@ test('a long name of a status stays in its line on the phone', async ({ page, do
     expect(answer.status, answer.text).toBe(201);
   }
   await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, docket, '/');
   for (const path of ['/projects/HARB/board?layout=list', '/projects/HARB/board']) {
-    await open(page, docket, path);
+    await page.goto(docket.origin + path);
     await expect(fold(page, name)).toBeVisible();
     const inside = await main(page).evaluate((element, text) => {
       const names = [...element.querySelectorAll('h2, td, .fold')].filter((part) =>

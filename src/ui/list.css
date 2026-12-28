@@ -49,8 +49,10 @@
   cursor: pointer;
 }
 
-.tasks tbody tr:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .tasks tbody tr:hover {
+    background: var(--hover);
+  }
 }
 
 .tasks tbody tr.picked {
@@ -71,9 +73,14 @@
   text-decoration: none;
 }
 
-.tasks a:hover,
 .tasks a:focus-visible {
   text-decoration: underline;
+}
+
+@media (hover: hover) {
+  .tasks a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* A long name of a milestone would else take one line for each word. */
@@ -134,10 +141,14 @@
 
 /* The name of a group, above its tasks */
 
-.tasks tbody tr.group,
-.tasks tbody tr.group:hover {
-  background: none;
+.tasks tbody tr.group {
   cursor: default;
+}
+
+@media (hover: hover) {
+  .tasks tbody tr.group:hover {
+    background: none;
+  }
 }
 
 .tasks .group > th {
@@ -205,9 +216,14 @@ h2.group {
   font-size: 14px;
 }
 
-.board-list .tasks tbody tr:hover,
 .board-list .tasks tbody tr.picked {
   background: none;
+}
+
+@media (hover: hover) {
+  .board-list .tasks tbody tr:hover {
+    background: none;
+  }
 }
 
 /* The whole cell opens the task, also beside a short title. */
@@ -240,10 +256,15 @@ h2.group {
     opacity: 0;
   }
 
-  .board-list tr:hover .pick,
   .board-list .pick:focus-within,
   .board-list .tasks:has(:checked) .pick {
     opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .board-list tr:hover .pick {
+      opacity: 1;
+    }
   }
 }
 

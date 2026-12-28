@@ -1944,6 +1944,13 @@ export interface BoardColumn {
   cards: BoardCard[];
 }
 
+/** What the login page needs. */
+export interface LoginState {
+  password_set: boolean;
+  /** Whether this browser has a session. */
+  logged_in: boolean;
+}
+
 export interface Board {
   /** Null on the board of all projects. */
   project: { key: string; name: string; archived: boolean } | null;

@@ -61,37 +61,15 @@ function TaskImages({ task }: { task: Task }): JSX.Element | null {
   );
 }
 
-/** Comments that are not sent. They are still there after the owner edits the task. */
-const unsent = new Map<string, string>();
-
 function CommentForm({ task }: { task: string }): JSX.Element {
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    // As a default value, the text would come back when the form is empty again.
-    if (fieldRef.current !== null) {
-      fieldRef.current.value = unsent.get(task) ?? '';
-    }
-  }, [task]);
   return (
     <SendForm
       path={`/api/tasks/${task}/comments`}
       label="Send"
       tone="plain"
-      onDone={() => {
-        unsent.delete(task);
-      }}
+      draft={`comment ${task}`}
     >
-      <textarea
-        name="text"
-        aria-label="Comment"
-        placeholder="Comment"
-        rows={1}
-        required
-        ref={fieldRef}
-        onChange={({ target }) => {
-          unsent.set(task, target.value);
-        }}
-      />
+      <textarea name="text" aria-label="Comment" placeholder="Comment" rows={1} required />
     </SendForm>
   );
 }

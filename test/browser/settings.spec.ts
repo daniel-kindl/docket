@@ -400,3 +400,89 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the login page leads on when the browser is logged in', async ({ page }) => {
+  await page.goto(`${docket.origin}/settings`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await page.goto(`${docket.origin}/login`);
+  await expect(page).toHaveURL(`${docket.origin}/`);
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  // What the address says about a share goes on.
+  await page.goto(`${docket.origin}/login?not-shared`);
+  await expect(page).toHaveURL(`${docket.origin}/dump`);
+  await expect(page.getByRole('alert')).toContainText('The shared content did not arrive.');
+});
+
+test('an answer that begins and never ends shows as no answer after a minute', async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) =>
+      input !== '/api/login' || init?.method !== 'GET'
+        ? real(input, init)
+        : new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('{'));
+                init.signal?.addEventListener('abort', () => {
+                  controller.error(new Error('aborted'));
+                });
+              },
+            }),
+          );
+  });
+  await page.goto(`${docket.origin}/login`);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('status')).toBeVisible();
+  // A read without a beginning ends after 15 seconds, and this one has begun.
+  await page.clock.runFor(59_000);
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await page.clock.runFor(2_000);
+  await expect(main.getByRole('alert')).toHaveText('Docket does not answer.');
+});
+
+test('a touched control does not keep the look of a pointer', async ({ page }) => {
+  await page.goto(`${docket.origin}/login`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  // The pages load their styles when they open.
+  for (const path of [
+    '/board',
+    '/plan',
+    '/plan/calendar',
+    '/dump',
+    '/projects',
+    '/time',
+    '/settings',
+  ]) {
+    await page.goto(docket.origin + path);
+    await expect(page.locator('main h1').first()).toBeVisible();
+    const outside = await page.evaluate(() => {
+      const found: string[] = [];
+      let hovers = 0;
+      const read = (rules: CSSRuleList, isInside: boolean): void => {
+        for (const rule of rules) {
+          if (rule instanceof CSSStyleRule && rule.selectorText.includes(':hover')) {
+            hovers += 1;
+            if (!isInside) {
+              found.push(rule.selectorText);
+            }
+          }
+          if (rule instanceof CSSGroupingRule) {
+            const isHover =
+              rule instanceof CSSMediaRule && rule.conditionText.includes('hover: hover');
+            read(rule.cssRules, isInside || isHover);
+          }
+        }
+      };
+      for (const sheet of document.styleSheets) {
+        read(sheet.cssRules, false);
+      }
+      return { found, hasSome: hovers > 0 };
+    });
+    expect(outside, path).toEqual({ found: [], hasSome: true });
+  }
+});

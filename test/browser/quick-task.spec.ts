@@ -44,6 +44,35 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
 });
 
+test('Escape leaves the text of the quick form, and Cancel removes it', async ({ page }) => {
+  await owner.project('Anchor', 'ANCH');
+  await owner.project('Harbor', 'HARB');
+  await page.goto(docket.origin);
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await page.keyboard.press('Alt+n');
+  await dialog.getByLabel('Title').fill('Show tide times');
+  await dialog.getByLabel('Project').selectOption('HARB');
+  await dialog.getByLabel('Priority').selectOption('high');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+n');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Show tide times');
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+  await expect(dialog.getByLabel('Priority')).toHaveValue('high');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+n');
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
+  // What was sent does not come back.
+  await dialog.getByLabel('Title').fill('Sent');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Alt+n');
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+});
+
 test('the quick form remembers another project, and leads to the first one', async ({ page }) => {
   await page.keyboard.press('Alt+n');
   const dialog = page.getByRole('dialog', { name: 'New task' });

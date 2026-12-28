@@ -161,9 +161,11 @@
   text-decoration: none;
 }
 
-.times .time-task a:hover,
-.time-project:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .times .time-task a:hover,
+  .time-project:hover {
+    text-decoration: underline;
+  }
 }
 
 .time-project {
