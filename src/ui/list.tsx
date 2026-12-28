@@ -164,7 +164,7 @@ function Table({
         </tr>
       </thead>
       {parts.map(({ group, tasks }) => (
-        <tbody key={group?.name ?? ''}>
+        <tbody key={group?.column ?? ''}>
           {group !== null && (
             <tr className="group">
               <th scope="rowgroup" colSpan={Object.keys(FIELDS).length + 2}>
@@ -321,7 +321,7 @@ export function ListView({
             <>
               <PhoneHead all={all} />
               {parts.map((part) => (
-                <Rows key={part.group?.name ?? ''} part={part} {...picking} />
+                <Rows key={part.group?.column ?? ''} part={part} {...picking} />
               ))}
             </>
           ) : (

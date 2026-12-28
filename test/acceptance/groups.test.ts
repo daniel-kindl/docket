@@ -326,7 +326,7 @@ describe('the board by priority', () => {
 describe('a grouped list', () => {
   interface ListPage {
     tasks: { id: string }[];
-    groups: { name: string; total: number }[] | null;
+    groups: { column: string; name: string; total: number }[] | null;
     total: number;
   }
   const list = async (view: number, search = ''): Promise<ListPage> =>
@@ -344,8 +344,8 @@ describe('a grouped list', () => {
     expect(ids(page)).toEqual([second, third, low]);
     expect(page).toMatchObject({
       groups: [
-        { name: 'High', total: 2 },
-        { name: 'Low', total: 1 },
+        { column: 'high', name: 'High', total: 2 },
+        { column: 'low', name: 'Low', total: 1 },
       ],
       total: 3,
     });
@@ -364,9 +364,9 @@ describe('a grouped list', () => {
     const page = await list(await save({ layout: 'list', group: 'label' }));
     expect(ids(page)).toEqual([both, zulu, none]);
     expect(page.groups).toEqual([
-      { name: 'alpha', total: 1 },
-      { name: 'Zulu', total: 1 },
-      { name: 'No label', total: 1 },
+      { column: 'alpha', name: 'alpha', total: 1 },
+      { column: 'Zulu', name: 'Zulu', total: 1 },
+      { column: '', name: 'No label', total: 1 },
     ]);
   });
 
@@ -380,7 +380,7 @@ describe('a grouped list', () => {
     const byMilestone = await list(
       await save({ name: 'Goals', layout: 'list', group: 'milestone' }),
     );
-    expect(byMilestone.groups).toEqual([{ name: 'No milestone', total: 2 }]);
+    expect(byMilestone.groups).toEqual([{ column: '', name: 'No milestone', total: 2 }]);
   });
 });
 

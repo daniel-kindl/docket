@@ -659,7 +659,9 @@ test('Completed shows the newest 100 tasks, and more on request', async ({
   const rows = page.locator('[data-task]');
   await expect(rows).toHaveCount(102);
   await page.reload();
+  await expect(rows).toHaveCount(102);
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  await page.getByRole('button', { name: 'Unfold Completed 102' }).click();
   await expect(rows).toHaveCount(100);
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(rows).toHaveCount(102);

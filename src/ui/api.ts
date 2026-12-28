@@ -395,8 +395,11 @@ export const queries = {
             ? '/api/board'
             : `/api/projects/${encodeURIComponent(project)}/board`;
         const search = new URLSearchParams(address);
-        search.set('more', String(more));
-        return (await send('GET', `${path}?${search.toString()}`)) as Board;
+        if (more > 0) {
+          search.set('more', String(more));
+        }
+        const query = search.toString();
+        return (await send('GET', query === '' ? path : `${path}?${query}`)) as Board;
       },
       // The times of the cards go on.
       refetchInterval: 60_000,

@@ -18,8 +18,11 @@ interface Kept {
  */
 export function useMore(key: string): [more: number, setMore: (more: number) => void] {
   const kept = useHistoryState<Kept | null>()?.more ?? 0;
-  const [asked, setAsked] = useState({ key, more: 0 });
-  const more = Math.max(kept, asked.key === key ? asked.more : 0);
+  const [shown, setShown] = useState({ key, more: kept });
+  if (shown.key !== key || kept > shown.more) {
+    setShown({ key, more: kept });
+  }
+  const { more } = shown;
   useEffect(() => {
     if (more > kept) {
       history.replaceState({ more } satisfies Kept, '');
@@ -28,7 +31,7 @@ export function useMore(key: string): [more: number, setMore: (more: number) => 
   return [
     more,
     (next) => {
-      setAsked({ key, more: next });
+      setShown({ key, more: next });
     },
   ];
 }

@@ -79,13 +79,20 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   );
 }
 
-/** Small letters without their accents, as the index compares them. */
+/** The accents that the index leaves out. */
+const ACCENTS = /[\u0300-\u0331]/g;
+
+/** A letter without its accent. The index knows the ones of the Latin letters only. */
+function withoutAccent(letter: string): string {
+  const [first = '', ...marks] = letter.normalize('NFD');
+  return marks.length > 0 && /[a-z]/i.test(first) ? first : letter;
+}
+
+/** Small letters as the index compares them. */
 const plain = (text: string): string =>
   text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    // Together again, because the index leaves the letters of Hangul whole.
-    .normalize('NFC')
+    .replace(ACCENTS, '')
+    .replace(/\p{L}/gu, withoutAccent)
     .toLowerCase()
     // The index has one small sigma, also at the end of a word.
     .replaceAll('ς', 'σ');

@@ -414,11 +414,11 @@ export function readGroupedList(
 ): { ids: string[]; groups: ListGroup[] } {
   const tasks = readMembers(db, cards);
   const groups = groupsOf(db, by, scope, tasks).map(({ column, name }) => ({
-    key: fold(column),
+    column,
     name,
     ids: [] as string[],
   }));
-  const places = new Map(groups.map(({ key }, place) => [key, place]));
+  const places = new Map(groups.map(({ column }, place) => [fold(column), place]));
   for (const task of tasks) {
     const own = keysOf(by, task).flatMap((key) => places.get(fold(key)) ?? []);
     groups[Math.min(...own)]?.ids.push(task.id);
@@ -426,7 +426,7 @@ export function readGroupedList(
   const filled = groups.filter(({ ids }) => ids.length > 0);
   return {
     ids: filled.flatMap(({ ids }) => ids),
-    groups: filled.map(({ name, ids }) => ({ name, total: ids.length })),
+    groups: filled.map(({ column, name, ids }) => ({ column, name, total: ids.length })),
   };
 }
 

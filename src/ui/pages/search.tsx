@@ -190,7 +190,7 @@ export function SearchPage(): JSX.Element {
   }, [text, query, isArchived, navigate]);
 
   const asked = query.trim();
-  const [more, setMore] = useMore(asked);
+  const [more, setMore] = useMore(`${isArchived} ${asked}`);
   const { data, error, isPlaceholderData } = useQuery({
     ...queries.find(asked, FIRST_TASKS + more, isArchived),
     enabled: asked !== '',
@@ -215,8 +215,8 @@ export function SearchPage(): JSX.Element {
     const href =
       found.opens === null ? groupsOf(found)[0]?.results[0]?.href : `/tasks/${found.opens}`;
     if (href !== undefined) {
-      // The way back leads to this text.
-      navigate(pathOf(text, isArchived), { replace: true });
+      // The way back leads to this text, and to as many results.
+      navigate(pathOf(text, isArchived), { replace: true, state: history.state as unknown });
       navigate(href);
     }
   };

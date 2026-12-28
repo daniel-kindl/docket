@@ -2045,6 +2045,8 @@ export interface SavedView {
 /** What the page of a view shows. */
 /** A group of a list that has tasks. */
 export interface ListGroup {
+  /** What the column of the board has. Two groups can have the same name. */
+  column: string;
   name: string;
   /** All tasks of the group, also the ones that are not in the answer. */
   total: number;

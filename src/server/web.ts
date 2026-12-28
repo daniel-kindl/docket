@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { FILE_LIMIT, ideaFileId, webInputs } from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
-import { isDiskFull } from './database.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
+import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
 import { matchesIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
@@ -61,7 +61,7 @@ interface Env {
 
 function refuse(
   c: Context,
-  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429 | 503 | 507,
+  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 421 | 429 | 500 | 503 | 507,
   code: string,
   message: string,
 ): Response {
@@ -325,14 +325,9 @@ export function createWeb(parts: Parts): Hono<Env> {
       log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
       return c.json({ error: { code, message, task, current } }, STATUS[code] ?? 409);
     }
-    if (isDiskFull(error)) {
-      log({ actor: 'system', action: `${c.req.method} ${routePath(c)}`, result: 'disk_full' });
-      return refuse(c, 507, 'failed', 'The disk of the server is full, so nothing was saved.');
-    }
-    // The text of an unexpected error can contain data, so the log has its place only.
-    const place = error.stack?.split('\n').find((line) => line.trimStart().startsWith('at '));
-    log({ actor: 'system', action: `error ${place?.trim() ?? error.name}`, result: 'failed' });
-    return c.json({ error: { code: 'failed', message: 'Docket has an internal error.' } }, 500);
+    const { status, message, entry } = describeFailure(error, `${c.req.method} ${routePath(c)}`);
+    log({ actor: 'system', ...entry });
+    return refuse(c, status, 'failed', message);
   });
 
   // Agents: a key and no browser.

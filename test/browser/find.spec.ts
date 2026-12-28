@@ -137,6 +137,9 @@ test('a change shows without a reload, and the list grows on request', async ({
   await expect(rows(page)).toHaveCount(61);
   await field(page).fill('needl');
   await expect(rows(page)).toHaveCount(50);
+  await field(page).fill('needle');
+  await expect(page).toHaveURL(/q=needle$/);
+  await expect(rows(page)).toHaveCount(50);
 });
 
 test('"Show more" of the last group leads to its first new result', async ({

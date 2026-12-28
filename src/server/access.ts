@@ -2,8 +2,9 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Key, NewKey } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
-import { isDiskFull, type Db } from './database.ts';
+import type { Db } from './database.ts';
 import { Refusal } from './errors.ts';
+import { isDiskFull } from './failure.ts';
 
 const MINUTE = 60_000;
 const LOGIN_WINDOW = 15 * MINUTE;
@@ -134,8 +135,8 @@ export class Access {
 
   /** A session is valid for the address on which it began, and only there. */
   useSession(token: string, origin: string): boolean {
-    const isValid = this.hasSession(token, origin);
     const now = this.now();
+    const isValid = this.hasSession(token, origin, now);
     unlessFull(() => {
       this.db
         .prepare('DELETE FROM sessions WHERE used_at <= ?')
@@ -150,8 +151,8 @@ export class Access {
   }
 
   /** Unlike `useSession`, this does not extend the session. */
-  hasSession(token: string, origin: string): boolean {
-    const oldest = new Date(this.now().getTime() - SESSION_IDLE).toISOString();
+  hasSession(token: string, origin: string, now = this.now()): boolean {
+    const oldest = new Date(now.getTime() - SESSION_IDLE).toISOString();
     return (
       this.db
         .prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND origin = ? AND used_at > ?')
