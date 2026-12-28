@@ -130,7 +130,7 @@ function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
 }
 
 /** What the owner needs only sometimes to accept a task. */
-function SmallFacts({ task }: { task: Task }): JSX.Element {
+function SmallFacts({ task }: { task: Task }): JSX.Element | null {
   const { handover, milestone, time } = task;
   const facts = [
     { name: 'Revision', value: handover?.revision ?? '' },
@@ -142,17 +142,15 @@ function SmallFacts({ task }: { task: Task }): JSX.Element {
           : [milestone.name, milestoneWhen(milestone)].filter((part) => part !== '').join(', '),
     },
     { name: 'Agents worked', value: time.working === 0 ? '' : formatWork(time.working) },
-  ];
-  return (
+  ].filter(({ value }) => value !== '');
+  return facts.length === 0 ? null : (
     <dl className="small-facts">
-      {facts
-        .filter(({ value }) => value !== '')
-        .map(({ name, value }) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
+      {facts.map(({ name, value }) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
