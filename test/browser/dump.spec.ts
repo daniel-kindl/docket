@@ -154,6 +154,24 @@ test('AC-045: with the server off, the text stays until the server has it', asyn
   await expect(field).toHaveValue('');
 });
 
+test('the list of the Dump reaches each of more than 1,000 items', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 1_001; count++) {
+    await add(owner, `Item ${count}`);
+  }
+  await open(page, docket);
+  await sidebar(page).getByRole('link', { name: 'Dump' }).click();
+  for (let shown = 50; shown < 1_001; shown += 50) {
+    await expect(rows(page)).toHaveCount(shown);
+    await main(page).getByRole('button', { name: 'Show more' }).click();
+  }
+  await expect(rows(page)).toHaveCount(1_001);
+  await expect(rows(page).last()).toContainText('Item 1');
+});
+
 test('the Dump lists items by state, shows more and follows changes', async ({
   page,
   docket,
