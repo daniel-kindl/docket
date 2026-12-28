@@ -107,7 +107,7 @@ function Results({ groups, onMore }: { groups: Group[]; onMore: () => void }): J
           .join(', ')}
       </p>
       {groups.map(({ name, total, results }) => (
-        <section key={name} className="part" aria-label={name}>
+        <section key={name} aria-label={name}>
           <h2>
             {name} <span className="muted">{total}</span>
           </h2>
