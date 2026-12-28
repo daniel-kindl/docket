@@ -682,6 +682,33 @@ test('the owner adds a milestone on the plan', async ({ page, docket, owner }) =
   await expect(part(page, 'Buoy', 'Time line').getByRole('listitem')).toContainText(['Lamp']);
 });
 
+test('what has no date is in one column, as Now, Next and Later', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await save(agent, 'HARB', 'Slip', { horizon: 'next' });
+  await save(agent, 'HARB', 'Rope', { horizon: 'now' });
+  await open(page, docket);
+  await expect(roadmap(page).getByText('Without a date', { exact: true })).toBeVisible();
+  const places: { x: number; y: number }[] = [];
+  for (const [name, own] of [
+    ['Now', 'Rope'],
+    ['Next', 'Slip'],
+    ['Later', 'Quay'],
+  ] as const) {
+    await expect(part(page, 'Harbor', name).getByRole('listitem')).toContainText([own]);
+    await expect(card(page, own)).toContainText(name);
+    places.push((await card(page, own).boundingBox()) ?? { x: 0, y: 0 });
+  }
+  const [now, next, later] = places;
+  expect(next?.x).toBe(now?.x);
+  expect(later?.x).toBe(now?.x);
+  expect(next?.y).toBeGreaterThan(now?.y ?? 0);
+  expect(later?.y).toBeGreaterThan(next?.y ?? 0);
+});
+
 test('without room for the time line, the milestones are a list', async ({
   page,
   docket,
@@ -696,6 +723,8 @@ test('without room for the time line, the milestones are a list', async ({
   await save(agent, 'HARB', 'Slip', { target: '2027-03-01' });
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
+  // The scale belongs to the time line.
+  await expect(page.getByRole('group', { name: 'Scale' })).toHaveCount(0);
   const cards = row(page, 'Harbor').getByRole('listitem');
   await expect(cards).toHaveText([
     /Pier15 Feb 20271 open/,

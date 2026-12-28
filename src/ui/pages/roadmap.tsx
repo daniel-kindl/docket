@@ -55,9 +55,13 @@ function useScale(): Scale {
   return new URLSearchParams(useSearch()).get('scale') === 'quarter' ? 'quarter' : 'month';
 }
 
-export function ScaleLinks(): JSX.Element {
+/** Of the time line. The list on a narrow page has none. */
+export function ScaleLinks(): JSX.Element | null {
   const scale = useScale();
   const [path] = useLocation();
+  if (useIsNarrow()) {
+    return null;
+  }
   return (
     <div className="segments" role="group" aria-label="Scale">
       {(Object.keys(SCALE_NAMES) as Scale[]).map((other) => (
@@ -131,8 +135,7 @@ function Milestone({
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { name, state, target, horizon, progress, actions } = milestone;
-  const open = progress.total - progress.completed;
+  const { name, state, target, horizon, open, actions } = milestone;
   const number = milestone.milestone;
   const canMove = actions.includes('move');
   const isDraggable = canMove && canDrag;

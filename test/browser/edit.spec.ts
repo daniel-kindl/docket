@@ -356,3 +356,40 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('a new item without a text is no draft', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Add to the task' }).click();
+  await page.getByRole('button', { name: 'Checklist', exact: true }).click();
+  await expect(page.getByLabel('Item 1', { exact: true })).toBeFocused();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await expect(page.getByRole('form')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await expect(page.getByRole('form', { name: /^Edit/ })).toHaveCount(0);
+});
+
+test('the focus stays on the page of a task when an action takes its button away', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  await owner.post(`/api/tasks/${id}/move`, { to: 'backlog' });
+  await owner.post(`/api/tasks/${id}/comments`, { text: 'First line\n\nSecond line' });
+  await openTask(page, docket, id);
+  const title = page.getByRole('heading', { name: 'Paint the pier', level: 1 });
+  await page.getByRole('button', { name: 'Move to Ready' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await expect(title).toBeFocused();
+
+  const remove = page.getByRole('button', { name: /^Delete comment/ });
+  // As high as a button, not as its comment.
+  expect((await remove.boundingBox())?.height).toBeLessThan(50);
+  await remove.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete comment' }).click();
+  await expect(remove).toHaveCount(0);
+  await expect(title).toBeFocused();
+});

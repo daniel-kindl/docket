@@ -20,6 +20,7 @@ import {
   milestoneWhen,
 } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
   DeletePart,
@@ -249,7 +250,7 @@ function AddMenu({
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { mutate, error } = useMutation({
+  const { mutate, isPending, error } = useMutation({
     mutationFn: async (file: File) => sendFile(`/api/tasks/${task.id}/images`, file),
   });
   const items = [
@@ -269,12 +270,16 @@ function AddMenu({
         name="Add to the task"
         items={[
           ...items,
-          {
-            label: 'Image',
-            onSelect: () => {
-              inputRef.current?.click();
-            },
-          },
+          ...(isPending
+            ? []
+            : [
+                {
+                  label: 'Image',
+                  onSelect: () => {
+                    inputRef.current?.click();
+                  },
+                },
+              ]),
         ]}
       />
       <input
@@ -302,7 +307,8 @@ function AddMenu({
 }
 
 /** The status, and who has the task for how long. */
-function State({ task: { status, holder, minutes } }: { task: Task }): JSX.Element {
+function State({ task: { category, status, holder, minutes } }: { task: Task }): JSX.Element {
+  const isFinished = category === 'completed' || category === 'cancelled';
   return (
     <span>
       <span className="strong task-status">{status.name}</span>
@@ -310,8 +316,8 @@ function State({ task: { status, holder, minutes } }: { task: Task }): JSX.Eleme
         <>
           , <ActorLabel actor={holder} />
         </>
-      )}{' '}
-      for {formatMinutes(minutes)}
+      )}
+      {!isFinished && ` for ${formatMinutes(minutes)}`}
     </span>
   );
 }
@@ -454,10 +460,14 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
     }
     wasEditingRef.current = start !== undefined;
   }, [start]);
+  // After the effect above, so that the end of the form goes to its button.
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <div className="task">
+    <div className="task" onFocus={onFocus}>
       <title>{`${task.id} ${task.title} · Docket`}</title>
-      {start === undefined && <TaskHead task={task} level="h1" state={<State task={task} />} />}
+      {start === undefined && (
+        <TaskHead task={task} level="h1" headingRef={headingRef} state={<State task={task} />} />
+      )}
       <div className="task-parts">
         {start === undefined ? (
           <TaskText task={task} editRef={editRef} onEdit={setStart} />

@@ -294,7 +294,11 @@ export function EditTask({
   useEffect(() => {
     if (
       isSame(fields, base.fields) &&
-      isSame(toChecklist(items), toChecklist(base.items)) &&
+      // An empty new row is no change, but an item that lost its text is.
+      isSame(
+        toChecklist(items.filter(({ id, text }) => id !== undefined || text !== '')),
+        toChecklist(base.items),
+      ) &&
       isSame(
         links.filter(({ url, label }) => url !== '' || label !== ''),
         base.links,

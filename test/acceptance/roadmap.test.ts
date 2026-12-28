@@ -25,6 +25,7 @@ interface Milestone {
   target: string | null;
   horizon: string | null;
   progress: { completed: number; total: number };
+  open: number;
   actions: string[];
 }
 
@@ -138,7 +139,10 @@ describe('the roadmap', () => {
     }
     await ok(owner.post(`/api/tasks/${ids[0]}/complete`));
     await ok(owner.post(`/api/tasks/${ids[1]}/cancel`, {}));
-    expect(entry(await roadmap(), 'Pier')?.progress).toEqual({ completed: 1, total: 3 });
+    expect(entry(await roadmap(), 'Pier')).toMatchObject({
+      progress: { completed: 1, total: 3 },
+      open: 2,
+    });
   });
 
   it('leaves out archived projects and workspaces', async () => {
