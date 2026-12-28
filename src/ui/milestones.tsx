@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
@@ -197,6 +197,37 @@ function StateButton({
   );
 }
 
+/** What the router sends when the address changes, also to the same one, and the browser. */
+const MOVES = ['pushState', 'replaceState', 'popstate'];
+
+/** A link from the search names a row. It gets the focus, also when the page was open before. */
+function useNamed(rowRef: RefObject<HTMLElement | null>, id: string): void {
+  useEffect(() => {
+    let dialog: Element | null = null;
+    const show = (): void => {
+      dialog?.removeEventListener('close', show);
+      // An open dialog, such as the search, keeps the focus, and gives it back when it closes.
+      dialog = document.querySelector('dialog[open]');
+      if (dialog !== null) {
+        dialog.addEventListener('close', show);
+      } else if (window.location.hash === `#${id}`) {
+        rowRef.current?.focus();
+        rowRef.current?.scrollIntoView({ block: 'center' });
+      }
+    };
+    show();
+    for (const move of MOVES) {
+      window.addEventListener(move, show);
+    }
+    return () => {
+      dialog?.removeEventListener('close', show);
+      for (const move of MOVES) {
+        window.removeEventListener(move, show);
+      }
+    };
+  }, [rowRef, id]);
+}
+
 function MilestoneRow({
   path,
   milestone,
@@ -208,13 +239,7 @@ function MilestoneRow({
   const own = `${path}/${milestone.milestone}`;
   const id = `milestone-${milestone.milestone}`;
   const rowRef = useRef<HTMLLIElement>(null);
-  // A link from the search names a row, and the page draws it only now.
-  useEffect(() => {
-    if (window.location.hash === `#${id}`) {
-      rowRef.current?.focus();
-      rowRef.current?.scrollIntoView({ block: 'center' });
-    }
-  }, [id]);
+  useNamed(rowRef, id);
   return (
     <li ref={rowRef} id={id} tabIndex={-1} className="row status goal">
       <span className="strong wide">{name}</span>

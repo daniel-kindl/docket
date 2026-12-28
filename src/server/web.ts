@@ -9,6 +9,7 @@ import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import type { UiFiles } from './files.ts';
+import { matchesIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
@@ -508,14 +509,23 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
     const { ids, opens, milestones, ideas, archived } = rules.find({ query, kinds, filter, sort });
     const tasks = rules.listRows(ids.slice(0, limit));
+    const colors = rules.projects.colors();
     return c.json({
-      tasks,
+      tasks: tasks.map((task) => ({
+        ...task,
+        color: colors.get(task.id.replace(/-\d+$/, '')) ?? 1,
+        matches: matchesIn(task.title, query),
+      })),
       total: ids.length,
       opens,
       sort: sort ?? null,
-      milestones: rules.projects.milestones.rows(milestones.slice(0, limit)),
+      milestones: rules.projects.milestones
+        .rows(milestones.slice(0, limit))
+        .map((row) => ({ ...row, matches: matchesIn(row.name, query) })),
       milestones_total: milestones.length,
-      ideas: rules.ideas.rows(ideas.slice(0, limit)),
+      ideas: rules.ideas
+        .rows(ideas.slice(0, limit))
+        .map((row) => ({ ...row, matches: matchesIn(row.line, query) })),
       ideas_total: ideas.length - archived,
       archived_ideas_total: archived,
     });

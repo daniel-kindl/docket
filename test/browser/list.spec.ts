@@ -158,6 +158,40 @@ test('the search sorts too, and keeps the sort while the owner types', async ({
   await expect(header(page, 'Title')).toHaveAttribute('aria-sort', 'ascending');
 });
 
+test('what has the focus is not under the head of the list', async ({ page, docket, owner }) => {
+  for (let count = 1; count <= 40; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  for (const [width, height] of [
+    [1280, 700],
+    [360, 740],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, docket, '/search?q=task');
+    await expect(rows(page)).toHaveCount(40);
+    const control = box(page, 'HARB-20');
+    const isSeen = async (): Promise<boolean> =>
+      control.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const head = document.querySelector('.list-head')?.getBoundingClientRect().bottom ?? 0;
+        const at = document.elementFromPoint(x + width / 2, y + height / 2);
+        return y >= head && at?.closest('.list-head') === null;
+      });
+    // The browser scrolls only for what is outside of the area, and this is under the head.
+    await control.evaluate((element) => {
+      const main = document.querySelector('main');
+      // Twice: the head is at its own place first, and at the top of the area after the scroll.
+      for (let count = 0; count < 2; count++) {
+        const head = document.querySelector('.list-head')?.getBoundingClientRect().bottom ?? 0;
+        main?.scrollBy(0, element.getBoundingClientRect().bottom - head + 2);
+      }
+    });
+    expect(await isSeen(), `${width} px`).toBe(false);
+    await control.focus();
+    expect(await isSeen(), `${width} px`).toBe(true);
+  }
+});
+
 test('an edit of the view keeps its stored sort while the list is sorted', async ({
   page,
   docket,

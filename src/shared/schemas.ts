@@ -1313,9 +1313,14 @@ export interface TaskRow {
   minutes: number;
 }
 
-/** The tasks that the search page shows. */
+/** The start and the end of each match of the query in the title of a row. */
+export interface Matches {
+  matches: [start: number, end: number][];
+}
+
+/** The tasks that the search shows. */
 export interface FindPage {
-  tasks: TaskRow[];
+  tasks: (TaskRow & Matches & { color: number })[];
   /** All found tasks, also the ones that are not in this answer. */
   total: number;
   /** The task that the query names by its ID. */
@@ -1323,10 +1328,10 @@ export interface FindPage {
   /** The sort that the request asked for. */
   sort: ViewSort | null;
   /** The found milestones, at most as many as the limit, and all of them. */
-  milestones: ListedMilestone[];
+  milestones: (ListedMilestone & Matches)[];
   milestones_total: number;
   /** The found items of the Dump, the newest first, at most as many as the limit. */
-  ideas: IdeaRow[];
+  ideas: (IdeaRow & Matches)[];
   /** All found items that are not archived, and all archived ones. */
   ideas_total: number;
   archived_ideas_total: number;

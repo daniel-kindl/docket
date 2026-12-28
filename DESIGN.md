@@ -59,6 +59,7 @@ A polished, professional tool. White sheets lie on a quiet green-gray canvas. Si
 - **Board:** the size of a title follows the priority. Backlog, Completed and Cancelled are folded. The column "Needs you" has the color of `turn`. The list is on the same page.
 - **Plan:** the roadmap and the calendar. On the roadmap, the time line is between the names of the projects and Now, Next and Later. A ring in the color of the project shows the progress. Without room for the time line, each project has a list. In the calendar, a due task and a target have the color of the project, and a target has a flag too. On the phone, the calendar has only today and the days with something.
 - **Dump:** the list on the left, the open idea on the right. A row has the first picture of the idea, or a sign for a link or a text. The first line of the text is the title. On the phone, an idea has the page for itself.
+- **Search:** a dialog over each page, on the phone over the full screen. It has the first results of each kind and marks the match in a title. The page of the search has all results.
 - **Settings:** keys, connections and the archive.
 
 ## Decision log

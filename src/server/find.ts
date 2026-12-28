@@ -51,15 +51,22 @@ export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition
   values: conditions.flatMap(({ values }) => values),
 });
 
+/** A word as the index has it. */
+const WORDS = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+
 /** The rows of each index that have a word. */
 const TASKS_WITH_WORD = 'tasks.row IN (SELECT task FROM search WHERE search MATCH ?)';
 const IDEAS_WITH_WORD = 'ideas.number IN (SELECT idea FROM idea_search WHERE idea_search MATCH ?)';
 const MILESTONES_WITH_WORD = `milestones.number IN (
   SELECT rowid FROM milestone_search WHERE milestone_search MATCH ?)`;
 
+/** The words between the spaces of a text. A word with a sign in it, such as don't, has parts. */
+const wordsOf = (text: string): string[] =>
+  text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
-  const words = text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const words = wordsOf(text);
   if (words.length === 0) {
     return { where: '0', values: [] };
   }
@@ -70,6 +77,53 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
     })),
     'AND',
   );
+}
+
+/** Small letters without their accents, as the index compares them. */
+const plain = (text: string): string =>
+  // Together again at the end, because the index leaves the letters of Hangul whole.
+  text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC').toLowerCase();
+
+/** The end of the first letters of a word that are as long as this start of it. */
+function endOf(word: string, start: string): number {
+  let end = 0;
+  // A letter can be several characters, and an accent can be one of its own.
+  for (const letter of word.match(/\P{M}\p{M}*/gu) ?? []) {
+    if (plain(word.slice(0, end)).length >= start.length) {
+      break;
+    }
+    end += letter.length;
+  }
+  return end;
+}
+
+/**
+ * Where a title has the words of the query, as the index finds them: the parts of a word follow
+ * each other, and the last one can be the start of a longer word.
+ */
+export function matchesIn(title: string, query = ''): [number, number][] {
+  const words = [...title.matchAll(WORDS)].map(({ 0: word, index }) => ({
+    word,
+    index,
+    text: plain(word),
+    end: 0,
+  }));
+  for (const parts of wordsOf(query).map((word) => (word.match(WORDS) ?? []).map(plain))) {
+    for (let first = 0; first + parts.length <= words.length; first++) {
+      const found = words.slice(first, first + parts.length);
+      const isLast = (place: number): boolean => place === parts.length - 1;
+      if (
+        found.every(({ text }, place) =>
+          isLast(place) ? text.startsWith(parts[place] ?? '') : text === parts[place],
+        )
+      ) {
+        for (const [place, entry] of found.entries()) {
+          entry.end = Math.max(entry.end, endOf(entry.word, parts[place] ?? ''));
+        }
+      }
+    }
+  }
+  return words.filter(({ end }) => end > 0).map(({ index, end }) => [index, index + end]);
 }
 
 /** The task that a text names by its ID, if it is one. */
