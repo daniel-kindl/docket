@@ -2223,6 +2223,15 @@ li:hover > .move {
 }
 
 @media (max-width: 800px) {
+  .hit {
+    display: block;
+  }
+
+  .hit > span {
+    display: block;
+    max-width: none;
+  }
+
   .narrow-page {
     padding: 16px 16px 32px;
   }

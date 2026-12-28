@@ -9,6 +9,13 @@
   margin-bottom: 28px;
 }
 
+.idea-head > h1 {
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
 .write-idea {
   width: 100%;
   min-height: 52px;
@@ -120,6 +127,14 @@
 @media (max-width: 800px) {
   .idea-head {
     margin-bottom: 20px;
+  }
+
+  .idea-head > h1 {
+    font-size: 28px;
+  }
+
+  .idea-head > .segments {
+    flex: 0 1 auto;
   }
 
   .idea,
