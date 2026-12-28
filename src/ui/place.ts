@@ -1,6 +1,6 @@
 // Where a page is after it opens.
 import { useLayoutEffect, useRef, type RefObject, type UIEventHandler } from 'react';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { MOVES } from './api.ts';
 
 /** With these, the owner takes over the position. */
@@ -9,12 +9,20 @@ const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
 /** Whether the browser just opened this page with Back or Forward. */
 let isReturn = false;
 
+/** The areas inside the open page, with their names for `left`. */
+const shown = new Map<HTMLElement, string>();
+/** Where the owner left the areas inside the pages. */
+const left = new Map<string, ScrollToOptions>();
+
 // Before the router, which then shows the other page.
 for (const move of MOVES) {
   window.addEventListener(
     move,
     ({ type }) => {
       isReturn = type === 'popstate';
+      for (const [area, name] of shown) {
+        left.set(name, { top: area.scrollTop, left: area.scrollLeft });
+      }
     },
     { capture: true },
   );
@@ -111,26 +119,33 @@ export function usePlace(path: string): {
   };
 }
 
-/** Where the owner left the areas inside the pages. */
-const areas = new Map<string, ScrollToOptions>();
-
-/** Like `usePlace`, for an area that scrolls by itself. It is shown together with its content. */
+/**
+ * Like `usePlace`, for an area inside a page, which can also change with the filter in the address.
+ * `isReady` says whether the area shows what belongs to the address.
+ */
 export function useAreaPlace(
   ref: RefObject<HTMLElement | null>,
-  name: string,
-  isShown = true,
+  area: string,
+  isReady: boolean,
 ): void {
   const [path] = useLocation();
+  const name = `${path}?${useSearch()} ${area}`;
+  const openedRef = useRef('');
   useLayoutEffect(() => {
-    const area = ref.current;
-    if (area === null) {
+    const { current } = ref;
+    if (current === null || (isReturn && !isReady)) {
       return undefined;
     }
-    const key = `${path} ${name}`;
-    const start = { top: 0, left: 0 };
-    area.scrollTo(isReturn ? (areas.get(key) ?? start) : start);
+    if (openedRef.current !== name) {
+      openedRef.current = name;
+      const start = { top: 0, left: 0 };
+      current.scrollTo(isReturn ? (left.get(name) ?? start) : start);
+      // A column that comes later, with a live change, starts at its top.
+      left.delete(name);
+    }
+    shown.set(current, name);
     return () => {
-      areas.set(key, { top: area.scrollTop, left: area.scrollLeft });
+      shown.delete(current);
     };
-  }, [ref, path, name, isShown]);
+  }, [ref, name, isReady]);
 }

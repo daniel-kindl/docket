@@ -687,6 +687,51 @@ test('Back opens a board where the owner left it, and a link opens it at its sta
   expect(await places()).toEqual([0, 0]);
 });
 
+test('Back finds the place of a board with groups, also after another filter', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  for (const label of ['ash', 'birch', 'cedar', 'elm']) {
+    const id = await owner.task('HARB', `Plant the ${label}`);
+    await owner.send('PATCH', `/api/tasks/${id}`, { changes: { labels: [label] } });
+  }
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket, '/board?group=label');
+  const board = page.locator('.board');
+  const list = (name: string): Locator => column(page, name).getByRole('list');
+  const placeOf = async (area: Locator): Promise<[number, number]> =>
+    area.evaluate((element) => [element.scrollTop, element.scrollLeft]);
+  const loose = list('No label');
+  await expect(loose.getByRole('listitem')).toHaveCount(25);
+  await loose.evaluate((area) => {
+    area.scrollTo({ top: 500 });
+  });
+  await board.evaluate((area) => {
+    area.scrollTo({ left: 80 });
+  });
+
+  await page.getByRole('link', { name: 'Clear' }).click();
+  const ready = list('Ready');
+  await expect(ready.getByRole('listitem')).toHaveCount(29);
+  expect(await placeOf(ready)).toEqual([0, 0]);
+  expect(await placeOf(board)).toEqual([0, 0]);
+  await ready.evaluate((area) => {
+    area.scrollTo({ top: 400 });
+  });
+
+  await page.goBack();
+  await expect(loose.getByRole('listitem')).toHaveCount(25);
+  expect(await placeOf(loose)).toEqual([500, 0]);
+  expect(await placeOf(board)).toEqual([0, 80]);
+  await page.goForward();
+  await expect(ready.getByRole('listitem')).toHaveCount(29);
+  expect(await placeOf(ready)).toEqual([400, 0]);
+});
+
 test('on a phone, the columns are one below the other with Needs you first', async ({
   page,
   docket,

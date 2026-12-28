@@ -215,6 +215,7 @@ function Column({
   column,
   by,
   hasProject,
+  isReady,
   onMove,
   onMore,
   end,
@@ -223,6 +224,8 @@ function Column({
   by: BoardBy;
   /** Whether the cards name their project. */
   hasProject: boolean;
+  /** Whether these are the cards of the address. */
+  isReady: boolean;
   onMove: (card: BoardCard) => void;
   onMore: () => void;
   /** What is below the cards. */
@@ -232,7 +235,7 @@ function Column({
   const { name, total, cards } = column;
   const isOver = useCardTarget(ref, column.column);
   const cardsRef = useRef<HTMLUListElement>(null);
-  useAreaPlace(cardsRef, String(column.column));
+  useAreaPlace(cardsRef, `column ${column.column}`, isReady);
   return (
     <section
       ref={ref}
@@ -461,7 +464,8 @@ export function BoardView({
   const board = data === undefined ? undefined : place(data, shown);
 
   const isLoaded = data !== undefined;
-  useAreaPlace(rootRef, '', isLoaded);
+  const isReady = isLoaded && !query.isPlaceholderData;
+  useAreaPlace(rootRef, 'board', isReady);
   useEffect(() => {
     const element = rootRef.current;
     // On the phone, the columns are one below the other, and the page scrolls.
@@ -600,6 +604,7 @@ export function BoardView({
               column={column}
               by={board.by}
               hasProject={board.project === null && board.by !== 'project'}
+              isReady={isReady}
               onMove={(card) => {
                 setAsked({ card, from: column.column });
               }}
