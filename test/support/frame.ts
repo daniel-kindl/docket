@@ -1,13 +1,16 @@
 // The ways through the frame of the UI.
 import { expect, type Locator, type Page } from '@playwright/test';
 
+const HAS_PLACES = /^\/(?:board|projects\/[^/]+\/board|views\/\d+)$/;
+
 /** Opens the menu of the projects and the saved views on the board. */
 export async function openPlaces(page: Page): Promise<Locator> {
   const button = page.getByRole('main').locator('.project-menu > button');
-  if (!(await button.isVisible())) {
+  // A board that still loads has no menu yet.
+  if (!HAS_PLACES.test(new URL(page.url()).pathname)) {
     await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
-    await expect(button).toBeVisible();
   }
+  await expect(button).toBeVisible();
   if ((await button.getAttribute('aria-expanded')) === 'false') {
     await button.click();
   }
