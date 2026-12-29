@@ -7,6 +7,7 @@ import {
   Ending,
   MoreActions,
   QuestionPart,
+  SendAnswer,
   TaskActions,
   TaskHead,
   type MenuItem,
@@ -393,7 +394,13 @@ function TaskText({
   return (
     <section className="stack" aria-label={task.id}>
       <Ending task={task} />
-      {question !== null && <QuestionPart task={task.id} question={question} />}
+      {question !== null && (
+        <QuestionPart task={task.id} question={question}>
+          <div className="actions">
+            <SendAnswer task={task.id} />
+          </div>
+        </QuestionPart>
+      )}
       {task.handover !== null && (
         <section className="stack">
           <h2 className="hidden-text">Hand-over</h2>

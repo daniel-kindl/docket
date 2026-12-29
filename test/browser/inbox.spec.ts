@@ -58,7 +58,7 @@ async function handOver(owner: Owner, agent: Agent, title: string): Promise<stri
   return id;
 }
 
-test('the question is the headline, and a suggested answer waits for a confirmation', async ({
+test('the question is the headline, and a suggested answer waits until it is sent', async ({
   page,
   docket,
   owner,
@@ -77,21 +77,82 @@ test('the question is the headline, and a suggested answer waits for a confirmat
   await expect(sheet).toContainText('Claude asked 0 min ago');
   await expect(sheet).toContainText('Read the sensor first.');
 
-  const dialog = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Twice' }).click();
-  await expect(dialog.getByLabel('Answer')).toHaveValue('Twice');
-  await expect(dialog).toContainText('Read it every 8 minutes?');
-  await dialog.getByRole('button', { name: 'Back' }).click();
-  await expect(sheet.getByRole('button', { name: 'Twice' })).toBeFocused();
-  await sheet.getByRole('button', { name: 'Write an answer' }).click();
-  await expect(dialog.getByLabel('Answer')).toHaveValue('');
-  await dialog.getByLabel('Answer').fill('Ask the harbor');
-  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
+  // A suggested answer is only selected, and its key selects it too.
+  const field = sheet.getByRole('textbox');
+  await sheet.getByRole('radio', { name: 'Twice' }).check();
+  await expect(field).toHaveAccessibleName('Add a note');
+  await page.keyboard.press('1');
+  await expect(sheet.getByRole('radio', { name: 'Every 8 minutes' })).toBeChecked();
+  expect((await agent.use('get_task', { task: id })).data.owner_reply).toBeNull();
+  // The same key takes it back, also on a keyboard where a digit needs Shift.
+  await page.evaluate(() => {
+    const event = { key: '+', code: 'Digit1', bubbles: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', event));
+  });
+  await expect(sheet.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(field).toHaveAccessibleName('Your own answer');
+  // Without an answer, nothing is sent, and the field has the focus.
+  await sheet.getByRole('button', { name: 'Send answer' }).click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Ask the harbor');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('at 1');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   expect((await agent.use('next_task')).data).toMatchObject({
     task: { id },
-    owner_reply: { text: 'Ask the harbor' },
+    owner_reply: { text: 'Ask the harbor\nat 1', note: null },
   });
+});
+
+test('AC-080: 1 to 5 select an answer in the Inbox, and nowhere else', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await ask(owner, agent, 'Which map?', ['Vector', 'Satellite']);
+  await login(page, docket);
+  const radio = (name: string): Locator => page.getByRole('radio', { name });
+  const none = page.getByRole('radio', { checked: true });
+  await expect(radio('Satellite')).toHaveAttribute('aria-keyshortcuts', '2');
+  await page.keyboard.press('2');
+  await expect(radio('Satellite')).toBeChecked();
+  // In the field, a digit is only text.
+  const field = page.getByRole('textbox', { name: 'Add a note' });
+  await field.click();
+  await page.keyboard.type('1');
+  await expect(field).toHaveValue('1');
+  await expect(radio('Satellite')).toBeChecked();
+  await field.fill('');
+  // With a dialog open, a digit changes nothing behind it.
+  await page.getByRole('heading', { name: 'Which map?' }).click();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await expect(search).toBeVisible();
+  await search.evaluate((dialog) => {
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+  });
+  await page.keyboard.press('Escape');
+  await expect(search).toBeHidden();
+  await expect(radio('Satellite')).toBeChecked();
+  await radio('Satellite').click();
+  await expect(none).toHaveCount(0);
+
+  // The page of the task has the same answers, without the keys.
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(radio('Vector')).toBeVisible();
+  await expect(page.locator('[aria-keyshortcuts="Control+K /"]').first()).toBeVisible();
+  await expect(radio('Vector')).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('1');
+  await expect(none).toHaveCount(0);
+
+  await page.goto(docket.origin);
+  await expect(radio('Vector')).toHaveAttribute('aria-keyshortcuts', '1');
+  await owner.send('PATCH', '/api/settings', { single_keys: false });
+  await expect(radio('Vector')).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('1');
+  await expect(none).toHaveCount(0);
 });
 
 test('no part of a question is lost', async ({ page, docket, owner, agent }) => {
@@ -175,9 +236,7 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
     }
     if (question === '[Question]: Proceed?') {
-      await sheet.getByRole('button', { name: 'Write an answer' }).click();
-      await expect(page.getByRole('dialog')).toContainText(question);
-      await page.keyboard.press('Escape');
+      await expect(sheet).toContainText(question);
     }
     for (const part of rest) {
       await expect(sheet.locator('.stack').first()).toContainText(part);

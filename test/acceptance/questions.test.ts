@@ -153,6 +153,43 @@ describe('AC-022 in part: a question to the owner', () => {
     });
   });
 
+  it('gives the agent the note beside the answer, and shows both in the activity', async () => {
+    const { id, claim } = await claimNew('With a note');
+    await claude.use('ask_owner', { claim_id: claim, question: 'Which?', options: ['Vector'] });
+    const post = async (more: object): Promise<number> =>
+      (await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Vector', ...more }))
+        .status;
+    expect(await post({ note: ' ' })).toBe(400);
+    // Both together have the space of one answer.
+    expect(await post({ note: 'n'.repeat(1_195) })).toBe(400);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ needs_you: true });
+    expect(await post({ note: 'But dark' })).toBe(200);
+    expect((await codex.use('get_task', { task: id })).data.owner_reply).toEqual({
+      kind: 'answer',
+      question: 'Which?',
+      text: 'Vector',
+      note: 'But dark',
+      at: '2027-01-04T09:00:00.000Z',
+    });
+    docket.advance(1);
+    const { claim_id: second } = (await claude.use('next_task')).data;
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      activity: [
+        { text: 'Started the work' },
+        { text: 'Answered', details: ['Vector', 'But dark'] },
+        {},
+        {},
+        {},
+      ],
+    });
+    await claude.use('ask_owner', { claim_id: second, question: 'And now?' });
+    expect((await answer(id, 2, 'Go on')).status).toBe(200);
+    expect((await claude.use('next_task')).data.owner_reply).toMatchObject({
+      text: 'Go on',
+      note: null,
+    });
+  });
+
   it('refuses a question without a claim, without text and with six options', async () => {
     const { claim } = await claimNew('Limits');
     const ask = async (more: Record<string, unknown>): Promise<string> =>

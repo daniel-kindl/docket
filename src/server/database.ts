@@ -806,6 +806,10 @@ const MIGRATIONS = [
   -- shows them. For all else, neither of them happened.
   ALTER TABLE moves ADD COLUMN undone INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- What the owner added to the answer (SPEC.md, R-022).
+  ALTER TABLE questions ADD COLUMN note TEXT;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

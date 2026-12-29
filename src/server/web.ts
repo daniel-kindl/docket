@@ -830,8 +830,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ undo });
   });
   app.post('/api/tasks/:id/answer', async (c) => {
-    const { question, text } = await readBody(c, webInputs.answer);
-    rules.answer(c.req.param('id'), question, text);
+    const { question, text, note } = await readBody(c, webInputs.answer);
+    rules.answer(c.req.param('id'), question, { text, note: note ?? null });
     ok('answer_question', c.req.param('id'));
     return c.json({ undo: null });
   });

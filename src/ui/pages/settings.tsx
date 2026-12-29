@@ -371,6 +371,7 @@ const SINGLE_KEYS = [
   ['Previous in the Inbox', 'K'],
   ['Complete', 'C'],
   ['Send back', 'S'],
+  ['Select an answer', '1 – 5'],
 ] as const;
 
 function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {

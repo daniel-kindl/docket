@@ -3,7 +3,7 @@ import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
-import { Ending, QuestionPart, TaskActions, TaskHead } from '../decision.tsx';
+import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
 import { actorName, formatDay, formatMinutes } from '../format.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useSingleKey } from '../keys.ts';
@@ -201,7 +201,7 @@ function Entry({
           </>
         ) : (
           <>
-            <QuestionPart task={id} question={question} onDone={onDone} />
+            <QuestionPart task={id} question={question} hasKeys onDone={onDone} />
             <Evidence task={{ ...task, handover: null }}>{null}</Evidence>
           </>
         )}
@@ -219,6 +219,7 @@ function Entry({
         </details>
       </div>
       <div className="actions">
+        {question !== null && <SendAnswer task={id} />}
         <TaskActions task={task} onDone={onDone} items={[]} shortcuts={SHORTCUTS}>
           <Link href={`/tasks/${id}`} className="button quiet">
             Open task

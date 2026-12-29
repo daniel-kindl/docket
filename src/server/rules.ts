@@ -363,6 +363,11 @@ function cannotUndo(why: string, task?: string): Refusal {
 
 type EndReason = 'released' | 'taken_over' | 'moved' | 'asked' | 'failed_reviews';
 
+interface OwnerAnswer {
+  text: string;
+  note: string | null;
+}
+
 /** The last thing that the owner said: an answer or a send-back comment. */
 function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | null {
   const answered = questions.findLast((question) => question.answer !== null);
@@ -379,6 +384,7 @@ function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | nul
         kind: 'answer',
         question: answered.text,
         text: answered.answer ?? '',
+        note: answered.note,
         at: answered.ended_at ?? '',
       };
 }
@@ -1317,7 +1323,7 @@ export class Rules {
         [string],
         ActorColumns & Omit<StoredQuestion, 'by' | 'options'> & { options: string }
       >(
-        `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, last_move,
+        `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, note, last_move,
            notification,
            keys.name AS key_name
          FROM questions LEFT JOIN keys ON keys.number = questions.key
@@ -1332,6 +1338,7 @@ export class Rules {
         options: JSON.parse(question.options) as string[],
         ended_at: question.ended_at,
         answer: question.answer,
+        note: question.note,
         last_move: question.last_move,
         notification: question.notification,
       }));
@@ -2083,14 +2090,14 @@ export class Rules {
 
   // Questions to the owner
 
-  private endQuestion(id: string, answer: string | null, at: string): void {
+  private endQuestion(id: string, answer: OwnerAnswer | null, at: string): void {
     this.db
       .prepare(
-        `UPDATE questions SET ended_at = ?, answer = ?,
+        `UPDATE questions SET ended_at = ?, answer = ?, note = ?,
            last_move = (SELECT max(row) FROM moves WHERE moves.task = questions.task)
          WHERE task = ? AND ended_at IS NULL`,
       )
-      .run(at, answer, id);
+      .run(at, answer?.text ?? null, answer?.note ?? null, id);
     this.time.recordWaiting(id, at);
   }
 
@@ -2121,12 +2128,12 @@ export class Rules {
   }
 
   /** The number makes sure that the owner answers the question that they read. */
-  answer(id: string, question: number, text: string): void {
+  answer(id: string, question: number, given: OwnerAnswer): void {
     this.change((at) => {
       if (this.findRow(id).question !== question) {
         throw new Refusal('conflict', 'This question is not open any more.', 'Load it again.', id);
       }
-      this.endQuestion(id, text, at);
+      this.endQuestion(id, given, at);
       this.countFailedReviews(id, 0);
       this.markReturned(id);
     });
