@@ -361,8 +361,10 @@ test('AC-086 in part: the login says why it lets nobody in', async ({ page, dock
     await expect(page.getByRole('alert')).toBeVisible();
   }
   await expect(page.getByRole('alert')).toHaveText('Too many wrong passwords. Wait 15 minutes.');
-  await expect(field).toBeDisabled();
-  await expect(send).toBeDisabled();
+  // The focus stays where it is.
+  await expect(field).toBeFocused();
+  await expect(field).not.toBeEditable();
+  await expect(send).toHaveAttribute('aria-disabled', 'true');
   docket.advance(15);
   await page.reload();
   await expect(page.getByRole('alert')).toHaveCount(0);
