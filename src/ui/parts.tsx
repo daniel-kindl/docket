@@ -25,7 +25,7 @@ import type {
 } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { useDraft } from './draft.ts';
-import { SingleKeysContext, useSingleKey } from './keys.ts';
+import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
 import {
   actorName,
   formatDay,
@@ -574,6 +574,7 @@ export function DialogButton({
     setIsOpen(true);
   }, []);
   useSingleKey(shortcut ?? '', shortcut === undefined ? undefined : open);
+  const keyName = useKeyName(shortcut);
   return (
     <>
       <button
@@ -581,7 +582,7 @@ export function DialogButton({
         className={className}
         aria-label={name}
         aria-current={isCurrent ? 'true' : undefined}
-        aria-keyshortcuts={shortcut?.toUpperCase()}
+        aria-keyshortcuts={keyName}
         onClick={open}
       >
         {label}
