@@ -49,11 +49,16 @@ function toFields(task: Task): Fields {
 
 const lines = (items: { text: string }[]): string => items.map(({ text }) => text).join('\n');
 
-/** Keeps each item that is still there. One that both sides added is the same item, with its tick. */
+/**
+ * Keeps each item that is still there. One that both sides added is the same item, with its tick.
+ * An item with a new text is a new item, so the ID of its old text is free.
+ */
 function withIds(items: ItemRow[], checklist: { id?: number; text: string }[]): ItemRow[] {
-  const free = checklist.filter(({ id }) => !items.some((item) => item.id === id));
+  const has = (item: Omit<ItemRow, 'row'>, other: { id?: number; text: string }): boolean =>
+    item.id === other.id && item.text.trim() === other.text;
+  const free = checklist.filter((other) => !items.some((item) => has(item, other)));
   return items.map(({ id, ...item }) => {
-    if (id !== undefined && checklist.some((other) => other.id === id)) {
+    if (id !== undefined && checklist.some((other) => has({ id, text: item.text }, other))) {
       return { id, ...item };
     }
     const same = free.findIndex(({ text }) => text === item.text.trim());

@@ -416,6 +416,11 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   resolve(undefined);
   await expect(edit.getByRole('heading', { name: 'You changed the text' })).toBeVisible();
   await expect(edit).toContainText('Theirs');
+  // On a desktop, both texts are beside each other.
+  const sides = await edit
+    .locator('.both > div')
+    .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().top));
+  expect(sides).toEqual([sides[0], sides[0]]);
   await expect(edit.getByLabel('Your text')).toHaveValue('Mine');
   // The choice still waits after another page.
   await page.keyboard.press('Escape');
