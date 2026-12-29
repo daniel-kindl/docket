@@ -122,7 +122,7 @@ export function BoardList({
           </tbody>
         </table>
       )}
-      {open.some((column) => column.cards.length < column.total) && (
+      {open.some((column) => column.more) && (
         <button type="button" className="end-task" onClick={onMore}>
           Show more
         </button>

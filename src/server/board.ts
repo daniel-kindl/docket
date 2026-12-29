@@ -23,7 +23,7 @@ import {
   type Moment,
 } from './find.ts';
 import { MILESTONE_ORDER } from './milestones.ts';
-import { DUE_ORDER, OPEN_BLOCKERS, PRIORITY_RANK } from './order.ts';
+import { OPEN_BLOCKERS, PRIORITY_RANK } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 import { minutesBetween } from './view.ts';
 
@@ -110,14 +110,18 @@ interface Row extends CardRow {
 const isFinished = `category IN ('completed', 'cancelled')`;
 
 /**
- * By priority and due date (SPEC.md, R-035). Of two that are else equal, the newest finished one
- * comes first, or the longest in the step, or the oldest.
+ * By priority and due date (SPEC.md, R-035). Of those that are else equal, the finished ones come
+ * last with the newest first, before them the longest in the step, or the oldest.
  */
-const CARD_ORDER = `${PRIORITY_RANK}, due IS NULL, due,
+const SAME_PRIORITY_ORDER = `due IS NULL, due, ${isFinished},
   CASE WHEN ${isFinished} THEN since END DESC,
   CASE WHEN ${isFinished} THEN tasks.row END DESC,
   CASE WHEN ${WAITS} OR category IN ('active', 'review') THEN since END,
   tasks.created_at, tasks.row`;
+const CARD_ORDER = `${PRIORITY_RANK}, ${SAME_PRIORITY_ORDER}`;
+
+/** Of the finished tasks, a column has the newest ones, unless the view sorts in another way. */
+const NEWEST = 'since DESC, tasks.row DESC';
 
 /** Which tasks a board has, and the order of the cards before the one of a board. */
 export interface Cards {
@@ -167,7 +171,7 @@ function readRows(
          SELECT tasks.row, ${WAITS} AS waits,
            count(*) OVER (PARTITION BY ${WAITS}, ${by}) AS total,
            row_number() OVER (PARTITION BY ${WAITS}, CASE WHEN ${WAITS} THEN 0 ELSE ${by} END
-             ORDER BY ${isSorted ? ranks : 'since DESC, tasks.row DESC'}) AS place,
+             ORDER BY ${isSorted ? ranks : NEWEST}) AS place,
            row_number() OVER (ORDER BY ${ranks}) AS rank
          FROM tasks WHERE ${where})
        SELECT ${CARD_FIELDS}, waits, total, rank,
@@ -244,10 +248,14 @@ export function readColumns(
     category: null,
     waits: true,
     total: 0,
+    more: false,
     cards: [],
   };
   const columns = new Map<Place['column'], BoardColumn>(
-    open.map((place) => [place.column, { ...place, waits: false, total: 0, cards: [] }]),
+    open.map((place) => [
+      place.column,
+      { ...place, waits: false, total: 0, more: false, cards: [] },
+    ]),
   );
   // Each card of one column can go to the same places.
   const moves = new Map(open.map((place) => [place.column, movesFrom(open, place)]));
@@ -266,7 +274,13 @@ export function readColumns(
       column.cards.push(toCard(row, moment, row.rank, moves.get(id) ?? [], row.status_name));
     }
   }
-  return [needsYou, ...columns.values()];
+  return [
+    needsYou,
+    ...[...columns.values()].map((column) => ({
+      ...column,
+      more: column.cards.length < column.total,
+    })),
+  ];
 }
 
 /** A task of a grouped board, before it is known whether it has a card. */
@@ -394,13 +408,7 @@ function statusNames(db: Db, numbers: number[]): Map<number, string> {
   );
 }
 
-/**
- * The tasks in the order of the sort of the view, else as `find` lists them. All tasks of a column
- * of priorities have the same one, so there the order leaves it out: a card can take its place in
- * another column with it.
- */
-function readMembers(db: Db, by: ViewGroup, { where, values, order }: Cards): Member[] {
-  const ranks = listOrder(order ?? null, by === 'priority' ? DUE_ORDER : undefined);
+function readMembers(db: Db, ranks: string, { where, values }: Cards): Member[] {
   return db
     .prepare<(string | number)[], Member>(
       `SELECT tasks.id, tasks.row, category, priority, project, labels, milestone FROM tasks
@@ -410,7 +418,8 @@ function readMembers(db: Db, by: ViewGroup, { where, values, order }: Cards): Me
 }
 
 /**
- * The tasks of a grouped list, group after group in the order of the columns of the board. A task
+ * The tasks of a grouped list, group after group in the order of the columns of the board, and in
+ * a group in the order of the sort of the view, else as `find` lists them. A task
  * is there once, so one with several labels is in the first of their groups.
  */
 export function readGroupedList(
@@ -419,7 +428,7 @@ export function readGroupedList(
   scope: ViewScope,
   cards: Cards,
 ): { ids: string[]; groups: ListGroup[] } {
-  const tasks = readMembers(db, by, cards);
+  const tasks = readMembers(db, listOrder(cards.order ?? null), cards);
   const groups = groupsOf(db, by, scope, tasks).map(({ column, name }) => ({
     column,
     name,
@@ -438,8 +447,8 @@ export function readGroupedList(
 }
 
 /**
- * The columns of a grouped board. A column has its tasks in the order of the sort of the view,
- * else as `find` lists them.
+ * The columns of a grouped board. All tasks of a column of priorities have the same one, so there
+ * the order leaves it out: a card can take its place in another column with it.
  */
 export function readGroups(
   db: Db,
@@ -450,7 +459,12 @@ export function readGroups(
   /** The statuses of a project. */
   placesOf: (project: string) => Place[],
 ): BoardColumn[] {
-  const tasks = readMembers(db, by, cards);
+  const order = by === 'priority' ? SAME_PRIORITY_ORDER : CARD_ORDER;
+  const isSorted = cards.order !== undefined && cards.order !== null;
+  const ranks = isSorted ? `${cards.order}, ${order}` : order;
+  const ranked = readMembers(db, ranks, cards);
+  const rankOf = new Map(ranked.map(({ id }, rank) => [id, rank]));
+  const tasks = isSorted ? ranked : readMembers(db, NEWEST, cards);
   const groups = groupsOf(db, by, scope, tasks);
   const columns = new Map(
     groups.map((group) => [
@@ -458,7 +472,7 @@ export function readGroups(
       { ...group, total: 0, finished: 0, members: [] as Placement[] },
     ]),
   );
-  for (const [rank, task] of tasks.entries()) {
+  for (const task of tasks) {
     const keys = keysOf(by, task);
     for (const key of keys) {
       const column = columns.get(fold(key));
@@ -472,7 +486,8 @@ export function readGroups(
           continue;
         }
       }
-      column.members.push({ id: task.id, project: task.project, rank });
+      const { id, project } = task;
+      column.members.push({ id, project, rank: rankOf.get(id) ?? 0 });
     }
   }
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
@@ -504,13 +519,16 @@ export function readGroups(
     category: null,
     waits: false,
     total,
-    cards: members.flatMap((member) => {
-      const row = rows.get(member.id);
-      if (row === undefined) {
-        return [];
-      }
-      const status = { name: statuses.get(row.status) ?? '', category: row.category };
-      return [toCard(row, moment, member.rank, movesOf(member, row), status.name, status)];
-    }),
+    more: members.length < total,
+    cards: members
+      .toSorted((one, other) => one.rank - other.rank)
+      .flatMap((member) => {
+        const row = rows.get(member.id);
+        if (row === undefined) {
+          return [];
+        }
+        const status = { name: statuses.get(row.status) ?? '', category: row.category };
+        return [toCard(row, moment, member.rank, movesOf(member, row), status.name, status)];
+      }),
   }));
 }
