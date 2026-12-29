@@ -448,12 +448,13 @@ interface CalendarAddress {
   date?: string | undefined;
 }
 
-const LAST_DAY = '9999-12-31';
-
 /** By priority, then by due date with the tasks without one last. */
 function byUrgency(a: TaskColumns, b: TaskColumns): number {
   const byPriority = PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
-  return byPriority === 0 ? (a.due ?? LAST_DAY).localeCompare(b.due ?? LAST_DAY) : byPriority;
+  if (byPriority !== 0 || a.due === b.due) {
+    return byPriority;
+  }
+  return b.due === null || (a.due !== null && a.due < b.due) ? -1 : 1;
 }
 
 /** A drag in the calendar. */

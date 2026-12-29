@@ -6,7 +6,7 @@ import { Link } from 'wouter';
 import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { draftOf, useDraft } from './draft.ts';
-import { useSingleKey } from './keys.ts';
+import { useKeyName, useSingleKey } from './keys.ts';
 import { useIsPhone } from './media.ts';
 import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
 import {
@@ -168,6 +168,7 @@ function Option({
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null);
   const key = String(number);
+  const keyName = useKeyName(key);
   useSingleKey(key, () => {
     ref.current?.focus();
     ref.current?.click();
@@ -180,7 +181,7 @@ function Option({
         name="option"
         value={text}
         checked={isSelected}
-        aria-keyshortcuts={key}
+        aria-keyshortcuts={keyName}
         // A second press takes the selection back. The browser sends no change for it.
         onClick={({ currentTarget }) => {
           onSelect(currentTarget);
@@ -483,11 +484,12 @@ function ActionButton({
   onPress: () => void;
 }): JSX.Element {
   useSingleKey(shortcut ?? '', shortcut === undefined || isPending ? undefined : onPress);
+  const keyName = useKeyName(shortcut);
   return (
     <button
       type="button"
       className="button main"
-      aria-keyshortcuts={shortcut?.toUpperCase()}
+      aria-keyshortcuts={keyName}
       disabled={isPending}
       onClick={onPress}
     >
