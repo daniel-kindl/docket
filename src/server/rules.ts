@@ -1426,7 +1426,10 @@ export class Rules {
       completed: tasks((row) => row.category === 'completed'),
       timer: this.time.runningTimer(now.toISOString()),
       has_tasks: this.has('tasks'),
-      has_keys: this.has('keys WHERE revoked_at IS NULL'),
+      counts: {
+        keys: this.count('keys WHERE revoked_at IS NULL'),
+        projects: this.count(`projects WHERE key NOT IN (${ARCHIVED_PROJECTS})`),
+      },
       single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
     };
   }
@@ -1480,12 +1483,11 @@ export class Rules {
     );
   }
 
-  private has(
-    what:
-      | 'tasks'
-      | 'keys WHERE revoked_at IS NULL'
-      | `settings WHERE name = 'single_keys' AND value = 'off'`,
-  ): boolean {
+  private count(rows: string): number {
+    return this.db.prepare<[], number>(`SELECT count(*) FROM ${rows}`).pluck().get() ?? 0;
+  }
+
+  private has(what: 'tasks' | `settings WHERE name = 'single_keys' AND value = 'off'`): boolean {
     return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 
