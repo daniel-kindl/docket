@@ -589,18 +589,18 @@ nav > :is(section, .foot) > a[aria-current] {
   padding-top: 12px;
 }
 
-.back {
+.way > .back {
   gap: 4px;
   flex: none;
   max-width: 220px;
   padding-left: 8px;
 }
 
-.back.above {
+.way > .back.above {
   padding: 0 6px;
 }
 
-.back.above > .cut {
+.way > .back.above > .cut {
   display: none;
 }
 
@@ -902,7 +902,7 @@ dialog > .segments {
   }
 }
 
-.palette [aria-selected='true'] {
+.palette [role='option'][aria-selected='true'] {
   background: var(--selected);
   color: var(--on-selected);
 }
@@ -2506,12 +2506,12 @@ th {
     margin-top: -4px;
   }
 
-  .back {
+  .way > .back {
     min-width: 44px;
     padding: 0;
   }
 
-  .back > .cut {
+  .way > .back > .cut {
     display: none;
   }
 
