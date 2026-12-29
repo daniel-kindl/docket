@@ -3,8 +3,10 @@ import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
+import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
 import { actorName, formatDay, formatMinutes } from '../format.ts';
+import { Week } from '../week.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useSingleKey } from '../keys.ts';
 import { useIsNarrow } from '../media.ts';
@@ -235,16 +237,21 @@ function Entry({
   );
 }
 
-function Clear({
-  data,
-  headingRef,
-}: {
-  data: Home;
-  headingRef?: Heading | undefined;
-}): JSX.Element {
+function Connect(): JSX.Element {
+  return (
+    <section>
+      <h2>At work</h2>
+      <Link href="/settings" className="button">
+        Connect an agent
+      </Link>
+    </section>
+  );
+}
+
+function Clear({ data, headingRef }: { data: Home; headingRef?: Heading }): JSX.Element {
   const writeTask = use(WriteTaskContext);
   return (
-    <section className="entry-open">
+    <section className="clear">
       <h2 className="title" ref={headingRef} tabIndex={-1}>
         {data.has_tasks ? 'Nothing waits for you' : 'Write your first task'}
       </h2>
@@ -254,6 +261,13 @@ function Clear({
             New task
           </button>
         </div>
+      )}
+      <Week days={data.week} />
+      {data.working.length > 0 && (
+        <section>
+          <h2>At work</h2>
+          <Claims tasks={data.working} level="h3" />
+        </section>
       )}
     </section>
   );
@@ -297,28 +311,35 @@ export function HomePage(): JSX.Element {
   const { headingRef, onFocus } = useKeptFocus();
   useSteps(inbox);
   const hasList = !isNarrow || task === undefined;
+  const isClear = data !== undefined && waiting.length === 0 && task === undefined;
+  const title = (
+    <header>
+      <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
+        Inbox
+      </h1>
+      {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
+    </header>
+  );
+  if (isClear) {
+    return (
+      <div className="inbox is-clear" onFocus={onFocus}>
+        <title>Inbox · Docket</title>
+        {title}
+        <Clear data={data} {...(!isNarrow && { headingRef })} />
+        {!data.has_keys && <Connect />}
+        <ByAgents data={data} current={undefined} />
+      </div>
+    );
+  }
   return (
     <div className="inbox" onFocus={onFocus}>
       <title>Inbox · Docket</title>
       {hasList ? (
         <div className="queue">
-          <header>
-            <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
-              Inbox
-            </h1>
-            {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
-          </header>
-          {isNarrow && data !== undefined && waiting.length === 0 && <Clear data={data} />}
+          {title}
           <Waiting inbox={inbox} />
           {data !== undefined && data.working.length > 0 && <AtWork tasks={data.working} />}
-          {data?.has_keys === false && (
-            <section>
-              <h2>At work</h2>
-              <Link href="/settings" className="button">
-                Connect an agent
-              </Link>
-            </section>
-          )}
+          {data?.has_keys === false && <Connect />}
           {data !== undefined && <ByAgents data={data} current={task?.id} />}
         </div>
       ) : (
@@ -326,10 +347,10 @@ export function HomePage(): JSX.Element {
       )}
       {data === undefined ? (
         <Pending error={error} />
-      ) : task === undefined ? (
-        !isNarrow && <Clear data={data} headingRef={headingRef} />
       ) : (
-        <Entry key={task.id} inbox={inbox} task={task} headingRef={headingRef} />
+        task !== undefined && (
+          <Entry key={task.id} inbox={inbox} task={task} headingRef={headingRef} />
+        )
       )}
     </div>
   );

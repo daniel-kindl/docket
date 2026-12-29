@@ -479,6 +479,7 @@ export function createWeb(parts: Parts): Hono<Env> {
         notifier.state === 'failed',
     }),
   );
+  app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);
     return c.json({ began: await updates.ask(version) });

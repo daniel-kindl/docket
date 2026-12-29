@@ -3,6 +3,7 @@ import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/
 import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
+  Startable,
   Board,
   Calendar,
   CurrentIdea,
@@ -381,6 +382,10 @@ export const queries = {
     queryKey: ['home'],
     queryFn: async () => (await send('GET', '/api/home')) as Home,
     refetchInterval: 60_000,
+  }),
+  startable: queryOptions({
+    queryKey: ['startable'],
+    queryFn: async () => (await send('GET', '/api/startable')) as Startable,
   }),
   projects: queryOptions({
     queryKey: ['projects'],

@@ -1806,6 +1806,8 @@ export interface Task extends TaskRow {
   /** The newest first. */
   time_entries: TimeEntry[];
   timer_runs: boolean;
+  /** The whole minutes since the last sign of life of the claim. */
+  silent: number | null;
   steps: Step[];
 
   /** The newest first. */
@@ -1848,6 +1850,26 @@ export interface UpdateView {
   failed: { version: string; reason: Failure; at: string } | null;
 }
 
+export interface FinishedTask {
+  id: string;
+  title: string;
+  /** The names of the agents that worked on it. */
+  agents: string[];
+  /** The time of the agents, and the one of the owner's timer. */
+  minutes: { agents: number; owner: number };
+}
+
+/** A day with at least one completed task, the oldest first. */
+export interface FinishedDay {
+  day: string;
+  tasks: FinishedTask[];
+}
+
+/** What an agent can start now, in the order of `next_task`. */
+export interface Startable {
+  tasks: (TaskRow & { project_name: string })[];
+}
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -1857,8 +1879,10 @@ export interface Home {
   done: Task[];
   /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
   order: string[];
-  /** What agents work on or review, the oldest first. */
+  /** What agents work on or review: the stale ones, then the oldest first. */
   working: Task[];
+  /** What became Completed today or in the six days before, by day (SPEC.md, R-040). */
+  week: FinishedDay[];
   /** What agents cancelled in the last seven days, the oldest first. */
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */

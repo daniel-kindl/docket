@@ -11,6 +11,7 @@ import { picture } from '../support/pictures.ts';
 const PAGES: Record<string, { path: string; mark: string }> = {
   '/': { path: '/', mark: 'create_tasks.title' },
   '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.summary' },
+  '/work': { path: '/work', mark: 'create_tasks.title' },
   '/more': { path: '/more', mark: 'save_view.name' },
   '/board': { path: '/board', mark: 'create_tasks.title' },
   '/plan': { path: '/plan', mark: 'save_milestone.name' },

@@ -23,7 +23,9 @@ import {
   type FindKind,
   type Handover,
   PRIORITIES,
+  type FinishedDay,
   type Home,
+  type Startable,
   type IdeaFile,
   type IdeaState,
   type Image,
@@ -185,6 +187,11 @@ const TASKS = `
  */
 const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id AND undone = 0
   ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
+
+/** What `next_task` can give to an agent. */
+const STARTABLE = `tasks.category = 'ready' AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+  AND NOT EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
+  AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS})`;
 
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
@@ -1266,6 +1273,7 @@ export class Rules {
       forms: ownerForms(row.category),
       moves: ownerMoves(row.category),
       ...this.time.ofTask(id, now),
+      silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history, allMoves),
     };
@@ -1388,7 +1396,10 @@ export class Rules {
         .filter((row) => row.question !== null || row.category === 'done')
         .sort(byUrgency)
         .map(({ id }) => id),
-      working: tasks((row) => row.category === 'active' || row.category === 'review'),
+      working: tasks((row) => row.category === 'active' || row.category === 'review').sort(
+        (a, b) => Number(b.stale) - Number(a.stale),
+      ),
+      week: this.listWeek(now),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,
       completed: tasks((row) => row.category === 'completed'),
@@ -1396,6 +1407,44 @@ export class Rules {
       has_tasks: this.has('tasks'),
       has_keys: this.has('keys WHERE revoked_at IS NULL'),
       single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
+    };
+  }
+
+  private listWeek(now: Date): FinishedDay[] {
+    const at = now.toISOString();
+    const first = this.days.add(this.days.toLocal(at).slice(0, 10), -6);
+    const finished = this.db
+      .prepare<[string], { id: string; title: string; since: string }>(
+        `SELECT id, title, since FROM tasks WHERE category = 'completed' AND since >= ?
+           AND project NOT IN (${ARCHIVED_PROJECTS})
+         ORDER BY since, row`,
+      )
+      .all(new Date(this.days.startOf(first)).toISOString());
+    const byDay = Map.groupBy(finished, ({ since }) => this.days.toLocal(since).slice(0, 10));
+    return [...byDay].map(([day, tasks]) => ({
+      day,
+      tasks: tasks.map(({ id, title }) => {
+        const { time, time_entries } = this.time.ofTask(id, at);
+        const agents = time_entries.flatMap(({ by }) => by.name ?? []);
+        return {
+          id,
+          title,
+          agents: [...new Set(agents)],
+          minutes: { agents: time.working + time.review, owner: time.timer },
+        };
+      }),
+    }));
+  }
+
+  listStartable(): Startable {
+    const now = this.now().toISOString();
+    return {
+      tasks: this.db
+        .prepare<[], TaskColumns>(
+          `${TASKS} WHERE ${STARTABLE} ORDER BY returned DESC, ${WORK_ORDER}`,
+        )
+        .all()
+        .map((row) => ({ ...toRow(row, now), project_name: row.project_name })),
     };
   }
 
@@ -2338,10 +2387,8 @@ export class Rules {
       const { where, values } = this.selection(limit, {}, at);
       const id = this.db
         .prepare<(string | number)[], string>(
-          `SELECT id FROM tasks WHERE ${where} AND category = 'ready'
-           AND project NOT IN (${ARCHIVED_PROJECTS}) AND NOT EXISTS (
-             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL
-           ) AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS}) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
+          `SELECT id FROM tasks WHERE ${where} AND ${STARTABLE}
+           ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
         )
         .pluck()
         .get(...values);

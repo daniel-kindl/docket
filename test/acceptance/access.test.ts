@@ -132,6 +132,7 @@ describe('AC-054 and AC-055: the login', () => {
   const routes: [string, string][] = [
     ['GET', '/api/events'],
     ['GET', '/api/home'],
+    ['GET', '/api/startable'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
     ['GET', '/api/projects/HARB'],
