@@ -205,3 +205,34 @@ R-073: the daily check of GitHub, the section "Version" in Settings, the mark at
 
 ### 34. The owner updates Docket with a button
 Depends on 33. R-074 to R-077: the request, the helper with its installation, the way back, and the page during the update. First prove the helper with real containers, because it can lose data. Needs OK: the installation of the helper on the home server, and the recorded update there (AC-077).
+
+## The second quiet design
+
+The owner approved the design and SPEC.md 0.17 on 2026-12-29. [DESIGN.md](../DESIGN.md) describes the end state. A test changes only where a name or a place changed, or where SPEC.md 0.17 asks for another behavior. Each slice covers its part of R-044 and R-084 to R-086. Needs OK: each merge, a release and an update of the home server.
+
+### 35. The owner takes a wrong Complete back
+R-078: the server saves what an Undo needs and refuses each case of R-078. The UI offers Undo after Complete and a move. First, because it changes stored data and an exception to Table 2.
+
+### 36. The owner moves through Docket in the new frame
+Depends on 35. The colors and the type, the sidebar with workspaces, projects and views, the way with Back, the running timer, Ctrl+K and the keys with their switch (R-080, R-085), and the bar of the phone.
+
+### 37. The owner decides with the proof in front of them
+Depends on 36. The Inbox with its new order and fields (R-040), an answer with a note or in own words, what was not tested and the results of answers (R-022, R-025), the size of a pull request (R-028), and the picture of the week. The tools and the skills change here too.
+
+### 38. The owner reads a task and never loses a text
+Depends on 36. The task page, the time entries, and both texts at a conflict (R-083).
+
+### 39. The owner sees who is at work and what is late
+Depends on 36. "At work" (R-079), then the board, the list, Move, the drag of a priority and the filter (R-035, R-036).
+
+### 40. The owner plans and sees their time
+Depends on 36. The roadmap, the calendar and the page Time (R-033, R-037, R-039).
+
+### 41. The owner finds each fact about their Docket
+Depends on 36. Settings with the setup of an agent, the connections and the access (R-053, R-082), "About" with its report (R-081), and the login.
+
+### 42. The owner uses the other pages in the same look
+Depends on 36. The Dump, an idea, the projects, a project with its deletion (R-006), the search and the states.
+
+### 43. An agent proves the design on the phone
+Depends on 35 to 42. The run on a real phone, with a long press, in [runs.md](runs.md).
