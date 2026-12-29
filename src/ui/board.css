@@ -30,7 +30,8 @@
   overflow-wrap: anywhere;
 }
 
-:is(.board-column, .folding > section).over {
+/* Nothing goes to the tasks that wait for the owner. A drop there says why. */
+:is(.board-column:not(.waits), .folding > section).over {
   background: var(--pressed);
   box-shadow: 0 0 0 8px var(--pressed);
 }
@@ -40,8 +41,10 @@
   opacity: 0.4;
 }
 
-.drags > .board-column {
-  min-height: 50vh;
+@media (min-width: 801px) {
+  .drags > .board-column {
+    min-height: 50vh;
+  }
 }
 
 /* The pointer can stay over the place where the drag began. */
@@ -274,6 +277,13 @@ form > .filter-end {
   .card > .move:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
+  }
+}
+
+/* The button always shows in a narrow window with a mouse. */
+@media (max-width: 800px) and (pointer: fine) {
+  .card:has(> .move) {
+    padding-right: 60px;
   }
 }
 
