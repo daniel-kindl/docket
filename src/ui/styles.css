@@ -2175,6 +2175,10 @@ mark {
   outline: none;
 }
 
+.clash h2 .actor {
+  font-weight: inherit;
+}
+
 .clash h3 {
   font-size: var(--body);
   font-weight: var(--medium);
@@ -2201,7 +2205,7 @@ mark {
   background: var(--side);
   font-size: var(--body);
   overflow-wrap: anywhere;
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 
 .now > mark {
