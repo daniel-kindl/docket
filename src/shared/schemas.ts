@@ -1548,6 +1548,10 @@ interface TimeBar extends Period {
 
 export interface TimePage extends TimeReport {
   span: 'week' | 'month' | 'dates';
+  /** The one with the most time is first, also of the projects. */
+  agents: { key: number; by: Actor; minutes: Pick<TimeMinutes, 'working' | 'review'> }[];
+  /** The median of the waits that ended in the period, each with its whole length. */
+  typical_wait: number | null;
   /** The week and the month around today, or around the first day when today is not shown. */
   week: Period;
   month: Period;

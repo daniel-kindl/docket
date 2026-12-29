@@ -441,10 +441,22 @@ export class TimeLog {
     const today = this.days.toLocal(at).slice(0, 10);
     const shown = today >= from && today <= to ? today : from;
     const report = this.report(period, project, now);
+    const workOf = ({ minutes }: { minutes: TimeMinutes }): number =>
+      minutes.working + minutes.review + minutes.timer;
     const { bar, parts } = this.partsOf(period);
     const sums = this.sumsOf(parts, project === undefined ? null : [project], now);
     return {
       ...report,
+      // The waiting has no total here, so a project that only waited says nothing.
+      projects: report.projects
+        .filter((inProject) => workOf(inProject) > 0)
+        .map((inProject) => ({
+          ...inProject,
+          tasks: inProject.tasks.filter((task) => workOf(task) > 0),
+        }))
+        .sort((one, other) => workOf(other) - workOf(one)),
+      agents: this.agentsOf(period, project, now),
+      typical_wait: this.typicalWait(period, project),
       span: isMonth ? 'month' : isPeriod(this.days.weekAround(from)) ? 'week' : 'dates',
       week: this.days.weekAround(shown),
       month: this.days.monthOf(shown, 0),
@@ -457,6 +469,72 @@ export class TimeLog {
       bar,
       bars: this.toBars(parts, sums),
     };
+  }
+
+  /** Each key is one agent, also after a new name. */
+  private agentsOf(period: Period, project: string | undefined, now: number): TimePage['agents'] {
+    const from = this.days.startOf(period.from);
+    const to = this.days.startOf(this.days.add(period.to, 1));
+    const rows = this.db
+      .prepare<
+        [string, string, string | null, string | null],
+        Pick<StoredEntry, 'started_at' | 'ended_at'> & {
+          key: number;
+          name: string;
+          kind: 'working' | 'review';
+        }
+      >(
+        `SELECT kind, started_at, ended_at, keys.number AS key, keys.name
+         FROM time_entries JOIN keys ON keys.number = time_entries.key
+           JOIN tasks ON tasks.id = task
+         WHERE kind IN ('working', 'review') AND started_at < ? AND (ended_at IS NULL OR ended_at > ?)
+           AND (? IS NULL OR project = ?)
+         ORDER BY keys.number`,
+      )
+      .all(
+        new Date(to).toISOString(),
+        new Date(from).toISOString(),
+        project ?? null,
+        project ?? null,
+      );
+    const sums = new Map<number, { name: string; working: number; review: number }>();
+    for (const row of rows) {
+      const sum = sums.get(row.key) ?? { name: row.name, working: 0, review: 0 };
+      sum[row.kind] += duration(row, now, from, to);
+      sums.set(row.key, sum);
+    }
+    return [...sums]
+      .sort(([, one], [, other]) => other.working + other.review - (one.working + one.review))
+      .map(([key, { name, working, review }]) => ({
+        key,
+        by: { kind: 'agent', name },
+        minutes: { working: Math.floor(working / MINUTE), review: Math.floor(review / MINUTE) },
+      }));
+  }
+
+  private typicalWait(period: Period, project: string | undefined): number | null {
+    const waits = this.db
+      .prepare<
+        [string, string, string | null, string | null],
+        Pick<StoredEntry, 'started_at' | 'ended_at'>
+      >(
+        `SELECT started_at, ended_at FROM time_entries JOIN tasks ON tasks.id = task
+         WHERE kind = 'waiting' AND ended_at >= ? AND ended_at < ?
+           AND (? IS NULL OR project = ?)`,
+      )
+      .all(
+        new Date(this.days.startOf(period.from)).toISOString(),
+        new Date(this.days.startOf(this.days.add(period.to, 1))).toISOString(),
+        project ?? null,
+        project ?? null,
+      )
+      // Each one has ended, so the time of now does not count.
+      .map((row) => duration(row, Infinity))
+      .sort((one, other) => one - other);
+    const middle = waits.slice(Math.ceil(waits.length / 2) - 1, Math.floor(waits.length / 2) + 1);
+    return middle.length === 0
+      ? null
+      : Math.floor(middle.reduce((sum, wait) => sum + wait, 0) / middle.length / MINUTE);
   }
 
   /** The seconds that a bar leaves count in the next one, so the bars together have the total. */

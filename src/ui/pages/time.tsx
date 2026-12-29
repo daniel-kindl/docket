@@ -1,30 +1,30 @@
 // The tracked time (SPEC.md, R-033). The server says what each bar of the chart is.
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { Period, TimeKind, TimeMinutes, TimePage as Report } from '../../shared/schemas.ts';
+import type { Period, TimeMinutes, TimePage as Report } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { dayFormat, formatDay, formatHours } from '../format.ts';
 import '../head.css';
-import { DialogButton, Field, Pending } from '../parts.tsx';
+import { ActorLabel, DialogButton, Field, Pending } from '../parts.tsx';
 import '../time.css';
-import { KINDS } from '../time.tsx';
 
-const TOTALS: Record<TimeKind, string> = {
+/** The waiting goes on beside the work, so that a sum with it says nothing. */
+const KINDS = ['working', 'review', 'timer'] as const;
+type Kind = (typeof KINDS)[number];
+const TOTALS: Record<Kind, string> = {
   working: 'Agents worked',
   review: 'Agents reviewed',
   timer: 'You worked',
-  waiting: 'Waited for you',
 };
-/** The same in the head of the table, where there is less room. */
-const COLUMNS: Record<TimeKind, string> = {
-  working: 'Worked',
-  review: 'Reviewed',
-  timer: 'You',
-  waiting: 'Waited',
+/** The same where there is less room. */
+const NAMES: Record<Kind, string> = { working: 'Worked', review: 'Reviewed', timer: 'You' };
+const CHARTS: Record<Report['bar'], string> = {
+  day: 'Each day',
+  week: 'Each week',
+  month: 'Each month',
+  year: 'Over the years',
 };
-/** What a bar has. The waiting goes on beside the work, so that a sum with it says nothing. */
-const STACKED = ['working', 'review', 'timer'] as const;
 /** With more bars than this, a bar has no value above it, and only some have a name. */
 const MOST_NAMED = 12;
 /** On the phone, there is room for this many names beside each other. */
@@ -39,18 +39,53 @@ const BAR_NAMES = {
   year: dayFormat({ year: 'numeric' }),
 };
 
-function Cells({ minutes }: { minutes: TimeMinutes }): JSX.Element {
+function toHeadline({ working, review, timer }: TimeMinutes): string {
+  const agents =
+    working > 0
+      ? `Agents worked ${formatHours(working)}`
+      : review > 0
+        ? `Agents reviewed ${formatHours(review)}`
+        : '';
+  if (timer === 0) {
+    return agents === '' ? 'No work' : agents;
+  }
+  return agents === ''
+    ? `You worked ${formatHours(timer)}`
+    : `${agents}, you ${formatHours(timer)}`;
+}
+
+/** Without a time, the cell is empty. */
+function Cell({ minutes }: { minutes: number }): JSX.Element {
+  return <td>{minutes > 0 && formatHours(minutes)}</td>;
+}
+
+function Cells({ minutes, most }: { minutes: TimeMinutes; most?: number }): JSX.Element {
   return (
     <>
+      <td className="share" aria-hidden="true">
+        {most !== undefined && (
+          <span>
+            {KINDS.filter((kind) => minutes[kind] > 0).map((kind) => (
+              <span
+                key={kind}
+                data-kind={kind}
+                style={{ '--share': minutes[kind] / most } as CSSProperties}
+              />
+            ))}
+          </span>
+        )}
+      </td>
       {KINDS.map((kind) => (
-        <td key={kind}>{formatHours(minutes[kind])}</td>
+        <Cell key={kind} minutes={minutes[kind]} />
       ))}
     </>
   );
 }
 
+const sumOf = (minutes: TimeMinutes): number => KINDS.reduce((sum, kind) => sum + minutes[kind], 0);
+
 function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
-  const sums = bars.map(({ minutes }) => STACKED.reduce((sum, kind) => sum + minutes[kind], 0));
+  const sums = bars.map(({ minutes }) => sumOf(minutes));
   const most = Math.max(...sums, 1);
   const name = BAR_NAMES[bar === 'day' && bars.length <= 7 ? 'weekday' : bar];
   const step = Math.ceil(bars.length / MOST_NAMES);
@@ -58,7 +93,7 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
     <ol className={bars.length <= MOST_NAMES ? 'chart few' : 'chart'} aria-label="Time by date">
       {bars.map(({ from, to, minutes }, index) => {
         const sum = sums[index] ?? 0;
-        const parts = STACKED.filter((kind) => minutes[kind] > 0);
+        const parts = KINDS.filter((kind) => minutes[kind] > 0);
         const says = parts.map((kind) => `${TOTALS[kind]} ${formatHours(minutes[kind])}`);
         const all = `${formatDay(from, to)}: ${says.length === 0 ? 'No time' : says.join(', ')}`;
         return (
@@ -101,7 +136,7 @@ function Head({ report }: { report: Report }): JSX.Element {
   const { from, to, span, week, month, previous, next } = report;
   return (
     <>
-      <h1>{span === 'month' ? formatMonth(from) : formatDay(from, to)}</h1>
+      <span className="here">{span === 'month' ? formatMonth(from) : formatDay(from, to)}</span>
       <span className="space" />
       <div className="period-links" role="group" aria-label="Period">
         <Link href={pathOf(previous)} className="button">
@@ -156,9 +191,11 @@ function Head({ report }: { report: Report }): JSX.Element {
 function ProjectTime({
   project,
   isAlone,
+  most,
 }: {
   project: Report['projects'][number];
   isAlone: boolean;
+  most: number;
 }): JSX.Element {
   // Until the owner opens or closes it, the period decides.
   const [chosen, setChosen] = useState<boolean>();
@@ -183,7 +220,7 @@ function ProjectTime({
             </Link>
           )}
         </th>
-        <Cells minutes={project.minutes} />
+        <Cells minutes={project.minutes} most={most} />
       </tr>
       {isOpen &&
         project.tasks.map((task) => (
@@ -201,16 +238,16 @@ function ProjectTime({
 }
 
 function Table({ from, to, projects }: Pick<Report, 'from' | 'to' | 'projects'>): JSX.Element {
+  const most = Math.max(...projects.map(({ minutes }) => sumOf(minutes)));
   return (
     <table className="times">
       <thead>
         <tr>
-          <th scope="col">
-            <span className="hidden-text">Project</span>
-          </th>
+          <th scope="col">Project</th>
+          <th className="share" aria-hidden="true" />
           {KINDS.map((kind) => (
             <th key={kind} scope="col">
-              {COLUMNS[kind]}
+              {NAMES[kind]}
             </th>
           ))}
         </tr>
@@ -221,22 +258,69 @@ function Table({ from, to, projects }: Pick<Report, 'from' | 'to' | 'projects'>)
           key={`${project.key} ${from} ${to}`}
           project={project}
           isAlone={projects.length === 1}
+          most={most}
         />
       ))}
     </table>
   );
 }
 
-export function TimePage(): JSX.Element {
-  const { data, error } = useQuery(queries.time(useSearch()));
+function Agents({ agents }: Pick<Report, 'agents'>): JSX.Element {
   return (
-    <>
+    <table className="times">
+      <thead>
+        <tr>
+          <th scope="col">Agent</th>
+          <th scope="col">{NAMES.working}</th>
+          <th scope="col">{NAMES.review}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {agents.map(({ key, by, minutes }) => (
+          <tr key={key}>
+            <th scope="row">
+              <ActorLabel actor={by} />
+            </th>
+            <Cell minutes={minutes.working} />
+            <Cell minutes={minutes.review} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Totals({ minutes, typical_wait }: Pick<Report, 'minutes' | 'typical_wait'>): JSX.Element {
+  return (
+    <dl className="totals">
+      {KINDS.filter((kind) => minutes[kind] > 0).map((kind) => (
+        <div key={kind}>
+          <dt data-kind={kind}>{NAMES[kind]}</dt>
+          <dd>{formatHours(minutes[kind])}</dd>
+        </div>
+      ))}
+      {typical_wait !== null && (
+        <div>
+          <dt>Typical wait for you</dt>
+          <dd>{formatHours(typical_wait)}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+export function TimePage(): JSX.Element {
+  // The way to another period keeps the focus, because its links stay.
+  const { data, error } = useQuery({
+    ...queries.time(useSearch()),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <div className="work-page time-page">
       <title>Time · Docket</title>
-      <header className="top narrow">
-        {data === undefined ? <h1>Time</h1> : <Head report={data} />}
-      </header>
       {data === undefined ? (
         <>
+          <h1 className="title">Time</h1>
           <Pending error={error} />
           {error !== null && (
             <Link href="/time" className="button">
@@ -244,24 +328,25 @@ export function TimePage(): JSX.Element {
             </Link>
           )}
         </>
-      ) : data.projects.length === 0 ? (
-        <p className="report muted">No time</p>
       ) : (
-        <div className="report">
-          <dl className="totals">
-            {KINDS.map((kind) => (
-              <div key={kind}>
-                <dt data-kind={kind} className="muted">
-                  {TOTALS[kind]}
-                </dt>
-                <dd>{formatHours(data.minutes[kind])}</dd>
-              </div>
-            ))}
-          </dl>
-          <Chart bar={data.bar} bars={data.bars} />
-          <Table from={data.from} to={data.to} projects={data.projects} />
-        </div>
+        <>
+          <div className="way">
+            <Head report={data} />
+          </div>
+          <h1 className="title">{toHeadline(data.minutes)}</h1>
+          <Totals minutes={data.minutes} typical_wait={data.typical_wait} />
+          {data.projects.length > 0 && (
+            <div className="columns">
+              <Table from={data.from} to={data.to} projects={data.projects} />
+              <section>
+                <h2>{CHARTS[data.bar]}</h2>
+                <Chart bar={data.bar} bars={data.bars} />
+                {data.agents.length > 0 && <Agents agents={data.agents} />}
+              </section>
+            </div>
+          )}
+        </>
       )}
-    </>
+    </div>
   );
 }

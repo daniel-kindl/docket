@@ -1,15 +1,14 @@
 /* The page of the tracked time */
 
-.report {
-  max-width: 1048px;
-  padding: 20px 44px 64px;
+.time-page > .way {
+  flex-wrap: wrap;
 }
 
 .totals {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 32px 0 0;
 }
 
 .totals > div {
@@ -21,9 +20,11 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  color: var(--mid);
+  font-size: var(--small);
 }
 
-.totals dt:not([data-kind='waiting'])::before {
+.totals dt[data-kind]::before {
   flex: none;
   width: 9px;
   height: 9px;
@@ -41,22 +42,26 @@
 }
 
 [data-kind='working'] {
-  --kind: light-dark(#2f6bea, #6d9bff);
+  --kind: var(--ink);
 }
 
 [data-kind='review'] {
-  --kind: light-dark(#9cbbf4, #3d5b9a);
+  --kind: light-dark(#9aa1ae, #6d7482);
 }
 
 [data-kind='timer'] {
-  --kind: var(--ink);
+  --kind: var(--sun);
+}
+
+.columns > section:has(> .chart) {
+  container-type: inline-size;
 }
 
 .chart {
   display: flex;
   gap: clamp(2px, 1.6%, 20px);
-  height: 270px;
-  margin-top: 28px;
+  height: 230px;
+  margin-top: 16px;
   /* Room for half of the name of a small first or last bar */
   padding-inline: 16px;
   overflow: hidden;
@@ -85,7 +90,7 @@
   flex-direction: column-reverse;
   gap: 0;
   width: min(44px, 100%);
-  height: calc(var(--share) * 210px);
+  height: calc(var(--share) * 170px);
   /* A short time beside a long one is still seen. */
   min-height: calc(var(--parts) * 3px);
   overflow: hidden;
@@ -122,8 +127,26 @@
   text-align: right;
 }
 
-.times {
-  margin-top: 40px;
+.chart + .times {
+  margin-top: 32px;
+}
+
+/* The bar of a project has the length of its time beside the longest one. */
+.times .share {
+  width: 45%;
+}
+
+.share > span {
+  display: flex;
+  gap: 2px;
+}
+
+.share > span > span {
+  width: calc(var(--share) * 100%);
+  min-width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--kind);
 }
 
 .times th,
@@ -187,22 +210,14 @@
 }
 
 /* With more bars, there is no room for the values and for each name. */
-@media (max-width: 1100px) {
+@container (max-width: 780px) {
   .chart:not(.few) .value,
   .chart .wide-only {
     display: none;
   }
 }
 
-@media (max-width: 800px) {
-  .report {
-    padding: 8px 16px 32px;
-  }
-
-  .totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
+@container (max-width: 540px) {
   .chart {
     padding-inline: 12px;
   }
@@ -220,9 +235,21 @@
   .chart:not(.few) > li:last-child > .name {
     margin-right: -11px;
   }
+}
+
+@media (max-width: 800px) {
+  /* The period and the way to the ones beside it are on one line. */
+  .time-page .period-links {
+    flex: none;
+  }
+
+  .times .share {
+    display: none;
+  }
 
   .times th,
   .times td {
+    padding-block: 0;
     padding-left: 10px;
     font-size: var(--small);
   }

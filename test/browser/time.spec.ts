@@ -103,16 +103,19 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
   await finish(agent, claim);
   docket.advance(7);
   await login(page, docket);
+  await owner.post(`/api/tasks/${id}/complete`);
   await page.getByRole('link', { name: 'Time', exact: true }).click();
-  const heading = page.getByRole('main').getByRole('heading');
-  await expect(heading).toHaveText('4 – 10 Jan 2027');
-  const cells = ['1 h 35', '20 min', '1 h 35', '7 min'];
-  await expect(page.locator('.totals dd')).toHaveText(cells);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Agents worked 1 h 35, you 1 h 35');
+  const period = page.locator('.here');
+  await expect(period).toHaveText('4 – 10 Jan 2027');
+  const cells = ['1 h 35', '20 min', '1 h 35'];
+  await expect(page.locator('.totals dd')).toHaveText([...cells, '7 min']);
   await expect(page.locator('.totals dt')).toHaveText([
-    'Agents worked',
-    'Agents reviewed',
-    'You worked',
-    'Waited for you',
+    'Worked',
+    'Reviewed',
+    'You',
+    'Typical wait for you',
   ]);
   const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
   await expect(bars).toHaveCount(7);
@@ -130,21 +133,27 @@ test('AC-033: the totals of a week, on the desktop and on the phone', async ({
     'Worked',
     'Reviewed',
     'You',
-    'Waited',
+    'Agent',
+    'Worked',
+    'Reviewed',
   ]);
+  const agents = page.getByRole('row').filter({ has: page.locator('.actor') });
+  await expect(agents.getByRole('cell')).toHaveText(['1 h 35', '20 min']);
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await checkPage(page);
   await page.getByRole('link', { name: 'Previous' }).click();
-  await expect(heading).toHaveText('28 Dec 2026 – 3 Jan 2027');
-  await expect(page.getByText('No time')).toBeVisible();
+  await expect(period).toHaveText('28 Dec 2026 – 3 Jan 2027');
+  await expect(heading).toHaveText('No work');
+  // The way back is under the finger, and the keyboard stays there too.
+  await expect(page.getByRole('link', { name: 'Previous' })).toBeFocused();
   await page.getByRole('link', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Dates' }).click();
   await expect(page.getByLabel('To')).toHaveValue('2027-01-10');
   await page.getByLabel('From').fill('2027-01-05');
   await checkPage(page);
   await page.getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByText('No time')).toBeVisible();
+  await expect(heading).toHaveText('No work');
   await expect(page.getByRole('button', { name: 'Dates' })).toHaveAttribute('aria-current', 'true');
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10/);
 });
@@ -262,7 +271,7 @@ test('the time of one project stays with it in the other periods', async ({
   await expect(page).toHaveURL(/from=2027-01-04&to=2027-01-10&project=HARB$/);
   await page.getByRole('link', { name: 'Month', exact: true }).click();
   await expect(page).toHaveURL(/from=2027-01-01&to=2027-01-31&project=HARB$/);
-  await expect(page.getByRole('heading', { name: 'January 2027' })).toBeVisible();
+  await expect(page.locator('.here')).toHaveText('January 2027');
   await page.getByRole('link', { name: 'Previous' }).click();
   await expect(page).toHaveURL(/from=2026-12-01&to=2026-12-31&project=HARB$/);
   await page.getByRole('link', { name: 'Next' }).click();
@@ -274,7 +283,7 @@ test('the time of one project stays with it in the other periods', async ({
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
 });
 
-for (const width of [360, 820]) {
+for (const width of [360, 820, 1440]) {
   test(`the names and the values of the bars do not touch at ${width} px`, async ({
     page,
     docket,
