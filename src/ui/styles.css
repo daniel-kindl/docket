@@ -1348,16 +1348,22 @@ select:has(> option[value='high']:checked) {
   align-items: end;
 }
 
+/* The target can be larger than the circle. */
 .week a {
-  display: block;
-  width: calc(var(--root) * var(--unit));
+  display: grid;
+  place-items: end center;
   min-width: 24px;
+  min-height: 24px;
+}
+
+.week a > span {
+  width: calc(var(--root) * var(--unit));
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--ink);
 }
 
-.week .own {
+.week .own > span {
   background: var(--sun);
 }
 
@@ -2864,6 +2870,10 @@ th {
 
   .week {
     --unit: 1.9cqw;
+  }
+
+  .week a {
+    min-height: 44px;
   }
 
   .claim {
