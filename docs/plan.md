@@ -240,7 +240,7 @@ Depends on 36. The roadmap, the calendar and the page Time (R-033, R-037, R-039)
 Depends on 36. The Dump and an idea with its project (R-045, R-050) and a conflict of its text (R-083), the projects, a project with its deletion (R-006), the search and the states.
 
 ### 43. The owner reads what an agent did not test, and what follows from an answer
-Depends on 37. `finish_task` and `ask_owner` take both (R-022, R-025, R-064), the pages show them, and the skills ask for them, all in one pull request.
+Depends on 37 and 38. `finish_task` and `ask_owner` take both (R-022, R-025, R-064), the pages show them, and the skills ask for them, all in one pull request.
 
 ### 44. An agent proves the design on the phone
 Depends on 35 to 43. The run on a real phone, with a long press, in [runs.md](runs.md).
