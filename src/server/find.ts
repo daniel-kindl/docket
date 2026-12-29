@@ -406,10 +406,10 @@ const PROJECT_PLACE = `(
  * The order of `find` after its first terms: the unfinished in the order of work, then the
  * finished with the newest first.
  */
-export const listOrder = (first: string | null, live = WORK_ORDER): string =>
+export const listOrder = (first: string | null): string =>
   `${first === null ? '' : `${first},`} ${FINISHED},
      CASE WHEN ${FINISHED} THEN tasks.since END DESC,
-     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${live}`;
+     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`;
 
 /** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
 export function orderOf({ by, descending }: ViewSort): string {

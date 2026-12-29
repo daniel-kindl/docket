@@ -2032,6 +2032,8 @@ export interface BoardColumn {
   waits: boolean;
   /** All tasks of the column, also those without a card. */
   total: number;
+  /** Whether it has tasks without a card. */
+  more: boolean;
   cards: BoardCard[];
 }
 
