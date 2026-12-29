@@ -15,8 +15,10 @@ export function useSingleKey(key: string, onPress: (() => void) | undefined): vo
       return undefined;
     }
     const press = (event: KeyboardEvent): void => {
-      const { ctrlKey, metaKey, altKey, repeat, target } = event;
-      if (event.key.toLowerCase() !== key || ctrlKey || metaKey || altKey || repeat) {
+      const { ctrlKey, metaKey, altKey, shiftKey, repeat, target } = event;
+      // On some keyboards, such as the Czech one, a digit needs Shift. The place of the key counts.
+      const isKey = event.key.toLowerCase() === key || (!shiftKey && event.code === `Digit${key}`);
+      if (!isKey || ctrlKey || metaKey || altKey || repeat) {
         return;
       }
       const isText = target instanceof Element && target.closest(TEXT) !== null;

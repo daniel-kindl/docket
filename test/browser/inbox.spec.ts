@@ -58,7 +58,7 @@ async function handOver(owner: Owner, agent: Agent, title: string): Promise<stri
   return id;
 }
 
-test('the question is the headline, and a suggested answer waits for a confirmation', async ({
+test('the question is the headline, and a suggested answer waits until it is sent', async ({
   page,
   docket,
   owner,
@@ -77,20 +77,31 @@ test('the question is the headline, and a suggested answer waits for a confirmat
   await expect(sheet).toContainText('Claude asked 0 min ago');
   await expect(sheet).toContainText('Read the sensor first.');
 
-  const dialog = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Twice' }).click();
-  await expect(dialog.getByLabel('Answer')).toHaveValue('Twice');
-  await expect(dialog).toContainText('Read it every 8 minutes?');
-  await dialog.getByRole('button', { name: 'Back' }).click();
-  await expect(sheet.getByRole('button', { name: 'Twice' })).toBeFocused();
-  await sheet.getByRole('button', { name: 'Write an answer' }).click();
-  await expect(dialog.getByLabel('Answer')).toHaveValue('');
-  await dialog.getByLabel('Answer').fill('Ask the harbor');
-  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
+  // A suggested answer is only selected, and its key selects it too.
+  const field = sheet.getByRole('textbox');
+  await sheet.getByRole('radio', { name: 'Twice' }).check();
+  await expect(field).toHaveAccessibleName('Add a note');
+  await page.keyboard.press('1');
+  await expect(sheet.getByRole('radio', { name: 'Every 8 minutes' })).toBeChecked();
+  expect((await agent.use('get_task', { task: id })).data.owner_reply).toBeNull();
+  // The same key takes it back, also on a keyboard where a digit needs Shift.
+  await page.evaluate(() => {
+    const event = { key: '+', code: 'Digit1', bubbles: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', event));
+  });
+  await expect(sheet.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(field).toHaveAccessibleName('Your own answer');
+  // Without an answer, nothing is sent, and the field has the focus.
+  await sheet.getByRole('button', { name: 'Send answer' }).click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Ask the harbor');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('at 1');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   expect((await agent.use('next_task')).data).toMatchObject({
     task: { id },
-    owner_reply: { text: 'Ask the harbor' },
+    owner_reply: { text: 'Ask the harbor\nat 1', note: null },
   });
 });
 
@@ -175,9 +186,7 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
     }
     if (question === '[Question]: Proceed?') {
-      await sheet.getByRole('button', { name: 'Write an answer' }).click();
-      await expect(page.getByRole('dialog')).toContainText(question);
-      await page.keyboard.press('Escape');
+      await expect(sheet).toContainText(question);
     }
     for (const part of rest) {
       await expect(sheet.locator('.stack').first()).toContainText(part);

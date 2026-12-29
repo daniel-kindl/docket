@@ -9,7 +9,11 @@ type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const fieldsOf = (form: HTMLFormElement): Named[] =>
   [...form.querySelectorAll<Named>('input, select, textarea')].filter(
-    ({ name, type }) => name !== '' && type !== 'hidden',
+    (field) =>
+      field.name !== '' &&
+      field.type !== 'hidden' &&
+      // Of a choice, only the selected answer is what the owner wrote.
+      (field.type !== 'radio' || (field as HTMLInputElement).checked),
   );
 
 /** For a field that comes later than its form. */

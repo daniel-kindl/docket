@@ -51,7 +51,8 @@ const dueDate = z.iso.date().describe('Calendar day, such as 2027-01-31');
 const note = limited(line(1_000), 2_000);
 const reason = limited(line(1_000), 1_000);
 // The reply of the owner and its question always fit into an answer, before any note.
-const reply = limited(line(1_200), 1_200);
+const REPLY_SPACE = 1_200;
+const reply = limited(line(REPLY_SPACE), REPLY_SPACE);
 
 // Ten findings of 400 characters, with the quotes and commas around them.
 const FINDINGS_SPACE = 4_100;
@@ -1247,7 +1248,17 @@ export const webInputs = {
     })
     .refine(hasChange, NO_CHANGE)
     .refine(hasVersion, NO_VERSION),
-  answer: z.strictObject({ question: z.coerce.number().int().positive(), text: reply }),
+  answer: z
+    .strictObject({
+      question: z.coerce.number().int().positive(),
+      text: reply,
+      /** What the owner adds to a suggested answer. */
+      note: reply.optional(),
+    })
+    .refine(({ text, note }) => space(text) + space(note ?? '') <= REPLY_SPACE, {
+      path: ['note'],
+      error: `must have at most ${REPLY_SPACE} characters together with the answer. A quote, a backslash or a line break counts as two`,
+    }),
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
@@ -1463,6 +1474,8 @@ export interface OwnerReply {
   /** The question of an answer. */
   question?: string;
   text: string;
+  /** What the owner added to an answer. */
+  note?: string | null;
   at: string;
 }
 

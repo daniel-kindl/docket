@@ -75,12 +75,10 @@ test('AC-040 in part: the owner decides everything on the home page', async ({
   const question = page.getByRole('region', { name: asked });
   await expect(question).toContainText('Which map do you want?');
   await expect(question).toContainText('Notifications are off');
-  await question.getByRole('button', { name: 'Satellite' }).click();
+  await question.getByRole('radio', { name: 'Satellite' }).check();
+  await question.getByRole('textbox', { name: 'Add a note' }).fill('With names');
+  await question.getByRole('button', { name: 'Send answer' }).click();
   const dialog = page.getByRole('dialog');
-  const field = dialog.getByLabel('Answer');
-  await expect(field).toHaveValue('Satellite');
-  await field.fill('Satellite, with names');
-  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
 
   const first = page.getByRole('region', { name: back });
   await first.getByRole('button', { name: 'Send back' }).click();
@@ -104,7 +102,7 @@ test('AC-040 in part: the owner decides everything on the home page', async ({
   const next = await agent.use('next_task');
   expect(next.data).toMatchObject({
     task: { id: asked },
-    owner_reply: { text: 'Satellite, with names' },
+    owner_reply: { text: 'Satellite', note: 'With names' },
   });
   expect((await agent.use('next_task')).data).toMatchObject({
     task: { id: back },
@@ -133,15 +131,9 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.goto(`${docket.origin}/tasks/${failed}`);
   const question = page.getByRole('region', { name: 'Question' });
   await expect(question).toContainText('Finding 3');
-  await page.getByRole('button', { name: 'Write an answer' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Answer').fill('Start with the chart');
-  // Escape and Back leave the text for the next time.
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Write an answer' }).click();
-  await expect(dialog.getByLabel('Answer')).toHaveValue('Start with the chart');
-  await dialog.getByRole('button', { name: 'Answer', exact: true }).click();
+  await question.getByRole('textbox', { name: 'Your own answer' }).fill('Start with the chart');
+  await question.getByRole('button', { name: 'Send answer' }).click();
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Start with the chart');
 
@@ -175,31 +167,32 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
 
 test('unsent text stays with its task', async ({ page, docket, owner, agent }) => {
   const one = await ask(owner, agent, 'First');
-  const other = await ask(owner, agent, 'Second');
+  await ask(owner, agent, 'Second');
   await login(page, docket);
-  const dialog = page.getByRole('dialog');
+  const question = page.getByRole('region', { name: 'Question' });
   // The router, because a new document has no text of the one before.
   const openTask = async (title: string): Promise<void> => {
     await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
     await page.getByRole('main').getByRole('link', { name: title }).first().click();
-    await expect(page.getByRole('region', { name: 'Question' })).toBeVisible();
+    await expect(question).toBeVisible();
   };
-  for (const start of ['Write an answer', 'Vector']) {
-    await openTask('First');
-    await page.getByRole('button', { name: start, exact: true }).click();
-    await dialog.getByLabel('Answer').fill(`For ${one}`);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await openTask('Second');
-    await page.getByRole('button', { name: start, exact: true }).click();
-    await expect(dialog.getByLabel('Answer')).toHaveValue(start === 'Vector' ? 'Vector' : '');
-    await expect(dialog).toHaveAccessibleName(`Answer: ${other}`);
-    await page.keyboard.press('Escape');
-    await openTask('First');
-    await page.getByRole('button', { name: start, exact: true }).click();
-    await expect(dialog.getByLabel('Answer')).toHaveValue(`For ${one}`);
-    await page.keyboard.press('Escape');
-  }
+  await openTask('First');
+  await question.getByRole('radio', { name: 'Vector' }).check();
+  await question.getByRole('textbox').fill(`For ${one}`);
+  await openTask('Second');
+  await expect(question.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(question.getByRole('textbox', { name: 'Your own answer' })).toHaveValue('');
+  await openTask('First');
+  await expect(question.getByRole('radio', { name: 'Vector' })).toBeChecked();
+  await expect(question.getByRole('textbox', { name: 'Add a note' })).toHaveValue(`For ${one}`);
+  // The selection is off again after a second press, and stays off.
+  await question.getByRole('radio', { name: 'Vector' }).click();
+  await openTask('Second');
+  await openTask('First');
+  await expect(question.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(question.getByRole('textbox', { name: 'Your own answer' })).toHaveValue(
+    `For ${one}`,
+  );
 });
 
 test('AC-042: two open pages follow a change and a restart', async ({

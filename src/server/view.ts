@@ -44,6 +44,8 @@ export interface StoredQuestion {
   options: string[];
   ended_at: string | null;
   answer: string | null;
+  /** What the owner added to the answer. */
+  note: string | null;
   /** The last move of the task before the end. */
   last_move: number | null;
   notification: Notification;
@@ -329,7 +331,7 @@ function moveAt(index: number, moves: Move[]): FieldChange | undefined {
 }
 
 function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
-  const { by, at, text, options, ended_at, answer, notification } = question;
+  const { by, at, text, options, ended_at, answer, note, notification } = question;
   // The question itself is gone from the page when it has an end.
   const result = notification === 'failed' ? '. The notification failed' : '';
   const asked = {
@@ -347,7 +349,7 @@ function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
           by: { kind: 'owner' },
           at: ended_at,
           text: answer === null ? 'Closed the question without an answer' : 'Answered',
-          details: answer === null ? [] : [answer],
+          details: [answer, note].filter((part) => part !== null),
         },
       ];
 }

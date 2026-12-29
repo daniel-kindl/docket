@@ -188,9 +188,8 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
       .click();
   };
   await open('Waiting for you', 'Which color?');
-  await section(asked).getByRole('button', { name: 'Write an answer' }).click();
-  await page.getByRole('dialog').getByLabel('Answer').fill('Blue');
-  await page.getByRole('dialog').getByRole('button', { name: 'Answer' }).click();
+  await section(asked).getByRole('textbox', { name: 'Your own answer' }).fill('Blue');
+  await section(asked).getByRole('button', { name: 'Send answer' }).click();
   await expect(page.getByRole('list', { name: 'Waiting for you' })).not.toContainText(
     'Pick a color',
   );

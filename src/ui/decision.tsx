@@ -1,11 +1,13 @@
 // What the owner reads and decides about one task, in the Inbox and on the page of the task.
 import { useMutation } from '@tanstack/react-query';
 import { fromMarkdown } from 'mdast-util-from-markdown';
-import { useState, type JSX, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
+import { draftOf, useDraft } from './draft.ts';
 import { useSingleKey } from './keys.ts';
+import { useIsPhone } from './media.ts';
 import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
 import {
   ActorLabel,
@@ -140,107 +142,166 @@ function Findings({ findings }: { findings: string[] }): JSX.Element | null {
   );
 }
 
-/** The owner can change a suggested answer before they send it. */
-function AnswerDialog({
-  task,
-  question,
-  answer,
-  onClose,
-  onDone,
-}: {
-  task: string;
-  question: Question;
-  /** What the field has at first. Without it, the dialog is closed. */
-  answer: string | undefined;
-  onClose: () => void;
-  onDone: () => void;
-}): JSX.Element {
+const formOf = (task: string): string => `answer-${task}`;
+
+/** Sends the answer of the form on the page. The Inbox has it below the entry. */
+export function SendAnswer({ task }: { task: string }): JSX.Element {
+  const isPhone = useIsPhone();
   return (
-    <Dialog
-      title={`Answer: ${task}`}
-      isOpen={answer !== undefined}
-      onChange={(isOpen) => {
-        if (!isOpen) {
-          onClose();
-        }
-      }}
-    >
-      {(close) => (
-        <SendForm
-          path={`/api/tasks/${task}/answer`}
-          label="Answer"
-          // Each suggested answer has a draft of its own.
-          draft={`answer ${task} ${question.number} ${answer ?? ''}`}
-          cancelLabel="Back"
-          onCancel={close}
-          onDone={() => {
-            close();
-            onDone();
-          }}
-        >
-          <input type="hidden" name="question" value={question.number} />
-          <Markdown text={toShown(question.text)} />
-          <Field label="Answer" name="text">
-            <textarea name="text" rows={4} required defaultValue={answer} />
-          </Field>
-        </SendForm>
-      )}
-    </Dialog>
+    <button type="submit" form={formOf(task)} className="button main">
+      Send answer
+      {!isPhone && <kbd aria-hidden="true">Enter</kbd>}
+    </button>
   );
 }
 
-/** The rest of the question, its suggested answers and the way to another one. */
+function Option({
+  text,
+  number,
+  isSelected,
+  onSelect,
+}: {
+  text: string;
+  /** Also its key. */
+  number: number;
+  isSelected: boolean;
+  onSelect: (field: HTMLInputElement) => void;
+}): JSX.Element {
+  const ref = useRef<HTMLInputElement>(null);
+  const key = String(number);
+  useSingleKey(key, () => {
+    ref.current?.focus();
+    ref.current?.click();
+  });
+  return (
+    <label>
+      <input
+        ref={ref}
+        type="radio"
+        name="option"
+        value={text}
+        checked={isSelected}
+        aria-keyshortcuts={key}
+        // A second press takes the selection back. The browser sends no change for it.
+        onClick={({ currentTarget }) => {
+          onSelect(currentTarget);
+        }}
+        onChange={() => undefined}
+      />
+      <span>{text}</span>
+      <KeyCap name={key} />
+    </label>
+  );
+}
+
+/** The rest of the question, its suggested answers, and the field for a note or an own answer. */
 export function QuestionPart({
   task,
   question,
   onDone,
+  children,
 }: {
   task: string;
   question: Question;
   onDone?: () => void;
+  /** The button, when it is not somewhere else on the page. */
+  children?: ReactNode;
 }): JSX.Element {
-  /** What the dialog starts with: the suggested answer that the owner selected, or nothing. */
-  const [answer, setAnswer] = useState<string>();
   const { rest } = splitQuestion(question.text);
-  const options = [...new Set(question.options)];
   return (
     <section className="stack" aria-label="Question">
       {rest !== '' && <Markdown text={rest} />}
       <Findings findings={question.findings} />
-      <div className="answers">
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            className="button"
-            onClick={() => {
-              setAnswer(option);
-            }}
-          >
-            {option}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={options.length === 0 ? 'button main' : 'button quiet'}
-          onClick={() => {
-            setAnswer('');
-          }}
-        >
-          Write an answer
-        </button>
-      </div>
-      <AnswerDialog
-        key={question.number}
-        task={task}
-        question={question}
-        answer={answer}
-        onClose={() => {
-          setAnswer(undefined);
-        }}
-        onDone={() => onDone?.()}
-      />
+      <AnswerForm key={question.number} task={task} question={question} onDone={onDone}>
+        {children}
+      </AnswerForm>
     </section>
+  );
+}
+
+function AnswerForm({
+  task,
+  question: { number, options },
+  onDone,
+  children,
+}: {
+  task: string;
+  question: Question;
+  onDone: (() => void) | undefined;
+  children: ReactNode;
+}): JSX.Element {
+  const isPhone = useIsPhone();
+  const formRef = useRef<HTMLFormElement>(null);
+  const wordsRef = useRef<HTMLTextAreaElement>(null);
+  const draft = `answer ${task} ${number}`;
+  const [option, setOption] = useState(() => draftOf(draft, 'option'));
+  const { keep, forget } = useDraft(formRef, draft);
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (words: string) =>
+      send('POST', `/api/tasks/${task}/answer`, {
+        question: number,
+        text: option ?? words,
+        ...(option !== undefined && words.trim() !== '' && { note: words }),
+      }),
+    onSuccess: () => {
+      forget();
+      onDone?.();
+    },
+  });
+  const label = option === undefined ? 'Your own answer' : 'Add a note';
+  return (
+    <form
+      ref={formRef}
+      id={formOf(task)}
+      className="answers"
+      onChange={keep}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isPending) {
+          mutate(wordsRef.current?.value ?? '');
+        }
+      }}
+    >
+      {options.length > 0 && (
+        <div role="radiogroup" aria-label="Suggested answers">
+          {[...new Set(options)].map((text, index) => (
+            <Option
+              key={text}
+              text={text}
+              number={index + 1}
+              isSelected={text === option}
+              onSelect={(field) => {
+                field.checked = text !== option;
+                setOption(text === option ? undefined : text);
+                keep();
+              }}
+            />
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={wordsRef}
+        name="words"
+        rows={1}
+        aria-label={label}
+        placeholder={label}
+        required={option === undefined}
+        onKeyDown={(event) => {
+          // The keyboard of a phone has no Shift and Enter for a new line.
+          const isSend = event.key === 'Enter' && !event.shiftKey && !isPhone;
+          if (isSend && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+      />
+      {error !== null && (
+        <p className="danger" role="alert">
+          {error.message}
+        </p>
+      )}
+      {children}
+    </form>
   );
 }
 

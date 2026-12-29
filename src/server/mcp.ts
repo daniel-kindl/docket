@@ -58,7 +58,7 @@ Several agents can work at the same time, each on its own task. Your claim is st
 
 ${READY_RULE}
 
-Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question. Your claim ends, and the task waits for the answer. owner_reply has the last answer or comment of the owner. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
+Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question. Your claim ends, and the task waits for the answer. owner_reply has the last answer of the owner with their note, or their last comment. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
 
 If nobody should do a task, because it is done already or makes no sense any more, call cancel_task with the reason. The owner sees it.
 

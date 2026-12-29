@@ -557,7 +557,11 @@ describe('AC-006 in part: the deletion of a task', () => {
     const review = { task: id, submission: 1, reviewer: marker, outcome: 'request_changes' };
     await codex.use('record_review', { ...review, findings: [marker] });
     await claude.use('ask_owner', { claim_id: claim, question: marker, options: [marker] });
-    await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: marker });
+    await owner.post(`/api/tasks/${id}/answer`, {
+      question: 1,
+      text: marker,
+      note: marker,
+    });
     const { claim_id: second } = (await claude.use('next_task')).data;
     await claude.use('cancel_task', { task: id, claim_id: second, reason: marker });
     expect(code(await codex.use('next_task'))).toBe('ok');
