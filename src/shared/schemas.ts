@@ -2052,7 +2052,7 @@ export interface BoardCard {
   checked: { done: number; total: number } | null;
   /** The agent with the claim. */
   holder: Actor | null;
-  /** Of a Done task, the agent who handed it over. */
+  /** The agent who handed a Done task over, or who asked the open question. */
   handed_by: Actor | null;
   /** The time in the step, while somebody works on it or it waits for the owner. */
   minutes: number | null;
