@@ -19,6 +19,8 @@ export class Watcher {
     private readonly github: GitHub,
     private readonly now: Clock,
     private readonly log: Log,
+    /** Runs when the open pages must know of a read. */
+    private readonly onRead: () => void,
   ) {
     this.timer = setInterval(() => {
       this.look();
@@ -36,6 +38,7 @@ export class Watcher {
     await this.running;
     this.github.endPause();
     await this.start();
+    this.onRead();
   }
 
   private look(): void {
@@ -57,11 +60,15 @@ export class Watcher {
   private async run(): Promise<void> {
     try {
       const watched = this.rules.listWatched();
+      const isFirst = this.github.readAt === null;
       const { reads } = await this.github.readWhatWorks(watched.addresses);
       // After the stop, the database is closed.
       if (!this.isStopped) {
         for (const id of this.rules.applyReads(reads, watched.handovers)) {
           this.log({ actor: 'system', action: 'complete_task', id, result: 'ok' });
+        }
+        if (isFirst && this.github.readAt !== null) {
+          this.onRead();
         }
       }
     } catch {

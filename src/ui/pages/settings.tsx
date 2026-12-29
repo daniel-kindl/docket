@@ -301,7 +301,16 @@ function Agents(): JSX.Element {
 
 const DOCS = 'https://github.com/daniel-kindl/docket/blob/main/docs/settings.md';
 
-/** A connection opens. With a problem, it is open already. */
+/** Once true, it stays so: what is first keeps its place while the owner looks at the answer. */
+function useOnce(isNow: boolean): boolean {
+  const [was, setWas] = useState(isNow);
+  if (isNow && !was) {
+    setWas(true);
+  }
+  return isNow || was;
+}
+
+/** A connection opens. With a problem, it is open already, and stays so when the problem ends. */
 function Connection({
   name,
   state,
@@ -313,12 +322,23 @@ function Connection({
   isBad: boolean;
   children: ReactNode;
 }): JSX.Element {
+  const [isOpen, setIsOpen] = useState(isBad);
+  const [wasBad, setWasBad] = useState(isBad);
+  if (isBad !== wasBad) {
+    setWasBad(isBad);
+    setIsOpen(isOpen || isBad);
+  }
   return (
     <li>
-      <details open={isBad}>
+      <details
+        open={isOpen}
+        onToggle={({ currentTarget }) => {
+          setIsOpen(currentTarget.open);
+        }}
+      >
         <summary>
           <h3>{name}</h3>
-          <span role="status" aria-label={name} className={isBad ? 'danger' : 'muted'}>
+          <span role="status" className={isBad ? 'danger' : 'muted'}>
             {state}
           </span>
         </summary>
@@ -376,9 +396,12 @@ function Try({
       <button
         type="button"
         className="button"
-        disabled={isPending}
+        aria-disabled={isPending}
         onClick={() => {
-          mutate();
+          // A button that is disabled loses the focus.
+          if (!isPending) {
+            mutate();
+          }
         }}
       >
         {label}
@@ -473,18 +496,17 @@ function ConnectionsList({
 }: {
   of: ConnectionFacts;
 }): JSX.Element {
+  const isGitHubFirst = useOnce(github.problem !== null && github.problem !== 'missing');
+  const isNotificationFirst = useOnce(notifications === 'failed');
+  const isBackupFirst = useOnce(backup?.failed === true);
   const rows: [string, boolean, JSX.Element][] = [
-    [
-      'github',
-      github.problem !== null && github.problem !== 'missing',
-      <GitHubConnection key="github" of={github} />,
-    ],
+    ['github', isGitHubFirst, <GitHubConnection key="github" of={github} />],
     [
       'notifications',
-      notifications === 'failed',
+      isNotificationFirst,
       <NotificationConnection key="notifications" state={notifications} />,
     ],
-    ['backup', backup?.failed === true, <BackupConnection key="backup" of={backup} />],
+    ['backup', isBackupFirst, <BackupConnection key="backup" of={backup} />],
   ];
   return (
     <ul className="connections" aria-label="Connections">
@@ -679,7 +701,7 @@ export function SettingsPage(): JSX.Element {
   const connections = useQuery(queries.connections);
   const projects = useQuery(queries.projects);
   const { archived, deleted } = projects.data ?? {};
-  const hasProblem = (home?.problems ?? 0) > 0;
+  const hasProblem = useOnce((home?.problems ?? 0) > 0);
   const hasVersion = home !== undefined && (home.version.newer ?? home.update.failed) !== null;
   const version = home !== undefined && (
     <Section key="version" title="Version" id="version">
