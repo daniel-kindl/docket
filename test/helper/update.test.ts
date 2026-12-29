@@ -283,10 +283,13 @@ it.concurrent.each(['copy', 'back'])(
       addLargeFile(site);
       const before = site.content();
       const target = join(step === 'copy' ? join(site.state, 'data-before') : site.data, 'large');
-      // On the way back, the file goes first and then comes again.
+      // On the way back, the file goes first and then comes again. It can do so between two looks,
+      // so the new one is known by its inode and its time.
+      const file = `$(stat -c '%i %z' ${target} 2>/dev/null)`;
       site.killWhen(`
+first="${file}"
 until grep -q '"step":"${step}"' ${site.state}/state.json 2>/dev/null; do sleep 0.01; done
-while [ -e ${target} ]; do :; done
+while [ "${file}" = "$first" ]; do :; done
 until [ -e ${target} ]; do :; done`);
       await site.update();
       await poll(() => site.hasHelper).toBe(false);

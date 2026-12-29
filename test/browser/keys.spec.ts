@@ -59,6 +59,28 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
 });
 
+test('AC-080: the palette finds what is in the archive, and the archive only with something in it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  await page.goto(`${docket.origin}/dump`);
+  await menu(page).getByRole('button', { name: 'Search' }).click();
+  await field(page).fill('more');
+  await expect(option(page, 'More Page')).toBeVisible();
+  await field(page).fill('arch');
+  await expect(marked(page)).toHaveAccessibleName('Search all text for “arch”');
+  await owner.send('PATCH', '/api/projects/ANCH', { archived: true });
+  await expect(option(page, 'Archive Page')).toBeVisible();
+  for (const text of ['ancho', 'anch']) {
+    await field(page).fill(text);
+    await expect(marked(page)).toHaveAccessibleName('Anchor Archived project');
+  }
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH/board`);
+});
+
 test('AC-080: the palette selects with the arrows and leads to the whole search', async ({
   page,
   docket,
@@ -182,6 +204,7 @@ for (const [width, colorScheme] of [
     if (width === 360) {
       expect((await field(page).boundingBox())?.width).toBe(360);
     }
+    await marked(page).hover();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     const least = width === 360 ? 44 : 24;
     for (const control of [single, ...(await results.all())]) {
