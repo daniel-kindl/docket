@@ -122,7 +122,7 @@ const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
   questions.number IS NOT NULL AS needs_you, claims.active_at,
   (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
   holders.name AS holder, claims.number AS holder_claim,
-  handers.name AS handed_by, handovers.claim AS handed_claim,
+  handers.name AS handed_by, ifnull(questions.claim, handovers.claim) AS handed_claim,
   projects.name AS project, milestones.name AS milestone, json_array_length(checklist) AS checks,
   (SELECT count(*) FROM json_each(checklist) WHERE value ->> 'done') AS checked`;
 
@@ -133,8 +133,8 @@ const CARD_JOINS = `
   LEFT JOIN keys AS holders ON holders.number = claims.key
   LEFT JOIN handovers ON category = 'done' AND handovers.task = tasks.id AND handovers.submission = (
     SELECT max(submission) FROM handovers AS others WHERE others.task = tasks.id)
-  LEFT JOIN keys AS handers ON handers.number = handovers.key
-  LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
+  LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL
+  LEFT JOIN keys AS handers ON handers.number = ifnull(questions.key, handovers.key)`;
 
 /** One query for all cards. `by` says what a column is, besides the one of the waiting tasks. */
 function readRows(

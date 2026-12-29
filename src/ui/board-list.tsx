@@ -3,9 +3,8 @@ import { useRef, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { BoardCard, BoardColumn } from '../shared/schemas.ts';
 import { canFold, FoldButton, inOrder, useFolding } from './columns.tsx';
-import { actorName } from './format.ts';
 import { StatusCircle } from './icons.tsx';
-import { DueMark, PriorityMark, StaleMark } from './parts.tsx';
+import { ActorLabel, DueMark, PriorityMark, StaleMark } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
@@ -49,7 +48,7 @@ function Row({
         )}
       </td>
       <td>{priority !== null && <PriorityMark priority={priority} />}</td>
-      <td className="muted">{actor !== null && actorName(actor)}</td>
+      <td className="muted">{actor !== null && <ActorLabel actor={actor} />}</td>
       <td className="muted short">
         <DueMark task={card} isNamed />
       </td>
