@@ -72,6 +72,7 @@ import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } fr
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
+  isRewritten,
   editChecklist,
   findCycle,
   linksText,
@@ -1297,15 +1298,16 @@ export class Rules {
     return isAfter === 1 ? 'after_handover' : 'before_handover';
   }
 
-  /** Who changed a field last, or else who created the task. */
-  private findWriter(row: TaskColumns, field: string): Actor {
+  /** Who wrote a text last, or else who created the task. A tick writes no text. */
+  private findWriter(row: TaskColumns, field: 'title' | 'description' | 'checklist'): Actor {
     const last = this.db
-      .prepare<[string, string], ActorColumns>(
-        `SELECT actor, claim, name AS key_name
+      .prepare<[string, string], ActorColumns & { old: string; new: string }>(
+        `SELECT old, new, actor, claim, name AS key_name
          FROM changes LEFT JOIN keys ON keys.number = changes.key
-         WHERE task = ? AND field = ? ORDER BY row DESC LIMIT 1`,
+         WHERE task = ? AND field = ? ORDER BY row DESC`,
       )
-      .get(row.id, field);
+      .all(row.id, field)
+      .find((change) => field !== 'checklist' || isRewritten(change));
     return toActor(last ?? { ...row, claim: null });
   }
 
@@ -3155,7 +3157,6 @@ export class Rules {
     });
   }
 
-  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
   getAbout(about: Pick<About, 'version' | 'since' | 'online'>): About {
     return readAbout(this.db, { ...about, zone: this.days.zone });
   }
@@ -3175,6 +3176,7 @@ export class Rules {
     );
   }
 
+  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
   listWatched(): { addresses: string[]; handovers: WatchedHandover[] } {
     const handovers = this.db
       .prepare<[], WatchedHandover>(
