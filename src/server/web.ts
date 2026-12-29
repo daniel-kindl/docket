@@ -22,6 +22,7 @@ import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
 import type { Live } from './live.ts';
+import { readLicenses } from './licenses.ts';
 import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
 import type { Notifier } from './notifier.ts';
@@ -519,7 +520,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     };
     return c.json(rules.getAbout({ version, since, online }));
   });
-  app.get('/licenses.txt', (c) => c.text(ui.licenses));
+  app.get('/licenses.txt', (c) => c.text(readLicenses()));
   app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);

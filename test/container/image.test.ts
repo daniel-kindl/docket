@@ -129,6 +129,16 @@ it('has only what the server needs', () => {
   expect(JSON.parse(tools)).toEqual([]);
 });
 
+it('AC-081 in part: reads the licenses of its packages', () => {
+  const script = `
+    import('/app/dist/server/licenses.js').then(({ readLicenses }) => console.log(readLicenses()));`;
+  const { out } = cli(['run', '--rm', '--entrypoint=node', IMAGE, '-e', script]);
+  for (const name of ['hono', 'better-sqlite3', 'react']) {
+    expect(out).toMatch(new RegExp(`^${name} \\d\\S*: MIT$`, 'm'));
+  }
+  expect(out).not.toMatch(/^typescript \d/m);
+});
+
 it('AC-061: a full disk keeps the old copy and shows the failure', async () => {
   // The first copy fits, and one with the pictures does not.
   docket = await Docket.start({
