@@ -1,6 +1,6 @@
 // The login says why it does not let the owner in (SPEC.md, R-054 and R-086).
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, type JSX } from 'react';
+import { useEffect, useRef, type JSX } from 'react';
 import { Redirect } from 'wouter';
 import { ApiError, client, leave, queries, send } from '../api.ts';
 import { Brand, Pending } from '../parts.tsx';
@@ -13,6 +13,7 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
       leave('/login', `/${location.search}`, { replace: true });
     },
     onError: async (problem) => {
+      fieldRef.current?.focus();
       fieldRef.current?.select();
       // The last wrong password can be one too many. A server that does not answer cannot say it.
       if (!(problem instanceof ApiError && problem.status === 0)) {
@@ -25,7 +26,10 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
   const message = isWaiting
     ? `Too many wrong passwords. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
     : error?.message;
-  const isLost = error instanceof ApiError && error.status === 0;
+  // Not the password is wrong, but the server.
+  const isLost = error instanceof ApiError && (error.status === 0 || error.status >= 500);
+  // After the wait, the last error is over too.
+  useEffect(() => (isWaiting ? reset : undefined), [isWaiting, reset]);
   return (
     <form
       onSubmit={(event) => {
@@ -44,7 +48,7 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
           type="password"
           autoComplete="current-password"
           required
-          readOnly={isWaiting}
+          readOnly={isPending || isWaiting}
           aria-invalid={message !== undefined && !isLost && !isWaiting}
           aria-describedby={message === undefined ? undefined : 'password-error'}
           onChange={() => {
