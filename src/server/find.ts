@@ -57,7 +57,7 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
 
 export const todayOf = ({ now, days }: Moment): string => days.toLocal(now).slice(0, 10);
 
-/** The live tasks (SPEC.md, section 2) with a due date before this day. */
+/** The live tasks (SPEC.md, section 5) with a due date before this day. */
 export const LATE = `(tasks.due < ? AND tasks.category NOT IN ('completed', 'cancelled'))`;
 
 /** How many days a live task is past its due date, or null when it is not. */
