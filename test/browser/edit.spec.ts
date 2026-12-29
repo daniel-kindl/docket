@@ -248,13 +248,14 @@ test('AC-083: a new change during the choice shows the conflict again', async ({
   owner,
   agent,
 }) => {
-  const id = await owner.task('HARB', 'A task', 'Red paint');
+  const id = await owner.task('HARB', 'A task', 'Red 😃');
   await openTask(page, docket, id);
   await page.getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('form', { name: /^Edit/ }).getByLabel('Description').fill('Blue paint');
-  await agent.use('update_task', { task: id, version: 1, changes: { description: 'Red varnish' } });
+  await agent.use('update_task', { task: id, version: 1, changes: { description: 'Red 😀' } });
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('mark')).toHaveText('varnish');
+  // The two signs have the same first half.
+  await expect(page.locator('mark')).toHaveText('😀');
   await agent.use('update_task', { task: id, version: 2, changes: { description: 'No paint' } });
   await page.getByRole('button', { name: 'Save yours' }).click();
   await expect(page.locator('mark')).toHaveText('No paint');
@@ -267,7 +268,7 @@ test('AC-083: a new change during the choice shows the conflict again', async ({
     version: 4,
   });
   const history = page.getByRole('list', { name: 'Activity' });
-  await expect(history).toContainText('Red varnish');
+  await expect(history).toContainText('Red 😀');
   await expect(history).toContainText('Blue paint, twice');
 });
 
@@ -391,6 +392,29 @@ test('a page shows that another one deleted the task', async ({ page, docket, ow
   await owner.send('DELETE', `/api/tasks/${id}`);
   await expect(page.getByRole('alert')).toContainText(id);
   await expect(page.getByText('Wrong one')).toHaveCount(0);
+});
+
+test('the owner sets the priority and the due date in More', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A task');
+  await openTask(page, docket, id);
+  const facts = page.getByRole('complementary', { name: 'Facts' });
+  const dialog = page.getByRole('dialog');
+  const more = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name, exact: true }).click();
+  };
+  await more('Priority');
+  await dialog.getByLabel('Priority').selectOption('Urgent');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(facts).toContainText('Urgent');
+  await more('Due date');
+  await dialog.getByLabel('Due date').fill('2027-03-01');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(facts).toContainText('1 Mar 2027');
+  await more('Due date');
+  await dialog.getByLabel('Due date').fill('');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(facts).not.toContainText('1 Mar 2027');
 });
 
 test('the owner deletes a task after a confirmation', async ({ page, docket, owner }) => {

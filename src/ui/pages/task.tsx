@@ -12,7 +12,7 @@ import {
   TaskHead,
   type MenuItem,
 } from '../decision.tsx';
-import { Checklist, EditTask, hasDraft, type EditStart } from '../edit.tsx';
+import { Checklist, EditTask, hasDraft, ValueForm, type EditStart } from '../edit.tsx';
 import { CATEGORY_NAMES, formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
@@ -349,6 +349,16 @@ function Actions({
           },
         ]
       : []),
+    {
+      label: 'Priority',
+      title: `Priority of ${task.id}`,
+      dialog: (close: () => void) => <ValueForm task={task} name="priority" close={close} />,
+    },
+    {
+      label: 'Due date',
+      title: `Due date of ${task.id}`,
+      dialog: (close: () => void) => <ValueForm task={task} name="due" close={close} />,
+    },
     ...(task.status_choices.length === 0
       ? []
       : [

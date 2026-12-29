@@ -115,9 +115,15 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
   };
 
   const { mutate, isPending, error } = useMutation({
+    onMutate: () => drafts.get(number),
     mutationFn: async (changes: object) =>
       send('PATCH', `/api/ideas/${idea.number}`, { version: base.version, ...changes }),
-    onSuccess: close,
+    // The owner can be back in a new form before the answer. What they write there stays.
+    onSuccess: (_answer, _changes, sent) => {
+      if (drafts.get(number) === sent) {
+        drafts.delete(number);
+      }
+    },
     onError: (refused) => {
       if (isRefusal(refused)) {
         merge(refused.current);
@@ -132,7 +138,11 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
 
   const save = (): void => {
     if (hasText || hasLinks) {
-      mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
+      const changes = {
+        ...(hasText ? { text } : {}),
+        ...(hasLinks ? { links: toLinks(links) } : {}),
+      };
+      mutate(changes, { onSuccess: onClose });
     } else {
       close();
     }

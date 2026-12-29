@@ -141,6 +141,49 @@ function focusNew(row: string): (input: HTMLInputElement | null) => void {
   };
 }
 
+/** One value of the task, without the form of all. */
+export function ValueForm({
+  task,
+  name,
+  close,
+}: {
+  task: Task;
+  name: 'priority' | 'due';
+  close: () => void;
+}): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (value: unknown) =>
+      send('PATCH', `/api/tasks/${task.id}`, { changes: { [name]: value } }),
+    onSuccess: close,
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get(name);
+        mutate(value === '' ? null : value);
+      }}
+    >
+      {name === 'priority' ? (
+        <Field label="Priority" name="priority">
+          <select name="priority" defaultValue={task.priority}>
+            <PriorityOptions />
+          </select>
+        </Field>
+      ) : (
+        <Field
+          label="Due date"
+          name="due"
+          type="date"
+          required={false}
+          defaultValue={task.due ?? ''}
+        />
+      )}
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+    </form>
+  );
+}
+
 /** The links of a task or of an item, as the owner changes them. */
 export function LinkRows({
   links,
@@ -338,9 +381,15 @@ export function EditTask({
   };
 
   const { mutate, isPending, error } = useMutation({
+    onMutate: () => drafts.get(task.id),
     mutationFn: async (changes: object) =>
       send('PATCH', `/api/tasks/${task.id}`, { version: base.version, changes }),
-    onSuccess: close,
+    // The owner can be back in a new form before the answer. What they write there stays.
+    onSuccess: (_answer, _changes, sent) => {
+      if (drafts.get(task.id) === sent) {
+        drafts.delete(task.id);
+      }
+    },
     onError: (refused) => {
       if (isConflict(refused)) {
         merge(refused.current, refused.message);
@@ -368,7 +417,7 @@ export function EditTask({
     if (Object.keys(changes).length === 0) {
       close();
     } else {
-      mutate(changes);
+      mutate(changes, { onSuccess: onClose });
     }
   };
 
