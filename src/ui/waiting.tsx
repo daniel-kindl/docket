@@ -69,7 +69,7 @@ function Entry({ task, isCurrent }: { task: Task; isCurrent: boolean }): JSX.Ele
         <span className="marks">
           <span>{question === null ? 'Done' : 'Question'}</span>
           <span>{project.name}</span>
-          {priority !== 'normal' && <PriorityMark priority={priority} />}
+          <PriorityMark priority={priority} />
           {due !== null && <span>Due {formatDay(due)}</span>}
         </span>
       </Link>
