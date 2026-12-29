@@ -29,6 +29,7 @@ import { SingleKeysContext, useSingleKey } from './keys.ts';
 import {
   actorName,
   formatDay,
+  formatMinutes,
   formatTime,
   PRIORITY_NAMES,
   PULL_CHECKS,
@@ -600,22 +601,59 @@ export function PriorityMark({ priority }: { priority: Priority }): JSX.Element 
   return <span className={`priority ${priority}`}>{PRIORITY_NAMES[priority]}</span>;
 }
 
+/** The due date of a task, or how late it is. */
+export function DueMark({
+  task: { due, late },
+  isNamed = false,
+}: {
+  task: Pick<TaskRow, 'due' | 'late'>;
+  /** Whether the word is there already, such as in the head of a table. */
+  isNamed?: boolean;
+}): JSX.Element | null {
+  if (late !== null) {
+    return <span className="danger">{late === 1 ? '1 day late' : `${late} days late`}</span>;
+  }
+  return due === null ? null : (
+    <span>
+      {!isNamed && 'Due '}
+      {formatDay(due)}
+    </span>
+  );
+}
+
+/** For how long an agent with a stale claim is silent. */
+export function StaleMark({
+  silent,
+  isShort = false,
+}: {
+  silent: number;
+  isShort?: boolean;
+}): JSX.Element {
+  return (
+    <span className="danger">
+      Stale, {!isShort && 'silent for '}
+      {formatMinutes(silent)}
+    </span>
+  );
+}
+
 /** What is special about a task. A normal task has none of these. */
 export function TaskMarks({
-  task: { priority, due, stale, blocked, needs_you },
+  task,
 }: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'stale' | 'blocked' | 'needs_you'>;
+  task: Pick<TaskRow, 'priority' | 'due' | 'late' | 'stale' | 'silent' | 'blocked' | 'needs_you'>;
 }): JSX.Element | null {
+  const { priority, due, stale, silent, blocked, needs_you } = task;
   if (priority === 'normal' && due === null && !stale && !blocked && !needs_you) {
     return null;
   }
   return (
     <span className="marks muted">
       {needs_you && <span className="attention">Needs you</span>}
-      {stale && <span className="danger">Stale</span>}
+      {stale && silent !== null && <StaleMark silent={silent} />}
       {blocked && <span className="strong">Blocked</span>}
       {priority !== 'normal' && <PriorityMark priority={priority} />}
-      {due !== null && <span>Due {formatDay(due)}</span>}
+      <DueMark task={task} />
     </span>
   );
 }

@@ -64,6 +64,7 @@ import {
   readColumns,
   readGroupedList,
   readGroups,
+  WAITS,
   type BoardCards,
   type Place,
 } from './board.ts';
@@ -81,17 +82,21 @@ import { clearLog, type Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
 import {
+  daysLate,
   filterCondition,
   findIdeas,
   findMilestones,
   findTasks,
   fold,
+  isStale,
   join,
+  LATE,
   orderOf,
-  STALE_AFTER,
+  todayOf,
   type Condition,
   type Found,
   type FoundIdeas,
+  type Moment,
   type Selection,
 } from './find.ts';
 import type { Reads } from './github.ts';
@@ -303,16 +308,13 @@ function agentActor(name: string, claim: number | null = null): Actor {
   return { kind: 'agent', name, ...(claim === null ? {} : { claim }) };
 }
 
-function isStale({ active_at }: TaskColumns, now: string): boolean {
-  return active_at !== null && Date.parse(now) - Date.parse(active_at) >= STALE_AFTER;
-}
-
 function holderText({ id, holder }: TaskColumns, stale: boolean): string {
   const silent = stale ? ', but was silent for two hours or more' : '';
   return `${holder ?? 'An agent'} works on ${id}${silent}.`;
 }
 
-function toRow(row: TaskColumns, now: string): TaskRow {
+function toRow(row: TaskColumns, moment: Moment): TaskRow {
+  const { now } = moment;
   return {
     id: row.id,
     title: row.title,
@@ -326,7 +328,9 @@ function toRow(row: TaskColumns, now: string): TaskRow {
     holder: row.holder === null ? null : agentActor(row.holder, row.holder_claim),
     needs_you: row.question !== null,
     blocked: row.blocked === 1 && !['completed', 'cancelled'].includes(row.category),
-    stale: isStale(row, now),
+    stale: isStale(row.active_at, now),
+    silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
+    late: daysLate(row, todayOf(moment)),
     since: row.since,
     minutes: minutesBetween(row.since, now),
   };
@@ -582,7 +586,7 @@ export class Rules {
     const now = this.now().toISOString();
     return {
       ...page,
-      tasks: tasks.map((task) => toRow(task, now)),
+      tasks: tasks.map((task) => toRow(task, this.momentOf(now))),
       ideas: this.ideas.ofProject(key),
     };
   }
@@ -1232,7 +1236,7 @@ export class Rules {
       deletions,
     };
     return {
-      ...toRow(row, now),
+      ...toRow(row, this.momentOf(now)),
       project: { key: row.project, name: row.project_name },
       status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
@@ -1279,7 +1283,6 @@ export class Rules {
       forms: ownerForms(row.category),
       moves: ownerMoves(row.category),
       ...this.time.ofTask(id, now),
-      silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history, allMoves),
     };
@@ -1462,7 +1465,7 @@ export class Rules {
           `${TASKS} WHERE ${STARTABLE} ORDER BY returned DESC, ${WORK_ORDER}`,
         )
         .all()
-        .map((row) => ({ ...toRow(row, now), project_name: row.project_name })),
+        .map((row) => ({ ...toRow(row, this.momentOf(now)), project_name: row.project_name })),
     };
   }
 
@@ -1764,19 +1767,21 @@ export class Rules {
   /** The board of one project or of all that are not archived, with the tasks of a filter. */
   getBoard(key?: string, { group, sort, more = 0, ...filter }: BoardAddress = {}): Board {
     const project = key === undefined ? null : this.projects.page(key);
-    const condition = join(
-      [
-        project === null
-          ? { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] }
-          : { where: 'tasks.project = ?', values: [project.key] },
-        filterCondition(this.db, filter, { now: this.now().toISOString(), days: this.days }),
-      ],
-      'AND',
-    );
-    const total = this.db
-      .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${condition.where}`)
-      .pluck()
-      .get(...condition.values);
+    const moment = this.momentOf(this.now().toISOString());
+    const place: Condition =
+      project === null
+        ? { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] }
+        : { where: 'tasks.project = ?', values: [project.key] };
+    const condition = join([place, filterCondition(this.db, filter, moment)], 'AND');
+    const count = (...conditions: Condition[]): number => {
+      const { where, values } = join(conditions, 'AND');
+      return (
+        this.db
+          .prepare<(string | number)[], number>(`SELECT count(*) FROM tasks WHERE ${where}`)
+          .pluck()
+          .get(...values) ?? 0
+      );
+    };
     const cards = { ...condition, order: sort === undefined ? null : orderOf(sort), more };
     return {
       project:
@@ -1784,8 +1789,16 @@ export class Rules {
           ? null
           : { key: project.key, name: project.name, archived: project.archived },
       ...this.readBoard(project === null ? 'all' : { projects: [project.key] }, group, cards),
-      total: total ?? 0,
+      total: count(condition),
+      all: count(place),
+      filtered: Object.values(filter).some((value) => value !== undefined),
+      waiting: count(condition, { where: WAITS, values: [] }),
+      late: count(condition, { where: LATE, values: [todayOf(moment)] }),
     };
+  }
+
+  private momentOf(now: string): Moment {
+    return { now, days: this.days };
   }
 
   /** The columns: those of the group, the statuses of the only project, or the categories. */
@@ -1794,14 +1807,14 @@ export class Rules {
     group: ViewGroup | null | undefined,
     cards: BoardCards,
   ): Pick<Board, 'by' | 'columns'> {
-    const now = this.now().toISOString();
+    const moment = this.momentOf(this.now().toISOString());
     if (group !== null && group !== undefined) {
-      return { by: group, columns: readGroups(this.db, now, group, scope, cards) };
+      return { by: group, columns: readGroups(this.db, moment, group, scope, cards) };
     }
     const projects = scope !== 'all' && 'projects' in scope ? scope.projects : [];
     const one = projects.length === 1 ? projects[0] : undefined;
     const by = one === undefined ? 'category' : 'status';
-    return { by, columns: readColumns(this.db, now, this.listPlaces(one), by, cards) };
+    return { by, columns: readColumns(this.db, moment, this.listPlaces(one), by, cards) };
   }
 
   private listPlaces(project: string | undefined): Place[] {
@@ -2314,7 +2327,7 @@ export class Rules {
       const claim =
         input.claim_id === undefined ? undefined : this.findClaimOf(id, input.claim_id, key);
       if (claim === undefined && holder !== null) {
-        const stale = isStale(row, at);
+        const stale = isStale(row.active_at, at);
         throw new Refusal(
           'already_claimed',
           `${holderText(row, stale)} Only the holder of the claim can cancel it.`,
@@ -2371,7 +2384,7 @@ export class Rules {
           `${TASKS} WHERE tasks.id IN (SELECT value FROM json_each(?))`,
         )
         .all(JSON.stringify(ids))
-        .map((row) => [row.id, toRow(row, now)]),
+        .map((row) => [row.id, toRow(row, this.momentOf(now))]),
     );
     return ids.flatMap((id) => rows.get(id) ?? []);
   }
@@ -2426,7 +2439,7 @@ export class Rules {
       )
       .all(...values);
     return {
-      tasks: stale.slice(0, STALE_LIST).map((row) => toRow(row, now)),
+      tasks: stale.slice(0, STALE_LIST).map((row) => toRow(row, this.momentOf(now))),
       total: stale.length,
     };
   }
@@ -2463,7 +2476,7 @@ export class Rules {
           id,
         );
       }
-      const stale = isStale(row, at);
+      const stale = isStale(row.active_at, at);
       const isArchived = this.projects.isArchived(row.project);
       if (holder !== null && (!stale || input.take_over !== true)) {
         throw new Refusal(

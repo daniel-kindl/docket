@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   isTaskId,
   PRIORITIES,
+  type Category,
   type DayWord,
   type Filter,
   type FindKind,
@@ -24,6 +25,10 @@ export const STALE_AFTER = 2 * 60 * 60 * 1000;
 /** Labels that differ in small and capital letters only are one. SQLite folds only A to Z. */
 export const fold = (label: string): string => label.toLowerCase();
 
+/** Whether a claim with this last activity is stale. */
+export const isStale = (activeAt: string | null, now: string): boolean =>
+  activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
+
 const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
 
 /** A part of a WHERE clause about the table `tasks`, and the values of its placeholders. */
@@ -42,6 +47,21 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
   where: `${column} IN (SELECT value FROM json_each(?))`,
   values: [JSON.stringify(list)],
 });
+
+export const todayOf = ({ now, days }: Moment): string => days.toLocal(now).slice(0, 10);
+
+/** The live tasks (SPEC.md, section 2) with a due date before this day. */
+export const LATE = `(tasks.due < ? AND tasks.category NOT IN ('completed', 'cancelled'))`;
+
+/** How many days a live task is past its due date, or null when it is not. */
+export function daysLate(
+  { due, category }: { due: string | null; category: Category },
+  today: string,
+): number | null {
+  return due === null || due >= today || category === 'completed' || category === 'cancelled'
+    ? null
+    : Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
+}
 
 export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
   where:
@@ -149,8 +169,9 @@ function searchCondition(text: string): Condition {
   return id === undefined ? words : join([{ where: 'tasks.id = ?', values: [id] }, words], 'OR');
 }
 
-function periodOf(word: DayWord, { now, days }: Moment): Period {
-  const today = days.toLocal(now).slice(0, 10);
+function periodOf(word: DayWord, moment: Moment): Period {
+  const { now, days } = moment;
+  const today = todayOf(moment);
   const day = (shift: number): Period => {
     const at = days.add(today, shift);
     return { from: at, to: at };
@@ -186,8 +207,7 @@ function dueCondition(due: NonNullable<Filter['due']>, moment: Moment): Conditio
     return { where: 'tasks.due IS NULL', values: [] };
   }
   if (due === 'overdue') {
-    const today = moment.days.toLocal(moment.now).slice(0, 10);
-    return { where: `(tasks.due < ? AND NOT ${FINISHED})`, values: [today] };
+    return { where: LATE, values: [todayOf(moment)] };
   }
   const { from, to } = typeof due === 'string' ? periodOf(due, moment) : due;
   return join(
@@ -386,10 +406,10 @@ const PROJECT_PLACE = `(
  * The order of `find` after its first terms: the unfinished in the order of work, then the
  * finished with the newest first.
  */
-export const listOrder = (first: string | null): string =>
+export const listOrder = (first: string | null, live = WORK_ORDER): string =>
   `${first === null ? '' : `${first},`} ${FINISHED},
      CASE WHEN ${FINISHED} THEN tasks.since END DESC,
-     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`;
+     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${live}`;
 
 /** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
 export function orderOf({ by, descending }: ViewSort): string {

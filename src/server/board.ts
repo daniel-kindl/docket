@@ -12,9 +12,9 @@ import {
   type ViewScope,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
-import { fold, listOrder, PROJECT_ORDER } from './find.ts';
+import { daysLate, fold, isStale, listOrder, PROJECT_ORDER, todayOf, type Moment } from './find.ts';
 import { MILESTONE_ORDER } from './milestones.ts';
-import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
+import { DUE_ORDER, OPEN_BLOCKERS, PRIORITY_RANK } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 import { minutesBetween } from './view.ts';
 
@@ -61,7 +61,9 @@ interface CardRow {
   due: string | null;
   since: string;
   needs_you: 0 | 1;
-  blocked: 0 | 1;
+  /** The IDs, as JSON. */
+  blocked_by: string;
+  active_at: string | null;
   holder: string | null;
   holder_claim: number | null;
   handed_by: string | null;
@@ -76,6 +78,7 @@ interface CardRow {
 interface Row extends CardRow {
   total: number;
   waits: 0 | 1;
+  rank: number;
   status_name: string;
   /** How many statuses its category has in its project. */
   choices: number;
@@ -85,19 +88,19 @@ const HAS_QUESTION = `EXISTS (
   SELECT 1 FROM questions WHERE questions.task = tasks.id AND questions.ended_at IS NULL)`;
 
 /** The tasks of the column "Needs you". */
-const WAITS = `(category = 'done' OR ${HAS_QUESTION})`;
+export const WAITS = `(category = 'done' OR ${HAS_QUESTION})`;
+
+const isFinished = `category IN ('completed', 'cancelled')`;
 
 /**
- * The newest finished tasks come first, the longest in the step in Active, Review and Needs you,
- * and the others in the order in which `next_task` takes them.
+ * By priority and due date (SPEC.md, R-035). Of two that are else equal, the newest finished one
+ * comes first, or the longest in the step, or the oldest.
  */
-const CARD_ORDER = `
-  CASE WHEN ${WAITS} THEN since END,
-  CASE WHEN category IN ('backlog', 'ready') THEN returned END DESC,
-  CASE WHEN category IN ('active', 'review') THEN since END,
-  CASE WHEN category IN ('completed', 'cancelled') THEN since END DESC,
-  CASE WHEN category IN ('completed', 'cancelled') THEN tasks.row END DESC,
-  ${WORK_ORDER}`;
+const CARD_ORDER = `${PRIORITY_RANK}, due IS NULL, due,
+  CASE WHEN ${isFinished} THEN since END DESC,
+  CASE WHEN ${isFinished} THEN tasks.row END DESC,
+  CASE WHEN ${WAITS} OR category IN ('active', 'review') THEN since END,
+  tasks.created_at, tasks.row`;
 
 /** Which tasks a board has, and the order of the cards before the one of a board. */
 export interface Cards {
@@ -116,7 +119,8 @@ export interface BoardCards extends Cards {
 
 /** What a card shows, for the tasks that a query joins with `tasks`. */
 const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
-  questions.number IS NOT NULL AS needs_you, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked,
+  questions.number IS NOT NULL AS needs_you, claims.active_at,
+  (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
   holders.name AS holder, claims.number AS holder_claim,
   handers.name AS handed_by, handovers.claim AS handed_claim,
   projects.name AS project, milestones.name AS milestone, json_array_length(checklist) AS checks,
@@ -138,36 +142,42 @@ function readRows(
   by: 'category' | 'status',
   { where, values, order, more }: BoardCards,
 ): Row[] {
+  const isSorted = order !== undefined && order !== null;
+  const ranks = isSorted ? `${order}, ${CARD_ORDER}` : CARD_ORDER;
   return db
     .prepare<(string | number)[], Row>(
       `WITH ranked AS (
          SELECT tasks.row, ${WAITS} AS waits,
            count(*) OVER (PARTITION BY ${WAITS}, ${by}) AS total,
            row_number() OVER (PARTITION BY ${WAITS}, CASE WHEN ${WAITS} THEN 0 ELSE ${by} END
-             ORDER BY ${order === undefined || order === null ? '' : `${order},`} ${CARD_ORDER}) AS place
+             ORDER BY ${isSorted ? ranks : 'since DESC, tasks.row DESC'}) AS place,
+           row_number() OVER (ORDER BY ${ranks}) AS rank
          FROM tasks WHERE ${where})
-       SELECT ${CARD_FIELDS}, waits, total,
+       SELECT ${CARD_FIELDS}, waits, total, rank,
          (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
          (SELECT count(*) FROM statuses AS other WHERE other.project = tasks.project
             AND other.category = tasks.category) AS choices
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
        ${CARD_JOINS}
-       WHERE place <= ? OR category NOT IN ('completed', 'cancelled')
-       ORDER BY place`,
+       WHERE place <= ? OR NOT ${isFinished}
+       ORDER BY rank`,
     )
     .all(...values, FINISHED_CARDS + more);
 }
 
 function toCard(
   row: CardRow,
-  now: string,
+  moment: Moment,
+  rank: number,
   moves: BoardMove[],
   state: string,
   status: BoardCard['status'] = null,
 ): BoardCard {
-  const { category, holder, holder_claim, handed_by, handed_claim } = row;
-  const isFinished = category === 'completed' || category === 'cancelled';
+  const { now } = moment;
+  const { category, holder, holder_claim, handed_by, handed_claim, active_at } = row;
+  const isWaiting = row.needs_you === 1 || category === 'done';
+  const isWork = category === 'active' || category === 'review';
   return {
     id: row.id,
     title: row.title,
@@ -182,15 +192,19 @@ function toCard(
       handed_by === null || handed_claim === null
         ? null
         : { kind: 'agent', name: handed_by, claim: handed_claim },
-    minutes: category === 'active' || category === 'review' ? minutesBetween(row.since, now) : null,
+    minutes: isWaiting || isWork ? minutesBetween(row.since, now) : null,
     priority: row.priority === 'normal' ? null : row.priority,
     due: row.due,
-    blocked: row.blocked === 1 && !isFinished,
+    late: daysLate(row, todayOf(moment)),
+    silent: active_at !== null && isStale(active_at, now) ? minutesBetween(active_at, now) : null,
+    blocked_by: isCapped(category) ? [] : (JSON.parse(row.blocked_by) as string[]),
     needs_you: row.needs_you === 1,
-    waiting: row.needs_you === 1 || category === 'done',
+    waiting: isWaiting,
+    category,
     state: row.needs_you === 1 ? 'Question' : state,
     status,
     moves,
+    rank,
   };
 }
 
@@ -200,7 +214,7 @@ function toCard(
  */
 export function readColumns(
   db: Db,
-  now: string,
+  moment: Moment,
   places: Place[],
   by: 'category' | 'status',
   cards: BoardCards,
@@ -228,11 +242,11 @@ export function readColumns(
       const status = row.choices > 1 ? { name: row.status_name, category: row.category } : null;
       needsYou.total += 1;
       needsYou.cards.push(
-        toCard(row, now, movesOfWaiting(open, row.category), row.status_name, status),
+        toCard(row, moment, row.rank, movesOfWaiting(open, row.category), row.status_name, status),
       );
     } else if (column !== undefined) {
       column.total = row.total;
-      column.cards.push(toCard(row, now, moves.get(id) ?? [], row.status_name));
+      column.cards.push(toCard(row, moment, row.rank, moves.get(id) ?? [], row.status_name));
     }
   }
   return [needsYou, ...columns.values()];
@@ -346,6 +360,7 @@ interface Placement {
   id: string;
   project: string;
   keys: string[];
+  rank: number;
 }
 
 /** The folded labels of a task, or else what stands for its column. */
@@ -392,12 +407,17 @@ function statusNames(db: Db, numbers: number[]): Map<number, string> {
   );
 }
 
-/** The tasks in the order of the sort of the view, else as `find` lists them. */
-function readMembers(db: Db, { where, values, order }: Cards): Member[] {
+/**
+ * The tasks in the order of the sort of the view, else as `find` lists them. All tasks of a column
+ * of priorities have the same one, so there the order leaves it out: a card can take its place in
+ * another column with it.
+ */
+function readMembers(db: Db, by: ViewGroup, { where, values, order }: Cards): Member[] {
+  const ranks = listOrder(order ?? null, by === 'priority' ? DUE_ORDER : undefined);
   return db
     .prepare<(string | number)[], Member>(
       `SELECT tasks.id, tasks.row, category, priority, project, labels, milestone FROM tasks
-       WHERE ${where} ORDER BY ${listOrder(order ?? null)}`,
+       WHERE ${where} ORDER BY ${ranks}`,
     )
     .all(...values);
 }
@@ -412,7 +432,7 @@ export function readGroupedList(
   scope: ViewScope,
   cards: Cards,
 ): { ids: string[]; groups: ListGroup[] } {
-  const tasks = readMembers(db, cards);
+  const tasks = readMembers(db, by, cards);
   const groups = groupsOf(db, by, scope, tasks).map(({ column, name }) => ({
     column,
     name,
@@ -436,12 +456,12 @@ export function readGroupedList(
  */
 export function readGroups(
   db: Db,
-  now: string,
+  moment: Moment,
   by: ViewGroup,
   scope: ViewScope,
   cards: BoardCards,
 ): BoardColumn[] {
-  const tasks = readMembers(db, cards);
+  const tasks = readMembers(db, by, cards);
   const groups = groupsOf(db, by, scope, tasks);
   const targets = groups.map(({ column, project }) => ({
     key: fold(column),
@@ -454,7 +474,7 @@ export function readGroups(
       { ...group, total: 0, finished: 0, members: [] as Placement[] },
     ]),
   );
-  for (const task of tasks) {
+  for (const [rank, task] of tasks.entries()) {
     const keys = keysOf(by, task);
     for (const key of keys) {
       const column = columns.get(fold(key));
@@ -468,7 +488,7 @@ export function readGroups(
           continue;
         }
       }
-      column.members.push({ id: task.id, project: task.project, keys });
+      column.members.push({ id: task.id, project: task.project, keys, rank });
     }
   }
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
@@ -497,7 +517,16 @@ export function readGroups(
         return [];
       }
       const status = { name: statuses.get(row.status) ?? '', category: row.category };
-      return [toCard(row, now, groupMoves(by, targets, column, member), status.name, status)];
+      return [
+        toCard(
+          row,
+          moment,
+          member.rank,
+          groupMoves(by, targets, column, member),
+          status.name,
+          status,
+        ),
+      ];
     }),
   }));
 }

@@ -227,8 +227,14 @@ h2.group {
 }
 
 /* The whole cell opens the task, also beside a short title. */
-.board-list .subject > .card-title {
-  display: block;
+.with-circle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.with-circle > .card-title {
+  flex: 1;
 }
 
 /* Beside the menu of a small window, only the title keeps a width of its own. */
@@ -337,7 +343,7 @@ h2.group {
     max-width: calc(100% - 30px);
   }
 
-  .board-list .subject > .card-title {
+  .with-circle > .card-title {
     display: flex;
     align-items: center;
     min-height: 44px;
@@ -369,5 +375,11 @@ h2.group {
     align-self: center;
     width: 44px;
     height: 44px;
+  }
+}
+
+@media (min-width: 801px) {
+  .board-list .state > .danger {
+    white-space: nowrap;
   }
 }

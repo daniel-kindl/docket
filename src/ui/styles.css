@@ -320,6 +320,29 @@ code,
   overflow: auto;
 }
 
+.circle {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+
+.circle .full {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.circle .sign {
+  stroke: var(--page);
+  stroke-width: 1.5;
+}
+
+.circle:is(.completed, .cancelled) {
+  color: var(--mid);
+}
+
 .glyph {
   flex: none;
   width: 18px;
@@ -602,6 +625,12 @@ nav > :is(section, .foot) > a[aria-current] {
 
 .back.above > .cut {
   display: none;
+}
+
+.way > .here {
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .way ol {
