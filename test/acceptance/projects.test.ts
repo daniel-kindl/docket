@@ -365,7 +365,8 @@ describe('an archived project', () => {
       completed: [{ id: tasks['completed'] }],
       cancelled: [{ id: tasks['cancelled'] }],
       reopened: [{ id: tasks['reopened'] }],
-      working: [{}, {}, {}],
+      working: [{}, {}],
+      claims: { total: 2, stale: 2 },
     };
     expect(await home()).toMatchObject(before);
     await ok(patch(path, { archived: true }));
@@ -377,6 +378,7 @@ describe('an archived project', () => {
       cancelled: [],
       reopened: [],
       working: [],
+      claims: { total: 0, stale: 0 },
     });
     const next = await codex.use('next_task');
     expect(next.data).toMatchObject({ task: null, stale: [], stale_total: 0 });
@@ -403,7 +405,8 @@ describe('an archived project', () => {
       ...before,
       waiting: 3,
       done: [{ id: tasks['handed'] }, { id: held }],
-      working: [{}, {}],
+      working: [{ id: tasks['stale'] }],
+      claims: { total: 1, stale: 1 },
     });
     expect(code(await codex.use('next_task'))).toBe('ok');
     expect((await webList()).last_used).toBe('HARB');

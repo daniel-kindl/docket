@@ -27,6 +27,7 @@ afterEach(async () => {
 interface Home {
   week: FinishedDay[];
   working: { id: string; stale: boolean; silent: number }[];
+  claims: { total: number; stale: number };
 }
 
 async function home(): Promise<Home> {
@@ -91,6 +92,14 @@ it('AC-079 in part: a stale claim is first, and says for how long it is silent',
     { id: silent.id, stale: true, silent: 3 * HOUR + 4 },
     { id: fresh.id, stale: false, silent: 4 },
   ]);
+});
+
+it('AC-079 in part: a started task that nobody holds is not at work', async () => {
+  const moved = await owner.task('HARB', 'Moved by the owner');
+  await owner.post(`/api/tasks/${moved}/move`, { to: 'active' });
+  expect(await home()).toMatchObject({ working: [], claims: { total: 0, stale: 0 } });
+  await claude.use('start_task', { task: moved });
+  expect(await home()).toMatchObject({ working: [{ id: moved }], claims: { total: 1, stale: 0 } });
 });
 
 it('AC-079 in part: the startable tasks have the order of next_task', async () => {

@@ -1406,6 +1406,9 @@ export class Rules {
       all.filter(belongs).map((row) => this.getTask(row.id));
     const questions = tasks((row) => row.question !== null);
     const done = tasks((row) => row.category === 'done');
+    const working = tasks((row) => row.holder !== null).sort(
+      (a, b) => Number(b.stale) - Number(a.stale),
+    );
     return {
       waiting: questions.length + done.length,
       questions,
@@ -1415,9 +1418,8 @@ export class Rules {
         .filter((row) => row.question !== null || row.category === 'done')
         .sort(byUrgency)
         .map(({ id }) => id),
-      working: tasks((row) => row.category === 'active' || row.category === 'review').sort(
-        (a, b) => Number(b.stale) - Number(a.stale),
-      ),
+      working,
+      claims: { total: working.length, stale: working.filter(({ stale }) => stale).length },
       week: this.listWeek(now),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,

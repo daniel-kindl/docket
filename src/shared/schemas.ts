@@ -1884,8 +1884,9 @@ export interface Home {
   done: Task[];
   /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
   order: string[];
-  /** What agents work on or review: the stale ones, then the oldest first. */
+  /** The tasks with a claim: the stale ones, then the oldest first. */
   working: Task[];
+  claims: { total: number; stale: number };
   /** What became Completed today or in the six days before, by day (SPEC.md, R-040). */
   week: FinishedDay[];
   /** What agents cancelled in the last seven days, the oldest first. */
