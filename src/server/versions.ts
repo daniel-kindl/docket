@@ -25,7 +25,7 @@ export class Versions {
 
   constructor(
     db: Db,
-    private readonly running: string,
+    readonly running: string,
     private readonly config: Pick<Config, 'github' | 'updateCheck'>,
     private readonly now: Clock,
     private readonly log: Log,

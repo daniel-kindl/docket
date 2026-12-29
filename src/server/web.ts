@@ -26,6 +26,7 @@ import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
 import type { Notifier } from './notifier.ts';
 import type { Doer, OnceAddress, Rules } from './rules.ts';
+import { toSetup } from './setup.ts';
 import type { Updates } from './updates.ts';
 import type { Versions } from './versions.ts';
 
@@ -935,17 +936,22 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
 
-  app.get('/api/keys', (c) =>
-    c.json({
-      keys: access.listKeys(),
-      addresses: [...origins.values()].map((origin) => new URL('/mcp', origin).href),
-    }),
-  );
+  const agentAddresses = [...origins.values()].map((origin) => new URL('/mcp', origin).href);
+  app.get('/api/keys', (c) => {
+    const keys = access.listKeys();
+    const revoked = keys.filter(({ revoked_at }) => revoked_at !== null).length;
+    return c.json({ keys, revoked, addresses: agentAddresses });
+  });
   app.post('/api/keys', async (c) => {
-    const { name } = await readBody(c, webInputs.keyName);
+    const { name, client, address = agentAddresses[0] ?? '' } = await readBody(c, webInputs.newKey);
+    if (!agentAddresses.includes(address)) {
+      const next = 'Use one of the addresses in the list of keys.';
+      throw new Refusal('invalid_input', 'address: is not an address of this Docket.', next);
+    }
     const key = access.createKey(name);
     okKey('create_key', key.number);
-    return c.json(key, 201);
+    const setup = toSetup(client, address, key.key, versions.running);
+    return c.json({ ...key, client, setup }, 201);
   });
   app.patch('/api/keys/:number', async (c) => {
     const number = pathNumber(c);

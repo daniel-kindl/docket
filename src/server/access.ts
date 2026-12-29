@@ -5,6 +5,7 @@ import type { Clock } from './clock.ts';
 import type { Db } from './database.ts';
 import { Refusal } from './errors.ts';
 import { isDiskFull } from './failure.ts';
+import { minutesBetween } from './view.ts';
 
 const MINUTE = 60_000;
 const LOGIN_WINDOW = 15 * MINUTE;
@@ -186,14 +187,19 @@ export class Access {
   }
 
   listKeys(): Key[] {
+    const now = this.now().toISOString();
     return this.db
-      .prepare<[], Key>(
+      .prepare<[], Omit<Key, 'idle'>>(
         'SELECT number, name, created_at, used_at, revoked_at FROM keys ORDER BY number',
       )
-      .all();
+      .all()
+      .map((key) => ({
+        ...key,
+        idle: key.used_at === null ? null : minutesBetween(key.used_at, now),
+      }));
   }
 
-  createKey(name: string): NewKey {
+  createKey(name: string): Pick<NewKey, 'number' | 'name' | 'key'> {
     this.refuseUsedName(name);
     const key = newSecret('dkt_');
     const { lastInsertRowid } = this.db

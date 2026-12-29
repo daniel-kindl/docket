@@ -954,6 +954,9 @@ export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
 
 const keyName = z.strictObject({ name: name(40) });
+const CLIENTS = ['claude', 'codex', 'antigravity', 'other'] as const;
+/** The products that Docket knows how to connect. */
+export type Client = (typeof CLIENTS)[number];
 /** A text field of a form holds a list with commas. */
 const splitList = (value: unknown): unknown =>
   typeof value === 'string'
@@ -1288,6 +1291,11 @@ export const webInputs = {
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
   keyName,
+  /** Without an address, the setup has the first one. */
+  newKey: keyName.extend({
+    client: z.enum(CLIENTS).default('other'),
+    address: z.string().max(2000).optional(),
+  }),
 };
 
 export type TimeChange = z.output<typeof webInputs.time>;
@@ -2243,11 +2251,14 @@ export interface Key {
   created_at: string;
   /** The last use, to about a minute. An older Docket did not record it. */
   used_at: string | null;
+  /** The whole minutes since the last use. */
+  idle: number | null;
   revoked_at: string | null;
 }
 
 export interface KeyList {
   keys: Key[];
+  revoked: number;
   /** Where agents reach Docket. */
   addresses: string[];
 }
@@ -2257,4 +2268,13 @@ export interface NewKey {
   number: number;
   name: string;
   key: string;
+  client: Client;
+  /** What the owner copies to connect the agent, with the key in it. */
+  setup: SetupStep[];
+}
+
+export interface SetupStep {
+  /** When to run it, where to put it, or what it is. */
+  name: string;
+  text: string;
 }

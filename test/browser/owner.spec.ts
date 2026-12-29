@@ -86,13 +86,13 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(page.getByText('Create your first project')).toBeVisible();
 
   await page.getByRole('link', { name: 'Connect an agent' }).click();
-  await page.getByRole('button', { name: 'New key' }).click();
+  await page.getByRole('button', { name: 'Connect an agent' }).click();
+  await page.getByRole('radio', { name: 'Other' }).check();
   await page.getByRole('dialog').getByLabel('Name').fill('Claude');
   await page.getByRole('button', { name: 'Create key' }).click();
   const key = await page
     .getByRole('region', { name: 'New key' })
-    .getByLabel('Key')
-    .first()
+    .getByRole('textbox', { name: 'Key' })
     .inputValue();
   expect(key).toMatch(/^dkt_/);
   await page.reload();
@@ -358,16 +358,14 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await expect(page.locator('.task-status')).toHaveText('Ready');
 
   await page.goto(`${docket.origin}/settings`);
-  await page.getByRole('button', { name: 'Actions of Claude' }).click();
-  await page.getByRole('button', { name: 'Rename' }).click();
-  await page.getByLabel('New name').fill('Claude desktop');
+  await page.getByRole('button', { name: 'Edit Claude' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Claude desktop');
   await page.getByRole('button', { name: 'Save' }).click();
-  await page.getByRole('button', { name: 'Actions of Claude desktop' }).click();
+  await page.getByRole('button', { name: 'Edit Claude desktop' }).click();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByRole('button', { name: 'Revoke key' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Claude desktop' })).toContainText(
-    'Revoked',
-  );
+  await page.getByText('Revoked 1').click();
+  await expect(page.getByRole('list', { name: 'Revoked keys' })).toContainText('Claude desktop');
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Claude desktop');
 });

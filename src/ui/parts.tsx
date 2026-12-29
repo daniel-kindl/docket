@@ -313,6 +313,7 @@ export function FormEnd({
   onCancel,
   cancelLabel = 'Cancel',
   tone = 'main',
+  extra,
   children,
 }: {
   label: string;
@@ -321,6 +322,8 @@ export function FormEnd({
   onCancel?: (() => void) | undefined;
   cancelLabel?: string | undefined;
   tone?: 'main' | 'danger' | 'plain' | undefined;
+  /** Another action, away from the others. */
+  extra?: ReactNode;
   /** More about the error. */
   children?: ReactNode;
 }): JSX.Element {
@@ -343,6 +346,7 @@ export function FormEnd({
             {cancelLabel}
           </button>
         )}
+        {extra}
       </div>
     </>
   );
@@ -364,6 +368,7 @@ export function SendForm({
   onCancel,
   cancelLabel,
   tone,
+  extra,
   children,
 }: {
   method?: 'POST' | 'PATCH' | 'DELETE';
@@ -375,6 +380,7 @@ export function SendForm({
   onCancel?: () => void;
   cancelLabel?: string;
   tone?: 'main' | 'danger' | 'plain';
+  extra?: ReactNode;
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
@@ -416,6 +422,7 @@ export function SendForm({
         }
         cancelLabel={cancelLabel}
         tone={tone}
+        extra={extra}
       />
     </form>
   );

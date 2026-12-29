@@ -90,7 +90,7 @@ test('the Inbox before the first task creates a project and has a text for an ag
   await checkPage(page, 'with two projects');
 });
 
-test('a key is shown once, with the address for agents, and says when it was used', async ({
+test('AC-053 in part: the owner connects an agent with a command that has its key', async ({
   page,
   context,
 }) => {
@@ -98,26 +98,35 @@ test('a key is shown once, with the address for agents, and says when it was use
   await login(page);
   await page.goto(`${docket.origin}/keys`);
   await expect(page).toHaveURL(`${docket.origin}/settings`);
-  await page.getByRole('button', { name: 'New key' }).click();
-  await page.getByRole('dialog').getByLabel('Name').fill('Claude');
-  await page.keyboard.press('Enter');
-  const created = page.getByRole('region', { name: 'New key' });
-  const key = await created.getByRole('textbox', { name: 'Key' }).inputValue();
-  await created.getByRole('button', { name: 'Copy key' }).click();
-  await expect(created.getByRole('status').filter({ hasText: 'Copied key' })).toBeAttached();
-  expect(await page.evaluate(async () => navigator.clipboard.readText())).toBe(key);
-  await expect(page.getByRole('textbox', { name: /^Address/ }).first()).toHaveValue(
-    `${docket.origin}/mcp`,
-  );
+  await page.getByRole('button', { name: 'Connect an agent' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect an agent' });
+  await expect(dialog.getByLabel('Name')).toHaveValue('Claude laptop');
+  await dialog.getByRole('radio', { name: 'Codex' }).check();
+  await expect(dialog.getByLabel('Name')).toHaveValue('Codex laptop');
+  await dialog.getByLabel('Name').fill('Workshop');
+  await dialog.getByRole('radio', { name: 'Claude Code' }).check();
+  await expect(dialog.getByLabel('Name')).toHaveValue('Workshop');
+  await dialog.getByLabel('Address').selectOption(`${docket.origin}/mcp`);
+  await page.getByRole('button', { name: 'Create key' }).click();
 
-  const row = page.getByRole('list', { name: 'Keys' }).getByRole('listitem');
-  await expect(row).not.toContainText('Used');
-  docket.advance(5);
+  const created = page.getByRole('region', { name: 'New key' });
+  await created.getByRole('button', { name: 'Copy run once' }).click();
+  await expect(created.getByRole('status').filter({ hasText: 'Copied run once' })).toBeAttached();
+  const command = await page.evaluate(async () => navigator.clipboard.readText());
+  const [, address = '', key = ''] =
+    /docket (\S+) --header "Authorization: Bearer (\S+)"/.exec(command) ?? [];
+  expect(address).toBe(`${docket.origin}/mcp`);
+
+  const row = page.getByRole('list', { name: 'Keys', exact: true }).getByRole('listitem');
+  await expect(row).toContainText('Never used');
+  await expect(created).toContainText('Waits for the first call');
   await (await Agent.connect(docket, key)).close();
-  await expect(row).toContainText('Used 4 Jan 2027, 10:05');
-  await page.reload();
-  await expect(row).toContainText('Used 4 Jan 2027, 10:05');
+  await expect(created).toContainText('Connected');
+  docket.advance(5);
+  await created.getByRole('button', { name: 'Done' }).click();
   await expect(created).toHaveCount(0);
+  await page.reload();
+  await expect(row).toContainText('5 min ago');
 });
 
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
@@ -243,7 +252,7 @@ for (const [name, answer] of [
 test('a part of a page without an answer is said until this part is back', async ({ page }) => {
   await login(page);
   await page.goto(`${docket.origin}/settings`);
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await page.route('**/api/keys', async (route) => route.abort());
   await owner.key('Lantern');
@@ -256,14 +265,14 @@ test('a part of a page without an answer is said until this part is back', async
   }
   expect(seen).not.toContain(false);
   await page.unroute('**/api/keys');
-  await expect(page.getByRole('list', { name: 'Keys' })).toContainText('Lantern');
+  await expect(page.getByRole('list', { name: 'Keys', exact: true })).toContainText('Lantern');
   await expect(banner).toHaveCount(0);
 });
 
 test('another page does not say that this one failed', async ({ page }) => {
   await login(page);
   await page.goto(`${docket.origin}/settings`);
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\./);
   await page.route('**/api/keys', async (route) => route.abort());
   await owner.key('Lantern');
@@ -281,7 +290,7 @@ test('a page that opens first without a network comes when it is back', async ({
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.locator('.sections')).toHaveCSS('padding-left', '44px');
@@ -295,14 +304,14 @@ test('a code file that is lost once is loaded again', async ({ page }) => {
     await (losses === 1 ? route.abort() : route.continue());
   });
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
   expect(losses).toBe(2);
 });
 
 test('a server that hangs does not answer', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
   await page.getByRole('link', { name: 'Inbox' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   docket.hang();
@@ -312,7 +321,7 @@ test('a server that hangs does not answer', async ({ page }) => {
   await expect(banner).toBeVisible({ timeout: 20_000 });
   docket.wake();
   await expect(banner).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
 });
 
 test('a login that hangs says so', async ({ page }) => {
@@ -334,7 +343,7 @@ test('the code of a page that hangs does not answer', async ({ page }) => {
     timeout: 20_000,
   });
   docket.wake();
-  await expect(page.getByRole('heading', { name: 'Address for agents' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible({
     timeout: 20_000,
   });
   await expect(page.getByText(/^Docket does not answer\./)).toHaveCount(0);
@@ -461,7 +470,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
           expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
         }
       }
-      await page.getByRole('button', { name: 'New key' }).click();
+      await page.getByRole('button', { name: 'Connect an agent' }).click();
+      await checkPage(page, 'connect');
       await page.getByRole('dialog').getByLabel('Name').fill('Codex');
       await page.keyboard.press('Enter');
       await expect(page.getByRole('region', { name: 'New key' })).toBeVisible();
