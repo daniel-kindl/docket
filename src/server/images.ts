@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { copyFile, open, readFile, rm } from 'node:fs/promises';
+import { copyFile, open, readFile, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
@@ -82,6 +82,20 @@ function tooLarge(limit: number): Refusal {
   return new Refusal('too_large', `The file has more than ${bytes} bytes.`, 'Send a smaller one.');
 }
 
+/**
+ * Reads what a client sends and forgets it. A client that still sends does not read the answer. More
+ * than `most` bytes are not read.
+ */
+async function skip(body: ReadableStream<Uint8Array> | null, most: number): Promise<void> {
+  let size = 0;
+  for await (const chunk of body ?? []) {
+    size += chunk.length;
+    if (size > most) {
+      break;
+    }
+  }
+}
+
 /** Opens a file, and closes it also after an error. A full sync makes it survive a crash. */
 function withSync(path: string, flags: 'r' | 'w', work: (file: number) => void): void {
   const file = openSync(path, flags, 0o600);
@@ -142,8 +156,13 @@ export class FileStore {
     use: (path: string, size: number, start: Buffer) => Promise<Result>,
   ): Promise<Result> {
     const path = join(this.folder, `new-${randomUUID()}`);
+    const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
+      // A client that goes away must not hide why there is no file.
+      await skip(body, limit + FILE_LIMIT).catch(() => undefined);
+      throw error;
+    });
     try {
-      const { size, start } = await this.write(path, body, limit);
+      const { size, start } = await this.write(file, body, limit);
       return await use(path, size, start);
     } finally {
       await rm(path, { force: true });
@@ -165,12 +184,12 @@ export class FileStore {
     }
   }
 
+  /** Writes and closes the file. */
   private async write(
-    path: string,
+    file: FileHandle,
     body: ReadableStream<Uint8Array> | null,
     limit: number,
   ): Promise<{ size: number; start: Buffer }> {
-    const file = await open(path, 'wx', 0o600);
     let size = 0;
     let start = Buffer.alloc(0);
     let fullDisk: Error | undefined;

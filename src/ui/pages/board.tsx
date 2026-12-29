@@ -40,6 +40,7 @@ import { useIsPhone } from '../nav.tsx';
 import { formatDay, formatMinutes } from '../format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, Pending, PriorityMark } from '../parts.tsx';
 import { MORE_CARDS, useMore } from '../more.ts';
+import { useAreaPlace } from '../place.ts';
 import { ProjectMenu } from '../project-menu.tsx';
 import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from '../new-task.tsx';
@@ -214,6 +215,7 @@ function Column({
   column,
   by,
   hasProject,
+  isReady,
   onMove,
   onMore,
   end,
@@ -222,6 +224,8 @@ function Column({
   by: BoardBy;
   /** Whether the cards name their project. */
   hasProject: boolean;
+  /** Whether these are the cards of the address. */
+  isReady: boolean;
   onMove: (card: BoardCard) => void;
   onMore: () => void;
   /** What is below the cards. */
@@ -230,6 +234,8 @@ function Column({
   const ref = useRef<HTMLElement>(null);
   const { name, total, cards } = column;
   const isOver = useCardTarget(ref, column.column);
+  const cardsRef = useRef<HTMLUListElement>(null);
+  useAreaPlace(cardsRef, `column ${column.column}`, isReady);
   return (
     <section
       ref={ref}
@@ -240,7 +246,7 @@ function Column({
       <h2>
         {name} <span className="muted">{total}</span>
       </h2>
-      <ul>
+      <ul ref={cardsRef}>
         {cards.map((card) => (
           <Card
             key={card.id}
@@ -458,6 +464,8 @@ export function BoardView({
   const board = data === undefined ? undefined : place(data, shown);
 
   const isLoaded = data !== undefined;
+  const isReady = isLoaded && !query.isPlaceholderData;
+  useAreaPlace(rootRef, 'board', isReady);
   useEffect(() => {
     const element = rootRef.current;
     // On the phone, the columns are one below the other, and the page scrolls.
@@ -596,6 +604,7 @@ export function BoardView({
               column={column}
               by={board.by}
               hasProject={board.project === null && board.by !== 'project'}
+              isReady={isReady}
               onMove={(card) => {
                 setAsked({ card, from: column.column });
               }}
