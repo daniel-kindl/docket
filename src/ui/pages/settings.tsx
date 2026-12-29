@@ -10,7 +10,7 @@ import { formatDate, formatTime, GITHUB_PROBLEMS, UPDATE_FAILURES } from '../for
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
-import { ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
+import { ArchiveButton, Deleted, Section, Switch, WorkspaceActions } from '../structure.tsx';
 
 function LogOut(): JSX.Element {
   const { mutate, isPending, error } = useMutation({
@@ -374,19 +374,15 @@ function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
   return (
     <Section title="Keyboard" id="keyboard">
       <div>
-        <button
-          type="button"
-          className="switch"
-          role="switch"
-          aria-checked={isOn}
-          onClick={() => {
+        <Switch
+          name="Single-key shortcuts"
+          isOn={isOn}
+          onChange={() => {
             if (!isPending) {
               mutate();
             }
           }}
-        >
-          Single-key shortcuts
-        </button>
+        />
         {error !== null && (
           <span className="danger" role="alert">
             {error.message}
