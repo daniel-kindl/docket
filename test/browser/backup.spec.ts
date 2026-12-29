@@ -3,6 +3,7 @@ import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { Docket, PASSWORD } from '../support/docket.ts';
+import { connectionState } from '../support/frame.ts';
 
 test('AC-061: the time of the last copy, and a failure', async ({ page }) => {
   const docket = await Docket.start({ backup: true });
@@ -11,7 +12,7 @@ test('AC-061: the time of the last copy, and a failure', async ({ page }) => {
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
-  const backup = page.getByRole('status', { name: 'Backup' });
+  const backup = connectionState(page, 'Backup');
   await expect(backup).toHaveText('4 Jan 2027, 10:00');
   renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);

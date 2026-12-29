@@ -134,7 +134,7 @@ function startServer(): void {
   const version = readVersion(process.env);
   const versions = new Versions(db, version, config, now, log, live.changed);
   const updates = new Updates(db, version, config.updateFolder, versions, now, log, live.changed);
-  const watcher = new Watcher(rules, github, now, log);
+  const watcher = new Watcher(rules, github, now, log, live.changed);
   const app = createWeb({
     versions,
     updates,
