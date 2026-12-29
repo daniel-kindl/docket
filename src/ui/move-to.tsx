@@ -42,7 +42,7 @@ export function MoveForm({
   const [chosen, setChosen] = useState(target);
   const formRef = useRef<HTMLFormElement>(null);
   const { keep, forget, sending } = useDraft(formRef, chosen === undefined ? undefined : draft);
-  const { mutate, isPending, error } = useMutation({
+  const { mutate, isPending, error, reset } = useMutation({
     mutationFn: async ({ move, comment }: { move: BoardMove; comment?: string }) => {
       await onMove(move, comment);
     },
@@ -93,6 +93,7 @@ export function MoveForm({
           disabled={isPending}
           onClick={() => {
             if (move.comment) {
+              reset();
               setChosen(move);
             } else {
               mutate({ move }, { onSuccess: close });

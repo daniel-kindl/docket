@@ -156,7 +156,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   await page.goto(docket.origin);
   for (const [entry, heading] of [
     ['Board', 'No tasks yet'],
-    ['Dump', 'Dump'],
+    ['Dump', 'No new ideas'],
     ['More', 'More'],
   ] as const) {
     await menu(page).getByRole('link', { name: entry }).click();
@@ -164,7 +164,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
     await expect(current(page)).toHaveText([entry]);
   }
   for (const [entry, heading] of [
-    ['Plan', 'Plan'],
+    ['Plan', 'No milestones yet'],
     ['Time', 'No work'],
     ['Settings', 'No agent connected'],
     ['Late tasks', 'Late tasks'],

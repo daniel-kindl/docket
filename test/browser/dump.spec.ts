@@ -190,7 +190,7 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await add(owner, 'Item 54\nSecond line');
   await open(page, docket);
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '52 new ideas', level: 1 })).toBeVisible();
   await expect(rows(page)).toHaveCount(50);
   await expect(rows(page).first()).toContainText('Item 54');
   await expect(rows(page).first()).toContainText('You');
@@ -319,7 +319,7 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await main(page).getByRole('button', { name: 'Restore' }).click();
   await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
   await main(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'No archived ideas', level: 1 })).toBeFocused();
 });
 
 test('the focus stays on the page of an item after Archive and Restore', async ({
@@ -629,7 +629,7 @@ test('on a phone, the bar has the Dump, and New has an idea', async ({ page, doc
   await expect(link).toBeInViewport({ ratio: 1 });
   await expectClean(page, 'saved on the phone');
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(rows(page)).toContainText('From the phone');
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
@@ -671,4 +671,36 @@ test('a long title of an item is a headline, and fits on a phone', async ({
     ),
   );
   expect(overflow).toEqual([0, 0]);
+});
+
+test('AC-045: an idea says which project it belongs to, in the form and later', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket, '/dump');
+  const dialog = dialogOf(page, 'Add idea');
+  await page.keyboard.press('Alt+i');
+  await dialog.getByLabel('Idea').fill('A bell for the pier');
+  await dialog.getByLabel('Project').selectOption('Harbor');
+  // The choice is a part of the draft.
+  await page.reload();
+  await page.keyboard.press('Alt+i');
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(rows(page)).toContainText('Harbor');
+  await page.keyboard.press('Alt+i');
+  await expect(dialog.getByLabel('Project')).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  await title(page).click();
+  await main(page).getByRole('button', { name: 'Add project' }).click();
+  const more = dialogOf(page, 'Add project');
+  await more.getByLabel('Project').selectOption('Anchor');
+  await more.getByRole('button', { name: 'Add' }).click();
+  await expect(more).toBeHidden();
+  await expect(main(page).getByRole('link', { name: 'Anchor', exact: true })).toBeVisible();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    projects: [{ key: 'ANCH' }, { key: 'HARB' }],
+  });
 });
