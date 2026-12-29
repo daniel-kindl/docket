@@ -31,9 +31,30 @@
 }
 
 :is(.board-column, .folding > section).over {
-  background: var(--hover);
-  outline: 2px solid var(--focus);
-  outline-offset: 4px;
+  background: var(--pressed);
+  box-shadow: 0 0 0 8px var(--pressed);
+}
+
+/* What a drag cannot fill. The card itself can come from there. */
+.drags > .waits:not(:has(.dragged)) {
+  opacity: 0.4;
+}
+
+.drags > .board-column {
+  min-height: 50vh;
+}
+
+/* The pointer can stay over the place where the drag began. */
+.drags .card-title {
+  text-decoration: none;
+}
+
+.drags .move {
+  visibility: hidden;
+}
+
+.drags ~ .folding {
+  border-color: var(--field);
 }
 
 .board-column ul {
@@ -248,10 +269,11 @@ form > .filter-end {
   padding-right: 52px;
 }
 
-/* Where "Move" always shows, nothing is below it. */
-@media (max-width: 800px), (pointer: coarse) {
-  .card:has(> .move) > :is(.card-title, .meta) {
-    padding-right: 52px;
+/* A finger holds the card to move it. The button is there for other tools. */
+@media (pointer: coarse) {
+  .card > .move:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 

@@ -293,12 +293,12 @@ test('Done to Ready asks for the comment, and a refusal changes nothing', async 
   const dialog = dialogOf(page, 'Status');
   await expect(dialog.getByRole('button', { name: 'Done' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('Comment').fill('Please fix it');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await dialog.getByLabel('What is wrong').fill('Please fix it');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('There is no task HARB-99.');
   expect((await stored(owner, 'HARB-1')).category).toBe('done');
   await page.unroute('**/api/tasks/changes');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(announced(page, '1 task changed')).toHaveCount(1);
   expect(await stored(owner, 'HARB-1')).toMatchObject({
@@ -318,13 +318,13 @@ test('a live update keeps the comment that the owner writes', async ({ page, doc
   await act(page, 'Status').click();
   const dialog = dialogOf(page, 'Status');
   await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('Comment').fill('Please fix it');
+  await dialog.getByLabel('What is wrong').fill('Please fix it');
   // The list gets another order, and with it the selection.
   const change = { tasks: ['HARB-2'], changes: { priority: 'low' } };
   expect((await owner.post('/api/tasks/changes', change)).status).toBe(200);
   await expect(rows(page).first()).toContainText('Handed over');
-  await expect(dialog.getByLabel('Comment')).toHaveValue('Please fix it');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('Please fix it');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await stored(owner, 'HARB-1')).toMatchObject({
     category: 'ready',

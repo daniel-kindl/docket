@@ -2,10 +2,11 @@
 // all of them or none.
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react';
-import type { ChangedTasks, TaskChoices } from '../shared/schemas.ts';
+import type { BoardMove, ChangedTasks } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { PRIORITY_NAMES } from './format.ts';
-import { DialogButton, Field, FormEnd, Pending } from './parts.tsx';
+import { MoveForm, sendMove, useMoveKey } from './move-to.tsx';
+import { Dialog, DialogButton, Field, Pending } from './parts.tsx';
 
 interface Changing {
   tasks: string[];
@@ -16,10 +17,11 @@ interface Changing {
 
 function useChange({ tasks, onChange, close }: Changing): {
   mutate: (changes: object) => void;
+  mutateAsync: (changes: object) => Promise<ChangedTasks>;
   isPending: boolean;
   error: Error | null;
 } {
-  const { mutate, isPending, error } = useMutation({
+  const { mutate, mutateAsync, isPending, error } = useMutation({
     mutationFn: async (changes: object) =>
       (await send('POST', '/api/tasks/changes', { tasks, changes })) as ChangedTasks,
     onMutate: () => {
@@ -30,7 +32,7 @@ function useChange({ tasks, onChange, close }: Changing): {
       close();
     },
   });
-  return { mutate, isPending, error };
+  return { mutate, mutateAsync, isPending, error };
 }
 
 function Problem({ error }: { error: Error | null }): JSX.Element | null {
@@ -41,13 +43,10 @@ function Problem({ error }: { error: Error | null }): JSX.Element | null {
   );
 }
 
-type Target = TaskChoices['columns'][number];
-
 /** The targets, as the move dialog of the board shows them. */
 function StatusForm(props: Changing): JSX.Element {
   const { data, error: unknown } = useQuery(queries.choices(props.tasks));
-  const [chosen, setChosen] = useState<Target>();
-  const { mutate, isPending, error } = useChange(props);
+  const { mutateAsync } = useChange(props);
   if (data === undefined) {
     return (
       <>
@@ -58,43 +57,14 @@ function StatusForm(props: Changing): JSX.Element {
       </>
     );
   }
-  return chosen === undefined ? (
-    <div className="choices">
-      {data.columns.map((target) => (
-        <button
-          key={target.column}
-          type="button"
-          className="button"
-          disabled={isPending}
-          onClick={() => {
-            if (target.comment) {
-              setChosen(target);
-            } else {
-              mutate({ column: target.column });
-            }
-          }}
-        >
-          {target.name}
-        </button>
-      ))}
-      <Problem error={error} />
-      <button type="button" className="button" onClick={props.close}>
-        Back
-      </button>
-    </div>
-  ) : (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const comment = new FormData(event.currentTarget).get('comment');
-        mutate({ column: chosen.column, comment });
+  return (
+    <MoveForm
+      moves={data.columns}
+      onMove={async ({ column }, comment) => {
+        await mutateAsync({ column, ...(comment === undefined ? {} : { comment }) });
       }}
-    >
-      <Field label="Comment" name="comment">
-        <textarea name="comment" rows={4} maxLength={1_200} required autoFocus />
-      </Field>
-      <FormEnd label="Move tasks" error={error} isPending={isPending} onCancel={props.close} />
-    </form>
+      close={props.close}
+    />
   );
 }
 
@@ -251,16 +221,60 @@ export function Pick({ id, selected, pick }: Picking & { id: string }): JSX.Elem
   );
 }
 
+/** Where one task of the list can go. A list without columns asks the server. */
+function MoveOne({
+  id,
+  moves,
+  onMoved,
+  close,
+}: {
+  id: string;
+  moves: BoardMove[] | undefined;
+  /** With the place, when nobody can take the move back. An offer to do so says it itself. */
+  onMoved: (place?: string) => void;
+  close: () => void;
+}): JSX.Element {
+  const { data, error } = useQuery({ ...queries.choices([id]), enabled: moves === undefined });
+  const targets = moves ?? data?.columns;
+  return targets === undefined ? (
+    <Pending error={error} />
+  ) : (
+    <MoveForm
+      moves={targets}
+      draft={`send-back ${id}`}
+      onMove={async ({ column, name, category }, comment) => {
+        const undo = await sendMove(id, column, {
+          isPriority: category === null,
+          ...(comment === undefined ? {} : { comment }),
+        });
+        onMoved(undo === null ? name : undefined);
+      }}
+      close={close}
+    />
+  );
+}
+
 /** Which of the listed tasks are selected, and the bar that changes them. */
 export function useSelection(
   ids: string[],
-  { className, onEmpty }: { className: string; onEmpty: (last: string) => void },
+  {
+    className,
+    onEmpty,
+    movesOf,
+  }: {
+    className: string;
+    onEmpty: (last: string) => void;
+    /** Where a task can go, when the list knows it. */
+    movesOf?: (id: string) => BoardMove[] | undefined;
+  },
 ): {
   chosen: string[];
   setSelected: (ids: string[]) => void;
   announced: string;
   picking: Picking;
   bar: JSX.Element | false;
+  /** The dialog of the key M. */
+  moveDialog: JSX.Element | false;
 } {
   const [selected, setSelected] = useState(() => new Set<string>());
   const [announced, setAnnounced] = useState('');
@@ -272,13 +286,26 @@ export function useSelection(
   if (chosen.length !== selected.size) {
     setSelected(new Set(chosen));
   }
-  const giveFocus = useEffectEvent(() => {
-    onEmpty(anchorRef.current);
+  const giveFocus = useEffectEvent((last: string) => {
+    onEmpty(last);
   });
+  const [moving, setMoving] = useState<string>();
+  /** A task that moved. It can leave the list with the focus. */
+  const movedRef = useRef<string>(undefined);
+  useMoveKey(setMoving);
+  useEffect(() => {
+    const moved = movedRef.current;
+    if (moved !== undefined && moving === undefined && !ids.includes(moved)) {
+      movedRef.current = undefined;
+      if (document.activeElement === document.body) {
+        giveFocus(moved);
+      }
+    }
+  }, [ids, moving]);
   // The bar can leave with the control that has the focus.
   useEffect(() => {
     if (hadRef.current && chosen.length === 0 && document.activeElement === document.body) {
-      giveFocus();
+      giveFocus(anchorRef.current);
     }
     hadRef.current = chosen.length > 0;
   }, [chosen.length]);
@@ -305,6 +332,29 @@ export function useSelection(
     },
     announced,
     picking: { selected, pick },
+    moveDialog: moving !== undefined && (
+      <Dialog
+        title={`Move ${moving}`}
+        isOpen
+        onChange={(isOpen) => {
+          if (!isOpen) {
+            setMoving(undefined);
+          }
+        }}
+      >
+        {(close) => (
+          <MoveOne
+            id={moving}
+            moves={movesOf?.(moving)}
+            onMoved={(place) => {
+              movedRef.current = moving;
+              setAnnounced(place === undefined ? '' : `${moving} moved to ${place}`);
+            }}
+            close={close}
+          />
+        )}
+      </Dialog>
+    ),
     bar: chosen.length > 0 && (
       <SelectionBar
         className={className}

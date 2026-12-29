@@ -2,7 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { openPlaces } from '../support/frame.ts';
+import { holdOn, openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -186,7 +186,7 @@ test('AC-035: a drag changes the priority, and it survives a reload', async ({
   await addView(owner, 'priority');
   await open(page, docket);
   await drag(page, card(page, 'Normal', 'Show tide times'), column(page, 'Urgent'));
-  await expect(announced(page, `${id} moved to Urgent`)).toBeVisible();
+  await expect(announced(page, `${id} has another priority`)).toBeVisible();
   await page.reload();
   await expect(card(page, 'Urgent', 'Show tide times')).toBeVisible();
   await expect(card(page, 'Normal', 'Show tide times')).toHaveCount(0);
@@ -197,25 +197,27 @@ test('AC-035: a drag changes the priority, and it survives a reload', async ({
   await expect(card(page, 'Low', 'Show tide times')).toBeVisible();
 });
 
-test('AC-035: a move by label with the keyboard only', async ({ page, docket, owner }) => {
+test('AC-035: the board of labels offers the statuses, and its cards cannot be dragged', async ({
+  page,
+  docket,
+  owner,
+}) => {
   const id = await labelled(owner, 'Show tide times', ['map', 'keep']);
   await labelled(owner, 'Other', ['night']);
   await addView(owner, 'label');
   await open(page, docket);
+  await expect(card(page, 'map', 'Show tide times')).not.toHaveAttribute('draggable', 'true');
   const button = column(page, 'map').getByRole('button', { name: `Move ${id}` });
   await button.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
-  await expect(dialog.getByRole('button')).toHaveText(['night', 'No label', 'Back']);
-  await dialog.getByRole('button', { name: 'night' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(announced(page, `${id} moved to night`)).toBeVisible();
-  await expect(card(page, 'night', 'Show tide times')).toBeVisible();
-  await expect(column(page, 'map')).toHaveCount(0);
-  await expect(column(page, 'night').getByRole('button', { name: `Move ${id}` })).toBeFocused();
-  await page.reload();
-  await expect(card(page, 'night', 'Show tide times')).toBeVisible();
-  expect((await stored(owner, id)).labels).toEqual(['keep', 'night']);
+  const names = ['Backlog', 'Active', 'Review', 'Completed', 'Cancelled', 'Cancel'];
+  await expect(dialog.getByRole('button')).toHaveText(names);
+  await dialog.getByRole('button', { name: 'Active' }).press('Enter');
+  await expect(announced(page, `${id} moved to Active`)).toHaveCount(1);
+  await expect(card(page, 'map', 'Show tide times')).toContainText('Active');
+  await expect(button).toBeFocused();
+  expect(await stored(owner, id)).toMatchObject({ category: 'active', labels: ['map', 'keep'] });
 });
 
 test('AC-035: taps move a card on a phone', async ({ browser, docket, owner }) => {
@@ -228,11 +230,11 @@ test('AC-035: taps move a card on a phone', async ({ browser, docket, owner }) =
   });
   const page = await context.newPage();
   await open(page, docket);
-  await page.getByRole('button', { name: `Move ${id}` }).tap();
+  await holdOn(page, card(page, 'Normal', 'Show tide times'));
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
   await dialog.getByRole('button', { name: 'High' }).tap();
   await expect(card(page, 'High', 'Show tide times')).toBeVisible();
-  await expect(announced(page, `${id} moved to High`)).toBeVisible();
+  await expect(announced(page, `${id} has another priority`)).toBeVisible();
   expect((await stored(owner, id)).priority).toBe('high');
   await context.close();
 });
@@ -258,51 +260,7 @@ test('a refused change puts the card back and says why', async ({ page, docket, 
   await expect(card(page, 'High', 'Show tide times')).toHaveCount(0);
 });
 
-test('a task with two labels moves only in the column it was taken from', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  const id = await labelled(owner, 'Both', ['one', 'two']);
-  await labelled(owner, 'Third', ['three']);
-  await addView(owner, 'label');
-  await open(page, docket);
-  await expect(card(page, 'one', 'Both')).toBeVisible();
-  await expect(card(page, 'two', 'Both')).toBeVisible();
-  // A column that has the card already is no target. The server says why.
-  await drag(page, card(page, 'two', 'Both'), column(page, 'one'));
-  await expect(page.getByRole('alert')).toContainText(id);
-  await expect(card(page, 'one', 'Both')).toHaveCount(1);
-  await expect(card(page, 'two', 'Both')).toHaveCount(1);
-
-  const gate = Promise.withResolvers<undefined>();
-  await page.route('**/group', async (route) => {
-    await gate.promise;
-    await route.continue();
-  });
-  await drag(page, card(page, 'two', 'Both'), column(page, 'three'));
-  await expect(card(page, 'three', 'Both')).toBeVisible();
-  await expect(card(page, 'two', 'Both')).toHaveCount(0);
-  await expect(card(page, 'one', 'Both')).toHaveCount(1);
-  gate.resolve(undefined);
-  await expect(announced(page, `${id} moved to three`)).toBeVisible();
-  await expect(column(page, 'two')).toHaveCount(0);
-  await expect(card(page, 'one', 'Both')).toHaveCount(1);
-  await expect(card(page, 'three', 'Both')).toHaveCount(1);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-
-  // To No label, the card leaves each column.
-  await drag(page, card(page, 'one', 'Both'), column(page, 'No label'));
-  await expect(card(page, 'No label', 'Both')).toBeVisible();
-  await expect(card(page, 'three', 'Both')).toHaveCount(0);
-  expect((await stored(owner, id)).labels).toEqual([]);
-});
-
-test('a card by project has no move button and cannot be dragged', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('a card by project cannot be dragged', async ({ page, docket, owner }) => {
   await owner.project('Anchor', 'ANCH');
   await owner.task('HARB', 'Show tide times');
   await addView(owner, 'project');
@@ -310,14 +268,12 @@ test('a card by project has no move button and cannot be dragged', async ({
   const item = card(page, 'Harbor', 'Show tide times');
   await expect(item).toBeVisible();
   await expect(column(page, 'Anchor')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Move / })).toHaveCount(0);
   await expect(item).not.toHaveAttribute('draggable', 'true');
 });
 
-test('a label is shown as text, and a move reaches its column', async ({ page, docket, owner }) => {
+test('a label is shown as text', async ({ page, docket, owner }) => {
   const hostile = '"]<img src=x onerror=alert(1)>';
   const long = 'x'.repeat(40);
-  const id = await owner.task('HARB', 'Show tide times');
   await labelled(owner, 'Hostile', [hostile, long]);
   await addView(owner, 'label');
   await page.setViewportSize({ width: 390, height: 800 });
@@ -325,13 +281,6 @@ test('a label is shown as text, and a move reaches its column', async ({ page, d
   await expect(column(page, hostile).getByRole('heading')).toContainText(hostile);
   await expect(column(page, long).getByRole('heading')).toContainText(long);
   await expect(page.locator('main img')).toHaveCount(0);
-  await column(page, 'No label')
-    .getByRole('button', { name: `Move ${id}` })
-    .click();
-  await page.getByRole('dialog').getByRole('button', { name: hostile }).click();
-  await expect(card(page, hostile, 'Show tide times')).toBeVisible();
-  await expect(column(page, hostile).getByRole('button', { name: `Move ${id}` })).toBeFocused();
-  expect((await stored(owner, id)).labels).toEqual([hostile]);
 });
 
 for (const scheme of ['light', 'dark'] as const) {

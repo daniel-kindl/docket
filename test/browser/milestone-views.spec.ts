@@ -84,16 +84,6 @@ const select = (page: Page, id: string): Locator =>
   main(page).getByRole('checkbox', { name: `Select ${id}`, exact: true });
 const bar = (page: Page): Locator => main(page).getByRole('group', { name: 'Selection' });
 
-async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
-  await from.hover();
-  await page.mouse.down();
-  const box = await from.boundingBox();
-  await page.mouse.move((box?.x ?? 0) + 12, (box?.y ?? 0) + 12, { steps: 4 });
-  await to.hover();
-  await to.hover();
-  await page.mouse.up();
-}
-
 test('AC-034: the owner filters a view by milestone, also after its delete', async ({ page }) => {
   await add('HARB', 'Alpha', pier);
   await add('HARB', 'Bravo', dock);
@@ -161,52 +151,19 @@ test('AC-036: the list sorts by milestone and changes it for the selection', asy
   expect([await of('HARB-1'), await of('HARB-3')]).toEqual([null, null]);
 });
 
-test('AC-035: a drag changes the milestone, and another project refuses it', async ({ page }) => {
-  await owner.project('Anchor', 'ANCH');
-  await milestone('ANCH', 'Pier', 'later');
+test('AC-035: the board of milestones offers the statuses, and its cards cannot be dragged', async ({
+  page,
+}) => {
   const id = await add('HARB', 'Show tide times', pier);
   await addView({ layout: 'board', group: 'milestone' });
   await open(page, '/views/1');
-  await drag(page, card(page, 'Harbor: Pier', 'Show tide'), column(page, 'Harbor: Dock'));
-  await expect(card(page, 'Harbor: Dock', 'Show tide')).toBeVisible();
-  await expect.poll(async () => of(id)).toBe(dock);
-  await page.reload();
-  await expect(card(page, 'Harbor: Dock', 'Show tide')).toBeVisible();
-
-  await drag(page, card(page, 'Harbor: Dock', 'Show tide'), column(page, 'Anchor: Pier'));
-  await expect(page.getByRole('alert')).toContainText('cannot be moved to another project');
-  await expect(card(page, 'Harbor: Dock', 'Show tide')).toBeVisible();
-  await expect(card(page, 'Anchor: Pier', 'Show tide')).toHaveCount(0);
-  expect(await of(id)).toBe(dock);
-});
-
-test('AC-035: the keyboard changes the milestone', async ({ page }) => {
-  const id = await add('HARB', 'Show tide times', pier);
-  await addView({ layout: 'board', group: 'milestone' });
-  await open(page, '/views/1');
+  await expect(card(page, 'Pier', 'Show tide')).not.toHaveAttribute('draggable', 'true');
   await column(page, 'Pier')
     .getByRole('button', { name: `Move ${id}` })
     .press('Enter');
-  await dialogOf(page, `Move ${id}`).getByRole('button', { name: 'No milestone' }).press('Enter');
-  await expect(card(page, 'No milestone', 'Show tide')).toBeVisible();
-  await expect(
-    column(page, 'No milestone').getByRole('button', { name: `Move ${id}` }),
-  ).toBeFocused();
-  expect(await of(id)).toBeNull();
-});
-
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
-
-  test('AC-035: taps change the milestone', async ({ page }) => {
-    const id = await add('HARB', 'Show tide times');
-    await addView({ layout: 'board', group: 'milestone' });
-    await open(page, '/views/1');
-    await page.getByRole('button', { name: `Move ${id}` }).tap();
-    await dialogOf(page, `Move ${id}`).getByRole('button', { name: 'Dock' }).tap();
-    await expect(card(page, 'Dock', 'Show tide')).toBeVisible();
-    await expect.poll(async () => of(id)).toBe(dock);
-  });
+  await dialogOf(page, `Move ${id}`).getByRole('button', { name: 'Active' }).press('Enter');
+  await expect(card(page, 'Pier', 'Show tide')).toContainText('Active');
+  expect(await of(id)).toBe(pier);
 });
 
 async function expectClean(page: Page, name: string): Promise<void> {

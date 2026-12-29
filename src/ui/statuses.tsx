@@ -1,10 +1,9 @@
-import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type JSX } from 'react';
-import type { ProjectStatus, Task } from '../shared/schemas.ts';
+import type { ProjectStatus } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
 import { CATEGORY_NAMES } from './format.ts';
-import { ActorLabel, DialogButton, Field, FormEnd, SendForm } from './parts.tsx';
+import { ActorLabel, DialogButton, Field, SendForm } from './parts.tsx';
 import { Section } from './structure.tsx';
 
 /** The form of a status. To remove it needs a second step, with a target for its tasks. */
@@ -144,44 +143,5 @@ export function ProjectStatuses({
         </DialogButton>
       </div>
     </Section>
-  );
-}
-
-export function StatusForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
-  const current = String(task.status.status);
-  const [value, setValue] = useState(current);
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async (status: string) =>
-      send('PATCH', `/api/tasks/${task.id}`, { changes: { status } }),
-    onSuccess: close,
-  });
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (value === current) {
-          close();
-        } else {
-          mutate(value);
-        }
-      }}
-    >
-      <Field label="Status" name="status">
-        <select
-          name="status"
-          value={value}
-          onChange={({ target }) => {
-            setValue(target.value);
-          }}
-        >
-          {task.status_choices.map(({ status, name }) => (
-            <option key={status} value={status}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
   );
 }
