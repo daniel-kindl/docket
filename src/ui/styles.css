@@ -1584,7 +1584,7 @@ progress::-moz-progress-bar {
 .task dl > div,
 [aria-label='Time'] > li {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
+  grid-template-columns: 84px minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1976,12 +1976,52 @@ mark {
   padding: 32px 44px 64px;
 }
 
+.task > .way > .actions {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.meta:empty {
+  display: none;
+}
+
 .task-parts {
   display: grid;
-  grid-template-columns: minmax(0, 640px) minmax(0, 300px);
-  gap: 64px;
+  grid-template: 'text facts' auto 'talk facts' 1fr / minmax(0, 1fr) 240px;
+  gap: 32px 56px;
   align-items: start;
-  margin-top: 28px;
+  margin-top: 24px;
+}
+
+.task-parts > :first-child {
+  grid-area: text;
+  max-width: 848px;
+}
+
+.task-parts > .talk {
+  grid-area: talk;
+  display: grid;
+  gap: 24px;
+  max-width: 848px;
+}
+
+.task-parts > aside {
+  grid-area: facts;
+}
+
+.task-parts > aside .button.quiet {
+  margin-left: -12px;
+}
+
+.talk form > .button {
+  min-height: var(--control-height);
+}
+
+/* The activity beside the text */
+@media (min-width: 1600px) {
+  .task-parts:has(> .talk) {
+    grid-template: 'text talk facts' auto / minmax(0, 1fr) minmax(0, 1fr) 240px;
+  }
 }
 
 .task-parts > section {
@@ -1996,15 +2036,7 @@ mark {
   letter-spacing: -0.02em;
 }
 
-.task-parts .actions {
-  margin-top: 8px;
-}
-
-.talk {
-  margin-top: 16px;
-}
-
-.talk > form {
+.talk form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
@@ -2012,7 +2044,7 @@ mark {
   margin-bottom: 8px;
 }
 
-.talk > form > .danger {
+.talk form > .danger {
   grid-column: 1 / -1;
 }
 
@@ -2054,22 +2086,56 @@ mark {
   }
 }
 
-.conflict {
-  display: grid;
-  gap: 12px;
+/* Two texts for one place */
+.clash {
+  gap: 28px;
   width: 100%;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--waiting);
 }
 
-.conflict .line {
-  align-items: center;
+.title + .clash {
+  margin-top: 8px;
+}
+
+.clash > section {
+  width: 100%;
+}
+
+.clash h2:focus {
+  outline: none;
+}
+
+.clash h3 {
+  font-size: var(--body);
+  font-weight: var(--medium);
+}
+
+.both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+
+.both > div {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+}
+
+.now {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--side);
+  font-size: var(--body);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
-.conflict .line > div {
-  min-width: 0;
+.now > mark {
+  background: var(--waiting);
+  color: var(--on-waiting);
 }
 
 .edit-task [name='title'] {
@@ -2548,7 +2614,7 @@ th {
 @media (min-width: 801px) and (max-width: 1240px) {
   .task-parts {
     grid-template-columns: minmax(0, 1fr) 220px;
-    gap: 32px;
+    column-gap: 32px;
   }
 
   .task aside :is(dl > div, li) {
@@ -2881,8 +2947,12 @@ th {
     margin: -12px 0;
   }
 
+  .task > .way {
+    flex-wrap: wrap;
+  }
+
   .task-parts {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template: 'text' auto 'talk' auto 'facts' auto / minmax(0, 1fr);
     gap: 32px;
     margin-top: 24px;
   }
@@ -2927,9 +2997,13 @@ th {
   padding-top: 8px;
 }
 
+.entries > li {
+  align-items: center;
+}
+
 .own {
   display: flex;
-  gap: 8px;
+  margin-left: auto;
 }
 
 /* A page that is only a list or a text. */

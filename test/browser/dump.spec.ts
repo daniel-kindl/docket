@@ -406,11 +406,10 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   await edit.getByLabel('Text').fill('Mine');
   await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'Theirs' });
   await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(edit.getByRole('alert')).toContainText('version 2');
-  await expect(edit).toContainText('Current text');
+  await expect(edit.getByRole('heading', { name: 'You changed the text' })).toBeVisible();
   await expect(edit).toContainText('Theirs');
-  await expect(edit.getByLabel('Text')).toHaveValue('Mine');
-  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit.getByLabel('Your text')).toHaveValue('Mine');
+  await edit.getByRole('button', { name: 'Save yours' }).click();
   await expect(edit).toBeHidden();
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ version: 3, text: 'Mine' });
 });

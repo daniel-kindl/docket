@@ -189,7 +189,6 @@ test('AC-067: the pages name who did each part of the work', async ({
   await see('/', '.proved', ['Codex']);
   await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
   await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');

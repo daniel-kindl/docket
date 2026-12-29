@@ -22,6 +22,7 @@ import {
 } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
+import { useIsPhone } from '../media.ts';
 import {
   ActorLabel,
   DeletePart,
@@ -148,69 +149,93 @@ function Linked({ tasks }: { tasks: LinkedTask[] }): JSX.Element {
 }
 
 /** What is known about the task, beside its text. */
-function Facts({ task }: { task: Task }): JSX.Element {
-  const { milestone } = task;
+function Facts({
+  task,
+  onEdit,
+}: {
+  task: Task;
+  onEdit: ((start: EditStart) => void) | undefined;
+}): JSX.Element {
+  const { milestone, holder, status, category, minutes } = task;
+  const isFinished = category === 'completed' || category === 'cancelled';
   const reviewer = task.steps.find(({ category }) => category === 'review')?.by ?? null;
   return (
-    <dl>
-      <Fact name="Priority">
-        <PriorityMark priority={task.priority} />
-      </Fact>
-      {task.due !== null && <Fact name="Due">{formatDay(task.due)}</Fact>}
-      {milestone !== null && (
-        <Fact name="Milestone">
-          <Link
-            className="goal-link"
-            href={`/projects/${task.project.key}#milestone-${milestone.milestone}`}
-          >
-            {milestone.name}
-          </Link>{' '}
+    <aside aria-label="Facts">
+      <dl>
+        <Fact name="Status">
+          <span className="strong task-status">{status.name}</span>
+          {!isFinished && <span className="muted"> for {formatMinutes(minutes)}</span>}
+        </Fact>
+        {holder !== null && (
+          <Fact name="Agent">
+            <ActorLabel actor={holder} />
+          </Fact>
+        )}
+        <Fact name="Priority">
+          <PriorityMark priority={task.priority} />
+        </Fact>
+        {task.due !== null && <Fact name="Due">{formatDay(task.due)}</Fact>}
+        {milestone !== null && (
+          <Fact name="Milestone">
+            <Link
+              className="goal-link"
+              href={`/projects/${task.project.key}#milestone-${milestone.milestone}`}
+            >
+              {milestone.name}
+            </Link>{' '}
+            <span className="muted">
+              {milestoneWhen(milestone)}
+              {milestone.state === 'reached' && ' Reached'}
+            </span>
+          </Fact>
+        )}
+        {task.handover !== null && task.handover.revision !== null && (
+          <Fact name="Revision">
+            <code>{task.handover.revision}</code>
+          </Fact>
+        )}
+        {reviewer !== null && (
+          <Fact name="Reviewer">
+            <ActorLabel actor={reviewer} />
+          </Fact>
+        )}
+        <Fact name="Labels" isShown={task.labels.length > 0}>
+          <ul className="labels" aria-label="Labels">
+            {task.labels.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </Fact>
+        <Fact name="Blocked by" isShown={task.blocked_by.length > 0}>
+          <Linked tasks={task.blocked_by} />
+        </Fact>
+        <Fact name="Blocks" isShown={task.blocks.length > 0}>
+          <Linked tasks={task.blocks} />
+        </Fact>
+        <Fact name="Ideas" isShown={task.ideas.length > 0}>
+          <ul className="linked">
+            {task.ideas.map(({ number, state }) => (
+              <li key={number}>
+                <Link href={`/dump/${number}`}>Idea {number}</Link>{' '}
+                <span className="muted">{IDEA_STATE_NAMES[state]}</span>
+              </li>
+            ))}
+          </ul>
+        </Fact>
+        <Fact name="Created by">
+          <ActorLabel actor={task.created_by} />{' '}
           <span className="muted">
-            {milestoneWhen(milestone)}
-            {milestone.state === 'reached' && ' Reached'}
+            <Time at={task.created_at} />
           </span>
         </Fact>
+      </dl>
+      <TimeTotals task={task} />
+      {onEdit !== undefined && (
+        <div className="actions">
+          <AddMenu task={task} onEdit={onEdit} />
+        </div>
       )}
-      {task.handover !== null && task.handover.revision !== null && (
-        <Fact name="Revision">
-          <code>{task.handover.revision}</code>
-        </Fact>
-      )}
-      {reviewer !== null && (
-        <Fact name="Reviewer">
-          <ActorLabel actor={reviewer} />
-        </Fact>
-      )}
-      <Fact name="Labels" isShown={task.labels.length > 0}>
-        <ul className="labels" aria-label="Labels">
-          {task.labels.map((label) => (
-            <li key={label}>{label}</li>
-          ))}
-        </ul>
-      </Fact>
-      <Fact name="Blocked by" isShown={task.blocked_by.length > 0}>
-        <Linked tasks={task.blocked_by} />
-      </Fact>
-      <Fact name="Blocks" isShown={task.blocks.length > 0}>
-        <Linked tasks={task.blocks} />
-      </Fact>
-      <Fact name="Ideas" isShown={task.ideas.length > 0}>
-        <ul className="linked">
-          {task.ideas.map(({ number, state }) => (
-            <li key={number}>
-              <Link href={`/dump/${number}`}>Idea {number}</Link>{' '}
-              <span className="muted">{IDEA_STATE_NAMES[state]}</span>
-            </li>
-          ))}
-        </ul>
-      </Fact>
-      <Fact name="Created by">
-        <ActorLabel actor={task.created_by} />{' '}
-        <span className="muted">
-          <Time at={task.created_at} />
-        </span>
-      </Fact>
-    </dl>
+    </aside>
   );
 }
 
@@ -286,22 +311,6 @@ function AddMenu({
   );
 }
 
-/** The status, and who has the task for how long. */
-function State({ task: { category, status, holder, minutes } }: { task: Task }): JSX.Element {
-  const isFinished = category === 'completed' || category === 'cancelled';
-  return (
-    <span>
-      <span className="strong task-status">{status.name}</span>
-      {holder !== null && (
-        <>
-          , <ActorLabel actor={holder} />
-        </>
-      )}
-      {!isFinished && ` for ${formatMinutes(minutes)}`}
-    </span>
-  );
-}
-
 function Actions({
   task,
   editRef,
@@ -312,17 +321,35 @@ function Actions({
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
   const timer = useTimer(task);
+  const isPhone = useIsPhone();
+  const timerName = task.timer_runs ? 'Stop timer' : 'Start timer';
   const items: MenuItem[] = [
-    ...(task.timer_runs
-      ? []
-      : [
+    // The line of the phone has room for the menu and the next step.
+    ...(isPhone
+      ? [
           {
-            label: 'Start timer',
+            label: 'Edit',
+            onSelect: () => {
+              onEdit('title');
+            },
+          },
+          ...(task.moves.length > 0
+            ? [
+                {
+                  label: 'Move',
+                  title: `Move ${task.id}`,
+                  dialog: (close: () => void) => <MoveForm task={task} close={close} />,
+                },
+              ]
+            : []),
+          {
+            label: timerName,
             onSelect: () => {
               timer.mutate();
             },
           },
-        ]),
+        ]
+      : []),
     ...(task.status_choices.length === 0
       ? []
       : [
@@ -342,34 +369,35 @@ function Actions({
   return (
     <div className="actions">
       <TaskActions task={task} items={items}>
-        <button
-          ref={editRef}
-          type="button"
-          className="button"
-          onClick={() => {
-            onEdit('title');
-          }}
-        >
-          Edit
-        </button>
-        {task.timer_runs && (
-          <button
-            type="button"
-            className="button"
-            disabled={timer.isPending}
-            onClick={() => {
-              timer.mutate();
-            }}
-          >
-            Stop timer
-          </button>
+        {!isPhone && (
+          <>
+            <button
+              type="button"
+              className="button"
+              disabled={timer.isPending}
+              onClick={() => {
+                timer.mutate();
+              }}
+            >
+              {timerName}
+            </button>
+            <button
+              ref={editRef}
+              type="button"
+              className="button"
+              onClick={() => {
+                onEdit('title');
+              }}
+            >
+              Edit
+            </button>
+            {task.moves.length > 0 && (
+              <DialogButton label="Move" title={`Move ${task.id}`}>
+                {(close) => <MoveForm task={task} close={close} />}
+              </DialogButton>
+            )}
+          </>
         )}
-        {task.moves.length > 0 && (
-          <DialogButton label="Move" title={`Move ${task.id}`} className="button quiet">
-            {(close) => <MoveForm task={task} close={close} />}
-          </DialogButton>
-        )}
-        <AddMenu task={task} onEdit={onEdit} />
       </TaskActions>
       {timer.error !== null && (
         <span className="danger" role="alert">
@@ -380,16 +408,7 @@ function Actions({
   );
 }
 
-/** The text of the task, with what the owner can do next below it. */
-function TaskText({
-  task,
-  editRef,
-  onEdit,
-}: {
-  task: Task;
-  editRef: Ref<HTMLButtonElement>;
-  onEdit: (start: EditStart) => void;
-}): JSX.Element {
+function TaskText({ task }: { task: Task }): JSX.Element {
   const { question } = task;
   return (
     <section className="stack" aria-label={task.id}>
@@ -422,14 +441,20 @@ function TaskText({
           <PullRequests pulls={task.pull_requests} />
         </section>
       )}
-      <Actions task={task} editRef={editRef} onEdit={onEdit} />
-      <TimeEntries entries={task.time_entries} />
-      <section className="talk">
+    </section>
+  );
+}
+
+function Talk({ task }: { task: Task }): JSX.Element {
+  return (
+    <div className="talk">
+      <section>
         <h2>Activity</h2>
         <CommentForm task={task.id} />
         <ActivityList task={task} />
       </section>
-    </section>
+      <TimeEntries entries={task.time_entries} />
+    </div>
   );
 }
 
@@ -442,7 +467,7 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
   const wasEditingRef = useRef(false);
   useEffect(() => {
     if (start === undefined && wasEditingRef.current) {
-      editRef.current?.focus();
+      (editRef.current ?? document.querySelector<HTMLElement>('.task h1'))?.focus();
     }
     wasEditingRef.current = start !== undefined;
   }, [start]);
@@ -451,13 +476,16 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
   return (
     <div className="task" onFocus={onFocus}>
       <title>{`${task.id} ${task.title} · Docket`}</title>
-      <ProjectWay project={task.project} here={task.id} />
-      {start === undefined && (
-        <TaskHead task={task} level="h1" headingRef={headingRef} state={<State task={task} />} />
-      )}
+      <ProjectWay project={task.project} here={task.id}>
+        {start === undefined && <Actions task={task} editRef={editRef} onEdit={setStart} />}
+      </ProjectWay>
+      {start === undefined && <TaskHead task={task} level="h1" headingRef={headingRef} isPage />}
       <div className="task-parts">
         {start === undefined ? (
-          <TaskText task={task} editRef={editRef} onEdit={setStart} />
+          <>
+            <TaskText task={task} />
+            <Talk task={task} />
+          </>
         ) : (
           <EditTask
             task={task}
@@ -467,10 +495,7 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
             }}
           />
         )}
-        <aside aria-label="Facts">
-          <Facts task={task} />
-          <TimeTotals task={task} />
-        </aside>
+        <Facts task={task} onEdit={start === undefined ? setStart : undefined} />
       </div>
     </div>
   );

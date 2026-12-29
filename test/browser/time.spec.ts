@@ -51,7 +51,6 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   const second = await owner.task('HARB', 'Second');
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${first}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.goto('about:blank');
@@ -62,11 +61,9 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   await expect(timer).toContainText(first);
   await expect(timer).toContainText('30 min');
   await page.goto(`${docket.origin}/tasks/${second}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${first}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
   const totals = page.getByRole('list', { name: 'Time' });
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('30 min');

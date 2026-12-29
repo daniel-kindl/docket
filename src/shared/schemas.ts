@@ -1613,6 +1613,8 @@ export interface CurrentText {
   title: string;
   description: string;
   checklist: ChecklistItem[];
+  /** Who wrote each of them last. */
+  changed_by: Record<'title' | 'description' | 'checklist', Actor>;
 }
 
 export type TaskLink = z.output<typeof link>;
@@ -1630,6 +1632,9 @@ interface IdeaContent {
 
 /** What a refused edit of an item answers. */
 export type CurrentIdea = IdeaContent & { version: number };
+
+/** What a refused edit of an item answers. */
+export type RefusedIdea = CurrentIdea & { changed_by: Actor };
 
 /** A link of an item with the title of its page, which comes from anywhere. */
 export type IdeaLink = TaskLink & { title: string | null };

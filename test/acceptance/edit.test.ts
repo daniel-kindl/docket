@@ -286,7 +286,13 @@ describe('AC-017: two edits of the same version', () => {
     });
     expect(late.data.error).toMatchObject({
       code: 'version_conflict',
-      current: { version: 2, title: 'A task', description: 'By the owner', checklist: [] },
+      current: {
+        version: 2,
+        title: 'A task',
+        description: 'By the owner',
+        checklist: [],
+        changed_by: { title: { kind: 'owner' }, description: { kind: 'owner' } },
+      },
     });
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       description: 'By the owner',
@@ -298,7 +304,14 @@ describe('AC-017: two edits of the same version', () => {
     const refused = await edit(id, { title: 'Late' }, 2);
     expect(refused.status).toBe(409);
     expect(refused.json()).toMatchObject({
-      error: { code: 'version_conflict', current: { version: 3, description: 'By the agent' } },
+      error: {
+        code: 'version_conflict',
+        current: {
+          version: 3,
+          description: 'By the agent',
+          changed_by: { title: { kind: 'owner' }, description: { kind: 'agent', name: 'Claude' } },
+        },
+      },
     });
     // A field without a version is not affected.
     expect((await edit(id, { due: '2027-02-01' })).status).toBe(200);

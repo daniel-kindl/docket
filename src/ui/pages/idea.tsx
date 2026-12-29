@@ -3,9 +3,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { Link } from 'wouter';
-import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
+import type { CurrentIdea, IdeaPage as Idea, RefusedIdea } from '../../shared/schemas.ts';
 import { ApiError, queries, send, sendFile } from '../api.ts';
 import { useGivenFiles } from '../attach.tsx';
+import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
@@ -42,13 +43,18 @@ const isSame = (one: unknown, other: unknown): boolean =>
 const linkLines = (links: CurrentIdea['links']): string =>
   links.map(({ url, label }) => (label === '' ? url : `${label}: ${url}`)).join('\n');
 
+/** Somebody else changed the item, and this is what it has now. */
+const isRefusal = (error: Error | null): error is ApiError & { current: RefusedIdea } =>
+  error instanceof ApiError && error.current !== undefined && !('title' in error.current);
+
 /** An edit sends what the owner changed. A refused one keeps it and shows what is there now. */
 function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Element {
   // The page can load the item again while the owner writes. The form stays as it is.
   const [base, setBase] = useState<CurrentIdea>(() => idea);
   const [text, setText] = useState(idea.text);
   const [links, setLinks] = useState(() => toRows(idea));
-  const [current, setCurrent] = useState<Partial<CurrentIdea>>({});
+  /** The texts that both sides changed. */
+  const [clashes, setClashes] = useState<ClashText[]>([]);
   const rowRef = useRef(0);
   const newRow = (): string => `new-${++rowRef.current}`;
 
@@ -56,11 +62,23 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
   const hasLinks = !isSame(toLinks(links), toLinks(base.links));
 
   /** Takes over what the owner did not change, and shows the rest next to it. */
-  const merge = (now: CurrentIdea): void => {
-    setCurrent({
-      ...(hasText ? { text: now.text } : {}),
-      ...(hasLinks ? { links: now.links } : {}),
-    });
+  const merge = (now: RefusedIdea): void => {
+    const both = [
+      { name: 'text', before: base.text, now: now.text, yours: text },
+      {
+        name: 'links',
+        before: linkLines(base.links),
+        now: linkLines(now.links),
+        yours: linkLines(toLinks(links)),
+      },
+    ];
+    setClashes(
+      both.flatMap(({ yours, ...one }) =>
+        [one.before, yours].includes(one.now) || yours === one.before
+          ? []
+          : [{ ...one, by: now.changed_by }],
+      ),
+    );
     setBase(now);
     if (!hasText) {
       setText(now.text);
@@ -75,25 +93,70 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
       send('PATCH', `/api/ideas/${idea.number}`, { version: base.version, ...changes }),
     onSuccess: close,
     onError: (refused) => {
-      if (
-        refused instanceof ApiError &&
-        refused.current !== undefined &&
-        !('title' in refused.current)
-      ) {
+      if (isRefusal(refused)) {
         merge(refused.current);
+      } else {
+        // The form shows what is wrong.
+        setClashes([]);
       }
     },
   });
+
+  const save = (): void => {
+    if (hasText || hasLinks) {
+      mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
+    } else {
+      close();
+    }
+  };
+
+  /** Takes the text or the links of now. What else the owner changed waits in the form. */
+  const keepNow = (name: string): void => {
+    const rest = clashes.filter((clash) => clash.name !== name);
+    if (rest.length === 0 && !(name === 'text' ? hasLinks : hasText)) {
+      close();
+      return;
+    }
+    if (name === 'text') {
+      setText(base.text);
+    } else {
+      setLinks(toRows(base));
+    }
+    setClashes(rest);
+  };
+
+  if (clashes.length > 0) {
+    return (
+      <Clash
+        key={base.version}
+        texts={clashes}
+        yours={(name) =>
+          name === 'text' ? (
+            <textarea
+              aria-label="Your text"
+              rows={8}
+              value={text}
+              onChange={({ target }) => {
+                setText(target.value);
+              }}
+            />
+          ) : (
+            <div className="now">{linkLines(toLinks(links))}</div>
+          )
+        }
+        isPending={isPending}
+        error={isRefusal(error) ? null : error}
+        onKeep={keepNow}
+        onSave={save}
+      />
+    );
+  }
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (hasText || hasLinks) {
-          mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
-        } else {
-          close();
-        }
+        save();
       }}
     >
       <Field label="Text" name="text">
@@ -107,22 +170,7 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
         />
       </Field>
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close}>
-        <dl className="values">
-          {current.text !== undefined && (
-            <>
-              <dt>Current text</dt>
-              <dd>{current.text}</dd>
-            </>
-          )}
-          {current.links !== undefined && (
-            <>
-              <dt>Current links</dt>
-              <dd>{linkLines(current.links)}</dd>
-            </>
-          )}
-        </dl>
-      </FormEnd>
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
     </form>
   );
 }

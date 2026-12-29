@@ -109,12 +109,12 @@ test('AC-017 in part: a refused edit keeps what the owner wrote and shows the cu
   await form.getByLabel('Description').fill('Mine');
   await agent.use('update_task', { task: id, version: 1, changes: { description: 'Theirs' } });
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert')).toContainText('changed');
-  await expect(form).toContainText('Theirs');
-  await expect(form.getByLabel('Description')).toHaveValue('Mine');
-  await form.getByLabel('Description').fill('Both');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form).toHaveCount(0);
+  const yours = page.getByLabel('Your description');
+  await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
+  await expect(yours).toHaveValue('Mine');
+  await yours.fill('Both');
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(yours).toHaveCount(0);
   await expect(page.getByText('Both', { exact: true }).first()).toBeVisible();
   expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('Both');
 });
@@ -159,14 +159,15 @@ test('the owner takes over the current text of a refused edit', async ({
   await form.getByLabel('Description').fill('Mine');
   await agent.use('update_task', { task: id, version: 1, changes: { description: 'Theirs' } });
   await form.getByRole('button', { name: 'Save' }).click();
-  await form.getByRole('button', { name: 'Use this' }).click();
-  await expect(form.getByLabel('Description')).toHaveValue('Theirs');
-  await expect(form.getByLabel('Description')).toBeFocused();
-  await expect(form.getByText('Current description')).toHaveCount(0);
-  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Claude changed the description' })).toBeFocused();
+  await expect(page.locator('mark')).toHaveText('Theirs');
+  await page.getByRole('button', { name: 'Keep this' }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
-  expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('Theirs');
+  expect((await agent.use('get_task', { task: id })).data.task).toMatchObject({
+    description: 'Theirs',
+    version: 2,
+  });
 });
 
 test('the current text of a refused edit stays when another field is wrong', async ({
@@ -182,18 +183,19 @@ test('the current text of a refused edit stays when another field is wrong', asy
   await form.getByLabel('Description').fill('Mine');
   await form.getByRole('button', { name: 'Add item' }).click();
   await form.getByLabel('Item 1', { exact: true }).fill('My item');
+  await form.getByLabel('Blocked by').fill('HARB-99');
   const changes = { description: 'Theirs', checklist: [{ text: 'Their item' }] };
   await agent.use('update_task', { task: id, version: 1, changes });
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert')).toContainText('changed');
-  await form.getByLabel('Blocked by').fill('HARB-99');
-  await form.getByRole('button', { name: 'Save' }).click();
+  const checklist = page.getByRole('region', { name: 'checklist' });
+  await expect(checklist).toContainText('My item');
+  await checklist.getByRole('button', { name: 'Keep this' }).click();
+  await expect(checklist).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
+  await page.getByRole('button', { name: 'Save yours' }).click();
   await expect(form.getByRole('alert').filter({ hasText: 'HARB-99' })).toBeVisible();
-  await expect(form.getByText('Theirs')).toBeVisible();
-
-  await form.locator('.conflict .line', { hasText: 'Their item' }).getByRole('button').click();
+  await expect(form.getByLabel('Description')).toHaveValue('Mine');
   await expect(form.getByLabel('Item 1', { exact: true })).toHaveValue('Their item');
-  await expect(form.getByRole('button', { name: 'Add item' })).toBeFocused();
 });
 
 test('editing keeps a comment that is not sent', async ({ page, docket, owner }) => {
@@ -221,15 +223,16 @@ test('an edit that is not saved is still there after another page', async ({
   await form.getByLabel('Description').fill('Mine');
   await agent.use('update_task', { task: id, version: 1, changes: { description: 'Theirs' } });
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert')).toContainText('changed');
+  const yours = page.getByLabel('Your description');
+  await expect(yours).toHaveValue('Mine');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
   await page.goBack();
-  await expect(form.getByLabel('Description')).toHaveValue('Mine');
+  await expect(yours).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
-  await expect(form).toContainText('Theirs');
+  await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
 
-  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Keep this' }).click();
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
@@ -237,6 +240,35 @@ test('an edit that is not saved is still there after another page', async ({
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);
+});
+
+test('AC-083: a new change during the choice shows the conflict again', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task', 'Red paint');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('form', { name: /^Edit/ }).getByLabel('Description').fill('Blue paint');
+  await agent.use('update_task', { task: id, version: 1, changes: { description: 'Red varnish' } });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('mark')).toHaveText('varnish');
+  await agent.use('update_task', { task: id, version: 2, changes: { description: 'No paint' } });
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(page.locator('mark')).toHaveText('No paint');
+  expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('No paint');
+  await page.getByLabel('Your description').fill('Blue paint, twice');
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(page.getByLabel('Your description')).toHaveCount(0);
+  expect((await agent.use('get_task', { task: id })).data.task).toMatchObject({
+    description: 'Blue paint, twice',
+    version: 4,
+  });
+  const history = page.getByRole('list', { name: 'Activity' });
+  await expect(history).toContainText('Red varnish');
+  await expect(history).toContainText('Blue paint, twice');
 });
 
 for (const [name, field] of [
@@ -267,9 +299,9 @@ test('an item that both sides rewrote is open again', async ({ page, docket, own
   const changes = { checklist: [{ id: 1, text: 'Theirs' }] };
   await agent.use('update_task', { task: id, version: 2, changes });
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert')).toContainText('changed');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(page.getByRole('region', { name: 'checklist' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
   const { data } = await agent.use('get_task', { task: id });
   expect(data.checklist).toMatchObject([{ text: 'Mine', done: false }]);
 });

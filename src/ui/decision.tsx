@@ -81,13 +81,13 @@ export function TaskHead({
   task,
   level: Heading,
   headingRef,
-  state,
+  isPage = false,
 }: {
   task: Task;
   level: 'h1' | 'h2';
   headingRef?: Ref<HTMLHeadingElement>;
-  /** Where the task is, on its own page. The Inbox shows the wait and the work in its place. */
-  state?: ReactNode;
+  /** The page of the task has the state and the work beside the text. */
+  isPage?: boolean;
 }): JSX.Element {
   const { question, handover, minutes, time, blocked, stale } = task;
   const { headline, definitions } = splitQuestion(question?.text ?? '');
@@ -102,15 +102,14 @@ export function TaskHead({
         {isAsked ? <Inline text={headline} definitions={definitions} /> : task.title}
       </Heading>
       <div className="meta">
-        {state}
         {question !== null && (
           <span>
             <ActorLabel actor={question.by} />{' '}
-            {state === undefined ? `asked ${formatMinutes(minutes)} ago` : 'asks'}
+            {isPage ? 'asks' : `asked ${formatMinutes(minutes)} ago`}
           </span>
         )}
         {isAsked && <span>{task.title}</span>}
-        {state === undefined && task.category === 'done' && handover !== null && (
+        {!isPage && task.category === 'done' && handover !== null && (
           <>
             <span>
               <ActorLabel actor={handover.by} /> finished

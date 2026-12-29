@@ -4,7 +4,7 @@ import {
   ideaFileId,
   type Actor,
   type FieldChange,
-  type CurrentIdea,
+  type RefusedIdea,
   type IdeaFile,
   type IdeaList,
   type IdeaPage,
@@ -714,10 +714,11 @@ export class Ideas {
     return this.change((at) => {
       const row = this.find(number);
       if (edit.version !== row.version) {
-        const current: CurrentIdea = {
+        const current: RefusedIdea = {
           version: row.version,
           text: row.text,
           links: readLinks(row.links),
+          changed_by: this.history(row).changed_by,
         };
         throw new Refusal(
           'version_conflict',

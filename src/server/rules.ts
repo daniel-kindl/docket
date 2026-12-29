@@ -18,6 +18,7 @@ import {
   type Category,
   type ChecklistItem,
   type Comment,
+  type CurrentText,
   type FieldChange,
   type Filter,
   type FindKind,
@@ -825,7 +826,12 @@ export class Rules {
             title: row.title,
             description: row.description,
             checklist: JSON.parse(row.checklist) as ChecklistItem[],
-          },
+            changed_by: {
+              title: this.findWriter(row, 'title'),
+              description: this.findWriter(row, 'description'),
+              checklist: this.findWriter(row, 'checklist'),
+            },
+          } satisfies CurrentText,
         );
       }
       const current = this.saveChanges(row, changes, doer, claim ?? null, at);
@@ -1298,6 +1304,18 @@ export class Rules {
       return null;
     }
     return isAfter === 1 ? 'after_handover' : 'before_handover';
+  }
+
+  /** Who changed a field last, or else who created the task. */
+  private findWriter(row: TaskColumns, field: string): Actor {
+    const last = this.db
+      .prepare<[string, string], ActorColumns>(
+        `SELECT actor, claim, name AS key_name
+         FROM changes LEFT JOIN keys ON keys.number = changes.key
+         WHERE task = ? AND field = ? ORDER BY row DESC LIMIT 1`,
+      )
+      .get(row.id, field);
+    return toActor(last ?? { ...row, claim: null });
   }
 
   private listComments(id: string): Comment[] {
