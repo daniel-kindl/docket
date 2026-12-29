@@ -27,6 +27,7 @@ import {
 } from '../parts.tsx';
 import { QuickTaskForm } from '../quick.tsx';
 import { focusInPlace } from '../place.ts';
+import { Way } from '../way.tsx';
 
 const toRows = (idea: CurrentIdea): LinkRow[] =>
   idea.links.map((link, index) => ({ ...link, row: `link-${index}` }));
@@ -538,9 +539,7 @@ export function OpenIdea({
   return (
     <div className="narrow-page idea-page" onFocus={onFocus}>
       <title>{`Idea ${number} · Docket`}</title>
-      <Link href={back} className="back">
-        Dump
-      </Link>
+      <Way steps={[{ name: 'Dump', href: back }]} here={`Idea ${number}`} />
       {/* An item that was deleted a moment ago is still in the memory of the page. */}
       {isGone ? (
         <Pending error={error} />

@@ -8,6 +8,7 @@ import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '.
 import { needsYou } from '../places.tsx';
 import '../projects.css';
 import { NewProject, WorkspaceActions } from '../structure.tsx';
+import { Way } from '../way.tsx';
 
 function ProjectRow({ project }: { project: Project }): JSX.Element {
   const { key, name, description, open_tasks, waiting, agents, next } = project;
@@ -47,6 +48,9 @@ export function ProjectsPage(): JSX.Element {
   return (
     <>
       <title>{`${only?.name ?? 'Projects'} · Docket`}</title>
+      {only !== undefined && (
+        <Way steps={[{ name: 'Projects', href: '/projects' }]} here={only.name} />
+      )}
       <header className="top narrow">
         <h1>{only?.name ?? 'Projects'}</h1>
         <span className="space" />

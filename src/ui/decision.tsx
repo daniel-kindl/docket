@@ -73,7 +73,7 @@ export function TaskHead({
   task: Task;
   level: 'h1' | 'h2';
   headingRef?: Ref<HTMLHeadingElement>;
-  /** Where the task is. The page with it has the priority and the due date as facts. */
+  /** Where the task is. The page with it has the path, and the priority and the due date as facts. */
   state?: ReactNode;
 }): JSX.Element {
   const { project, question, priority, due, blocked, stale } = task;
@@ -98,11 +98,14 @@ export function TaskHead({
         {state === undefined && question === null && priority !== 'normal' && (
           <PriorityMark priority={priority} />
         )}
-        <span>
-          {isAsked && `${task.title}, `}
-          <Link href={`/projects/${project.key}`}>{project.name}</Link>,{' '}
-          <span className="unbroken">{task.id}</span>
-        </span>
+        {state !== undefined && isAsked && <span>{task.title}</span>}
+        {state === undefined && (
+          <span>
+            {isAsked && `${task.title}, `}
+            <Link href={`/projects/${project.key}`}>{project.name}</Link>,{' '}
+            <span className="unbroken">{task.id}</span>
+          </span>
+        )}
         {state === undefined && due !== null && <span>Due {formatDay(due)}</span>}
         {blocked && <span className="strong">Blocked</span>}
         {stale && <span className="danger">Stale</span>}

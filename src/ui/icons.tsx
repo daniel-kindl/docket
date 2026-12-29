@@ -2,6 +2,7 @@
 import type { JSX } from 'react';
 
 const SHAPES = {
+  back: <path d="M12 5l-5 5 5 5" />,
   plus: <path d="M10 4v12M4 10h12" />,
   warning: <path d="M10 3.2 17.5 16h-15zM10 8.2v3.6M10 13.9v.1" />,
   link: (

@@ -12,6 +12,7 @@ import { ActorLabel, DialogButton, Markdown, OutsideLink, Pending, Time } from '
 import '../projects.css';
 import { ProjectStatuses } from '../statuses.tsx';
 import { ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
+import { ProjectWay } from '../way.tsx';
 
 function About({ project }: { project: ProjectData }): JSX.Element {
   const { key, workspace, description, repository, created_by } = project;
@@ -159,6 +160,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
   return (
     <>
       <title>{`${name} · Docket`}</title>
+      <ProjectWay project={data} here="Project" />
       <header className="top narrow">
         <h1>{name}</h1>
         {archived && <span className="muted">Archived</span>}
