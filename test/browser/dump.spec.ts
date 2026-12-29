@@ -430,6 +430,40 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ version: 3, text: 'Mine' });
 });
 
+test('a late answer to an edit keeps what the owner writes in a new one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'Base');
+  await open(page, docket, '/dump/1');
+  await choose(page, 'Edit');
+  const edit = dialogOf(page, 'Edit Idea 1');
+  await edit.getByLabel('Text').fill('First');
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas/1', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await promise;
+    }
+    await route.continue();
+  });
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeHidden();
+  await choose(page, 'Edit');
+  await edit.getByLabel('Text').fill('First and second');
+  resolve(undefined);
+  await expect(main(page).locator('h1')).toHaveText('First');
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeHidden();
+  await choose(page, 'Edit');
+  await expect(edit.getByLabel('Text')).toHaveValue('First and second');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.getByRole('button', { name: 'Save yours' }).click();
+  await expect(edit).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'First and second' });
+});
+
 test('AC-049: the owner makes a task and follows the link both ways', async ({
   page,
   docket,
