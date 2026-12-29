@@ -39,8 +39,9 @@ const job = z.object({
   to: version,
   start: z.string(),
   /** `prepare`: Docket runs. `copy`: it stands still, and its data is as it was. `try`: the new
-   * version can have changed the data. `back`: the data of before comes back. */
-  step: z.enum(['prepare', 'copy', 'try', 'back']),
+   * version can have changed the data. `back`: the data of before comes back. `restart`: it is
+   * there, and the old version can have changed it since. */
+  step: z.enum(['prepare', 'copy', 'try', 'back', 'restart']),
   reason: z.enum(FAILURES).nullable(),
 });
 type Job = z.output<typeof job>;
@@ -75,6 +76,8 @@ async function or<T>(reason: Failure, step: Promise<T>): Promise<T> {
 
 export class Helper {
   private job: Job | null = null;
+  /** The new version of this job gave its sign, so its data stays, whatever comes. */
+  private isInstalled = false;
   private setup: Setup | undefined;
   private beats: Promise<void> = Promise.resolve();
   private last: HelperStatus['update'] = null;
@@ -167,7 +170,9 @@ export class Helper {
       const reason = error instanceof UpdateError ? error.reason : 'interrupted';
       say(`${reason}: ${error instanceof Error ? error.message : String(error)}`);
       await this.takeBack(setup, reason);
+      return;
     }
+    await this.end('done', null);
   }
 
   /** Docket runs during this. */
@@ -222,7 +227,7 @@ export class Helper {
       }
       await wait(LOOK / 2);
     }
-    await this.end('done', null);
+    this.isInstalled = true;
   }
 
   private async isReady(setup: Setup, start: string): Promise<boolean> {
@@ -233,7 +238,8 @@ export class Helper {
   /** After a stop of the helper or of the server in the middle of an update. */
   private async finish(setup: Setup): Promise<void> {
     const { step, start, reason } = this.current;
-    if (step === 'try' && (await this.isReady(setup, start))) {
+    if (this.isInstalled || (step === 'try' && (await this.isReady(setup, start)))) {
+      this.isInstalled = true;
       await this.end('done', null);
       return;
     }
@@ -253,6 +259,7 @@ export class Helper {
       await this.compose.stop();
       await emptyFolder(setup.data);
       await copyFolder(this.copy, setup.data);
+      await this.step('restart', reason);
     }
     if (step !== 'prepare') {
       await this.compose.setVersion(setup, from);
@@ -274,9 +281,11 @@ export class Helper {
 
   private async end(state: 'done' | 'failed', reason: Failure | null): Promise<void> {
     const { number, to } = this.current;
+    await rm(this.reserve, { force: true });
     const last = { number, version: to, at: new Date().toISOString(), state, reason };
     await writeWhole(this.stateFile, JSON.stringify({ job: null, last }), 0o600);
     this.job = null;
+    this.isInstalled = false;
     this.last = last;
     say(`Update to ${to}: ${reason ?? state}`);
   }

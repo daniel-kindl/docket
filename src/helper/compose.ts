@@ -80,6 +80,9 @@ async function docker(args: string[], timeout: number): Promise<string> {
 const isInside = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
 
+const overlap = (one: string, other: string): boolean =>
+  isInside(one, other) || isInside(other, one);
+
 export class Compose {
   constructor(
     private readonly file: string,
@@ -127,15 +130,18 @@ export class Compose {
     const secret = await Promise.all([this.file, ...own].map(async (path) => realpath(path)));
     for (const { source, isWritable } of binds) {
       const open = [setup.status, ...secret].find(
-        (path) => source !== undefined && isWritable && isInside(path, source),
+        (path) => source !== undefined && isWritable && overlap(path, source),
       );
       if (open !== undefined) {
         throw new Error(`The container can write ${open}.`);
       }
-      const seen = secret.find((path) => source !== undefined && isInside(path, source));
+      const seen = secret.find((path) => source !== undefined && overlap(path, source));
       if (seen !== undefined) {
         throw new Error(`The container can read ${seen}.`);
       }
+    }
+    if (overlap(setup.data, setup.request)) {
+      throw new Error(`${setup.data} and ${setup.request} must be apart.`);
     }
     return setup;
   }

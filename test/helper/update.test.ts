@@ -1,6 +1,7 @@
 // The program docket-helper with real containers (SPEC.md, R-075, R-076).
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -104,6 +105,7 @@ it.concurrent.each(['ends', 'migration', 'silent', 'hostile'] as const)(
       writeFileSync(join(site.folder, 'request/ready.json'), sign);
       await site.update();
       await failed(site, 'not_started', before);
+      expect(site.isHarmed).toBe(variant === 'hostile');
       const [first = '', last = '', ...more] = readdirSync(join(site.folder, 'snapshots'))
         .toSorted()
         .map((name) => join(site.folder, 'snapshots', name));
@@ -125,13 +127,7 @@ it.concurrent('AC-076: a version that fails after its sign keeps its data', asyn
         () => '',
       ),
     ).toBe(NEW);
-    const task = { project: 'HARB', title: 'After the update', description: '' };
-    await poll(async () =>
-      site.call('POST', '/api/tasks', task).then(
-        ({ status }) => status,
-        () => 0,
-      ),
-    ).toBe(201);
+    await site.addTask('After the update');
     await wait(10_000);
     await site.killHelper();
     site.startHelper();
@@ -190,9 +186,44 @@ it.concurrent.each(
     killAt(site, when, call, 2);
     await site.update();
     await goesOn(site, before);
+    expect(site.isHarmed).toBe(true);
     expect(site.usedVersion).toBe(OLD);
   });
 });
+
+it.concurrent('AC-076: keeps what came after the old version runs again', async () => {
+  await on({ variant: 'ends' }, async (site) => {
+    killAt(site, 'after', 'up', 2);
+    await site.update();
+    await poll(() => site.hasHelper, { timeout: 100_000 }).toBe(false);
+    await site.runs(OLD);
+    await site.addTask('After the way back');
+    site.removeHook();
+    site.startHelper();
+    await poll(async () => (await site.view())?.failed?.reason, { timeout: 200_000 }).toBe(
+      'not_started',
+    );
+    expect(JSON.stringify(site.content())).toContain('After the way back');
+  });
+});
+
+it.concurrent(
+  'AC-076: a version that gave its sign stays when the state cannot be saved',
+  async () => {
+    await on({}, async (site) => {
+      site.setHook(`case "$when $* " in "after "*" up "*) chmod 500 ${site.state};; esac`);
+      await site.update();
+      await poll(() => site.log, { timeout: 100_000 }).toContain('EACCES');
+      await site.runs(NEW);
+      await site.addTask('After the sign');
+      await wait(3_000);
+      chmodSync(site.state, 0o700);
+      await poll(() => site.status.update?.state).toBe('done');
+      expect(site.usedVersion).toBe(NEW);
+      expect(JSON.stringify(site.content())).toContain('After the sign');
+    });
+  },
+);
 
 /** The helper copies this for some time. */
 function addLargeFile(site: Site): void {
@@ -344,10 +375,21 @@ it.concurrent('AC-075, AC-076: works with a full disk', async () => {
     await failed(site, 'disk_full', before);
     rmSync(filler);
   });
+  // The disk is full when the new version gives its sign.
+  await on({ state: '/small' }, async (site) => {
+    site.setHook(
+      `case "$when $* " in "after "*" up "*) cat /dev/zero > ${filler} 2>/dev/null;; esac`,
+    );
+    await site.update();
+    await poll(() => site.status.update?.state, { timeout: 100_000 }).toBe('done');
+    await site.runs(NEW);
+    rmSync(filler);
+  });
   await on({ disk: '/small', state: '/small', variant: 'fills' }, async (site) => {
     const before = site.content();
     await site.update();
     await failed(site, 'not_started', before);
+    expect(site.isHarmed).toBe(true);
   });
 });
 
@@ -361,10 +403,17 @@ it.concurrent(
       ).toThrow(/Read-only file system/);
       await site.killHelper();
       const file = join(site.folder, 'status/status.json');
+      const copy = join(site.state, 'data-before');
+      for (const folder of [copy, join(site.folder, 'status/inner'), join(site.data, 'request')]) {
+        mkdirSync(folder, { recursive: true });
+      }
       for (const [change, problem] of [
         [(text: string) => text.replace('status:ro', 'status'), 'only read'],
         [(text: string) => `${text}      - ./:/all\n`, 'can write'],
         [(text: string) => `${text}      - ./:/all:ro\n`, 'can read'],
+        [(text: string) => `${text}      - ${copy}:/copy:ro\n`, 'can read'],
+        [(text: string) => `${text}      - ./status/inner:/inner\n`, 'can write'],
+        [(text: string) => text.replace('./request:', './data/request:'), 'must be apart'],
         [(text: string) => text.replace(`:${OLD}`, ':latest'), 'image'],
         [(text: string) => text.replace(/ +DOCKET_UPDATE_DIR.*\n/, ''), 'no DOCKET_UPDATE_DIR'],
         [(text: string) => text.replaceAll('docket:\n', 'other:\n'), 'no service'],

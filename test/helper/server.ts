@@ -47,7 +47,7 @@ const HOSTILE = `
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const db = new (require('/app/node_modules/better-sqlite3'))('/data/docket.db');
-db.exec("DELETE FROM task_history; UPDATE settings SET value = 'x'; PRAGMA user_version = 9999");
+db.exec("DELETE FROM changes; UPDATE settings SET value = 'x'; PRAGMA user_version = 9999");
 db.close();
 fs.rmSync('/data/idea-files', { recursive: true, force: true });
 fs.writeFileSync('/data/extra', 'left behind');
@@ -56,8 +56,14 @@ fs.symlinkSync(process.env.OUTSIDE, '/data/folder-link');
 fs.rmSync('/data/files', { recursive: true, force: true });
 fs.symlinkSync(process.env.OUTSIDE, '/data/files');
 execFileSync('mkfifo', ['/data/pipe']);
+// Two names that are the same text when somebody reads them as UTF-8.
+for (let i = 0; i < 20; i += 1) {
+  fs.mkdirSync(Buffer.concat([Buffer.from('/data/twin' + i), Buffer.from([0xff])]));
+  fs.symlinkSync(process.env.OUTSIDE, '/data/twin' + i + '\uFFFD');
+}
 fs.mkdirSync('/data/closed/inner', { recursive: true });
 fs.chmodSync('/data/closed', 0);
+fs.writeFileSync('/update/request/finished', '');
 `;
 
 const VARIANTS = {
@@ -72,7 +78,11 @@ const VARIANTS = {
   fills: [
     script(
       `const file = require('node:fs').openSync('/data/filler', 'w');
-       for (;;) require('node:fs').writeSync(file, Buffer.alloc(1 << 16));`,
+       try {
+         for (;;) require('node:fs').writeSync(file, Buffer.alloc(1 << 16));
+       } finally {
+         require('node:fs').writeFileSync('/update/request/finished', '');
+       }`,
     ),
   ],
   /** Gives its sign, and ends 3 seconds later. */
@@ -353,6 +363,16 @@ services:
     ).toBe(version);
   }
 
+  async addTask(title: string): Promise<void> {
+    const task = { project: 'HARB', title, description: '' };
+    await poll(async () =>
+      this.call('POST', '/api/tasks', task).then(
+        ({ status }) => status,
+        () => 0,
+      ),
+    ).toBe(201);
+  }
+
   /** The owner clicks on the button. */
   async update(): Promise<void> {
     await poll(async () => (await this.home()).update.can).toBe(true);
@@ -377,6 +397,11 @@ services:
     ) as Site['status'];
   }
 
+  /** Whether the bad version came to the end of what it does. */
+  get isHarmed(): boolean {
+    return existsSync(join(this.folder, 'request/finished'));
+  }
+
   /** When the container started. An update that never began leaves it. */
   get startedAt(): string {
     const id = docker(...this.compose, 'ps', '--quiet', 'docket').trim();
@@ -388,9 +413,7 @@ services:
     const db = new Database(join(this.data, 'docket.db'), { readonly: true });
     try {
       const read = (table: string): unknown[] => db.prepare(`SELECT * FROM ${table}`).all();
-      const tables = ['projects', 'tasks', 'task_history', 'ideas', 'keys'].filter(
-        (name) => db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name) !== undefined,
-      );
+      const tables = ['projects', 'tasks', 'changes', 'ideas', 'keys'];
       const files = ['files', 'idea-files', 'large'].flatMap((name) =>
         existsSync(join(this.data, name)) ? listFolder(join(this.data, name)) : [],
       );

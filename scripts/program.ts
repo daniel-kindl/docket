@@ -1,6 +1,6 @@
 // Builds docket-helper as one program for Linux, with Node.js inside: dist/docket-helper.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -28,6 +28,7 @@ try {
       disableExperimentalSEAWarning: true,
     }),
   );
+  mkdirSync('dist', { recursive: true });
   const { status } = spawnSync(process.execPath, [`--build-sea=${config}`], { stdio: 'inherit' });
   process.exitCode = status ?? 1;
 } finally {
