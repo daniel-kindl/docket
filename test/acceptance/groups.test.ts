@@ -258,7 +258,7 @@ describe('the board by priority', () => {
     });
   });
 
-  it('has the cards as find lists them, or in the order of the sort of the view', async () => {
+  it('has the cards by due date, the finished ones last, or in the order of the sort of the view', async () => {
     const zebra = await owner.task('HARB', 'Zebra');
     docket.advance(1);
     const apple = await owner.task('HARB', 'Apple');
@@ -270,8 +270,7 @@ describe('the board by priority', () => {
     const late = await taskIn('cancelled');
     const view = await save({ group: 'priority' });
     const cards = cardIds(columnOf((await page(view)).columns, 'normal'));
-    expect(cards).toEqual([soon, zebra, apple, late, early, done]);
-    expect(cards).toEqual(await found(view));
+    expect(cards).toEqual([soon, zebra, apple, done, late, early]);
     await good(claude.use('save_view', { view, sort: { by: 'title' } }));
     const sorted = cardIds(columnOf((await page(view)).columns, 'normal'));
     expect(sorted).toEqual(await found(view));
@@ -390,7 +389,15 @@ describe('the board by label', () => {
     const empty = await page(view);
     expect(empty.by).toBe('label');
     expect(empty.columns).toEqual([
-      { column: '', name: 'No label', category: null, waits: false, total: 0, cards: [] },
+      {
+        column: '',
+        name: 'No label',
+        category: null,
+        waits: false,
+        total: 0,
+        more: false,
+        cards: [],
+      },
     ]);
     const both = await labelled('Both', ['Zulu', 'alpha']);
     const beta = await labelled('Beta one', ['Beta']);
