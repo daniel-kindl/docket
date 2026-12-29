@@ -3,10 +3,10 @@
 // disk. A copy gets its name when it is complete, and only then the older ones go.
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import { access, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
+import { access, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import Database from 'better-sqlite3';
-import type { BackupState } from '../shared/schemas.ts';
+import type { BackupProblem, BackupState, Connections } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import type { Db } from './database.ts';
@@ -34,6 +34,36 @@ function toTime(name: string): number | undefined {
     : Date.parse(`${day}T${hour ?? ''}:${minute ?? ''}:${second ?? ''}.${rest ?? ''}Z`);
 }
 
+const PROBLEMS: Record<string, BackupProblem> = {
+  ENOENT: 'no_folder',
+  ENOTDIR: 'no_folder',
+  EACCES: 'not_allowed',
+  EPERM: 'not_allowed',
+  EROFS: 'not_allowed',
+  ENOSPC: 'no_space',
+  EDQUOT: 'no_space',
+  // The code of SQLite for a disk that is full
+  SQLITE_FULL: 'no_space',
+};
+
+class Damaged extends Error {}
+
+function problemOf(error: unknown): BackupProblem {
+  const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+  return error instanceof Damaged ? 'damaged' : (PROBLEMS[code] ?? 'unknown');
+}
+
+async function sizeOf(folder: string): Promise<number> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  let size = 0;
+  for (const entry of entries) {
+    if (entry.isFile()) {
+      size += (await stat(join(entry.parentPath, entry.name))).size;
+    }
+  }
+  return size;
+}
+
 /** Waits until the disk has the file, or the names in the folder. */
 async function sync(path: string): Promise<void> {
   const file = await open(path, 'r');
@@ -49,6 +79,9 @@ export class Backup {
   private readonly stopped = new AbortController();
   private last: number | undefined;
   private failedAt: number | undefined;
+  private reason: BackupProblem | null = null;
+  /** The size of the copy of this time. */
+  private measured: { time: number; size: number } | undefined;
   private running: Promise<void> | undefined;
 
   constructor(
@@ -78,6 +111,52 @@ export class Backup {
           at: this.last === undefined ? null : new Date(this.last).toISOString(),
           failed: this.failedAt !== undefined,
         };
+  }
+
+  /** What Settings says about the copies (SPEC.md, R-082). */
+  async readFacts(): Promise<Connections['backup']> {
+    const { state } = this;
+    const { backup } = this.config;
+    return state === null || backup === undefined
+      ? null
+      : {
+          ...state,
+          folder: backup.folder,
+          size: await this.readSize(backup.folder),
+          reason: this.reason,
+          next: new Date(this.nextAfter(this.now().getTime(), backup.time)).toISOString(),
+        };
+  }
+
+  private async readSize(folder: string): Promise<number | null> {
+    const time = this.last;
+    if (time !== undefined && this.measured?.time !== time) {
+      try {
+        this.measured = { time, size: await sizeOf(join(folder, toName(time))) };
+      } catch {
+        // The disk of the copies can be away.
+        return null;
+      }
+    }
+    return time === undefined ? null : (this.measured?.size ?? null);
+  }
+
+  private nextAfter(now: number, time: string): number {
+    if (this.failedAt !== undefined) {
+      return this.failedAt + TRY_AGAIN;
+    }
+    const planned = this.plannedBefore(now, time);
+    const { days } = this.config;
+    const day = days.toLocal(new Date(planned).toISOString()).slice(0, 10);
+    return days.fromLocal(`${days.add(day, 1)}T${time}`);
+  }
+
+  /** The last time that a copy was due. */
+  private plannedBefore(now: number, time: string): number {
+    const { days } = this.config;
+    const today = days.toLocal(new Date(now).toISOString()).slice(0, 10);
+    const atToday = days.fromLocal(`${today}T${time}`);
+    return atToday <= now ? atToday : days.fromLocal(`${days.add(today, -1)}T${time}`);
   }
 
   /** Ends a copy that is not complete. The database can close after this. */
@@ -111,10 +190,7 @@ export class Backup {
     if (this.failedAt !== undefined && Math.abs(now - this.failedAt) < TRY_AGAIN) {
       return false;
     }
-    const { days } = this.config;
-    const today = days.toLocal(new Date(now).toISOString()).slice(0, 10);
-    const atToday = days.fromLocal(`${today}T${time}`);
-    const planned = atToday <= now ? atToday : days.fromLocal(`${days.add(today, -1)}T${time}`);
+    const planned = this.plannedBefore(now, time);
     // A clock that was set back must not stop the copies.
     return this.last === undefined || this.last < planned || this.last > now;
   }
@@ -124,11 +200,13 @@ export class Backup {
     try {
       await this.copy(folder, now);
       this.failedAt = undefined;
+      this.reason = null;
     } catch (error) {
       if (this.stopped.signal.aborted) {
         return;
       }
       this.failedAt = now;
+      this.reason = problemOf(error);
       // The text of an error can contain a path. Its code, such as ENOSPC, says enough.
       result =
         error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -212,7 +290,7 @@ export class Backup {
       // One file is easier to handle than one with a log beside it.
       copy.pragma('journal_mode = DELETE');
       if (copy.pragma('integrity_check', { simple: true }) !== 'ok') {
-        throw new Error('The copy of the database is damaged.');
+        throw new Damaged('The copy of the database is damaged.');
       }
       return new Map(
         Object.keys(this.stores).map((table) => [

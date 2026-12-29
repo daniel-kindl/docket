@@ -11,7 +11,7 @@ const LOOK = 1_000;
 export class Watcher {
   private readonly timer: NodeJS.Timeout;
   private last = -Infinity;
-  private isRunning = false;
+  private running: Promise<void> | undefined;
   private isStopped = false;
 
   constructor(
@@ -31,14 +31,27 @@ export class Watcher {
     clearInterval(this.timer);
   }
 
+  /** Reads now, for the owner who does not want to wait. */
+  async check(): Promise<void> {
+    await this.running;
+    this.github.endPause();
+    await this.start();
+  }
+
   private look(): void {
     const time = this.now().getTime();
     // A clock that was set back must not stop the reads.
-    if (!this.isRunning && Math.abs(time - this.last) >= EACH) {
-      this.last = time;
-      this.isRunning = true;
-      void this.run();
+    if (this.running === undefined && Math.abs(time - this.last) >= EACH) {
+      void this.start();
     }
+  }
+
+  private async start(): Promise<void> {
+    this.last = this.now().getTime();
+    this.running ??= this.run().finally(() => {
+      this.running = undefined;
+    });
+    await this.running;
   }
 
   private async run(): Promise<void> {
@@ -53,8 +66,6 @@ export class Watcher {
       }
     } catch {
       this.log({ actor: 'system', action: 'read_github', result: 'failed' });
-    } finally {
-      this.isRunning = false;
     }
   }
 }

@@ -6,6 +6,7 @@ import type {
   Startable,
   Board,
   Calendar,
+  Connections,
   RefusedIdea,
   CurrentText,
   FindPage,
@@ -493,6 +494,11 @@ export const queries = {
       // The next dialog asks again.
       gcTime: 0,
     }),
+  connections: queryOptions({
+    queryKey: ['connections'],
+    queryFn: async () => (await send('GET', '/api/connections')) as Connections,
+    refetchInterval: 60_000,
+  }),
   keys: queryOptions({
     queryKey: ['keys'],
     queryFn: async () => (await send('GET', '/api/keys')) as KeyList,

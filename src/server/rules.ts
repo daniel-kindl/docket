@@ -1363,7 +1363,7 @@ export class Rules {
 
   getHome(): Omit<
     Home,
-    'login' | 'github' | 'backup' | 'notifications' | 'has_problem' | 'version' | 'update'
+    'login' | 'github' | 'backup' | 'notifications' | 'problems' | 'version' | 'update'
   > {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();
@@ -3128,6 +3128,21 @@ export class Rules {
   }
 
   /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
+  /** How many pull requests are open, of the tasks that Docket still reads them for. */
+  countOpenPulls(): number {
+    return (
+      this.db
+        .prepare<[], number>(
+          `SELECT count(*) FROM pulls WHERE state IN ('open', 'draft')
+             AND number IN (
+               SELECT pull FROM task_pulls JOIN tasks ON id = task
+               WHERE category NOT IN ('completed', 'cancelled'))`,
+        )
+        .pluck()
+        .get() ?? 0
+    );
+  }
+
   listWatched(): { addresses: string[]; handovers: WatchedHandover[] } {
     const handovers = this.db
       .prepare<[], WatchedHandover>(

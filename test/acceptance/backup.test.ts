@@ -43,7 +43,7 @@ async function status(owner: Owner): Promise<Backup | null> {
 }
 
 async function hasProblem(owner: Owner): Promise<unknown> {
-  return ((await owner.get('/api/home')).json() as { has_problem: unknown }).has_problem;
+  return ((await owner.get('/api/home')).json() as { problems: unknown }).problems === 1;
 }
 
 async function copyAt(owner: Owner, at: string, timeout = 10_000): Promise<void> {

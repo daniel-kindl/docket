@@ -145,6 +145,7 @@ function startServer(): void {
     files,
     ideaFiles,
     github,
+    watcher,
     backup,
     notifier,
     live,

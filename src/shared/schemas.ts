@@ -1816,6 +1816,9 @@ export interface BackupState {
   failed: boolean;
 }
 
+/** Why the last try did not make a copy. The text of an error can have a path, so it is a word. */
+export type BackupProblem = 'no_folder' | 'not_allowed' | 'no_space' | 'damaged' | 'unknown';
+
 /** Whether ntfy is set, and whether it took the last message. */
 export type NotificationState = 'off' | 'on' | 'failed';
 
@@ -1890,8 +1893,8 @@ export interface Home {
   /** Without a folder for the daily copies, there is no state. */
   backup: BackupState | null;
   notifications: NotificationState;
-  /** Whether one of these three needs the owner. */
-  has_problem: boolean;
+  /** How many of these three need the owner. */
+  problems: number;
   version: VersionState;
   update: UpdateView;
   timer: TimerState | null;
@@ -1900,6 +1903,32 @@ export interface Home {
   has_keys: boolean;
   /** Whether a single letter does something on the pages (SPEC.md, R-080). */
   single_keys: boolean;
+}
+
+/** What Settings says about each connection and about the access (SPEC.md, R-082). */
+export interface Connections {
+  github: {
+    problem: GitHubProblem | null;
+    /** The last time that GitHub answered, since the start of Docket. */
+    read_at: string | null;
+    /** The open pull requests of the tasks. */
+    open: number;
+  };
+  /** Without a folder for the daily copies, there is no state. */
+  backup:
+    | (BackupState & {
+        folder: string;
+        /** The size of the last copy. */
+        size: number | null;
+        reason: BackupProblem | null;
+        /** The next copy, or after a failure the next try. */
+        next: string;
+      })
+    | null;
+  notifications: NotificationState;
+  login: boolean;
+  /** The addresses under which Docket answers. */
+  addresses: string[];
 }
 
 /** What the owner can do with a project or a workspace now. */

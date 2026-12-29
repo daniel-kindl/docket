@@ -18,33 +18,117 @@
   color: var(--on-waiting);
 }
 
-.connections > li {
-  justify-content: start;
+/* On a wide page, the second column has more of the same subject. */
+@media (min-width: 1412px) {
+  .halves {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 64px;
+    align-items: start;
+  }
+
+  .halves > div > .part {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .halves > div + div > .part:first-child {
+    border-top: 0;
+  }
 }
 
-.connections > li > h3 {
-  flex: 1;
+.halves > div:first-child > .part:first-child {
+  border-top: 0;
 }
 
-.connections > li > [role='status'] {
-  max-width: none;
+.part > .connections > li {
+  display: block;
+  border-top: 1px solid var(--line);
 }
 
-.connections > li > .danger {
-  color: var(--alarm);
+.part > .connections > li:first-child {
+  border-top: 0;
+}
+
+.connections summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  list-style: none;
+}
+
+.connections summary::-webkit-details-marker {
+  display: none;
+}
+
+.connections summary > h3 {
+  margin-right: auto;
+}
+
+.connections summary::after {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border: solid var(--mid);
+  border-width: 0 1.5px 1.5px 0;
+  content: '';
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+
+.connections [open] > summary::after {
+  rotate: 225deg;
+  translate: 0 2px;
+}
+
+.connections .more {
+  display: grid;
+  gap: 14px;
+  padding: 2px 0 16px;
+}
+
+.connections .more a {
+  color: var(--mid);
+  font-weight: var(--medium);
+  text-decoration: underline;
+}
+
+.connection-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--small);
+}
+
+.connection-facts > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.connection-facts dt {
+  color: var(--mid);
+}
+
+.connection-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .connections .test {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: end;
-  gap: 8px;
+  gap: 8px 16px;
 }
 
-/* The answer comes before the button, so that the button stays on the edge. */
-.test > .button {
-  order: 1;
+.access .copy {
+  flex: 1;
+}
+
+.access > li > h3 {
+  margin-right: auto;
 }
 
 .versions > li {
@@ -76,18 +160,4 @@
   color: var(--mid);
   font-weight: var(--medium);
   text-decoration: underline;
-}
-
-@media (max-width: 800px) {
-  .connections > li:has(.test) {
-    flex-wrap: wrap;
-  }
-
-  .connections > li:has(.test) > h3 {
-    flex-basis: 100%;
-  }
-
-  .connections .test {
-    margin-left: auto;
-  }
 }

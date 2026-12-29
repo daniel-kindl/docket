@@ -131,11 +131,11 @@ test('AC-030: the page names each problem of the token', async ({ page, github, 
   await login(page, docket);
   await page.goto(`${docket.origin}/settings`);
   const problem = page.getByRole('status', { name: 'GitHub' });
-  await expect(problem).toHaveText('No problem');
+  await expect(problem).toHaveText('Connected');
   github.writeToken();
   docket.advance(1);
   await expect(problem).toHaveText('No GitHub token');
-  const warning = page.getByRole('navigation').getByText('A connection has a problem');
+  const warning = page.getByRole('navigation').getByText('1 problem');
   await expect(warning).toHaveCount(0);
   github.writeToken('wrong');
   docket.advance(1);
@@ -152,8 +152,11 @@ test('AC-030: the page names each problem of the token', async ({ page, github, 
   docket.advance(10);
   await expect(problem).toHaveText('GitHub does not answer');
   github.failure = undefined;
-  docket.advance(1);
-  await expect(problem).toHaveText('No problem');
+  // The owner does not have to wait.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('GitHub needs you');
+  await page.getByRole('button', { name: 'Check now' }).click();
+  await expect(problem).toHaveText('Connected');
+  await expect(warning).toHaveCount(0);
 });
 
 test('AC-002 in part: the owner links pull requests in the form', async ({

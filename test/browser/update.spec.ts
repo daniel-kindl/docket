@@ -109,6 +109,8 @@ test('AC-077: the open page comes back with the reason of a failure', async ({ p
   await expect(version.getByRole('heading', { name: OLD })).toBeVisible();
   await page.reload();
   await expect(entry).toContainText('The new version did not start');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${NEW} was not installed`);
+  await expect(page.getByRole('link', { name: 'Settings Update failed' })).toBeVisible();
 
   await update(page, version, 'Try again');
   helper.report(docket);

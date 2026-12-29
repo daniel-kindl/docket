@@ -1,6 +1,7 @@
 import type {
   Actor,
   Category,
+  BackupProblem,
   GitHubProblem,
   Horizon,
   IdeaState,
@@ -159,6 +160,14 @@ export const GITHUB_PROBLEMS: Record<GitHubProblem, string> = {
   invalid: 'The GitHub token is not valid',
   quota: 'The GitHub quota is used up',
   unreachable: 'GitHub does not answer',
+};
+
+export const BACKUP_PROBLEMS: Record<BackupProblem, string> = {
+  no_folder: 'The folder is not there',
+  not_allowed: 'Docket cannot write to the folder',
+  no_space: 'No space left on the disk',
+  damaged: 'The copy is damaged',
+  unknown: 'The copy did not work',
 };
 
 /** SPEC.md, Table 5. */

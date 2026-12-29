@@ -1,4 +1,5 @@
 // Slice 25: the settings of Docket, the login, and the pages without data or without an answer.
+import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
@@ -125,6 +126,8 @@ test('the connections show their state, and a test message goes to ntfy', async 
   const state = page.getByRole('status', { name: 'Notifications' });
   await expect(state).toHaveText('On');
   const button = page.getByRole('button', { name: 'Send a test' });
+  await expect(button).toBeHidden();
+  await page.getByRole('heading', { name: 'Notifications' }).click();
   await button.click();
   await expect(page.getByText('Sent', { exact: true })).toBeVisible();
   expect(ntfy.messages).toHaveLength(1);
@@ -133,21 +136,58 @@ test('the connections show their state, and a test message goes to ntfy', async 
   await button.click();
   await expect(page.getByRole('alert')).toHaveText('ntfy did not take the message.');
   await expect(state).toHaveText('ntfy did not take the last message');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notifications need you');
   // The sidebar says it on each page, and leads there.
   await page.goto(docket.origin);
-  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'Settings 1 problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(page.getByRole('region', { name: 'Connections' })).toBeFocused();
   const desk = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.getByRole('link', { name: 'More A connection has a problem' }).click();
-  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'More 1 problem' }).click();
+  await page.getByRole('link', { name: 'Settings 1 problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(state).toBeInViewport();
   await page.setViewportSize(desk ?? { width: 1280, height: 800 });
   await button.click();
   await expect(state).toHaveText('On');
-  await expect(page.getByText('A connection has a problem')).toHaveCount(0);
+  await expect(page.getByText('1 problem')).toHaveCount(0);
+});
+
+test('AC-082, AC-084: two problems come first, and count in the menu', async ({ page }) => {
+  await owner.key('Claude');
+  await owner.key('Codex');
+  await owner.key('Old laptop');
+  await owner.post('/api/keys/3/revoke');
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  const headline = page.getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('2 agents connected');
+  const sections = page.locator('.sections .part > h2');
+  await expect(sections).toHaveText(['Agents', 'Connections', 'Version', 'Access', 'Keyboard']);
+  const access = page.getByRole('list', { name: 'Access' });
+  await expect(access.getByRole('listitem').first()).toContainText('LoginOn');
+  await expect(access.getByRole('textbox', { name: `Address ${docket.origin}` })).toHaveValue(
+    docket.origin,
+  );
+
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  renameSync(docket.backup, `${docket.backup}-away`);
+  docket.advance(24 * 60);
+  await expect(headline).toHaveText('Notifications and Backup need you', { timeout: 10_000 });
+  await expect(page.getByRole('link', { name: 'Settings 2 problems' })).toBeVisible();
+  await expect(sections.first()).toHaveText('Connections');
+  const rows = page.getByRole('list', { name: 'Connections' }).getByRole('listitem');
+  await expect(rows.locator('h3')).toHaveText(['Notifications', 'Backup', 'GitHub']);
+  await expect(rows.locator('details[open]')).toHaveCount(2);
+  // Without a token, the page says how to set it.
+  await rows.last().getByRole('heading').click();
+  await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
+  await checkPage(page, 'two problems');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.getByRole('link', { name: 'More 2 problems' })).toBeVisible();
+  await checkPage(page, 'two problems on the phone');
 });
 
 test('the owner logs out', async ({ page }) => {
@@ -415,7 +455,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       if (width === 360) {
         for (const control of await page
           .getByRole('main')
-          .locator('a, button, input')
+          .locator('a, button, input, summary')
           .filter({ visible: true })
           .all()) {
           expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);

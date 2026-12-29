@@ -43,6 +43,7 @@ test('a new version appears in the menu and in the settings', async ({ page }) =
   await expect(page).toHaveURL(`${docket.origin}/settings#version`);
   const version = page.getByRole('region', { name: 'Version' });
   await expect(version).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('99.1.0 is ready');
   await expect(version.getByRole('listitem')).toHaveCount(2);
   await expect(version.getByRole('listitem').first()).toContainText('Running since');
   await expect(version.getByRole('heading', { name: '99.1.0' })).toBeVisible();
@@ -53,7 +54,7 @@ test('a new version appears in the menu and in the settings', async ({ page }) =
   await expect(version.getByRole('button')).toHaveCount(0);
 
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.getByRole('link', { name: 'More A new version is there' }).click();
+  await page.getByRole('link', { name: 'More Update' }).click();
   await checkPage(page, 'more');
   await page.getByRole('link', { name: 'Settings Update' }).click();
   await expect(version).toBeInViewport();
@@ -68,25 +69,23 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height: 800 });
       await page.goto(`${docket.origin}/settings#version`);
-      await expect(page.getByRole('heading', { name: '99.1.0' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: '99.1.0', exact: true })).toBeVisible();
       await checkPage(page, 'settings');
     });
   }
 }
 
-test('a problem of a connection does not hide the new version', async ({ page }) => {
+test('a problem of a connection comes before the new version', async ({ page }) => {
   github.latest = releaseOf('99.1.0');
   github.writeToken('wrong');
   docket.advance(24 * 60);
   await login(page);
-  await page.getByRole('link', { name: 'Settings Update A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'Settings 1 problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await page.setViewportSize({ width: 360, height: 800 });
-  const more = 'More A new version is there A connection has a problem';
+  const more = 'More 1 problem';
   await page.getByRole('link', { name: more }).click();
-  await expect(
-    page.getByRole('link', { name: 'Settings Update A connection has a problem' }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Settings 1 problem' })).toBeVisible();
   await checkPage(page, 'both');
 });
 
