@@ -267,6 +267,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         files: 0,
         tasks: [],
         more_tasks: 0,
+        projects: [],
       },
       {
         number: 3,
@@ -281,6 +282,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         files: 0,
         tasks: [],
         more_tasks: 0,
+        projects: [],
       },
     ]);
     for (const query of ['?state=open', '?limit=0', '?other=1']) {
