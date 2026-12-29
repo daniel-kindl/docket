@@ -359,6 +359,54 @@ function Archive({ archived }: Pick<ProjectList, 'archived'>): JSX.Element {
   );
 }
 
+const KEYS = [
+  ['Search or go to', 'Ctrl K'],
+  ['New task', 'Alt N'],
+  ['New idea', 'Alt I'],
+] as const;
+
+const SINGLE_KEYS = [['Search', '/']] as const;
+
+function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => send('PATCH', '/api/settings', { single_keys: !isOn }),
+  });
+  return (
+    <Section title="Keyboard" id="keyboard">
+      <div>
+        <button
+          type="button"
+          className="switch"
+          role="switch"
+          aria-checked={isOn}
+          onClick={() => {
+            if (!isPending) {
+              mutate();
+            }
+          }}
+        >
+          Single-key shortcuts
+        </button>
+        {error !== null && (
+          <span className="danger" role="alert">
+            {error.message}
+          </span>
+        )}
+        <dl className="keys">
+          {[...KEYS, ...(isOn ? SINGLE_KEYS : [])].map(([name, key]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                <kbd>{key}</kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </Section>
+  );
+}
+
 export function SettingsPage(): JSX.Element {
   const home = useQuery(queries.home);
   const projects = useQuery(queries.projects);
@@ -383,6 +431,7 @@ export function SettingsPage(): JSX.Element {
             <Versions home={home.data} />
           </Section>
         )}
+        {home.data !== undefined && <Keyboard isOn={home.data.single_keys} />}
         {projects.data === undefined && projects.error !== null && (
           <Pending error={projects.error} />
         )}

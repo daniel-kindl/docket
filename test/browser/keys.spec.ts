@@ -1,0 +1,186 @@
+// Slice 36: the palette, and the switch of the single keys (SPEC.md, R-080).
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { Agent, Docket, Owner } from '../support/docket.ts';
+
+const test = base.extend<{ docket: Docket; owner: Owner }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
+  docket: async ({}, use) => {
+    const docket = await Docket.start({ password: false, env: { DOCKET_LOGIN: 'off' } });
+    await use(docket);
+    await docket.stop();
+  },
+  owner: async ({ docket }, use) => {
+    const owner = new Owner(docket, docket.origin);
+    await owner.project('Harbor', 'HARB');
+    await use(owner);
+  },
+});
+
+const menu = (page: Page): Locator => page.getByRole('navigation', { name: 'Main' });
+const field = (page: Page): Locator => page.getByRole('combobox', { name: 'Search or go to' });
+const option = (page: Page, name: string): Locator =>
+  page.getByRole('option', { name, exact: true });
+const marked = (page: Page): Locator => page.getByRole('option', { selected: true });
+
+test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  const id = await owner.task('HARB', 'Paint the pier');
+  await owner.task('HARB', `Move the sign of ${id}`);
+  await page.goto(`${docket.origin}/dump`);
+  await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeVisible();
+  for (const [text, name, path] of [
+    ['calen', 'Calendar Page', '/plan/calendar'],
+    ['anch', 'Anchor Project', '/projects/ANCH/board'],
+    ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],
+  ] as const) {
+    await page.keyboard.press('Control+k');
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type(text);
+    await expect(marked(page)).toHaveAccessibleName(name);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(docket.origin + path);
+    await expect(field(page)).toHaveCount(0);
+  }
+  // An ID opens its task, also before the list has it.
+  await page.goto(`${docket.origin}/board`);
+  await page.keyboard.press('Control+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(id.toLowerCase());
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
+});
+
+test('AC-080: the palette selects with the arrows and leads to the whole search', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/board`);
+  await menu(page).getByRole('button', { name: 'Search' }).click();
+  await field(page).fill('pier');
+  await expect(marked(page)).toHaveAccessibleName('Paint the pier Harbor');
+  await page.keyboard.press('ArrowUp');
+  await expect(marked(page)).toHaveAccessibleName('Search all text for “pier”');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/search?q=pier`);
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
+  // Escape leaves the page as it is, also from a text field.
+  await page.keyboard.press('Control+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field(page)).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
+});
+
+test('AC-080: the palette creates a task, and shows what waits', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const [first, second] = [await owner.task('HARB', 'Paint'), await owner.task('HARB', 'Sail')];
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  for (const task of [first, second]) {
+    const { claim_id: claim } = (await agent.use('start_task', { task })).data;
+    await agent.use('ask_owner', { claim_id: claim, question: 'Which one?' });
+  }
+  await agent.close();
+  await page.goto(docket.origin);
+  await expect(menu(page).getByText('2', { exact: true }).first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  // The entry on the page can open, and the other one is a place to go to.
+  await expect(page.getByRole('group', { name: first })).toBeVisible();
+  await expect(marked(page)).toHaveAccessibleName('Open task');
+  await expect(option(page, 'Paint Harbor')).toHaveCount(0);
+  await option(page, 'Sail Harbor').click();
+  await expect(page).toHaveURL(`${docket.origin}/waiting/${second}`);
+
+  await page.keyboard.press('Control+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('new');
+  await expect(option(page, 'New task Alt N')).toBeVisible();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(dialog.getByLabel('Title')).toBeFocused();
+  // Another dialog keeps its place.
+  await page.keyboard.press('Control+k');
+  await expect(field(page)).toHaveCount(0);
+  await page.keyboard.type('Row');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Row');
+});
+
+test('AC-080: the switch turns the single keys off, also in another browser', async ({
+  page,
+  docket,
+  owner,
+  browser,
+}) => {
+  await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/settings`);
+  const single = page.getByRole('switch', { name: 'Single-key shortcuts' });
+  await expect(single).toBeChecked();
+  await single.press('Space');
+  await expect(single).not.toBeChecked();
+  await expect(single).toBeFocused();
+  await page.reload();
+  await expect(single).not.toBeChecked();
+  const other = await (await browser.newContext()).newPage();
+  for (const one of [page, other]) {
+    await one.goto(`${docket.origin}/board`);
+    await expect(one.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
+    await one.keyboard.press('/');
+    // The next key still works, and nothing came before it.
+    await one.keyboard.press('Control+k');
+    await expect(field(one)).toBeFocused();
+    await expect(one).toHaveURL(`${docket.origin}/board`);
+    await one.keyboard.press('Escape');
+    await one.keyboard.press('Alt+n');
+    await expect(one.getByRole('dialog', { name: 'New task' })).toBeVisible();
+    await one.keyboard.press('Escape');
+  }
+  await page.goto(`${docket.origin}/settings`);
+  await single.click();
+  await expect(single).toBeChecked();
+  // The other browser follows without a reload.
+  await expect(async () => {
+    await other.keyboard.press('/');
+    await expect(other).toHaveURL(`${docket.origin}/search`, { timeout: 200 });
+  }).toPass();
+  await other.context().close();
+});
+
+for (const [width, colorScheme] of [
+  [1280, 'light'],
+  [360, 'dark'],
+] as const) {
+  test(`AC-044 in part: the palette and the switch are accessible at ${width} px in ${colorScheme}`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    await owner.task('HARB', `Paint ${'the long pier '.repeat(10)}`);
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`${docket.origin}/settings`);
+    const single = page.getByRole('switch', { name: 'Single-key shortcuts' });
+    await expect(single).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press('Control+k');
+    await field(page).fill('pa');
+    const results = page.getByRole('option');
+    await expect(results).toHaveCount(2);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const least = width === 360 ? 44 : 24;
+    for (const control of [single, ...(await results.all())]) {
+      const box = await control.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(least);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+  });
+}

@@ -49,6 +49,7 @@
   --small-shadow: 0 1px 2px light-dark(rgb(20 22 26 / 12%), rgb(0 0 0 / 40%));
   --big-shadow: 0 16px 40px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --control-height: 32px;
+  --key: 11px;
   --small: 13px;
   --body: 15px;
   --heading: 30px;
@@ -368,9 +369,23 @@ nav > .brand {
   text-decoration: none;
 }
 
-.find[aria-current] {
-  color: var(--ink);
-  font-weight: var(--medium);
+.find > kbd {
+  margin-left: auto;
+}
+
+/* The cap of a key */
+kbd {
+  display: inline-block;
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: inherit;
+  font:
+    var(--medium) var(--key) / 18px 'Mona Sans',
+    sans-serif;
+  text-align: center;
 }
 
 nav h2 {
@@ -822,6 +837,136 @@ dialog h2 {
 dialog > .segments {
   width: fit-content;
   margin-bottom: 16px;
+}
+
+/* The field that finds a page, a project or a task. It stays at its place while its list changes. */
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(436px, calc(100dvh - 32px));
+  margin-top: min(14vh, 124px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.palette > input {
+  flex: none;
+  padding: 16px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  outline: none;
+}
+
+.palette > .pending {
+  padding: 16px 18px;
+}
+
+.palette [role='listbox'] {
+  overflow: auto;
+  padding: 6px;
+}
+
+.group-name {
+  padding: 8px 12px 2px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+.palette [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.palette [role='option'] > :last-child:not(:first-child) {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+}
+
+.palette [role='option'] > .muted {
+  overflow: hidden;
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .palette [role='option']:hover {
+    background: var(--hover);
+  }
+}
+
+.palette [aria-selected='true'] {
+  background: var(--selected);
+  color: var(--on-selected);
+}
+
+.palette [aria-selected='true'] > .muted {
+  color: inherit;
+}
+
+.palette [aria-selected='true'] > kbd {
+  background: color-mix(in srgb, currentcolor 20%, transparent);
+}
+
+/* On or off */
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.switch::after {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 8px, var(--page) 7.5px, transparent 8px) no-repeat,
+    var(--field);
+  content: '';
+}
+
+.switch[aria-checked='true']::after {
+  background:
+    radial-gradient(circle at 22px, var(--page) 7.5px, transparent 8px) no-repeat,
+    var(--ink);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 40px;
+  margin: 6px 0 0;
+  font-size: var(--small);
+}
+
+.keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+}
+
+.keys dd {
+  margin: 0;
 }
 
 .choices {
@@ -2284,6 +2429,14 @@ th {
   }
 
   /* From below, where the thumb is. */
+  .switch {
+    min-height: 44px;
+  }
+
+  .palette [role='option'] {
+    min-height: 44px;
+  }
+
   dialog {
     width: 100vw;
     max-width: none;

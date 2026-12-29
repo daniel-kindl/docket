@@ -1371,10 +1371,27 @@ export class Rules {
       timer: this.time.runningTimer(now.toISOString()),
       has_tasks: this.has('tasks'),
       has_keys: this.has('keys WHERE revoked_at IS NULL'),
+      single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
     };
   }
 
-  private has(what: 'tasks' | 'keys WHERE revoked_at IS NULL'): boolean {
+  setSingleKeys(isOn: boolean): void {
+    this.change(() =>
+      this.db
+        .prepare(
+          `INSERT INTO settings (name, value) VALUES ('single_keys', ?)
+           ON CONFLICT (name) DO UPDATE SET value = excluded.value`,
+        )
+        .run(isOn ? 'on' : 'off'),
+    );
+  }
+
+  private has(
+    what:
+      | 'tasks'
+      | 'keys WHERE revoked_at IS NULL'
+      | `settings WHERE name = 'single_keys' AND value = 'off'`,
+  ): boolean {
     return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 
