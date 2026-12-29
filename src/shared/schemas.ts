@@ -1073,6 +1073,8 @@ const browserRequest = z.uuid().optional();
 
 export const webInputs = {
   update: z.strictObject({ version: z.string().max(40) }),
+  /** The word that the answer to a change gave. */
+  undo: z.strictObject({ undo: z.string().max(40) }),
   idea: z.strictObject({
     content: z
       .string()
@@ -1534,6 +1536,13 @@ export interface TimePage extends TimeReport {
   /** What each bar is, so that a long period has only some. One of more than 31 years has bars of some years. */
   bar: 'day' | 'week' | 'month' | 'year';
   bars: TimeBar[];
+}
+
+/** What takes the last change of the owner back (SPEC.md, R-078). */
+export interface Undo {
+  word: string;
+  /** The change that it takes back. */
+  text: string;
 }
 
 export interface Step {

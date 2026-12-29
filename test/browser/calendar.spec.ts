@@ -939,3 +939,23 @@ test('today stands out also at the end of the month before', async ({ page, dock
   await expect(number('2027-03-30')).toHaveCSS('font-weight', '750');
   await expect(number('2027-03-31')).toHaveCSS('font-weight', '450');
 });
+
+test('AC-078: a drag of a due date and of a target has Undo', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await due(owner, 'Open', '2027-01-06');
+  await target(agent, 'Pier', '2027-01-07');
+  await open(page, docket);
+  await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
+  await expect(day(page, '14 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await drag(page, 'Pier', day(page, '22 Jan 2027'));
+  await expect(day(page, '22 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(day(page, '7 Jan 2027').getByRole('listitem')).toContainText(['Pier']);
+});

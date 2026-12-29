@@ -2253,3 +2253,51 @@ th {
     max-width: none;
   }
 }
+
+/* The offer to take a change back. Its place has no row in the frame. */
+.undo-place {
+  position: fixed;
+  inset: auto 16px 24px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.undo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--on-selected);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.undo button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--on-selected) 16%, transparent);
+  color: inherit;
+  font: inherit;
+}
+
+.undo button:focus-visible {
+  outline-color: var(--on-selected);
+}
+
+@media (max-width: 800px) {
+  .undo-place {
+    bottom: 88px;
+  }
+
+  .undo button {
+    min-height: 44px;
+  }
+}

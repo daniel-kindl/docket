@@ -31,6 +31,8 @@ export interface Move {
   note: string;
   /** For a move to Review, the submission itself. Otherwise the one whose review caused the move. */
   submission: number | null;
+  /** 1 when the owner took it back, 2 when it is the Undo itself (SPEC.md, R-078). */
+  undone: 0 | 1 | 2;
 }
 
 /** A question with its end. Without an answer, a move by the owner closed it. */
@@ -57,7 +59,7 @@ export interface StoredNote extends Note {
 }
 
 export interface History {
-  /** A takeover is a move to the same category. */
+  /** A takeover is a move to the same category. The ones that the owner took back are not here. */
   moves: Move[];
   notes: StoredNote[];
   submissions: Submission[];
@@ -212,6 +214,9 @@ function moveText(move: Move, previous: Move | undefined): string {
   if (previous === undefined) {
     return `Created in ${categoryName(move.to)}`;
   }
+  if (move.undone === 2) {
+    return 'Took the change back';
+  }
   if (previous.to === move.to) {
     return 'Took the task over';
   }
@@ -283,12 +288,13 @@ function reviewEntries(review: Review, moves: Move[]): Entry[] {
 }
 
 /** Another entry stands for this move: a submission, a review, a release, a question or a hand-over. */
-function hasOwnEntry({ to, by }: Move): boolean {
+function hasOwnEntry({ to, by, undone }: Move): boolean {
   return (
-    (by.kind === 'system' && to !== 'completed') ||
-    (to === 'review' && by.kind === 'agent') ||
-    to === 'done' ||
-    (to === 'ready' && by.claim !== undefined)
+    undone === 0 &&
+    ((by.kind === 'system' && to !== 'completed') ||
+      (to === 'review' && by.kind === 'agent') ||
+      to === 'done' ||
+      (to === 'ready' && by.claim !== undefined))
   );
 }
 
@@ -346,9 +352,9 @@ function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
       ];
 }
 
-/** The newest entry first. */
-export function toActivity(history: History): Activity[] {
-  const { moves, notes, submissions, reviews, handovers, questions, changes } = history;
+/** The newest entry first. `moves` has all of them, also what the owner took back. */
+export function toActivity(history: History, moves: Move[]): Activity[] {
+  const { notes, submissions, reviews, handovers, questions, changes } = history;
   const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
     entries.map(({ by, at }) => ({ by, at, text, details: [] }));
   const own = moves
@@ -360,7 +366,7 @@ export function toActivity(history: History): Activity[] {
       text: moveText(move, previous),
       details: move.note === '' ? [] : [move.note],
       change: moveChange(move, previous),
-      last: move.to === 'completed' || move.to === 'cancelled',
+      last: move.to === 'completed' || move.to === 'cancelled' || move.undone !== 0,
     }));
   const added = [
     ...plain('Added an image', history.images),

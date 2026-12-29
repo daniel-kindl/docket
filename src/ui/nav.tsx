@@ -17,6 +17,7 @@ import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { UndoOffer } from './undo.tsx';
 import { Updating } from './updating.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
 
@@ -271,6 +272,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div className="shell">
       <Lost />
+      <UndoOffer />
       <nav aria-label="Main">
         {!isPhone && <Brand />}
         <Entries inbox={inbox} isPhone={isPhone} />

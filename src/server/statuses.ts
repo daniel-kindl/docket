@@ -154,6 +154,13 @@ export class Statuses {
     return status.category;
   }
 
+  /** Whether the project still has this status in this category. */
+  has(project: string, number: number, category: Category): boolean {
+    return this.listStored(project).some(
+      (other) => other.status === number && other.category === category,
+    );
+  }
+
   /** The status of this number, when this task can have it. */
   checkFor(
     { id, project, category }: { id: string; project: string; category: Category },
