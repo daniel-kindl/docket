@@ -83,6 +83,8 @@ h1,
 h2,
 h3,
 h4,
+h5,
+h6,
 p,
 ul,
 ol {
@@ -93,8 +95,14 @@ ol {
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5,
+h6 {
   font-size: var(--body);
+  font-weight: var(--bold);
+}
+
+strong {
   font-weight: var(--bold);
 }
 
@@ -1872,7 +1880,9 @@ th {
     --control-height: 44px;
   }
 
+  /* An iPhone enlarges the page at a field with a smaller text. */
   input,
+  input.code,
   select,
   textarea {
     font-size: 16px;
@@ -2223,6 +2233,10 @@ th {
   }
 
   /* The cross stays as it is, in the middle of a part that a finger hits. */
+  .search-page input[type='search'] {
+    font-size: 16px;
+  }
+
   .search-page input::-webkit-search-cancel-button {
     width: 44px;
     height: 44px;

@@ -193,6 +193,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');
   await expect(times).toHaveText([/^You.*timer/, /^Docket.*Waiting/, /Claude.*Working/]);
+  await expect(times.locator('.actor .cut')).toHaveText(['You', 'Docket', 'Claude']);
 
   await owner.post(`/api/tasks/${id}/complete`);
   await codex.use('move_task', { task: id, to: 'ready', reason: 'Again' });
