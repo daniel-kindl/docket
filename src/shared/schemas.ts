@@ -1414,6 +1414,8 @@ export interface PullRequest {
   checks: PullChecks;
   /** The last commit. */
   head: string;
+  /** The changed files and lines, once GitHub said it. */
+  size: { files: number; added: number; removed: number } | null;
   /** The commit of the last submission. */
   submitted: string | null;
   /** The owner can remove the link of a pull request that was handed over. */

@@ -337,6 +337,9 @@ interface StoredPull {
   state: PullState;
   head: string;
   checks: PullChecks;
+  files: number | null;
+  added: number | null;
+  removed: number | null;
 }
 
 /** One reason for each thing that is wrong with a pull request at the hand-over (R-026). */
@@ -2939,7 +2942,7 @@ export class Rules {
       linked.some(({ number }) => number === pull.number);
     const removed = category === 'done' ? submitted.filter((pull) => !isLinked(pull)) : [];
     return [...linked, ...removed].map((pull) => {
-      const { number, address, title, state, checks, head } = pull;
+      const { number, address, title, state, checks, head, files, added, removed: gone } = pull;
       const commit = submitted.find((other) => other.number === number)?.commit ?? null;
       const shown = { state, checks, head, submitted: commit };
       return {
@@ -2947,6 +2950,10 @@ export class Rules {
         name: pullName(address),
         title,
         ...shown,
+        size:
+          files === null || added === null || gone === null
+            ? null
+            : { files, added, removed: gone },
         linked: isLinked(pull),
         warnings: category === 'done' ? pullWarnings(shown) : [],
       };
@@ -3009,10 +3016,20 @@ export class Rules {
       const read = reads?.pulls.get(address.toLowerCase());
       this.db
         .prepare(
-          `INSERT INTO pulls (address, title, state, head, checks) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO pulls (address, title, state, head, checks, files, added, removed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT DO NOTHING`,
         )
-        .run(address, read?.title, read?.state, read?.head, read?.checks);
+        .run(
+          address,
+          read?.title,
+          read?.state,
+          read?.head,
+          read?.checks,
+          read?.files,
+          read?.added,
+          read?.removed,
+        );
       this.db
         .prepare(
           `INSERT INTO task_pulls (task, pull, place)
@@ -3060,8 +3077,11 @@ export class Rules {
         const now = { ...old, ...(read ?? { state: 'unreadable' as const }) };
         if (JSON.stringify(now) !== JSON.stringify(old)) {
           this.db
-            .prepare('UPDATE pulls SET title = ?, state = ?, head = ?, checks = ? WHERE number = ?')
-            .run(now.title, now.state, now.head, now.checks, old.number);
+            .prepare(
+              `UPDATE pulls SET title = :title, state = :state, head = :head, checks = :checks,
+                 files = :files, added = :added, removed = :removed WHERE number = :number`,
+            )
+            .run(now);
         }
       }
     });

@@ -810,6 +810,12 @@ const MIGRATIONS = [
   -- What the owner added to the answer (SPEC.md, R-022).
   ALTER TABLE questions ADD COLUMN note TEXT;
   `,
+  `
+  -- The changed files, and the lines (SPEC.md, R-028). Empty until the next read of GitHub.
+  ALTER TABLE pulls ADD COLUMN files INTEGER;
+  ALTER TABLE pulls ADD COLUMN added INTEGER;
+  ALTER TABLE pulls ADD COLUMN removed INTEGER;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

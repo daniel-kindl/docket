@@ -19,7 +19,12 @@ const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
   github: async ({}, use) => {
     const github = await FakeGitHub.start();
-    github.set(FIRST, { title: '<img src=x onerror=alert(1)> Depth lines' });
+    github.set(FIRST, {
+      title: '<img src=x onerror=alert(1)> Depth lines',
+      changedFiles: 3,
+      additions: 12,
+      deletions: 4,
+    });
     github.set(SECOND, { title: 'Second part' });
     await use(github);
     await github.stop();
@@ -78,6 +83,8 @@ test('AC-029: each change shows its warning on the home page', async ({
   await expect(pulls).toContainText('<img src=x onerror=alert(1)> Depth lines');
   await expect(pulls).toContainText('Open');
   await expect(pulls).toContainText('Checks passed');
+  await expect(pulls).toContainText('3 files');
+  await expect(pulls).toContainText('+12 −4');
   const warnings = {
     'New commit after the hand-over': { head: commit(2) },
     'A check failed': { checks: 'FAILURE' },
