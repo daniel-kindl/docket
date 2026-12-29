@@ -81,8 +81,13 @@ export function IdeaForm({
   /** Files came while a save was running. They wait for the next one. */
   const isLateRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
-  /** The dialog knows first: the browser hides it a moment before the page takes the form out. */
-  const isShown = (): boolean => formRef.current?.closest('dialog')?.open === true;
+  /**
+   * Not behind the form for a task, and not in a dialog that closed. The dialog knows first: the
+   * browser hides it a moment before the page takes the form out.
+   */
+  const isShown = (): boolean =>
+    formRef.current?.closest('dialog')?.open === true &&
+    formRef.current.closest('[hidden]') === null;
   /** Why the browser does not have the share as the form shows it. */
   const [storeProblem, setStoreProblem] = useState<string>();
 
