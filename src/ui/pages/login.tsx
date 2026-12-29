@@ -30,6 +30,9 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (isPending || isWaiting) {
+          return;
+        }
         mutate(fieldRef.current?.value ?? '');
       }}
     >
@@ -41,7 +44,7 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
           type="password"
           autoComplete="current-password"
           required
-          disabled={isWaiting}
+          readOnly={isWaiting}
           aria-invalid={message !== undefined && !isLost && !isWaiting}
           aria-describedby={message === undefined ? undefined : 'password-error'}
           onChange={() => {
@@ -54,7 +57,7 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
           </p>
         )}
       </div>
-      <button type="submit" className="button main" disabled={isPending || isWaiting}>
+      <button type="submit" className="button main" aria-disabled={isPending || isWaiting}>
         {isLost && !isWaiting ? 'Try again' : 'Log in'}
       </button>
     </form>
