@@ -334,6 +334,7 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
 });
 
 test('AC-086 in part: the login says why it lets nobody in', async ({ page, docket }) => {
+  await page.clock.install();
   await page.goto(docket.origin);
   const field = page.getByLabel('Password');
   const send = page.getByRole('button', { name: 'Log in' });
@@ -374,9 +375,17 @@ test('AC-086 in part: the login says why it lets nobody in', async ({ page, dock
   await expect(field).toBeFocused();
   await expect(field).not.toBeEditable();
   await expect(send).toHaveAttribute('aria-disabled', 'true');
+  // Docket stops, and the page does not keep the old minutes.
+  await page.route('**/api/login', async (route) => route.abort());
+  await page.clock.runFor(60_000);
+  await expect(page.getByRole('alert')).toHaveText('Docket does not answer.');
+  await expect(field).toHaveValue('wrong 2');
+  await page.unroute('**/api/login');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Too many wrong passwords. Wait 15 minutes.');
   // The open page opens the form again.
   docket.advance(15);
-  await page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+  await page.clock.runFor(60_000);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(field).toHaveAttribute('aria-invalid', 'false');
   await expect(field).toBeEditable();
