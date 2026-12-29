@@ -186,7 +186,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['GET', '/api/events'],
     ['GET', '/api/home'],
     ['GET', '/api/about'],
-    ['GET', '/licenses.txt'],
     ['GET', '/api/startable'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
@@ -316,6 +315,7 @@ describe('AC-054 and AC-055: the login', () => {
       '/dump',
       '/dump/1',
       '/keys',
+      '/licenses.txt',
       '/unknown',
     ]) {
       const answer = await docket.call(path);
