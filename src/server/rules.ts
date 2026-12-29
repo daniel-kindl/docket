@@ -2067,6 +2067,21 @@ export class Rules {
     });
   }
 
+  /**
+   * Moves the task of a silent claim to Ready. The owner decides it for the claim that the page
+   * shows, so another claim and one with a new sign of life stay.
+   */
+  freeClaim(id: string, claim: number): void {
+    this.change((at) => {
+      const row = this.findRow(id);
+      if (row.holder_claim !== claim || !isStale(row, at)) {
+        const problem = `${id} did not move, because its agent is not silent any more.`;
+        throw new Refusal('conflict', problem, '', id);
+      }
+      this.moveAsOwner(id, 'ready', at, undefined, false);
+    });
+  }
+
   // Changes of several tasks
 
   /**
