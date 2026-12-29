@@ -502,5 +502,6 @@ export const queries = {
   keys: queryOptions({
     queryKey: ['keys'],
     queryFn: async () => (await send('GET', '/api/keys')) as KeyList,
+    refetchInterval: 60_000,
   }),
 };

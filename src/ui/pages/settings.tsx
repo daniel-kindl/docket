@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type {
+  Client,
   Connections as ConnectionFacts,
   Home,
   Key,
@@ -12,15 +13,16 @@ import type {
 } from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
 import { CopyField } from '../copy.tsx';
-import { MoreActions } from '../decision.tsx';
 import {
   BACKUP_PROBLEMS,
   formatDate,
+  formatMinutes,
   formatSize,
   formatTime,
   GITHUB_PROBLEMS,
   UPDATE_FAILURES,
 } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -71,100 +73,236 @@ function Access({ of: { login, addresses } }: { of: ConnectionFacts }): JSX.Elem
   );
 }
 
+/** The key can be revoked in the same dialog, after a second question. */
+function EditKey({ entry, close }: { entry: Key; close: () => void }): JSX.Element {
+  const [isRevoking, setIsRevoking] = useState(false);
+  const path = `/api/keys/${entry.number}`;
+  return isRevoking ? (
+    <SendForm
+      key="revoke"
+      path={`${path}/revoke`}
+      label="Revoke key"
+      tone="danger"
+      onDone={close}
+      onCancel={close}
+    >
+      <p>Revoke the key of {entry.name}?</p>
+    </SendForm>
+  ) : (
+    <SendForm
+      key="rename"
+      method="PATCH"
+      path={path}
+      label="Save"
+      onDone={close}
+      onCancel={close}
+      extra={
+        <button
+          type="button"
+          className="button danger revoke"
+          onClick={() => {
+            setIsRevoking(true);
+          }}
+        >
+          Revoke
+        </button>
+      }
+    >
+      <Field label="Name" name="name" maxLength={40} defaultValue={entry.name} />
+    </SendForm>
+  );
+}
+
 function KeyRow({ entry }: { entry: Key }): JSX.Element {
-  const { number, name, created_at, used_at, revoked_at } = entry;
-  const path = `/api/keys/${number}`;
+  const { name, idle } = entry;
   return (
     <li>
       <div className="strong">
         <ActorLabel actor={{ kind: 'agent', name }} />
       </div>
-      <span>
-        {revoked_at !== null
-          ? `Revoked ${formatTime(revoked_at)}`
-          : used_at !== null
-            ? `Used ${formatTime(used_at)}`
-            : `Created ${formatTime(created_at)}`}
-      </span>
-      {revoked_at === null && (
-        <MoreActions
-          name={`More actions of ${name}`}
-          items={[
-            {
-              label: 'Rename',
-              title: `Rename ${name}`,
-              dialog: (close) => (
-                <SendForm method="PATCH" path={path} label="Save" onDone={close} onCancel={close}>
-                  <Field label="New name" name="name" maxLength={40} defaultValue={name} />
-                </SendForm>
-              ),
-            },
-            {
-              label: 'Revoke',
-              title: `Revoke ${name}?`,
-              dialog: (close) => (
-                <SendForm
-                  path={`${path}/revoke`}
-                  label="Revoke key"
-                  tone="danger"
-                  onDone={close}
-                  onCancel={close}
-                />
-              ),
-            },
-          ]}
-        />
-      )}
+      <span>{idle === null ? 'Never used' : `${formatMinutes(idle)} ago`}</span>
+      <DialogButton label="Edit" name={`Edit ${name}`} title={name} className="button quiet">
+        {(close) => <EditKey entry={entry} close={close} />}
+      </DialogButton>
     </li>
+  );
+}
+
+const CLIENTS: { client: Client; name: string; short: string }[] = [
+  { client: 'claude', name: 'Claude Code', short: 'Claude' },
+  { client: 'codex', name: 'Codex', short: 'Codex' },
+  { client: 'antigravity', name: 'Antigravity', short: 'Antigravity' },
+  { client: 'other', name: 'Other', short: 'Agent' },
+];
+
+function ConnectForm({
+  addresses,
+  onDone,
+  onCancel,
+}: {
+  addresses: string[];
+  onDone: (made: NewKey) => void;
+  onCancel: () => void;
+}): JSX.Element {
+  // The name follows the product, until the owner writes their own.
+  const [name, setName] = useState('Claude laptop');
+  const [isOwn, setIsOwn] = useState(false);
+  return (
+    <SendForm
+      path="/api/keys"
+      label="Create key"
+      onCancel={onCancel}
+      onDone={(answer) => {
+        onDone(answer as NewKey);
+      }}
+    >
+      <div className="clients" role="radiogroup" aria-label="Agent">
+        {CLIENTS.map((one, index) => (
+          <label key={one.client}>
+            <input
+              type="radio"
+              name="client"
+              value={one.client}
+              defaultChecked={index === 0}
+              onChange={() => {
+                if (!isOwn) {
+                  setName(`${one.short} laptop`);
+                }
+              }}
+            />
+            {one.client !== 'other' && (
+              <span className="icon agent" data-product={one.client} aria-hidden="true" />
+            )}
+            {one.name}
+          </label>
+        ))}
+      </div>
+      <Field
+        label="Name"
+        name="name"
+        maxLength={40}
+        value={name}
+        onChange={({ currentTarget }) => {
+          setName(currentTarget.value);
+          setIsOwn(true);
+        }}
+      />
+      <Field label="Address" name="address">
+        <select name="address">
+          {addresses.map((address) => (
+            <option key={address}>{address}</option>
+          ))}
+        </select>
+      </Field>
+    </SendForm>
+  );
+}
+
+/** The key and its commands. The server does not have them any more. */
+function Created({
+  made,
+  name,
+  isUsed,
+  onClose,
+}: {
+  made: NewKey;
+  /** Its name now, also after a new one. */
+  name: string;
+  isUsed: boolean;
+  onClose: () => void;
+}): JSX.Element {
+  return (
+    <section className="new-key" aria-label="New key">
+      <header>
+        <h3>
+          <ActorLabel actor={{ kind: 'agent', name }} />
+        </h3>
+        <span className="muted">Shown once</span>
+      </header>
+      {made.setup.map((step) => (
+        <div key={step.name}>
+          <h4>{step.name}</h4>
+          <CopyField label={step.name} value={step.text} />
+        </div>
+      ))}
+      <footer>
+        <span role="status" className="muted">
+          {isUsed ? 'Connected' : 'Waits for the first call'}
+        </span>
+        <button type="button" className="button" onClick={onClose}>
+          Done
+        </button>
+      </footer>
+    </section>
   );
 }
 
 function Agents(): JSX.Element {
   const { data, error } = useQuery(queries.keys);
-  const [created, setCreated] = useState<NewKey>();
+  const [made, setMade] = useState<NewKey>();
+  const { headingRef, onFocus } = useKeptFocus();
+  if (data === undefined) {
+    return (
+      <Section title="Agents">
+        <Pending error={error} />
+      </Section>
+    );
+  }
+  const { keys, revoked, addresses } = data;
+  // The list can be older than the new key.
+  const entry = keys.find(({ number }) => number === made?.number);
   return (
-    <Section title="Agents">
-      <div className="stack">
-        {data !== undefined && data.keys.length > 0 && (
-          <ul aria-label="Keys">
-            {data.keys.map((entry) => (
-              <KeyRow key={entry.number} entry={entry} />
-            ))}
+    <Section title="Agents" headingRef={headingRef}>
+      <div className="stack" onFocus={onFocus}>
+        {made !== undefined && (entry?.revoked_at ?? null) === null && (
+          <Created
+            key={made.number}
+            made={made}
+            name={entry?.name ?? made.name}
+            isUsed={(entry?.idle ?? null) !== null}
+            onClose={() => {
+              setMade(undefined);
+            }}
+          />
+        )}
+        {keys.length > revoked && (
+          <ul className="keys-list" aria-label="Keys">
+            {keys.map(
+              (entry) => entry.revoked_at === null && <KeyRow key={entry.number} entry={entry} />,
+            )}
           </ul>
         )}
-        {created !== undefined && (
-          <section className="new-key" aria-label="New key">
-            <h3>{created.name}</h3>
-            <CopyField key={created.number} label="Key" value={created.key} />
-            <p role="status">Copy it now. Docket shows it only once.</p>
-          </section>
-        )}
         <div>
-          <DialogButton label="New key" title="New key">
+          <DialogButton label="Connect an agent" title="Connect an agent">
             {(close) => (
-              <SendForm
-                path="/api/keys"
-                label="Create key"
+              <ConnectForm
+                addresses={addresses}
                 onCancel={close}
                 onDone={(answer) => {
-                  setCreated(answer as NewKey);
+                  setMade(answer);
                   close();
                 }}
-              >
-                <Field label="Name" name="name" maxLength={40} />
-              </SendForm>
+              />
             )}
           </DialogButton>
         </div>
-        {data === undefined ? (
-          <Pending error={error} />
-        ) : (
-          <div className="addresses">
-            <h3>Address for agents</h3>
-            {data.addresses.map((address) => (
-              <CopyField key={address} label={`Address ${address}`} value={address} />
-            ))}
-          </div>
+        {revoked > 0 && (
+          <details className="revoked">
+            <summary>
+              Revoked <span>{revoked}</span>
+            </summary>
+            <ul aria-label="Revoked keys">
+              {keys.map(
+                ({ number, name, revoked_at }) =>
+                  revoked_at !== null && (
+                    <li key={number}>
+                      <div>{name}</div>
+                      <span>{formatDate(revoked_at)}</span>
+                    </li>
+                  ),
+              )}
+            </ul>
+          </details>
         )}
       </div>
     </Section>

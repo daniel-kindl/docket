@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { KeyList } from '../../src/shared/schemas.ts';
+import type { KeyList, NewKey } from '../../src/shared/schemas.ts';
 import {
   type Answer,
   Agent,
@@ -49,6 +49,59 @@ describe('AC-053: keys', () => {
     expect(list.text).not.toContain(key);
     expect(docket.storedBytes()).not.toContain(key);
     expect(docket.log).not.toContain(key);
+  });
+
+  it('gives a new key with a setup for each client, and the skills', async () => {
+    const [plain, secure] = [`${docket.origin}/mcp`, `${SECURE_ORIGIN}/mcp`];
+    const make = async (client: string, address?: string): Promise<NewKey> => {
+      const name = `Setup of ${client}`;
+      return (await owner.post('/api/keys', { name, client, address })).json() as NewKey;
+    };
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    const skills = {
+      name: 'Skills',
+      text: `npx skills add daniel-kindl/docket@v${version} --skill docket-work --skill docket-plan --skill docket-ideas --global`,
+    };
+    const claude = await make('claude');
+    expect(claude.setup).toEqual([
+      {
+        name: 'Run once',
+        text: `claude mcp add --scope user --transport http docket ${plain} --header "Authorization: Bearer ${claude.key}"`,
+      },
+      skills,
+    ]);
+    const codex = await make('codex', secure);
+    expect(codex.setup).toEqual([
+      { name: 'Set before each start', text: `export DOCKET_KEY=${codex.key}` },
+      {
+        name: 'Run once',
+        text: `codex mcp add docket --url ${secure} --bearer-token-env-var DOCKET_KEY`,
+      },
+      skills,
+    ]);
+    const other = await make('other', plain);
+    expect(other.setup).toEqual([
+      { name: 'Address', text: plain },
+      { name: 'Key', text: other.key },
+      skills,
+    ]);
+    const antigravity = await make('antigravity');
+    const [file] = antigravity.setup;
+    expect(file?.name).toBe('~/.gemini/config/mcp_config.json');
+    expect(JSON.parse(file?.text ?? '')).toEqual({
+      mcpServers: {
+        docket: { serverUrl: plain, headers: { Authorization: `Bearer ${antigravity.key}` } },
+      },
+    });
+    for (const { key } of [claude, codex, other, antigravity]) {
+      expect((await mcp({ authorization: `Bearer ${key}` })).status).toBe(200);
+    }
+  });
+
+  it('refuses an address of another server, and creates no key', async () => {
+    const body = { name: 'Elsewhere', client: 'claude', address: 'http://elsewhere.example/mcp' };
+    expect((await owner.post('/api/keys', body)).status).toBe(400);
+    expect((await owner.get('/api/keys')).text).not.toContain('Elsewhere');
   });
 
   it('keeps names unique, also after a revoke and in another case', async () => {
@@ -461,6 +514,22 @@ describe('start and log', () => {
   });
 });
 
+it('quotes an address that a shell reads as a pattern', async () => {
+  const address = 'http://[::1]:8420/mcp';
+  const other = await Docket.start({ origin: new URL(address).origin });
+  try {
+    const owner = await other.login();
+    for (const client of ['claude', 'codex']) {
+      const body = { name: client, client, address };
+      const { setup } = (await owner.post('/api/keys', body)).json() as NewKey;
+      const command = setup.find(({ name }) => name === 'Run once')?.text;
+      expect(command).toContain(` '${address}' --`);
+    }
+  } finally {
+    await other.stop();
+  }
+});
+
 it('shows the last use of a key to about a minute, and where agents reach Docket', async () => {
   const read = async (): Promise<KeyList> => (await owner.get('/api/keys')).json() as KeyList;
   const { number, key } = await owner.key('Lantern');
@@ -477,6 +546,9 @@ it('shows the last use of a key to about a minute, and where agents reach Docket
   await agent.use('list_projects');
   expect(await used()).toBe(docket.now.toISOString());
   await agent.close();
+  docket.advance(125);
+  const idle = (await read()).keys.map((entry) => [entry.name, entry.idle]);
+  expect(idle).toContainEqual(['Lantern', 125]);
   expect((await read()).addresses).toEqual([`${docket.origin}/mcp`, `${SECURE_ORIGIN}/mcp`]);
 });
 
