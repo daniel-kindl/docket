@@ -1,6 +1,15 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useMutation } from '@tanstack/react-query';
-import { use, useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -338,6 +347,12 @@ export function FormEnd({
   );
 }
 
+/** What a form sends, and what it does with its draft after a good answer. */
+interface Sending {
+  body: unknown;
+  onSent: () => void;
+}
+
 /** Sends the fields as they are. The server checks them and says what is wrong. */
 export function SendForm({
   method = 'POST',
@@ -362,12 +377,11 @@ export function SendForm({
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
-  const { keep, forget } = useDraft(formRef, draft);
+  const { keep, forget, sending } = useDraft(formRef, draft);
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async (body: unknown) => send(method, path, body),
-    onSuccess: (answer) => {
-      forget();
-      formRef.current?.reset();
+    mutationFn: async ({ body }: Sending) => send(method, path, body),
+    onSuccess: (answer, { onSent }) => {
+      onSent();
       onDone?.(answer);
     },
   });
@@ -377,7 +391,10 @@ export function SendForm({
       onChange={keep}
       onSubmit={(event) => {
         event.preventDefault();
-        mutate(Object.fromEntries(new FormData(event.currentTarget)));
+        mutate({
+          body: Object.fromEntries(new FormData(event.currentTarget)),
+          onSent: sending(),
+        });
       }}
     >
       {children}
@@ -404,6 +421,33 @@ export function SendForm({
 }
 
 /** A dialog that is open while the page says so. The browser keeps the focus inside. */
+/** Runs an action only while its part of the page is there. A late answer must not do it. */
+export function useWhileShown(action: () => void): () => void {
+  const isShownRef = useRef(false);
+  useLayoutEffect(() => {
+    isShownRef.current = true;
+    return () => {
+      isShownRef.current = false;
+    };
+  }, []);
+  return () => {
+    if (isShownRef.current) {
+      action();
+    }
+  };
+}
+
+/** One opening of a dialog. It cannot close the next one. */
+function Opening({
+  close,
+  children,
+}: {
+  close: () => void;
+  children: (close: () => void) => ReactNode;
+}): ReactNode {
+  return children(useWhileShown(close));
+}
+
 export function Dialog({
   title,
   isTitleHidden = false,
@@ -452,9 +496,13 @@ export function Dialog({
       {isOpen && (
         <>
           <h2 className={isTitleHidden ? 'hidden-text' : undefined}>{title}</h2>
-          {children(() => {
-            onChange(false);
-          })}
+          <Opening
+            close={() => {
+              onChange(false);
+            }}
+          >
+            {children}
+          </Opening>
         </>
       )}
     </dialog>

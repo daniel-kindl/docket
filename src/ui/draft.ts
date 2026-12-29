@@ -5,6 +5,9 @@ type Values = Map<string, string>;
 
 const drafts = new Map<string, Values>();
 
+/** The form that shows a draft now. */
+const shown = new Map<string, HTMLFormElement>();
+
 type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const fieldsOf = (form: HTMLFormElement): Named[] =>
@@ -24,11 +27,20 @@ export const draftOf = (name: string, field: string): string | undefined =>
 export function useDraft(
   formRef: RefObject<HTMLFormElement | null>,
   name: string | undefined,
-): { keep: () => void; forget: () => void } {
+): {
+  keep: () => void;
+  forget: () => void;
+  /** Call it when the form is sent, and the result when the answer is good. */
+  sending: () => () => void;
+} {
   useLayoutEffect(() => {
-    const values = name === undefined ? undefined : drafts.get(name);
-    if (formRef.current !== null && values !== undefined) {
-      for (const field of fieldsOf(formRef.current)) {
+    const form = formRef.current;
+    if (form === null || name === undefined) {
+      return undefined;
+    }
+    const values = drafts.get(name);
+    if (values !== undefined) {
+      for (const field of fieldsOf(form)) {
         // As a default value, the text would come back when the form is empty again.
         const { value } = field;
         field.value = values.get(field.name) ?? value;
@@ -38,7 +50,18 @@ export function useDraft(
         }
       }
     }
+    shown.set(name, form);
+    return () => {
+      if (shown.get(name) === form) {
+        shown.delete(name);
+      }
+    };
   }, [formRef, name]);
+  const forget = (): void => {
+    if (name !== undefined) {
+      drafts.delete(name);
+    }
+  };
   return {
     keep: () => {
       if (formRef.current !== null && name !== undefined) {
@@ -48,10 +71,19 @@ export function useDraft(
         );
       }
     },
-    forget: () => {
-      if (name !== undefined) {
-        drafts.delete(name);
-      }
+    forget,
+    sending: () => {
+      const sent = name === undefined ? undefined : drafts.get(name);
+      return () => {
+        if (formRef.current !== null) {
+          forget();
+          formRef.current.reset();
+        } else if (name !== undefined && sent !== undefined && drafts.get(name) === sent) {
+          // The owner closed the form. The next one can show what is sent now, or a newer text.
+          forget();
+          shown.get(name)?.reset();
+        }
+      };
     },
   };
 }
