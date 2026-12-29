@@ -1557,9 +1557,8 @@ export class Rules {
       return null;
     }
     const mark = this.placeMark(id);
-    const text = ['completed', 'cancelled'].includes(category)
-      ? `${id} ${category}`
-      : `${id} moved to ${status_name}`;
+    const isEnd = category !== from && ['completed', 'cancelled'].includes(category);
+    const text = isEnd ? `${id} ${category}` : `${id} moved to ${status_name}`;
     const run = (now: string): void => {
       if (this.placeMark(id) !== mark) {
         throw cannotUndo(`${id} changed again.`, id);

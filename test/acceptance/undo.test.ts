@@ -183,6 +183,16 @@ describe('AC-078: Undo of another change', () => {
     expect((await read(id)).status.name).toBe('Ready');
   });
 
+  it('names the status when the category stays', async () => {
+    const id = await owner.task('HARB', 'A task');
+    await owner.post('/api/projects/HARB/statuses', { name: 'Shipped', category: 'completed' });
+    const { statuses } = (await owner.get('/api/projects/HARB')).json() as ProjectPage;
+    const shipped = statuses.find(({ name }) => name === 'Shipped')?.status;
+    await change(`/api/tasks/${id}/complete`);
+    const moved = await owner.post(`/api/tasks/${id}/column`, { column: shipped });
+    expect(moved.json()).toMatchObject({ undo: { text: `${id} moved to Shipped` } });
+  });
+
   it('sets the earlier priority and due date of a task', async () => {
     const id = await owner.task('HARB', 'A task', '', { priority: 'low', due: '2027-01-10' });
     const priority = await change(`/api/tasks/${id}/group`, { group: 'priority', to: 'urgent' });
