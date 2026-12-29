@@ -7,9 +7,9 @@
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-29
 - Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet; in the session of 2026-12-26, for the one change of version 0.11; in the session of 2026-12-27, for the two changes of version 0.12, the three of version 0.13 and the one of version 0.14; in the session of 2026-12-28, for the two of version 0.15; and in the session of 2026-12-29, for the updates of version 0.16, commit `b1f4939`
-- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`
-- Approved snapshot: commit `1248535`
-- Supersedes: version 0.8
+- Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`. For version 0.16, Codex and Antigravity, 2026-12-29, four rounds, the last on commit `b1f4939` without an open finding
+- Approved snapshot: commit `b1f4939`
+- Supersedes: version 0.15
 - Revision reason: the owner updates Docket in the UI (D-024)
 
 ## 1. Problem statement

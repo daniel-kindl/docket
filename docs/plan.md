@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.15, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.16, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -10,7 +10,7 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 72 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
+All 77 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |
@@ -30,6 +30,8 @@ All 72 criteria of SPEC.md section 5. A slice adds the tests for its own part of
 | 16 | AC-002, AC-034, AC-038, AC-039, AC-043 |
 | 17 | AC-008, AC-037 |
 | 18 | AC-006, AC-009, AC-013, AC-015, AC-044, AC-054, AC-057, AC-059, AC-062, AC-063, AC-065, AC-066, AC-067 |
+| 33 | AC-073 |
+| 34 | AC-074, AC-075, AC-076, AC-077 |
 
 Slice 18 completes the criteria that speak about all tools, all pages or all text fields. Their tests start in the slice that first needs them and grow with each slice.
 
