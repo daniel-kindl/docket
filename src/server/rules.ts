@@ -1394,6 +1394,9 @@ export class Rules {
       all.filter(belongs).map((row) => this.getTask(row.id));
     const questions = tasks((row) => row.question !== null);
     const done = tasks((row) => row.category === 'done');
+    const working = tasks((row) => row.holder !== null).sort(
+      (a, b) => Number(b.stale) - Number(a.stale),
+    );
     return {
       waiting: questions.length + done.length,
       questions,
@@ -1403,16 +1406,18 @@ export class Rules {
         .filter((row) => row.question !== null || row.category === 'done')
         .sort(byUrgency)
         .map(({ id }) => id),
-      working: tasks((row) => row.category === 'active' || row.category === 'review').sort(
-        (a, b) => Number(b.stale) - Number(a.stale),
-      ),
+      working,
+      claims: { total: working.length, stale: working.filter(({ stale }) => stale).length },
       week: this.listWeek(now),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,
       completed: tasks((row) => row.category === 'completed'),
       timer: this.time.runningTimer(now.toISOString()),
       has_tasks: this.has('tasks'),
-      has_keys: this.has('keys WHERE revoked_at IS NULL'),
+      counts: {
+        keys: this.count('keys WHERE revoked_at IS NULL'),
+        projects: this.count(`projects WHERE key NOT IN (${ARCHIVED_PROJECTS})`),
+      },
       single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
     };
   }
@@ -1466,12 +1471,11 @@ export class Rules {
     );
   }
 
-  private has(
-    what:
-      | 'tasks'
-      | 'keys WHERE revoked_at IS NULL'
-      | `settings WHERE name = 'single_keys' AND value = 'off'`,
-  ): boolean {
+  private count(rows: string): number {
+    return this.db.prepare<[], number>(`SELECT count(*) FROM ${rows}`).pluck().get() ?? 0;
+  }
+
+  private has(what: 'tasks' | `settings WHERE name = 'single_keys' AND value = 'off'`): boolean {
     return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 

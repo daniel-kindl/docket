@@ -2,21 +2,21 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link } from 'wouter';
-import type { Task } from '../../shared/schemas.ts';
+import type { Home } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { Claims } from '../claims.tsx';
 import { actorName, formatMinutes } from '../format.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import { DueMark, Pending, PriorityMark } from '../parts.tsx';
 
-function toHeadline(working: Task[]): string {
-  const [first, ...others] = working.filter(({ stale }) => stale);
-  if (first === undefined) {
-    return working.length === 0 ? 'No agent works now' : `${working.length} at work`;
+function toHeadline({ claims: { total, stale }, working: [first] }: Home): string {
+  if (stale === 0) {
+    return total === 0 ? 'No agent works now' : `${total} at work`;
   }
-  return others.length > 0 || first.holder === null || first.silent === null
-    ? `${others.length + 1} agents are silent`
-    : `${actorName(first.holder)} is silent for ${formatMinutes(first.silent)}`;
+  const holder = first?.holder ?? null;
+  return stale > 1 || holder === null
+    ? `${stale} agents are silent`
+    : `${actorName(holder)} is silent for ${formatMinutes(first?.silent ?? 0)}`;
 }
 
 function Next(): JSX.Element | null {
@@ -53,7 +53,7 @@ export function WorkPage(): JSX.Element {
       ) : (
         <>
           <h1 className="title" ref={headingRef} tabIndex={-1}>
-            {toHeadline(data.working)}
+            {toHeadline(data)}
           </h1>
           <div className="columns">
             <Claims tasks={data.working} level="h2" />
