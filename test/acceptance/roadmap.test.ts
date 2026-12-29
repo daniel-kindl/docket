@@ -25,13 +25,14 @@ interface Milestone {
   target: string | null;
   horizon: string | null;
   progress: { completed: number; total: number };
-  open: number;
   actions: string[];
 }
 
 interface Roadmap {
   today: string;
   range: { from: string; to: string };
+  next: { days: number; total: number; names: string[] } | null;
+  without: { key: string; name: string }[];
   rows: { project: { key: string; name: string }; milestones: Milestone[] }[];
 }
 
@@ -107,9 +108,8 @@ describe('the roadmap', () => {
       { key: 'BUOY', name: 'Buoy' },
       { key: 'HARB', name: 'Harbor' },
       { key: 'ANCH', name: 'Anchor' },
-      { key: 'NONE', name: 'Empty' },
     ]);
-    expect(shown(data)[3]).toEqual(['NONE', []]);
+    expect(data.without).toEqual([{ key: 'NONE', name: 'Empty' }]);
     // Those with a date in its order, then Now, Next and Later.
     expect(shown(data)[1]).toEqual(['HARB', ['Slip', 'Pier', 'Dock', 'Quay']]);
     expect(entry(data, 'Pier')).toMatchObject({
@@ -141,7 +141,6 @@ describe('the roadmap', () => {
     await ok(owner.post(`/api/tasks/${ids[1]}/cancel`, {}));
     expect(entry(await roadmap(), 'Pier')).toMatchObject({
       progress: { completed: 1, total: 3 },
-      open: 2,
     });
   });
 
@@ -153,21 +152,15 @@ describe('the roadmap', () => {
     await create('WRCK', 'Hull', { horizon: 'now' });
     await use('save_project', { project: 'ANCH', archived: true });
     await use('save_workspace', { workspace, archived: true });
-    expect(shown(await roadmap())).toEqual([
-      ['HARB', ['Pier']],
-      ['BUOY', []],
-      ['NONE', []],
-    ]);
+    const data = await roadmap();
+    expect(shown(data)).toEqual([['HARB', ['Pier']]]);
+    expect(data.without.map(({ key }) => key)).toEqual(['BUOY', 'NONE']);
   });
 
-  it('has empty rows without a milestone, with a range around today', async () => {
+  it('has no rows without a milestone, with a range around today', async () => {
     const data = await roadmap();
-    expect(shown(data)).toEqual([
-      ['HARB', []],
-      ['ANCH', []],
-      ['BUOY', []],
-      ['NONE', []],
-    ]);
+    expect(data).toMatchObject({ rows: [], next: null });
+    expect(data.without.map(({ key }) => key)).toEqual(['HARB', 'ANCH', 'BUOY', 'NONE']);
     expectCovered(data);
   });
 
@@ -206,7 +199,8 @@ describe('the roadmap', () => {
       });
     }
     const data = await roadmap();
-    expect(data.rows.map(({ milestones }) => milestones.length)).toEqual([100, 100, 0, 0]);
+    expect(data.rows.map(({ milestones }) => milestones.length)).toEqual([100, 100]);
+    expect(data.next).toMatchObject({ total: 100, names: ['Mark 0', 'Mark 1'] });
   });
 
   it('keeps a move of the owner after a restart, and never changes the project', async () => {
@@ -220,13 +214,24 @@ describe('the roadmap', () => {
       horizon: 'next',
     });
     expect(wrong.status).toBe(404);
-    expect(shown(await roadmap())).toEqual([
-      ['HARB', ['Pier']],
-      ['ANCH', []],
-      ['BUOY', []],
-      ['NONE', []],
-    ]);
+    expect(shown(await roadmap())).toEqual([['HARB', ['Pier']]]);
     expect(entry(await roadmap(), 'Pier')).toMatchObject({ target: null, horizon: 'now' });
+  });
+
+  it('names the open milestones with the earliest date', async () => {
+    await create('HARB', 'Rope', { horizon: 'now' });
+    await create('HARB', 'Slip', { target: '2027-01-02', state: 'reached' });
+    expect((await roadmap()).next).toBeNull();
+    for (const [name, target, next] of [
+      ['Pier', '2027-01-21', { days: 17, total: 1, names: ['Pier'] }],
+      ['Chain', '2027-01-21', { days: 17, total: 2, names: ['Pier', 'Chain'] }],
+      ['Lamp', '2027-01-21', { days: 17, total: 3, names: ['Pier', 'Chain'] }],
+      ['Buoy', '2027-01-04', { days: 0, total: 1, names: ['Buoy'] }],
+      ['Mole', '2027-01-01', { days: -3, total: 1, names: ['Mole'] }],
+    ] as const) {
+      await create('HARB', name, { target });
+      expect((await roadmap()).next).toEqual(next);
+    }
   });
 
   it('needs the session of the owner', async () => {
@@ -271,8 +276,6 @@ describe('the roadmap', () => {
       expect(shown(data)).toEqual([
         ['HARB', ['Pier', 'Quay']],
         ['ANCH', ['Chain']],
-        ['BUOY', []],
-        ['NONE', []],
       ]);
       expect(entry(data, 'Pier')?.progress).toEqual({ completed: 1, total: 2 });
       const found = await use<{ tasks: { id: string }[] }>('find', { view });
@@ -285,7 +288,7 @@ describe('the roadmap', () => {
       const view = await saveView({ filter: { milestones: ['none'] } });
       const data = await viewPage(view);
       expect(entry(data, 'Pier')?.progress).toEqual({ completed: 0, total: 0 });
-      expect(data.rows).toHaveLength(4);
+      expect([data.rows.length, data.without.length]).toEqual([2, 2]);
     });
 
     it('leaves out an archived project that its scope names', async () => {

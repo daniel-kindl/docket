@@ -1,9 +1,5 @@
 /* The page of the tracked time */
 
-.time-page > .way {
-  flex-wrap: wrap;
-}
-
 .totals {
   display: flex;
   flex-wrap: wrap;

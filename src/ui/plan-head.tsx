@@ -25,8 +25,8 @@ export function PlanHead({
   return (
     <>
       <title>{`${LAYOUTS[layout].name} · Docket`}</title>
-      <header className="top">
-        <h1>{title}</h1>
+      <div className="way">
+        <span className="here">Plan</span>
         <span className="space" />
         {children}
         <div className="segments" role="group" aria-label="Page">
@@ -41,6 +41,9 @@ export function PlanHead({
           ))}
         </div>
         {action}
+      </div>
+      <header className="top">
+        <h1>{title}</h1>
       </header>
     </>
   );

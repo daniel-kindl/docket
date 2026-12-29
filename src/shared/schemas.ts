@@ -2138,8 +2138,6 @@ export interface ChangedTasks {
 export interface RoadmapMilestone extends TaskMilestone {
   /** Of the tasks that the roadmap counts. */
   progress: ListedMilestone['progress'];
-  /** How many of these tasks are not Completed. */
-  open: number;
   actions: 'move'[];
 }
 
@@ -2148,7 +2146,14 @@ export interface Roadmap {
   today: string;
   /** The days of the time line, which has all target dates and today. */
   range: Period;
-  /** The projects that are not archived, in the order of the lists. */
+  /**
+   * The open milestones with the earliest target date: how many days it is from today, or since it
+   * when that is negative, how many they are, and the first two names.
+   */
+  next: { days: number; total: number; names: string[] } | null;
+  /** The projects without a milestone, in the order of the lists. */
+  without: { key: string; name: string }[];
+  /** The other projects that are not archived, in the same order. */
   rows: {
     project: { key: string; name: string };
     /** By target date, then Now, Next and Later. */
