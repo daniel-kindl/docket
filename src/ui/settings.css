@@ -84,6 +84,7 @@
   flex: none;
   color: var(--mid);
   font-weight: 600;
+  text-decoration: underline;
 }
 
 @media (max-width: 800px) {
