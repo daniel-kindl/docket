@@ -141,6 +141,40 @@ test('AC-080: the palette creates a task, and shows what waits', async ({
   await expect(dialog.getByLabel('Title')).toHaveValue('Row');
 });
 
+test('Enter does not ask again for an answer that is there', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/settings`);
+  await page.keyboard.press('Control+k');
+  await field(page).fill('paint');
+  await expect(marked(page)).toContainText('Paint the pier');
+  let asked = 0;
+  await page.route('**/api/find?*', async (route) => {
+    asked++;
+    await route.continue();
+  });
+  await field(page).press('Enter');
+  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  expect(asked).toBe(0);
+});
+
+test('a switch shows whether it is on also with forced colors', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const complete = page.getByRole('switch', { name: 'May complete tasks' });
+  await expect(complete).not.toBeChecked();
+  const seen = async (): Promise<string> => {
+    await page.mouse.move(0, 0);
+    return (await complete.screenshot({ animations: 'disabled' })).toString('base64');
+  };
+  await complete.focus();
+  const off = await seen();
+  await complete.press('Space');
+  await expect(complete).toBeChecked();
+  await expect(complete).toBeFocused();
+  expect(await seen()).not.toBe(off);
+});
+
 test('AC-080: the switch turns the single keys off, also in another browser', async ({
   page,
   docket,
