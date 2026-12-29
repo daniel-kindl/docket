@@ -105,6 +105,56 @@ test('the question is the headline, and a suggested answer waits until it is sen
   });
 });
 
+test('AC-080: 1 to 5 select an answer in the Inbox, and nowhere else', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await ask(owner, agent, 'Which map?', ['Vector', 'Satellite']);
+  await login(page, docket);
+  const radio = (name: string): Locator => page.getByRole('radio', { name });
+  const none = page.getByRole('radio', { checked: true });
+  await expect(radio('Satellite')).toHaveAttribute('aria-keyshortcuts', '2');
+  await page.keyboard.press('2');
+  await expect(radio('Satellite')).toBeChecked();
+  // In the field, a digit is only text.
+  const field = page.getByRole('textbox', { name: 'Add a note' });
+  await field.click();
+  await page.keyboard.type('1');
+  await expect(field).toHaveValue('1');
+  await expect(radio('Satellite')).toBeChecked();
+  await field.fill('');
+  // With a dialog open, a digit changes nothing behind it.
+  await page.getByRole('heading', { name: 'Which map?' }).click();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await expect(search).toBeVisible();
+  await search.evaluate((dialog) => {
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+  });
+  await page.keyboard.press('Escape');
+  await expect(search).toBeHidden();
+  await expect(radio('Satellite')).toBeChecked();
+  await radio('Satellite').click();
+  await expect(none).toHaveCount(0);
+
+  // The page of the task has the same answers, without the keys.
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(radio('Vector')).toBeVisible();
+  await expect(page.locator('[aria-keyshortcuts="Control+K /"]').first()).toBeVisible();
+  await expect(radio('Vector')).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('1');
+  await expect(none).toHaveCount(0);
+
+  await page.goto(docket.origin);
+  await expect(radio('Vector')).toHaveAttribute('aria-keyshortcuts', '1');
+  await owner.send('PATCH', '/api/settings', { single_keys: false });
+  await expect(radio('Vector')).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('1');
+  await expect(none).toHaveCount(0);
+});
+
 test('no part of a question is lost', async ({ page, docket, owner, agent }) => {
   const long = 'word '.repeat(80).trim();
   const cases = [
