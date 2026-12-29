@@ -43,13 +43,12 @@ interface Minutes {
   working: number;
   review: number;
   timer: number;
-  waiting: number;
 }
 interface Day {
   date: string;
   entries: Entry[];
   time: { key: string; name: string; minutes: Minutes }[];
-  total: { agents: number; owner: number; waiting: number };
+  total: { agents: number; owner: number; both: number };
 }
 interface Calendar {
   today: string;
@@ -227,6 +226,9 @@ describe('AC-037: the days of the two layouts', () => {
         project_name: 'Harbor',
         task: open,
         title: 'Open',
+        category: 'ready',
+        waiting: false,
+        late: null,
         actions: ['move'],
       },
       {
@@ -235,6 +237,9 @@ describe('AC-037: the days of the two layouts', () => {
         project_name: 'Harbor',
         task: handed,
         title: 'Handed over',
+        category: 'done',
+        waiting: true,
+        late: null,
         actions: ['move'],
       },
     ]);
@@ -409,11 +414,16 @@ describe('R-033: the tracked time of each day', () => {
   async function expectAsTimePage(query: string): Promise<void> {
     const data = await calendar(query);
     for (const { date } of days(data)) {
-      expect(byDay(data, date), date).toEqual(await timePage(date));
+      // R-037: without the waiting. A project that only waited is not there.
+      const page = (await timePage(date))
+        .map(([key, { working, review, timer }]) => [key, { working, review, timer }] as const)
+        .filter(([, minutes]) => Object.values(minutes).some((count) => count > 0));
+      expect(byDay(data, date), date).toEqual(expect.arrayContaining(page));
+      expect(byDay(data, date), date).toHaveLength(page.length);
     }
   }
 
-  const nothing = { working: 0, review: 0, timer: 0, waiting: 0 };
+  const nothing = { working: 0, review: 0, timer: 0 };
 
   it('splits the time over midnight between the two days', async () => {
     // 23:30 in Europe/Prague.
@@ -445,11 +455,11 @@ describe('R-033: the tracked time of each day', () => {
     const data = await calendar('?span=week');
     expect(byDay(data, '2027-01-04')).toEqual([
       ['ANCH', { ...nothing, timer: 50 }],
-      ['HARB', { ...nothing, working: 30, waiting: 50 }],
+      ['HARB', { ...nothing, working: 30 }],
     ]);
-    // R-033: the total of the day keeps the three apart too.
-    expect(day(data, '2027-01-04').total).toEqual({ agents: 30, owner: 50, waiting: 50 });
-    expect(day(data, '2027-01-05').total).toEqual({ agents: 0, owner: 0, waiting: 0 });
+    // R-033: the total of the day keeps the two apart too.
+    expect(day(data, '2027-01-04').total).toEqual({ agents: 30, owner: 50, both: 80 });
+    expect(day(data, '2027-01-05').total).toEqual({ agents: 0, owner: 0, both: 0 });
     // A review is a part of what agents did.
     const third = await task('Checked work');
     const { claim_id: other } = await use<{ claim_id: string }>('start_task', { task: third });
@@ -464,12 +474,14 @@ describe('R-033: the tracked time of each day', () => {
 
   it('counts the long day of the change to winter time', async () => {
     await openWithProjects(new Date('2027-10-30T21:00:00Z'));
-    const id = await task('Waits');
+    const id = await task('Long');
+    const waits = await task('Waits', undefined, 'ANCH');
     await fill(`INSERT INTO time_entries (task, kind, started_at)
-      VALUES ('${id}', 'waiting', '2027-10-30T21:00:00.000Z')`);
+      VALUES ('${id}', 'timer', '2027-10-30T21:00:00.000Z'),
+        ('${waits}', 'waiting', '2027-10-30T21:00:00.000Z')`);
     docket.advance(60 * 30);
     const data = await calendar('?date=2027-10-31');
-    expect(byDay(data, '2027-10-31')).toEqual([['HARB', { ...nothing, waiting: 25 * 60 }]]);
+    expect(byDay(data, '2027-10-31')).toEqual([['HARB', { ...nothing, timer: 25 * 60 }]]);
     await expectAsTimePage('?span=week&date=2027-10-31');
   });
 

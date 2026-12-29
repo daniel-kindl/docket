@@ -73,4 +73,12 @@
   .period-links > h2 {
     flex: 1;
   }
+
+  .way > .period-links {
+    flex: none;
+  }
+
+  .way > .segments > a {
+    padding-inline: 10px;
+  }
 }

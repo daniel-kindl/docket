@@ -318,7 +318,7 @@ export class TimeLog {
 
   /**
    * The time of each project on each of these days, which follow each other. It is the time that
-   * `report` counts for the one day.
+   * `report` counts for the one day, without the waiting.
    */
   byDay(dates: string[], projects: string[] | null, now: number): Map<string, CalendarTime[]> {
     const days = dates.map((date) => ({
@@ -331,7 +331,10 @@ export class TimeLog {
     if (first === undefined || last === undefined) {
       return new Map();
     }
-    for (const row of this.between(first.from, last.to, projects)) {
+    const rows = this.between(first.from, last.to, projects).filter(
+      ({ kind }) => kind !== 'waiting',
+    );
+    for (const row of rows) {
       for (const { from, to, sums } of days) {
         const passed = duration(row, now, from, to);
         if (passed > 0) {
@@ -344,7 +347,10 @@ export class TimeLog {
     return new Map(
       days.map(({ date, sums }) => [
         date,
-        [...sums].map(([key, { name, sum }]) => ({ key, name, minutes: toMinutes(sum) })),
+        [...sums].map(([key, { name, sum }]) => {
+          const { working, review, timer } = toMinutes(sum);
+          return { key, name, minutes: { working, review, timer } };
+        }),
       ]),
     );
   }

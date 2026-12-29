@@ -5,11 +5,12 @@ import type {
   CalendarDay,
   CalendarEntry,
   CalendarSpan,
+  Category,
   Period,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
-import { listOrder, type Condition } from './find.ts';
+import { daysLate, listOrder, WAITS, type Condition } from './find.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The first and the last day that a date can have. */
@@ -80,6 +81,11 @@ interface TaskRow {
   day: string;
 }
 
+interface DueRow extends TaskRow {
+  category: Category;
+  waits: number;
+}
+
 /** An entry and the day that it is on. */
 export type Placed = [string, CalendarEntry];
 
@@ -90,21 +96,33 @@ const PROJECT_NAME =
 export function readDue(
   db: Db,
   { from, to }: Period,
+  today: string,
   chosen: Condition,
   order: string | null,
 ): Placed[] {
   return db
-    .prepare<(string | number)[], TaskRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, ${PROJECT_NAME}
+    .prepare<(string | number)[], DueRow>(
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, tasks.category,
+         ${WAITS} AS waits, ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, project_name, day }) => [
+    .map(({ id, title, project, project_name, day, category, waits }) => [
       day,
-      { kind: 'due', project, project_name, task: id, title, actions: ['move'] },
+      {
+        kind: 'due',
+        project,
+        project_name,
+        task: id,
+        title,
+        category,
+        waiting: waits === 1,
+        late: daysLate({ due: day, category }, today),
+        actions: ['move'],
+      },
     ]);
 }
 
@@ -136,13 +154,13 @@ export function readCompleted(
     ]);
 }
 
-/** The time of a day over its projects. The three kinds of SPEC.md, R-033, stay apart. */
+/** The time of a day over its projects. */
 export function totalOf(time: CalendarDay['time']): CalendarDay['total'] {
-  const total = { agents: 0, owner: 0, waiting: 0 };
+  const total = { agents: 0, owner: 0, both: 0 };
   for (const { minutes } of time) {
     total.agents += minutes.working + minutes.review;
     total.owner += minutes.timer;
-    total.waiting += minutes.waiting;
   }
+  total.both = total.agents + total.owner;
   return total;
 }
