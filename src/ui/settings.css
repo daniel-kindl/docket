@@ -123,8 +123,21 @@
   gap: 8px 16px;
 }
 
-.access .copy {
+.part > .access > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.part > .access > li > .copy {
+  flex-wrap: nowrap;
   flex: 1;
+  align-items: center;
+}
+
+.access .copy > input {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .access > li > h3 {

@@ -524,8 +524,8 @@ function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
 const LIST = new Intl.ListFormat('en-GB');
 
 /** What the owner needs to know first (SPEC.md, R-084). */
-function toHeadline(home: Home, keys: Key[] | undefined): string {
-  const { github, notifications, backup, version, update } = home;
+function toHeadline(home: Home): string {
+  const { github, notifications, backup, version, update, counts } = home;
   const bad = [
     ...(github !== null && github !== 'missing' ? ['GitHub'] : []),
     ...(notifications === 'failed' ? ['Notifications'] : []),
@@ -541,18 +541,13 @@ function toHeadline(home: Home, keys: Key[] | undefined): string {
   if (version.newer !== null) {
     return `${version.newer.version} is ready`;
   }
-  if (keys === undefined) {
-    return 'Settings';
-  }
-  const agents = keys.filter(({ revoked_at }) => revoked_at === null).length;
-  return agents === 0
+  return counts.keys === 0
     ? 'No agent connected'
-    : `${agents} ${agents === 1 ? 'agent' : 'agents'} connected`;
+    : `${counts.keys} ${counts.keys === 1 ? 'agent' : 'agents'} connected`;
 }
 
 export function SettingsPage(): JSX.Element {
   const { data: home, error } = useQuery(queries.home);
-  const keys = useQuery(queries.keys);
   const connections = useQuery(queries.connections);
   const projects = useQuery(queries.projects);
   const { archived, deleted } = projects.data ?? {};
@@ -580,7 +575,7 @@ export function SettingsPage(): JSX.Element {
         <span className="here">Settings</span>
       </div>
       <header className="top">
-        <h1>{home === undefined ? 'Settings' : toHeadline(home, keys.data?.keys)}</h1>
+        <h1>{home === undefined ? 'Settings' : toHeadline(home)}</h1>
       </header>
       {home === undefined && error !== null && <Pending error={error} />}
       <div className="sections halves">
