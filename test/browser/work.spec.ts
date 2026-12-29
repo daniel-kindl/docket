@@ -102,7 +102,13 @@ test('AC-079: the owner frees a silent claim, and the rest follows without a rel
   await claude.use('log_progress', { claim_id: claim, note: 'The first part works', tick });
   await expect(rows.nth(1)).toContainText('The first part works');
   await expect(rows.nth(1)).toContainText('1 of 2');
-  await check(page);
+  const steps = rows.nth(1).getByRole('list', { name: 'Last steps' });
+  for (const width of [1920, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(steps.getByText('The first part works')).toBeVisible();
+    await check(page);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   const ready = page.getByRole('list', { name: 'Next in Ready' }).getByRole('link');
   await expect(ready).toHaveCount(1);
@@ -112,4 +118,21 @@ test('AC-079: the owner frees a silent claim, and the rest follows without a rel
   await expect(ready).toHaveCount(2);
   await expect(menu).not.toContainText('stale');
   expect((await claude.use('start_task', { task: silent.id })).ok).toBe(true);
+});
+
+test('AC-084 in part: the headline says who is silent, how many, or that nobody works', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto(`${docket.origin}/work`);
+  const headline = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('No agent works now');
+  await start(claude, 'First');
+  await start(codex, 'Second');
+  await expect(headline).toHaveText('2 at work');
+  docket.advance(125);
+  const third = await owner.task('HARB', 'Third');
+  await claude.use('start_task', { task: third });
+  await page.reload();
+  await expect(headline).toHaveText('2 agents are silent');
 });

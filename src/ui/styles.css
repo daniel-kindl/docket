@@ -1443,8 +1443,16 @@ select:has(> option[value='high']:checked) {
   font-size: var(--small);
 }
 
-.trail {
+.is-clear .trail {
   display: none;
+}
+
+.trail {
+  grid-column: 1;
+}
+
+.claim > .sign {
+  grid-area: 1 / 2;
 }
 
 .trail > li {
@@ -1455,12 +1463,20 @@ select:has(> option[value='high']:checked) {
 }
 
 @media (min-width: 1500px) {
-  .is-clear .claim {
+  .claim {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px;
   }
 
   .is-clear .trail {
     display: block;
+  }
+
+  .trail {
+    grid-column: 2;
+  }
+
+  .claim > .sign {
+    grid-column: 3;
   }
 }
 
@@ -2881,6 +2897,10 @@ th {
 
   .claim {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .claim > .sign {
+    grid-area: auto;
   }
 
   .next a {
