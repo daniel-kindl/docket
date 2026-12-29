@@ -1,37 +1,18 @@
-// Once a day, looks for a new version of Docket (SPEC.md, R-073). The request says nothing about
-// the owner: it has no token, and GitHub sees only the address of the server.
+// Once a day, looks for a new version of Docket (SPEC.md, R-073).
 import { z } from 'zod';
+import { isHigher, readLatest, REPOSITORY } from '../shared/release.ts';
 import type { NewVersion, VersionState } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import type { Db } from './database.ts';
 import type { Log } from './log.ts';
 
-const REPOSITORY = 'daniel-kindl/docket';
-const TIMEOUT = 10_000;
 const HOUR = 60 * 60 * 1_000;
 const DAY = 24 * HOUR;
 /** How often this looks at the clock, which the tests move. */
 const LOOK = 1_000;
 
-const NUMBER = '(0|[1-9]\\d{0,8})';
-const TAG = new RegExp(`^v${NUMBER}\\.${NUMBER}\\.${NUMBER}$`);
-
-const release = z.object({
-  tag_name: z.string().regex(TAG),
-  published_at: z.iso.datetime(),
-  draft: z.boolean(),
-  prerelease: z.boolean(),
-});
 const firstRun = z.object({ version: z.string(), since: z.iso.datetime() });
-
-const numbersOf = (tag: string): number[] => TAG.exec(tag)?.slice(1).map(Number) ?? [];
-
-function isHigher(tag: string, other: string): boolean {
-  const others = numbersOf(other);
-  const steps = numbersOf(tag).map((number, place) => number - (others[place] ?? 0));
-  return (steps.find((step) => step !== 0) ?? 0) > 0;
-}
 
 export class Versions {
   private readonly since: string;
@@ -106,7 +87,8 @@ export class Versions {
   }
 
   private async check(): Promise<void> {
-    const read = await this.read().catch(() => undefined);
+    const { origin } = this.config.github.api;
+    const read = await readLatest(origin, this.stopped.signal).catch(() => undefined);
     // An abort at the stop is not a failure of GitHub.
     if (this.stopped.signal.aborted) {
       return;
@@ -114,7 +96,14 @@ export class Versions {
     this.hasFailed = read === undefined;
     if (read !== undefined) {
       this.lastGood = this.now().getTime();
-      this.newer = this.toNewer(read);
+      this.newer =
+        read !== null && isHigher(read.version, this.running)
+          ? {
+              version: read.version,
+              released_at: read.releasedAt,
+              notes: `https://github.com/${REPOSITORY}/releases/tag/v${read.version}`,
+            }
+          : null;
     }
     this.log({
       actor: 'system',
@@ -122,35 +111,5 @@ export class Versions {
       result: read === undefined ? 'failed' : 'ok',
     });
     this.onChange();
-  }
-
-  private async read(): Promise<z.output<typeof release>> {
-    const address = `${this.config.github.api.origin}/repos/${REPOSITORY}/releases/latest`;
-    const response = await fetch(address, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'docket' },
-      redirect: 'error',
-      signal: AbortSignal.any([this.stopped.signal, AbortSignal.timeout(TIMEOUT)]),
-    });
-    if (response.status !== 200) {
-      await response.body?.cancel();
-      throw new Error('GitHub did not name a release.');
-    }
-    return release.parse(await response.json());
-  }
-
-  private toNewer({
-    tag_name: tag,
-    published_at,
-    draft,
-    prerelease,
-  }: z.output<typeof release>): NewVersion | null {
-    if (draft || prerelease || !isHigher(tag, `v${this.running}`)) {
-      return null;
-    }
-    return {
-      version: tag.slice(1),
-      released_at: new Date(published_at).toISOString(),
-      notes: `https://github.com/${REPOSITORY}/releases/tag/${tag}`,
-    };
   }
 }
