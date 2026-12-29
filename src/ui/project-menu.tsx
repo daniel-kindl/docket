@@ -9,7 +9,7 @@ import { NewProject } from './structure.tsx';
 import { ViewButton } from './view-button.tsx';
 
 /** The saved views, and the way to a new one. */
-export function Views({
+function Views({
   views,
   current,
   onOpen,

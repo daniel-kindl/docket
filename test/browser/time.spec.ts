@@ -58,7 +58,8 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   docket.advance(30);
   await docket.restart();
   await page.goto(docket.origin);
-  const timer = page.getByRole('link', { name: `Timer ${first}` });
+  const timer = page.getByRole('group', { name: 'Timer' });
+  await expect(timer).toContainText(first);
   await expect(timer).toContainText('30 min');
   await page.goto(`${docket.origin}/tasks/${second}`);
   await page.getByRole('button', { name: 'More actions' }).click();

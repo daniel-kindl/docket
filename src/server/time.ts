@@ -154,11 +154,15 @@ export class TimeLog {
   }
 
   /** One timer runs at most, so this stops the other one. */
-  startTimer(task: string, at: string): void {
-    if (this.findOpen('timer')?.task !== task) {
-      this.end('timer', at);
-      this.begin(task, 'timer', at);
+  /** Returns the other task whose timer this ends. */
+  startTimer(task: string, at: string): string | null {
+    const before = this.findOpen('timer')?.task ?? null;
+    if (before === task) {
+      return null;
     }
+    this.end('timer', at);
+    this.begin(task, 'timer', at);
+    return before;
   }
 
   stopTimer(task: string, at: string): void {

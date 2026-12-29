@@ -41,6 +41,8 @@
   --waiting: light-dark(#fff1cf, #40320f);
   --on-waiting: light-dark(#6b4700, #ffdf9c);
   --focus: light-dark(#2f6bea, #6d9bff);
+  --sun: #ffcf3f;
+  --on-sun: #14161a;
   --urgent: light-dark(#b3261e, #ff8a80);
   --high: light-dark(#a34700, #ffb066);
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -246,7 +248,7 @@ code,
 .shell {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   height: 100dvh;
 }
 
@@ -329,9 +331,10 @@ code,
 nav {
   display: flex;
   flex-direction: column;
+  gap: 20px;
   min-height: 0;
   overflow: auto;
-  padding: 24px 12px 16px;
+  padding: 20px 10px 0;
   background: var(--side);
 }
 
@@ -344,48 +347,100 @@ nav {
 }
 
 nav > .brand {
-  margin: 0 12px 24px;
+  margin: 0 8px;
 }
 
-nav > a {
+.tools {
   display: flex;
-  flex: none;
+  gap: 6px;
+}
+
+.find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--ring);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--mid);
+  text-decoration: none;
+}
+
+.find[aria-current] {
+  color: var(--ink);
+  font-weight: var(--medium);
+}
+
+nav h2 {
+  padding: 0 10px 4px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+  overflow-wrap: anywhere;
+}
+
+nav h2 > a {
+  display: block;
+  text-decoration: none;
+}
+
+nav h2 > a[aria-current] {
+  color: var(--ink);
+}
+
+nav > :is(section, .foot) > a {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 32px;
-  padding: 4px 12px;
-  border: 0;
+  padding: 4px 10px;
   border-radius: 8px;
-  background: none;
   color: var(--mid);
-  font-weight: var(--regular);
-  text-align: left;
   text-decoration: none;
 }
 
 @media (hover: hover) {
-  nav > a:hover {
+  .find:hover,
+  nav h2 > a:hover {
     color: var(--ink);
+  }
+
+  nav > :is(section, .foot) > a:hover {
+    background: var(--hover);
   }
 }
 
-nav > a[aria-current] {
+nav > :is(section, .foot) > a[aria-current] {
   background: var(--raised);
   box-shadow: var(--small-shadow);
   color: var(--ink);
   font-weight: var(--medium);
 }
 
+/* The yellow of the owner */
 .count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--sun);
+  color: var(--on-sun);
+  font-size: var(--small);
   font-weight: var(--medium);
+  line-height: 20px;
+  text-align: center;
 }
 
 /* A new version of Docket: the word beside Settings, and the dot beside More on the phone */
 .nav-marks {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .mark {
@@ -409,13 +464,8 @@ nav > a[aria-current] {
   font-weight: var(--medium);
 }
 
-nav > .waiting {
-  flex: 1 1 auto;
-  margin-bottom: 16px;
-}
-
-nav > .waiting > h2 {
-  padding: 32px 12px 8px;
+.waiting > h2 {
+  padding: 0 12px 8px;
 }
 
 .waiting-list a {
@@ -451,40 +501,57 @@ nav > .waiting > h2 {
   outline-offset: -2px;
 }
 
-.running {
-  color: var(--mid);
-  text-decoration: none;
-}
-
-nav > .running {
-  min-height: 0;
-  padding: 8px 12px;
-  font-size: var(--small);
-}
-
-/* At the end of the sidebar. A long queue scrolls under it. */
-nav > .write {
-  display: flex;
+/* At the end of the sidebar. A long list of projects scrolls under it. */
+.foot {
   position: sticky;
-  bottom: -16px;
-  flex: none;
+  bottom: 0;
+  display: grid;
   gap: 8px;
-  margin: auto -12px -16px;
-  padding: 8px 16px 16px;
+  margin-top: auto;
+  padding: 8px 0 10px;
   background: var(--side);
 }
 
-.write > :first-child {
-  flex: 1;
+/* A message can come at any time, so its place is always there, without a gap. */
+.foot > [role='status']:empty {
+  position: absolute;
 }
 
-nav > [role='status'] {
-  margin-top: auto;
+.running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 5px 5px 10px;
+  border: 1px solid var(--ring);
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: var(--small);
 }
 
-nav > [role='status'] a {
+.running > a {
+  flex: 1 1 0;
+  min-width: 48px;
+  font-weight: var(--medium);
+  text-decoration: none;
+}
+
+.running > .danger {
+  flex-basis: 100%;
+}
+
+.sun-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sun);
+  /* On white, the yellow alone has too little contrast. */
+  box-shadow: 0 0 0 1px light-dark(#8a6a00, transparent);
+}
+
+.foot > [role='status'] a {
   display: block;
-  margin: 8px 4px 0;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--selected);
@@ -677,6 +744,11 @@ dialog h2 {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+dialog > .segments {
+  width: fit-content;
+  margin-bottom: 16px;
 }
 
 .choices {
@@ -1044,12 +1116,30 @@ select:has(> option[value='high']:checked) {
   border-top: 1px solid var(--line);
 }
 
-.inbox > :is(.part, .running),
-.inbox > .waiting {
-  margin-top: 0;
+@media (min-width: 801px) {
+  .inbox:has(> .waiting) {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    align-items: start;
+    padding: 0;
+  }
+
+  .inbox:has(> .waiting) > :last-child {
+    min-height: 100dvh;
+    padding: 32px 44px 64px;
+    border-left: 1px solid var(--line);
+  }
+
+  .inbox > .waiting {
+    position: sticky;
+    top: 0;
+    max-height: 100dvh;
+    overflow: auto;
+    padding: 20px 8px;
+  }
 }
 
-.inbox > .entry-open {
+.inbox .entry-open {
   margin-bottom: 44px;
 }
 
@@ -1867,6 +1957,56 @@ th {
   }
 }
 
+/* All that the bar of the phone has no room for */
+
+.more-page > section + section {
+  margin-top: 28px;
+}
+
+.more-page h2 {
+  padding: 0 0 4px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+  overflow-wrap: anywhere;
+}
+
+.more-page > section > .plain {
+  padding: 0;
+  border-width: 0;
+  background: none;
+  color: var(--mid);
+}
+
+.more-page h2 > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.more-page > section > :is(a, .plain) {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  font-weight: var(--medium);
+  text-decoration: none;
+}
+
+.more-page > section > * + :is(a, .plain):not(h2 + *) {
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 801px) {
+  .running > .button {
+    min-height: 28px;
+    padding: 0 10px;
+  }
+}
+
 @media (max-width: 800px) {
   .move {
     right: 2px;
@@ -1899,54 +2039,74 @@ th {
   }
 
   nav {
+    display: grid;
     order: 1;
-    flex-flow: row wrap;
-    justify-content: space-between;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 0;
     overflow: visible;
-    padding: 0 6px env(safe-area-inset-bottom);
+    padding: 0 4px env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: var(--page);
   }
 
   nav > a {
-    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
     justify-content: center;
     gap: 4px;
-    min-width: 44px;
-    min-height: 52px;
-    margin-top: -1px;
-    padding: 0 6px;
-    border-top: 2px solid transparent;
-    border-radius: 0;
+    min-height: 56px;
+    color: var(--mid);
     font-size: var(--small);
     font-weight: var(--medium);
+    text-decoration: none;
   }
 
   nav > a[aria-current] {
-    border-color: var(--ink);
+    color: var(--ink);
+    font-weight: var(--bold);
+  }
+
+  .plus {
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--page);
+  }
+
+  /* A row of its own above the entries, so that it covers nothing. */
+  .foot {
+    position: static;
+    grid-column: 1 / -1;
+    gap: 0;
+    margin: 0 -4px;
+    padding: 0;
     background: none;
-    box-shadow: none;
   }
 
-  /* A row of its own over all entries, so that it covers nothing. */
-  nav > [role='status'] {
-    order: -1;
-    flex: 0 0 100%;
-    margin: 0;
-  }
-
-  nav > [role='status'] a {
-    margin: 4px 4px 8px;
+  .foot > [role='status'] a {
+    margin: 8px;
     padding: 12px;
     text-align: center;
   }
 
-  .phone-head {
+  .running {
+    padding: 6px 16px;
+    border-width: 0 0 1px;
+    border-color: var(--line);
+    border-radius: 0;
+    background: none;
+  }
+
+  .running > a {
     display: flex;
-    flex: none;
     align-items: center;
-    justify-content: space-between;
-    padding: 16px 16px 6px;
+    min-height: 44px;
   }
 
   .inbox,
@@ -1999,20 +2159,19 @@ th {
     min-height: 44px;
   }
 
-  .part li:where(:not(.prose *)) a:where(:not(.prose *)),
-  .running {
+  .part li:where(:not(.prose *)) a:where(:not(.prose *)) {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
     min-height: 44px;
   }
 
-  .inbox > .waiting {
+  .inbox .waiting {
     margin-bottom: 24px;
   }
 
   .inbox .waiting > h2 {
-    padding-bottom: 12px;
+    padding: 0 0 12px;
     color: var(--ink);
     font-size: var(--body);
     font-weight: var(--bold);
@@ -2040,28 +2199,6 @@ th {
     font-weight: var(--bold);
     letter-spacing: -0.035em;
     line-height: 1.1;
-  }
-
-  .more-page > div + div {
-    margin-top: 28px;
-    padding-top: 0;
-    border: 0;
-  }
-
-  .more-page h2 {
-    padding: 0 0 12px;
-    color: var(--ink);
-    font-size: var(--body);
-    font-weight: var(--bold);
-  }
-
-  .more-page > div > :is(a, .plain) {
-    min-height: 55px;
-    padding: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    font-size: var(--body);
-    font-weight: var(--medium);
   }
 
   .choices .button {

@@ -51,7 +51,7 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.getByRole('button', { name: 'New workspace' }).click();
   await page.getByRole('dialog').getByLabel('Name').fill('Port');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Port' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Port' })).toBeVisible();
 
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
@@ -120,7 +120,7 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.getByRole('button', { name: 'Restore Ports' }).click();
   await expect(archived).toHaveCount(0);
   await page.goto(`${docket.origin}/projects`);
-  await expect(page.getByRole('heading', { name: 'Ports' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Ports' })).toBeVisible();
   await act('Ports', 'Delete');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Ports' })).toHaveCount(0);
@@ -321,7 +321,7 @@ test('a row shows what the project is, what waits, who works and the next milest
 
   await harbor.getByRole('link').click();
   const sidebar = page.getByRole('navigation');
-  await expect(sidebar.locator('[aria-current]')).toHaveText('Board');
+  await expect(sidebar.locator('[aria-current]')).toContainText('Harbor');
   // The addresses of before lead to the one page.
   for (const part of ['milestones', 'settings']) {
     await page.goto(`${docket.origin}/projects/HARB/${part}`);

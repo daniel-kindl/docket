@@ -402,12 +402,15 @@ export function SendForm({
 /** A dialog that is open while the page says so. The browser keeps the focus inside. */
 export function Dialog({
   title,
+  isTitleHidden = false,
   className,
   isOpen,
   onChange,
   children,
 }: {
   title: string;
+  /** When the content says the same. */
+  isTitleHidden?: boolean;
   className?: string;
   isOpen: boolean;
   /** Also when the browser closes it, for example with Escape. */
@@ -419,6 +422,8 @@ export function Dialog({
     const dialog = dialogRef.current;
     if (isOpen && dialog?.open === false) {
       dialog.showModal();
+      // The browser takes the first control, which can be a choice above the form.
+      dialog.querySelector<HTMLElement>('[data-first]')?.focus();
     } else if (!isOpen) {
       dialog?.close();
     }
@@ -442,7 +447,7 @@ export function Dialog({
     >
       {isOpen && (
         <>
-          <h2>{title}</h2>
+          <h2 className={isTitleHidden ? 'hidden-text' : undefined}>{title}</h2>
           {children(() => {
             onChange(false);
           })}

@@ -87,7 +87,8 @@ test('AC-045: the owner adds an item from two pages, with the button and the sho
   owner,
 }) => {
   await open(page, docket);
-  await sidebar(page).getByRole('button', { name: 'Add idea' }).click();
+  await sidebar(page).getByRole('button', { name: 'New' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Idea' }).click();
   const dialog = dialogOf(page, 'Add idea');
   await expect(dialog.getByLabel('Idea')).toBeFocused();
   await dialog.getByLabel('Idea').fill('Buy a tide clock\nhttps://example.com/clock');
@@ -306,7 +307,7 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await page.keyboard.press('Shift+Tab');
   await expect(main(page).getByRole('link', { name: 'Dump' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(main(page).getByRole('button', { name: 'Add' })).toBeFocused();
+  await expect(sidebar(page).getByRole('link', { name: 'More' })).toBeFocused();
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);
   await expect(title(page)).toBeFocused();
@@ -536,16 +537,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-test('on a phone, the bar has the Dump, and the head an idea under Add', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('on a phone, the bar has the Dump, and New has an idea', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket, '/settings');
-  await expect(sidebar(page).getByRole('button', { name: 'Add idea' })).toHaveCount(0);
-  await main(page).getByRole('button', { name: 'Add', exact: true }).click();
-  await dialogOf(page, 'Add').getByRole('button', { name: 'Idea' }).click();
+  await sidebar(page).getByRole('button', { name: 'New' }).click();
+  await dialogOf(page, 'New task').getByRole('button', { name: 'Idea' }).click();
   const dialog = dialogOf(page, 'Add idea');
   await dialog.getByLabel('Idea').fill('From the phone');
   await expectClean(page, 'add on the phone');

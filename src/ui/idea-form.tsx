@@ -327,6 +327,8 @@ export function IdeaForm({
       <Field label="Idea" name="content">
         <textarea
           name="content"
+          autoFocus
+          data-first
           rows={8}
           value={content}
           // A save has the text of its start. The text of an item that exists changes on its page.

@@ -256,7 +256,8 @@ test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async
   });
   const page = await context.newPage();
   await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).tap();
   for (const [name, to] of [
     ['HARB-1', '2027-01-15'],

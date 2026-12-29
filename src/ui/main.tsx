@@ -7,11 +7,10 @@ import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
-import { SearchPage } from './pages/search.tsx';
 import { TaskPage } from './pages/task.tsx';
 import './styles.css';
 
-// The Inbox, a task and the search open at once. The start does not wait for the rest.
+// The Inbox and a task open at once. The start does not wait for the rest.
 const BoardPage = chunk('board', async () => (await import('./pages/board.tsx')).BoardPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
@@ -26,6 +25,7 @@ const ProjectsPage = chunk(
   'projects',
   async () => (await import('./pages/projects.tsx')).ProjectsPage,
 );
+const SearchPage = chunk('search', async () => (await import('./pages/search.tsx')).SearchPage);
 const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,

@@ -241,6 +241,9 @@ export function NewProject({
             navigate(`/projects/${(answer as { key: string }).key}`);
           }}
         >
+          {workspaces.length === 1 && (
+            <input type="hidden" name="workspace" value={workspaces[0]?.workspace} />
+          )}
           {workspaces.length > 1 && (
             <Field label="Workspace" name="workspace">
               <select name="workspace">

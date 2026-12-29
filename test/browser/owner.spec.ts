@@ -449,14 +449,14 @@ for (const [name, width] of [
       await last.scrollIntoViewIfNeeded();
       const before = await position(page);
       expect(before).toBeGreaterThan(400);
-      await goTo('Time');
+      await goTo('Board');
       await expect.poll(async () => position(page)).toBe(0);
       await page.goBack();
       await expect(last).toBeInViewport();
       expect(await position(page)).toBe(before);
 
       // After five minutes, the page does not have the list any more and loads it again.
-      await goTo('Time');
+      await goTo('Board');
       await page.clock.fastForward(400_000);
       await page.goBack();
       await expect(last).toBeInViewport();
@@ -466,7 +466,7 @@ for (const [name, width] of [
       await last.click();
       await expect(page.getByRole('heading', { name: 'Idea with a title 1' })).toBeVisible();
       expect(await position(page)).toBe(0);
-      await goTo('Time');
+      await goTo('Board');
       await goTo('Dump');
       await expect(first).toBeInViewport();
       await first.click();

@@ -804,9 +804,9 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ undo });
   });
   app.post('/api/tasks/:id/start-timer', (c) => {
-    rules.startTimer(c.req.param('id'));
+    const stopped = rules.startTimer(c.req.param('id'));
     ok('start_timer', c.req.param('id'));
-    return c.json({});
+    return c.json({ stopped });
   });
   app.post('/api/tasks/:id/stop-timer', (c) => {
     rules.stopTimer(c.req.param('id'));

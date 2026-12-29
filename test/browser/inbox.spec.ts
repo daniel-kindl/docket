@@ -381,6 +381,6 @@ test('R-044: the running timer is large enough for a finger', async ({ page, doc
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(docket.origin);
-  const box = await page.getByRole('link', { name: `Timer ${id}` }).boundingBox();
+  const box = await page.getByRole('group', { name: 'Timer' }).getByRole('link').boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });

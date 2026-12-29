@@ -174,8 +174,11 @@ function Entry({
   useEffect(() => {
     const heading = headingRef.current;
     // What the owner opened on the page is above the list. On the phone, it is also gone from it.
-    // The list in the sidebar keeps the focus.
-    const isFromPage = heading?.closest('.inbox')?.contains(document.activeElement) === true;
+    // The list beside it keeps the focus.
+    const { activeElement } = document;
+    const isFromPage =
+      heading?.closest('.inbox')?.contains(activeElement) === true &&
+      activeElement?.closest('.waiting') === null;
     if (isOpened && (isFromPage || matchMedia('(max-width: 800px)').matches)) {
       focusInPlace(heading);
     }
@@ -263,10 +266,11 @@ export function HomePage(): JSX.Element {
     <div className="inbox" onFocus={onFocus}>
       <title>Inbox · Docket</title>
       <h1 className="hidden-text">Inbox</h1>
+      {!isPhone && <Waiting inbox={inbox} hasCurrent />}
       {data === undefined ? (
         <Pending error={error} />
       ) : (
-        <>
+        <div>
           {task === undefined ? (
             <Clear data={data} headingRef={headingRef} />
           ) : (
@@ -285,7 +289,7 @@ export function HomePage(): JSX.Element {
             </section>
           )}
           <ByAgents data={data} current={task?.id} />
-        </>
+        </div>
       )}
     </div>
   );

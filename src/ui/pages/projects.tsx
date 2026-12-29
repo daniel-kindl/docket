@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import type { Project } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { milestoneWhen } from '../format.ts';
 import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '../parts.tsx';
+import { needsYou } from '../places.tsx';
 import '../projects.css';
 import { NewProject, WorkspaceActions } from '../structure.tsx';
 
@@ -18,11 +19,7 @@ function ProjectRow({ project }: { project: Project }): JSX.Element {
           <PlainText text={description} />
           {waiting + agents.length > 0 && (
             <span className="facts muted">
-              {waiting > 0 && (
-                <span className="needs-you">
-                  {waiting === 1 ? '1 needs you' : `${waiting} need you`}
-                </span>
-              )}
+              {waiting > 0 && <span className="needs-you">{needsYou(waiting)}</span>}
               {agents.map((agent) => (
                 <ActorLabel key={agent.name} actor={agent} />
               ))}
@@ -41,11 +38,17 @@ function ProjectRow({ project }: { project: Project }): JSX.Element {
 
 export function ProjectsPage(): JSX.Element {
   const { data, error } = useQuery(queries.projects);
+  /** Only this one, from its link in the sidebar. */
+  const opened = new URLSearchParams(useSearch()).get('workspace');
+  const workspaces = (data?.workspaces ?? []).filter(
+    ({ workspace }) => opened === null || opened === String(workspace),
+  );
+  const [only] = opened === null ? [] : workspaces;
   return (
     <>
-      <title>Projects · Docket</title>
+      <title>{`${only?.name ?? 'Projects'} · Docket`}</title>
       <header className="top narrow">
-        <h1>Projects</h1>
+        <h1>{only?.name ?? 'Projects'}</h1>
         <span className="space" />
         <DialogButton label="New workspace" title="New workspace">
           {(close) => (
@@ -59,20 +62,26 @@ export function ProjectsPage(): JSX.Element {
             </SendForm>
           )}
         </DialogButton>
-        <NewProject workspaces={data?.workspaces ?? []} className="button" />
+        <NewProject
+          workspaces={only === undefined ? (data?.workspaces ?? []) : [only]}
+          className="button"
+        />
       </header>
       {data === undefined ? (
         <Pending error={error} />
       ) : (
         <div className="sections">
-          {data.workspaces.map((workspace) => {
+          {workspaces.length === 0 && opened !== null && (
+            <p className="muted">There is no such workspace.</p>
+          )}
+          {workspaces.map((workspace) => {
             const projects = data.projects.filter(
               (project) => project.workspace === workspace.workspace,
             );
             return (
               <section key={workspace.workspace} className="workspace">
                 <div className="heading">
-                  <h2>{workspace.name}</h2>
+                  <h2 className={only === undefined ? '' : 'hidden-text'}>{workspace.name}</h2>
                   <ActorLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>

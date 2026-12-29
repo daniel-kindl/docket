@@ -1,28 +1,41 @@
 // What the bar of the phone has no room for.
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { queries } from '../api.ts';
 import { SettingsMarks, settingsPath } from '../nav.tsx';
 import { Pending } from '../parts.tsx';
-import { Views } from '../project-menu.tsx';
+import { Projects, SavedViews } from '../places.tsx';
+import { ViewButton } from '../view-button.tsx';
 
 export function MorePage(): JSX.Element {
+  const [, navigate] = useLocation();
   const { data: home } = useQuery(queries.home);
   const { data, error } = useQuery(queries.projects);
   return (
-    <div className="places more-page">
+    <div className="more-page">
       <title>More · Docket</title>
       <h1>More</h1>
-      <div>
+      <section>
         <Link href="/search">Search</Link>
         <Link href="/projects">Projects</Link>
+        <Link href="/plan">Plan</Link>
+        <Link href="/time">Time</Link>
         <Link href={settingsPath(home)}>
           Settings
           <SettingsMarks home={home} />
         </Link>
-      </div>
-      {data === undefined ? <Pending error={error} /> : <Views views={data.views} />}
+      </section>
+      {data === undefined && <Pending error={error} />}
+      <SavedViews>
+        <ViewButton
+          className="plain"
+          onDone={(view) => {
+            navigate(`/views/${view}`);
+          }}
+        />
+      </SavedViews>
+      <Projects />
     </div>
   );
 }

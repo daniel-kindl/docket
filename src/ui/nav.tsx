@@ -13,13 +13,17 @@ import { followChanges, useLostAt } from './api.ts';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
-import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
+import { Brand, Dialog, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
+import { Projects, SavedViews } from './places.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { Running } from './running.tsx';
+import { SayContext } from './say.ts';
 import { UndoOffer } from './undo.tsx';
 import { Updating } from './updating.tsx';
-import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
+import { InboxContext, useInbox } from './waiting.tsx';
+import './head.css';
 
 /** The same widths as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');
@@ -50,16 +54,14 @@ export function useIsPhone(): boolean {
 function NavLink({
   href,
   isCurrent,
-  shortcut,
   children,
 }: {
   href: string;
   isCurrent: boolean;
-  shortcut?: string;
   children: ReactNode;
 }): JSX.Element {
   return (
-    <Link href={href} aria-current={isCurrent ? 'page' : undefined} aria-keyshortcuts={shortcut}>
+    <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
       {children}
     </Link>
   );
@@ -114,62 +116,101 @@ export function settingsPath(home: Marks | undefined): string {
   return hasNewVersion(home) ? '/settings#version' : '/settings';
 }
 
-/** The pages under each entry. The rest of the entries have only their own. */
+/** The pages that the bar of the phone has no entry for. */
+const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'views'];
+
+/** The entry of a page. In the sidebar, a project and a view have their own. */
 function entryOf(path: string, isPhone: boolean): string {
   const [first = ''] = path.split('/').slice(1);
   if (first === '' || first === 'waiting') {
     return 'inbox';
   }
-  if (isPhone && (['search', 'settings', 'views'].includes(first) || path === '/projects')) {
+  if (!isPhone) {
+    return first;
+  }
+  if (IN_MORE.includes(first) || path === '/projects') {
     return 'more';
   }
-  return ['tasks', 'projects', 'views'].includes(first) ? 'board' : first;
+  return ['tasks', 'projects'].includes(first) ? 'board' : first;
 }
 
-/** The entries of the sidebar, and on the phone those of the bar at the bottom. */
-function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean }): JSX.Element {
-  const [path] = useLocation();
-  const entry = entryOf(path, isPhone);
+function InboxLink({
+  data,
+  isCurrent,
+}: {
+  data: Home | undefined;
+  isCurrent: boolean;
+}): JSX.Element {
   const waiting = data?.waiting ?? 0;
   return (
+    <NavLink href="/" isCurrent={isCurrent}>
+      Inbox
+      {waiting > 0 && (
+        <>
+          {' '}
+          <span className="count">{waiting}</span>
+        </>
+      )}
+    </NavLink>
+  );
+}
+
+/** The bar at the bottom of the phone. */
+function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JSX.Element {
+  const [path] = useLocation();
+  const entry = entryOf(path, true);
+  return (
     <>
-      <NavLink href="/" isCurrent={entry === 'inbox'}>
-        Inbox
-        {waiting > 0 && (
-          <>
-            {' '}
-            <span className="count">{waiting}</span>
-          </>
-        )}
-      </NavLink>
+      <InboxLink data={data} isCurrent={entry === 'inbox'} />
       <NavLink href="/board" isCurrent={entry === 'board'}>
         Board
       </NavLink>
-      <NavLink href="/plan" isCurrent={entry === 'plan'}>
-        Plan
-      </NavLink>
+      <button type="button" className="plus" aria-label="New" onClick={onNew}>
+        <Icon name="plus" />
+      </button>
       <NavLink href="/dump" isCurrent={entry === 'dump'}>
         Dump
       </NavLink>
-      <NavLink href="/time" isCurrent={entry === 'time'}>
-        Time
+      <NavLink href="/more" isCurrent={entry === 'more'}>
+        More
+        <SettingsMarks home={data} isShort />
       </NavLink>
-      {isPhone ? (
-        <NavLink href="/more" isCurrent={entry === 'more'}>
-          More
-          <SettingsMarks home={data} isShort />
-        </NavLink>
-      ) : (
-        <>
-          <NavLink href="/search" isCurrent={entry === 'search'} shortcut="/">
-            Search
+    </>
+  );
+}
+
+const ENTRIES = { board: 'Board', plan: 'Plan', dump: 'Dump', time: 'Time' };
+
+/** All but the end of the sidebar. */
+function Entries({ data, onNew }: { data: Home | undefined; onNew: () => void }): JSX.Element {
+  const [path] = useLocation();
+  const entry = entryOf(path, false);
+  return (
+    <>
+      <Brand />
+      <div className="tools">
+        <Link
+          href="/search"
+          className="find"
+          aria-current={entry === 'search' ? 'page' : undefined}
+          aria-keyshortcuts="/"
+        >
+          Search
+        </Link>
+        <button type="button" className="button" aria-keyshortcuts="Alt+N" onClick={onNew}>
+          New
+        </button>
+      </div>
+      <section>
+        <InboxLink data={data} isCurrent={entry === 'inbox'} />
+        {Object.entries(ENTRIES).map(([name, label]) => (
+          <NavLink key={name} href={`/${name}`} isCurrent={entry === name}>
+            {label}
           </NavLink>
-          <NavLink href={settingsPath(data)} isCurrent={entry === 'settings'}>
-            Settings
-            <SettingsMarks home={data} />
-          </NavLink>
-        </>
-      )}
+        ))}
+      </section>
+      <Projects />
+      <SavedViews />
     </>
   );
 }
@@ -229,18 +270,26 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const place = usePlace(path);
   useEffect(followChanges, []);
   useSearchKey();
-  const [isWriting, setIsWriting] = useState(false);
+  /** What the owner writes in the dialog. */
+  const [writing, setWriting] = useState<'task' | 'idea'>();
   const writeTask = useCallback(() => {
-    setIsWriting(true);
+    setWriting('task');
   }, []);
   useShortcut('N', writeTask);
-  /** The files that a new idea starts with, while its form is open. */
-  const [adding, setAdding] = useState<File[]>();
-  const addIdea = useCallback((files: File[] = []) => {
-    setAdding(files);
+  /** The files that a new idea starts with. */
+  const [files, setFiles] = useState<File[]>([]);
+  const addIdea = useCallback((given: File[] = []) => {
+    setFiles(given);
+    setWriting('idea');
   }, []);
   useShortcut('I', addIdea);
   const [saved, setSaved] = useState<{ href: string; text: string; path: string }>();
+  const say = useCallback(
+    (text: string, href: string) => {
+      setSaved({ href, text, path });
+    },
+    [path],
+  );
   // The message is over when the owner opens another page.
   if (saved !== undefined && saved.path !== path) {
     setSaved(undefined);
@@ -269,101 +318,85 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   if (isUpdating) {
     return <Updating />;
   }
+  const kind = share === undefined ? writing : 'idea';
+  const timer = inbox.data?.timer ?? null;
   return (
     <div className="shell">
       <Lost />
       <UndoOffer />
       <nav aria-label="Main">
-        {!isPhone && <Brand />}
-        <Entries inbox={inbox} isPhone={isPhone} />
-        {!isPhone && <Waiting inbox={inbox} hasCurrent />}
-        <div role="status">
-          {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
-        </div>
-        {!isPhone && (
-          <div className="write">
-            <button type="button" className="button" aria-keyshortcuts="Alt+N" onClick={writeTask}>
-              New task
-            </button>
-            <button
-              type="button"
-              className="button"
-              aria-label="Add idea"
-              aria-keyshortcuts="Alt+I"
-              onClick={() => {
-                addIdea();
-              }}
-            >
-              Idea
-            </button>
+        {!isPhone && <Entries data={inbox.data} onNew={writeTask} />}
+        <div className="foot">
+          <div role="status">
+            {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
           </div>
-        )}
+          {timer !== null && <Running key={timer.task} timer={timer} />}
+          {!isPhone && (
+            <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
+              Settings
+              <SettingsMarks home={inbox.data} />
+            </NavLink>
+          )}
+        </div>
+        {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
       </nav>
-      <QuickTask
-        isOpen={isWriting}
-        onChange={setIsWriting}
-        onDone={(id) => {
-          setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
-        }}
-      />
       <Dialog
-        title="Add idea"
-        isOpen={adding !== undefined || share !== undefined}
+        title={kind === 'task' ? 'New task' : 'Add idea'}
+        // A share is an idea. For all else, the two names are the choice.
+        isTitleHidden={share === undefined}
+        isOpen={kind !== undefined}
         onChange={(isOpen) => {
           if (!isOpen) {
-            setAdding(undefined);
+            setWriting(undefined);
+            setFiles([]);
             setShare(undefined);
           }
         }}
       >
         {(close) => (
-          <IdeaForm
-            key={share?.revision ?? ''}
-            share={share}
-            files={adding}
-            onShareDone={showShare}
-            close={close}
-            onSaved={(number) => {
-              setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
-            }}
-            onRefused={(text) => {
-              setRefused((before) => [...before, { key: (before.at(-1)?.key ?? 0) + 1, text }]);
-            }}
-          />
+          <>
+            {share === undefined && (
+              <div className="segments" role="group" aria-label="Kind">
+                {(['task', 'idea'] as const).map((one) => (
+                  <button
+                    key={one}
+                    type="button"
+                    aria-current={one === kind ? 'true' : undefined}
+                    onClick={() => {
+                      setWriting(one);
+                    }}
+                  >
+                    {one === 'task' ? 'Task' : 'Idea'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {kind === 'task' ? (
+              <QuickTask
+                close={close}
+                onDone={(id) => {
+                  setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
+                }}
+              />
+            ) : (
+              <IdeaForm
+                key={share?.revision ?? ''}
+                share={share}
+                files={files}
+                onShareDone={showShare}
+                close={close}
+                onSaved={(number) => {
+                  setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
+                }}
+                onRefused={(text) => {
+                  setRefused((before) => [...before, { key: (before.at(-1)?.key ?? 0) + 1, text }]);
+                }}
+              />
+            )}
+          </>
         )}
       </Dialog>
       <main {...place}>
-        {isPhone && (
-          <div className="phone-head">
-            <Brand />
-            <DialogButton label="Add" title="Add">
-              {(close) => (
-                <div className="choices">
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      close();
-                      writeTask();
-                    }}
-                  >
-                    Task
-                  </button>
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      close();
-                      addIdea();
-                    }}
-                  >
-                    Idea
-                  </button>
-                </div>
-              )}
-            </DialogButton>
-          </div>
-        )}
         {refused.length > 0 && (
           <div className="top" role="alert">
             <div className="wide danger">
@@ -384,7 +417,9 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         )}
         <WriteTaskContext value={writeTask}>
           <AddIdeaContext value={addIdea}>
-            <InboxContext value={inbox}>{children}</InboxContext>
+            <SayContext value={say}>
+              <InboxContext value={inbox}>{children}</InboxContext>
+            </SayContext>
           </AddIdeaContext>
         </WriteTaskContext>
       </main>

@@ -1,17 +1,25 @@
 import { useMutation, type UseMutationResult } from '@tanstack/react-query';
-import { useState, type JSX } from 'react';
+import { use, useState, type JSX } from 'react';
 import type { Task, TimeEntry, TimeKind } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { formatWork, TIME_KINDS } from './format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './parts.tsx';
+import { SayContext } from './say.ts';
 
 export const KINDS = Object.keys(TIME_KINDS) as TimeKind[];
 
-/** Starts or stops the timer of a task. */
+/** Starts or stops the timer of a task. Only one runs, so a start can stop the one of another. */
 export function useTimer(task: Task): UseMutationResult<unknown, Error, void> {
+  const say = use(SayContext);
   return useMutation({
     mutationFn: async () =>
       send('POST', `/api/tasks/${task.id}/${task.timer_runs ? 'stop' : 'start'}-timer`),
+    onSuccess: (answer) => {
+      const { stopped } = answer as { stopped?: string | null };
+      if (typeof stopped === 'string') {
+        say(`Timer of ${stopped} stopped`, `/tasks/${stopped}`);
+      }
+    },
   });
 }
 
