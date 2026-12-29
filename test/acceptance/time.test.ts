@@ -400,6 +400,30 @@ describe('AC-033: totals', () => {
     });
   });
 
+  it('keep one row for each key, also after a new name, and only those of the project', async () => {
+    const work = async (agent: Agent, minutes: number): Promise<void> => {
+      const id = await owner.task('HARB', 'Work');
+      const { data } = await agent.use('start_task', { task: id });
+      docket.advance(minutes);
+      await agent.use('release_task', { claim_id: data.claim_id, note: 'Stop' });
+    };
+    const first = await owner.key('Night');
+    const agent = await Agent.connect(docket, first.key);
+    await work(agent, 20);
+    await owner.send('PATCH', `/api/keys/${first.number}`, { name: 'Day' });
+    await work(agent, 5);
+    // Another key can have the name that is free now.
+    await work(await Agent.connect(docket, (await owner.key('Night')).key), 10);
+    const agents = [
+      { by: { kind: 'agent', name: 'Day' }, minutes: { working: 25, review: 0 } },
+      { by: { kind: 'agent', name: 'Night' }, minutes: { working: 10, review: 0 } },
+    ];
+    expect(await page()).toMatchObject({ agents });
+    await owner.project('Dock', 'DOCK');
+    expect(await page('?project=HARB')).toMatchObject({ agents });
+    expect(await page('?project=DOCK')).toMatchObject({ agents: [] });
+  });
+
   it('split an entry at midnight in the time zone of Docket', async () => {
     const id = await owner.task('HARB', 'Late');
     // 22:30 UTC is 23:30 in Prague.
