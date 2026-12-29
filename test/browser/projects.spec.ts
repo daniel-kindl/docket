@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
 import { approve, finish } from '../support/steps.ts';
 
