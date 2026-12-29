@@ -49,6 +49,7 @@
   --small-shadow: 0 1px 2px light-dark(rgb(20 22 26 / 12%), rgb(0 0 0 / 40%));
   --big-shadow: 0 16px 40px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --control-height: 32px;
+  --key: 11px;
   --small: 13px;
   --body: 15px;
   --heading: 30px;
@@ -368,9 +369,23 @@ nav > .brand {
   text-decoration: none;
 }
 
-.find[aria-current] {
-  color: var(--ink);
-  font-weight: var(--medium);
+.find > kbd {
+  margin-left: auto;
+}
+
+/* The cap of a key */
+kbd {
+  display: inline-block;
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: inherit;
+  font:
+    var(--medium) var(--key) / 18px 'Mona Sans',
+    sans-serif;
+  text-align: center;
 }
 
 nav h2 {
@@ -557,6 +572,79 @@ nav > :is(section, .foot) > a[aria-current] {
   background: var(--selected);
   color: var(--on-selected);
   font-weight: var(--medium);
+}
+
+/* Back, and the path to the page */
+.way {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 44px 0;
+}
+
+:is(.task, .narrow-page) > .way {
+  margin-top: -20px;
+  padding: 0 0 12px;
+}
+
+.way + .top {
+  padding-top: 12px;
+}
+
+.way > .back {
+  gap: 4px;
+  flex: none;
+  max-width: 220px;
+  padding-left: 8px;
+}
+
+.way > .back.above {
+  padding: 0 6px;
+}
+
+.way > .back.above > .cut {
+  display: none;
+}
+
+.way ol {
+  display: flex;
+  min-width: 0;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+.way li {
+  display: flex;
+  align-items: center;
+  min-width: 24px;
+}
+
+.way li:last-child {
+  flex-shrink: 0;
+  max-width: 60%;
+  color: var(--ink);
+  font-weight: var(--bold);
+}
+
+.way li + li::before {
+  margin: 0 8px;
+  color: var(--mid);
+  font-weight: var(--medium);
+  content: '/';
+}
+
+.way li > a {
+  min-width: 24px;
+  padding: 4px 0;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .way li > a:hover {
+    color: var(--ink);
+  }
 }
 
 .top {
@@ -749,6 +837,148 @@ dialog h2 {
 dialog > .segments {
   width: fit-content;
   margin-bottom: 16px;
+}
+
+/* The field that finds a page, a project or a task. It stays at its place while its list changes. */
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(436px, calc(100dvh - 32px));
+  margin-top: min(14vh, 124px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.palette > input {
+  flex: none;
+  padding: 16px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  outline: none;
+}
+
+.palette > .pending {
+  padding: 16px 18px;
+}
+
+.palette [role='listbox'] {
+  overflow: auto;
+  padding: 6px;
+}
+
+.group-name {
+  padding: 8px 12px 2px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+.palette [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.palette [role='option'] > :last-child:not(:first-child) {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+}
+
+.palette [role='option'] > .muted {
+  overflow: hidden;
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .palette [role='option']:hover {
+    background: var(--hover);
+  }
+}
+
+.palette [role='option'][aria-selected='true'] {
+  background: var(--selected);
+  color: var(--on-selected);
+}
+
+.palette [aria-selected='true'] > .muted {
+  color: inherit;
+}
+
+.palette [aria-selected='true'] > kbd {
+  background: color-mix(in srgb, currentcolor 20%, transparent);
+}
+
+/* On or off */
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.switch::after {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 8px, var(--page) 7.5px, transparent 8px) no-repeat,
+    var(--field);
+  content: '';
+}
+
+.switch[aria-checked='true']::after {
+  background:
+    radial-gradient(circle at 22px, var(--page) 7.5px, transparent 8px) no-repeat,
+    var(--ink);
+}
+
+@media (forced-colors: active) {
+  .switch::after {
+    border-color: ButtonText;
+    background: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .switch[aria-checked='true']::after {
+    background: Highlight;
+  }
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 40px;
+  margin: 6px 0 0;
+  font-size: var(--small);
+}
+
+.keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+}
+
+.keys dd {
+  margin: 0;
 }
 
 .choices {
@@ -2211,6 +2441,20 @@ th {
   }
 
   /* From below, where the thumb is. */
+  .switch {
+    min-height: 44px;
+  }
+
+  .palette[open] {
+    width: 100vw;
+    margin-top: 0;
+    border-radius: 0 0 20px 20px;
+  }
+
+  .palette [role='option'] {
+    min-height: 44px;
+  }
+
   dialog {
     width: 100vw;
     max-width: none;
@@ -2220,8 +2464,35 @@ th {
     border-radius: 20px 20px 0 0;
   }
 
+  .way {
+    padding: 12px 16px 0;
+  }
+
+  :is(.task, .narrow-page) > .way {
+    margin-top: -4px;
+  }
+
+  .way > .back {
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .way > .back > .cut {
+    display: none;
+  }
+
+  .way li > a {
+    min-width: 44px;
+    padding: 12px 0;
+    line-height: 20px;
+  }
+
   .top {
     padding: 16px 16px 12px;
+  }
+
+  .way + .top {
+    padding-top: 12px;
   }
 
   .top > h1,

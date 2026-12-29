@@ -46,6 +46,7 @@ import { WriteTaskContext } from '../quick.tsx';
 import { NewTask } from '../new-task.tsx';
 import '../board.css';
 import '../head.css';
+import { ProjectWay } from '../way.tsx';
 
 /**
  * A card that is shown in another column before the server has said it. A card of a grouped board
@@ -676,6 +677,7 @@ function BoardHead({
   return (
     <>
       <title>{`${title} · Docket`}</title>
+      {project !== null && <ProjectWay project={project} />}
       <header className="top">
         <h1>{title}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}

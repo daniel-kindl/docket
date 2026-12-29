@@ -104,21 +104,6 @@
   padding-top: 12px;
 }
 
-.back {
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: 12px;
-  color: var(--mid);
-  font-weight: var(--medium);
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .back:hover {
-    color: var(--ink);
-  }
-}
-
 .idea-page .meta {
   gap: 4px 12px;
   margin-top: 10px;
@@ -152,10 +137,5 @@
   .idea > .button {
     justify-self: start;
     margin-left: -12px;
-  }
-
-  .back {
-    min-height: 44px;
-    margin-bottom: 0;
   }
 }

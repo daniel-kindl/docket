@@ -483,6 +483,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { version } = await readBody(c, webInputs.update);
     return c.json({ began: await updates.ask(version) });
   });
+  app.patch('/api/settings', async (c) => {
+    const input = await readBody(c, webInputs.settings);
+    rules.setSingleKeys(input.single_keys);
+    ok('update_settings');
+    return c.json({});
+  });
   app.post('/api/notifications/test', async (c) => {
     await notifier.test();
     ok('test_notifications');

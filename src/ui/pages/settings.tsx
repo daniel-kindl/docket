@@ -10,7 +10,7 @@ import { formatDate, formatTime, GITHUB_PROBLEMS, UPDATE_FAILURES } from '../for
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
-import { ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
+import { ArchiveButton, Deleted, Section, Switch, WorkspaceActions } from '../structure.tsx';
 
 function LogOut(): JSX.Element {
   const { mutate, isPending, error } = useMutation({
@@ -359,6 +359,50 @@ function Archive({ archived }: Pick<ProjectList, 'archived'>): JSX.Element {
   );
 }
 
+const KEYS = [
+  ['Search or go to', 'Ctrl K'],
+  ['New task', 'Alt N'],
+  ['New idea', 'Alt I'],
+] as const;
+
+const SINGLE_KEYS = [['Search', '/']] as const;
+
+function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => send('PATCH', '/api/settings', { single_keys: !isOn }),
+  });
+  return (
+    <Section title="Keyboard" id="keyboard">
+      <div>
+        <Switch
+          name="Single-key shortcuts"
+          isOn={isOn}
+          onChange={() => {
+            if (!isPending) {
+              mutate();
+            }
+          }}
+        />
+        {error !== null && (
+          <span className="danger" role="alert">
+            {error.message}
+          </span>
+        )}
+        <dl className="keys">
+          {[...KEYS, ...(isOn ? SINGLE_KEYS : [])].map(([name, key]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                <kbd>{key}</kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </Section>
+  );
+}
+
 export function SettingsPage(): JSX.Element {
   const home = useQuery(queries.home);
   const projects = useQuery(queries.projects);
@@ -383,6 +427,7 @@ export function SettingsPage(): JSX.Element {
             <Versions home={home.data} />
           </Section>
         )}
+        {home.data !== undefined && <Keyboard isOn={home.data.single_keys} />}
         {projects.data === undefined && projects.error !== null && (
           <Pending error={projects.error} />
         )}

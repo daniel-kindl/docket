@@ -38,6 +38,7 @@ import {
 } from '../parts.tsx';
 import { StatusForm } from '../statuses.tsx';
 import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
+import { ProjectWay } from '../way.tsx';
 
 function TaskImages({ task }: { task: Task }): JSX.Element | null {
   return task.images.length === 0 ? null : (
@@ -443,6 +444,7 @@ function OpenTask({ task }: { task: Task }): JSX.Element {
   return (
     <div className="task" onFocus={onFocus}>
       <title>{`${task.id} ${task.title} · Docket`}</title>
+      <ProjectWay project={task.project} here={task.id} />
       {start === undefined && (
         <TaskHead task={task} level="h1" headingRef={headingRef} state={<State task={task} />} />
       )}

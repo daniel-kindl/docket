@@ -10,6 +10,7 @@ import {
 import { Link, useLocation } from 'wouter';
 import type { Home } from '../shared/schemas.ts';
 import { followChanges, useLostAt } from './api.ts';
+import { chunk } from './chunk.tsx';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
@@ -182,21 +183,29 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
 const ENTRIES = { board: 'Board', plan: 'Plan', dump: 'Dump', time: 'Time' };
 
 /** All but the end of the sidebar. */
-function Entries({ data, onNew }: { data: Home | undefined; onNew: () => void }): JSX.Element {
+function Entries({
+  data,
+  onFind,
+  onNew,
+}: {
+  data: Home | undefined;
+  onFind: () => void;
+  onNew: () => void;
+}): JSX.Element {
   const [path] = useLocation();
   const entry = entryOf(path, false);
   return (
     <>
       <Brand />
       <div className="tools">
-        <Link
-          href="/search"
+        <button
+          type="button"
           className="find"
-          aria-current={entry === 'search' ? 'page' : undefined}
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={data?.single_keys === true ? 'Control+K /' : 'Control+K'}
+          onClick={onFind}
         >
-          Search
-        </Link>
+          Search <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <button type="button" className="button" aria-keyshortcuts="Alt+N" onClick={onNew}>
           New
         </button>
@@ -231,9 +240,12 @@ function Lost(): JSX.Element {
 }
 
 /** The key `/` opens the search, when no field takes it and no dialog is open. */
-function useSearchKey(): void {
+function useSearchKey(isOn: boolean): void {
   const [, navigate] = useLocation();
   useEffect(() => {
+    if (!isOn) {
+      return undefined;
+    }
     const open = (event: KeyboardEvent): void => {
       const { key, ctrlKey, metaKey, altKey, target } = event;
       if (key !== '/' || ctrlKey || metaKey || altKey) {
@@ -257,8 +269,31 @@ function useSearchKey(): void {
     return () => {
       window.removeEventListener('keydown', open);
     };
-  }, [navigate]);
+  }, [navigate, isOn]);
 }
+
+/** Ctrl and K open the palette on each page, also from a text field. */
+function usePaletteKey(onOpen: () => void): void {
+  useEffect(() => {
+    const open = (event: KeyboardEvent): void => {
+      const { key, ctrlKey, metaKey, altKey, shiftKey } = event;
+      if (!(ctrlKey || metaKey) || altKey || shiftKey || key.toLowerCase() !== 'k') {
+        return;
+      }
+      // Else the browser goes to a field of its own.
+      event.preventDefault();
+      if (!event.repeat && document.querySelector('dialog[open]') === null) {
+        onOpen();
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => {
+      window.removeEventListener('keydown', open);
+    };
+  }, [onOpen]);
+}
+
+const Palette = chunk('palette', async () => (await import('./palette.tsx')).Palette);
 
 const KINDS = ['task', 'idea'] as const;
 type Kind = (typeof KINDS)[number];
@@ -272,7 +307,12 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const isPhone = useIsPhone();
   const place = usePlace(path);
   useEffect(followChanges, []);
-  useSearchKey();
+  useSearchKey(inbox.data?.single_keys === true);
+  const [isFinding, setIsFinding] = useState(false);
+  const find = useCallback(() => {
+    setIsFinding(true);
+  }, []);
+  usePaletteKey(find);
   /** What the owner writes in the dialog. */
   const [writing, setWriting] = useState<Kind>();
   /** The forms of the open dialog. The one that is not shown keeps what the owner wrote. */
@@ -341,7 +381,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       <Lost />
       <UndoOffer />
       <nav aria-label="Main">
-        {!isPhone && <Entries data={inbox.data} onNew={writeTask} />}
+        {!isPhone && <Entries data={inbox.data} onFind={find} onNew={writeTask} />}
         <div className="foot">
           <div role="status">
             {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
@@ -356,6 +396,17 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         </div>
         {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
       </nav>
+      <Dialog
+        title="Search"
+        isTitleHidden
+        className="palette"
+        isOpen={isFinding}
+        onChange={setIsFinding}
+      >
+        {(close) => (
+          <Palette home={inbox.data} current={inbox.task} close={close} onNewTask={writeTask} />
+        )}
+      </Dialog>
       <Dialog
         title={kind === 'task' ? 'New task' : 'Add idea'}
         // A share is an idea. For all else, the two names are the choice.

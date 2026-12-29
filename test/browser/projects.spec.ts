@@ -258,7 +258,10 @@ test('AC-044 in part: the pages fit on a phone, in both themes', async ({ page }
       await page.goto(docket.origin + path);
       await expect(page.locator('main h1').first()).toBeVisible();
       await expect(
-        page.getByText(path === '/projects' ? workspace : 'Harbor').first(),
+        page
+          .getByText(path === '/projects' ? workspace : 'Harbor')
+          .filter({ visible: true })
+          .first(),
       ).toBeVisible();
       const overflow = await page.evaluate(() =>
         [...document.querySelectorAll('html, main')].map(

@@ -1073,6 +1073,7 @@ const browserRequest = z.uuid().optional();
 
 export const webInputs = {
   update: z.strictObject({ version: z.string().max(40) }),
+  settings: z.strictObject({ single_keys: z.boolean() }),
   /** The word that the answer to a change gave. */
   undo: z.strictObject({ undo: z.string().max(40) }),
   idea: z.strictObject({
@@ -1861,6 +1862,8 @@ export interface Home {
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;
   has_keys: boolean;
+  /** Whether a single letter does something on the pages (SPEC.md, R-080). */
+  single_keys: boolean;
 }
 
 /** What the owner can do with a project or a workspace now. */

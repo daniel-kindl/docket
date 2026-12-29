@@ -11,7 +11,8 @@ import { NewTask } from '../new-task.tsx';
 import { ActorLabel, DialogButton, Markdown, OutsideLink, Pending, Time } from '../parts.tsx';
 import '../projects.css';
 import { ProjectStatuses } from '../statuses.tsx';
-import { ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
+import { ArchiveButton, Deleted, DeleteForm, Section, Switch } from '../structure.tsx';
+import { ProjectWay } from '../way.tsx';
 
 function About({ project }: { project: ProjectData }): JSX.Element {
   const { key, workspace, description, repository, created_by } = project;
@@ -44,19 +45,15 @@ function Agents({ project }: { project: ProjectData }): JSX.Element {
   return (
     <Section title="Agents">
       <div>
-        <label className="switch">
-          May complete tasks
-          <input
-            type="checkbox"
-            role="switch"
-            checked={isPending ? variables : project.agents_complete}
-            onChange={({ target }) => {
-              if (!isPending) {
-                mutate(target.checked);
-              }
-            }}
-          />
-        </label>
+        <Switch
+          name="May complete tasks"
+          isOn={isPending ? variables : project.agents_complete}
+          onChange={(allowed) => {
+            if (!isPending) {
+              mutate(allowed);
+            }
+          }}
+        />
         {error !== null && (
           <p className="danger" role="alert">
             {error.message}
@@ -159,6 +156,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
   return (
     <>
       <title>{`${name} · Docket`}</title>
+      <ProjectWay project={data} here="Project" />
       <header className="top narrow">
         <h1>{name}</h1>
         {archived && <span className="muted">Archived</span>}

@@ -347,7 +347,8 @@ async function otherType(page: Page): Promise<string[]> {
         continue;
       }
       const { fontSize, fontWeight } = getComputedStyle(element);
-      if (!(isField ? fields : sizes).includes(fontSize) || !weights.includes(fontWeight)) {
+      const allowed = isField ? fields : element.matches('kbd') ? ['11px'] : sizes;
+      if (!allowed.includes(fontSize) || !weights.includes(fontWeight)) {
         found.add(`${element.tagName} ${element.className} ${fontSize} ${fontWeight}`);
       }
     }

@@ -324,7 +324,12 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   await page.route('**/api/events', () => undefined);
   await login(page, docket);
   await page.context().clearCookies();
-  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
+  // A part of the page that still loads can also find it before the click.
+  await page
+    .getByRole('navigation')
+    .getByRole('link', { name: 'Board' })
+    .click({ timeout: 2_000 })
+    .catch(() => undefined);
   await expect(page.getByLabel('Password')).toBeVisible();
 });
 

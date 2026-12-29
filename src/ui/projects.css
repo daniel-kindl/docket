@@ -163,55 +163,6 @@
   outline: none;
 }
 
-.switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 40px;
-  font-weight: var(--medium);
-  cursor: pointer;
-}
-
-.switch input {
-  flex: none;
-  width: 42px;
-  height: 24px;
-  margin: 0;
-  border-radius: 12px;
-  appearance: none;
-  background: var(--field);
-  cursor: pointer;
-}
-
-.switch input::before {
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin: 3px;
-  border-radius: 50%;
-  background: var(--raised);
-  content: '';
-}
-
-.switch input:checked {
-  background: var(--go);
-}
-
-.switch input:checked::before {
-  margin-left: 21px;
-}
-
-@media (forced-colors: active) {
-  .switch input {
-    appearance: auto;
-  }
-
-  .switch input::before {
-    display: none;
-  }
-}
-
 @media (max-width: 800px) {
   .sections {
     padding: 8px 16px 32px;

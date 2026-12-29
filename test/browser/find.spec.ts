@@ -46,6 +46,13 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(docket.origin + path);
 }
 
+/** Before the first answer of the server, the single keys do nothing. */
+async function pressSlash(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: 'Search' }).first();
+  await expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K /');
+  await page.keyboard.press('/');
+}
+
 const field = (page: Page): Locator => page.getByRole('searchbox', { name: 'Search' });
 const main = (page: Page): Locator => page.getByRole('main');
 const group = (page: Page, name: string): Locator => main(page).getByRole('region', { name });
@@ -173,7 +180,7 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
 }) => {
   await owner.task('HARB', 'First');
   await open(page, docket, '/board');
-  await page.keyboard.press('/');
+  await pressSlash(page);
   await expect(page).toHaveURL(`${docket.origin}/search`);
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('');
@@ -184,7 +191,7 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   await page.goto(`${docket.origin}/search?q=first`);
   await expect(field(page)).toBeFocused();
   await field(page).blur();
-  await page.keyboard.press('/');
+  await pressSlash(page);
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('first');
   await page.goto(`${docket.origin}/board`);
@@ -206,8 +213,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   expect((await owner.post('/api/ideas', { content: 'Old pristav maps' })).status).toBe(201);
   await open(page, docket, '/board');
-  const link = page.getByRole('navigation').getByRole('link', { name: 'Search' });
-  await link.click();
+  await pressSlash(page);
   await expect(field(page)).toBeFocused();
   await expect(results(page)).toHaveCount(0);
   await field(page).fill('pristav');
@@ -220,7 +226,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await group(page, 'Milestones').getByRole('link').click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-1`);
 
-  await link.click();
+  await pressSlash(page);
   await expect(field(page)).toHaveValue('');
 });
 
@@ -275,7 +281,7 @@ test('a found milestone gets the focus on the page of its project, each time', a
       main.scrollTo(0, 0);
     });
     await expect(row, time).not.toBeInViewport();
-    await page.getByRole('navigation').getByRole('link', { name: 'Search' }).click();
+    await pressSlash(page);
     await field(page).fill('goal 30x');
     await expect(results(page).first()).toContainText('Goal 30x');
     if (time.startsWith('Enter')) {
