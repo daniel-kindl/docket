@@ -12,10 +12,12 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
     onSuccess: () => {
       leave('/login', `/${location.search}`, { replace: true });
     },
-    onError: async () => {
+    onError: async (problem) => {
       fieldRef.current?.select();
-      // The last wrong password can be one too many.
-      await client.invalidateQueries(queries.login);
+      // The last wrong password can be one too many. A server that does not answer cannot say it.
+      if (!(problem instanceof ApiError && problem.status === 0)) {
+        await client.invalidateQueries(queries.login);
+      }
     },
   });
   const minutes = Math.ceil(wait / 60);

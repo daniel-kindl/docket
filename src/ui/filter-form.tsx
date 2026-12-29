@@ -28,7 +28,10 @@ const SORTS = { '': 'Default', ...SORT_NAMES };
 const LISTS = ['priorities', 'categories'] as const;
 type FilterField = (typeof LISTS)[number] | 'due' | 'claim' | 'group' | 'sort' | 'descending';
 
-const splitOf = (value: string): string[] => value.split(',').filter((entry) => entry !== '');
+/** The values of a list. An address that the owner wrote can have one twice. */
+const splitOf = (value: string): string[] => [
+  ...new Set(value.split(',').filter((entry) => entry !== '')),
+];
 
 /** The address with another value of a field, or without it. */
 function withField(address: string, field: FilterField, value: string): string {
@@ -71,7 +74,7 @@ export function partsOf(address: string): Part[] {
 }
 
 /** What the address does besides the filter: the columns and the order. */
-function orderPartsOf(address: string): (Part & { label: string })[] {
+function orderPartsOf(address: string): Part[] {
   const params = new URLSearchParams(address);
   const group = params.get('group');
   const sort = params.get('sort');
@@ -84,7 +87,6 @@ function orderPartsOf(address: string): (Part & { label: string })[] {
           {
             field: 'group' as const,
             name: `By ${groupName.toLowerCase()}`,
-            label: `Remove the grouping by ${groupName.toLowerCase()}`,
             without: withField(address, 'group', ''),
           },
         ]),
@@ -94,7 +96,6 @@ function orderPartsOf(address: string): (Part & { label: string })[] {
           {
             field: 'sort' as const,
             name: `${sortName} ${params.has('descending') ? 'down' : 'up'}`,
-            label: `Remove the order by ${sortName.toLowerCase()}`,
             without: withField(address, 'sort', ''),
           },
         ]),
@@ -347,21 +348,18 @@ export function FilterChips({
     const next = chips[Math.min(removed, chips.length - 1)];
     (next ?? document.querySelector<HTMLElement>('main .filter-button'))?.focus();
   }, [address]);
-  const parts = [
-    ...partsOf(address).map((part) => ({ ...part, label: `Remove ${part.name}` })),
-    ...orderPartsOf(address),
-  ];
+  const parts = [...partsOf(address), ...orderPartsOf(address)];
   if (parts.length === 0) {
     return null;
   }
   return (
     <div className="chips" role="group" aria-label="Filter" ref={groupRef}>
-      {parts.map(({ field, name, label, without }, index) => (
+      {parts.map(({ field, name, without }, index) => (
         <button
           key={`${field} ${name}`}
           type="button"
           className="chip"
-          aria-label={label}
+          aria-label={`Remove ${name}`}
           onClick={() => {
             removedRef.current = index;
             onShow(without);

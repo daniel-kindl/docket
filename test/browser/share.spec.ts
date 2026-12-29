@@ -574,7 +574,7 @@ test('after a clear refusal, the owner can change the share', async ({ page, doc
   await open(page, docket);
   await share(page, { text: 'x'.repeat(30_001) });
   await button(page, 'Save').click();
-  await expect(dialogOf(page).getByRole('alert')).toBeVisible();
+  await expect(field(page)).toHaveAccessibleDescription(/30.?000 characters/);
   await field(page).fill('Short');
   await button(page, 'Save').click();
   await expect(dialogOf(page)).toBeHidden();
