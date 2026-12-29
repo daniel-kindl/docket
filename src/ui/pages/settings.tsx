@@ -22,6 +22,7 @@ import {
   GITHUB_PROBLEMS,
   UPDATE_FAILURES,
 } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -234,6 +235,7 @@ function Created({
 function Agents(): JSX.Element {
   const { data, error } = useQuery(queries.keys);
   const [made, setMade] = useState<NewKey>();
+  const { headingRef, onFocus } = useKeptFocus();
   if (data === undefined) {
     return (
       <Section title="Agents">
@@ -244,8 +246,8 @@ function Agents(): JSX.Element {
   const { keys, revoked, addresses } = data;
   const isUsed = keys.some(({ number, idle }) => number === made?.number && idle !== null);
   return (
-    <Section title="Agents">
-      <div className="stack">
+    <Section title="Agents" headingRef={headingRef}>
+      <div className="stack" onFocus={onFocus}>
         {made !== undefined && (
           <Created
             made={made}

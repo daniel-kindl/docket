@@ -125,8 +125,42 @@ test('AC-053 in part: the owner connects an agent with a command that has its ke
   docket.advance(5);
   await created.getByRole('button', { name: 'Done' }).click();
   await expect(created).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Agents' })).toBeFocused();
   await page.reload();
   await expect(row).toContainText('5 min ago');
+});
+
+test('AC-053: each client has its setup, to select where the browser cannot copy', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'isSecureContext', { value: false });
+  });
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  const created = page.getByRole('region', { name: 'New key' });
+  for (const [client, names] of [
+    ['Claude Code', ['Run once', 'Skills']],
+    ['Codex', ['Set before each start', 'Run once', 'Skills']],
+    ['Antigravity', ['~/.gemini/config/mcp_config.json', 'Skills']],
+    ['Other', ['Address', 'Key', 'Skills']],
+  ] as const) {
+    await page.getByRole('button', { name: 'Connect an agent' }).click();
+    await page.getByRole('dialog').getByRole('radio', { name: client }).check();
+    await page.getByRole('button', { name: 'Create key' }).click();
+    await expect(created.getByRole('heading', { level: 4 })).toHaveText([...names]);
+    const fields = await created.getByRole('textbox').all();
+    const text = (await Promise.all(fields.map(async (field) => field.inputValue()))).join(' ');
+    expect(text).toContain(`${docket.origin}/mcp`);
+    const key = /dkt_[\w-]+/.exec(text)?.[0] ?? '';
+    await (await Agent.connect(docket, key)).close();
+    await expect(created).toContainText('Connected');
+    await expect(created.getByRole('button')).toHaveText(['Done']);
+    await fields[0]?.focus();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      await fields[0]?.inputValue(),
+    );
+  }
 });
 
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
