@@ -3,10 +3,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import type { Home, Key, NewKey, ProjectList, VersionState } from '../../shared/schemas.ts';
+import type { Home, Key, NewKey, ProjectList } from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
 import { MoreActions } from '../decision.tsx';
-import { formatDate, formatTime, GITHUB_PROBLEMS } from '../format.ts';
+import { formatDate, formatTime, GITHUB_PROBLEMS, UPDATE_FAILURES } from '../format.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -256,8 +256,34 @@ function Connections({ home }: { home: Home }): JSX.Element {
   );
 }
 
-function Version({ version }: { version: VersionState }): JSX.Element {
-  const { running, since, newer, check } = version;
+function UpdateButton({ version, isAgain }: { version: string; isAgain: boolean }): JSX.Element {
+  return (
+    <DialogButton
+      label={isAgain ? 'Try again' : 'Update'}
+      title={`Update to ${version}?`}
+      className="button main"
+    >
+      {(close) => (
+        <SendForm path="/api/update" label="Update" onDone={close} onCancel={close}>
+          <input type="hidden" name="version" value={version} />
+        </SendForm>
+      )}
+    </DialogButton>
+  );
+}
+
+function NotInstalled({ failed }: { failed: NonNullable<Home['update']['failed']> }): JSX.Element {
+  return (
+    <p className="danger">
+      Failed {formatTime(failed.at)}. {UPDATE_FAILURES[failed.reason]}
+    </p>
+  );
+}
+
+function Versions({ home }: { home: Home }): JSX.Element {
+  const { running, since, newer, check } = home.version;
+  const { can, failed } = home.update;
+  const isSame = failed !== null && failed.version === newer?.version;
   return (
     <ul className="versions" aria-label="Versions">
       <li>
@@ -272,13 +298,26 @@ function Version({ version }: { version: VersionState }): JSX.Element {
           </p>
         </div>
       </li>
+      {failed !== null && !isSame && (
+        <li>
+          <div>
+            <h3>{failed.version}</h3>
+            <NotInstalled failed={failed} />
+          </div>
+        </li>
+      )}
       {newer !== null && (
         <li>
           <div>
             <h3>{newer.version}</h3>
-            <p className="muted">Released {formatDate(newer.released_at)}</p>
+            {isSame ? (
+              <NotInstalled failed={failed} />
+            ) : (
+              <p className="muted">Released {formatDate(newer.released_at)}</p>
+            )}
           </div>
           <OutsideLink href={newer.notes}>Release notes</OutsideLink>
+          {can && <UpdateButton version={newer.version} isAgain={isSame} />}
         </li>
       )}
     </ul>
@@ -341,7 +380,7 @@ export function SettingsPage(): JSX.Element {
         </Section>
         {home.data !== undefined && (
           <Section title="Version" id="version">
-            <Version version={home.data.version} />
+            <Versions home={home.data} />
           </Section>
         )}
         {projects.data === undefined && projects.error !== null && (

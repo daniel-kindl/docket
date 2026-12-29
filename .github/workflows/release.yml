@@ -47,11 +47,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run container
+      - run: npm run helper
       - run: podman save localhost/docket-test | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - run: gzip --stdout dist/docket-helper > "$RUNNER_TEMP/docket-helper.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
-          path: ${{ runner.temp }}/image.tar.gz
+          path: |
+            ${{ runner.temp }}/image.tar.gz
+            ${{ runner.temp }}/docket-helper.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
@@ -98,5 +102,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          gh release create "v$VERSION" compose.yaml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" compose.yaml "$RUNNER_TEMP/docket-helper.gz" helper/docket-helper.service --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Docket $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

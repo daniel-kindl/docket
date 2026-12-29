@@ -10,6 +10,7 @@
 | `DOCKET_GITHUB_TOKEN_FILE` | none                     | File with a GitHub token that can read your pull requests                                                                                       |
 | `DOCKET_GITHUB_API`        | `https://api.github.com` | Address of the GitHub API                                                                                                                       |
 | `DOCKET_UPDATE_CHECK`      | `on`                     | `off` stops the daily [check for a new version](#what-docket-connects-to)                                                                       |
+| `DOCKET_UPDATE_DIR`        | none                     | Folder that Docket shares with the helper that [updates it with a button](install.md#update-with-a-button)                                      |
 | `DOCKET_TIME_ZONE`         | the one of the system    | Time zone of all days and times, such as `Europe/Prague`                                                                                        |
 | `DOCKET_BACKUP`            | none                     | Folder for the daily copy. It must exist                                                                                                        |
 | `DOCKET_BACKUP_TIME`       | `03:00`                  | Time of the daily copy                                                                                                                          |

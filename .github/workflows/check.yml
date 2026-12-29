@@ -76,4 +76,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run container
+      - run: npm run helper
       - run: docker compose config --quiet
