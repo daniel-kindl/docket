@@ -1,64 +1,26 @@
-// A long press of a finger. For a mouse, the browser has its drag.
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
-/** Before the browser of a phone opens its own menu, in milliseconds. */
-const HOLD = 450;
-/** A finger that goes further scrolls, in pixels. */
-const STILL = 10;
-
-interface Press {
-  x: number;
-  y: number;
-  timer: number;
-  isHeld: boolean;
-}
-
-export function useHold(onHold: (() => void) | undefined): {
-  onPointerDown: (event: PointerEvent) => void;
-  onPointerMove: (event: PointerEvent) => void;
-  onPointerUp: () => void;
-  onPointerCancel: () => void;
-  onContextMenu: (event: MouseEvent) => void;
-  onClickCapture: (event: MouseEvent) => void;
-} {
-  const pressRef = useRef<Press>(undefined);
-  const stop = (): void => {
-    window.clearTimeout(pressRef.current?.timer);
-  };
-  return {
-    onPointerDown: ({ pointerType, isPrimary, clientX: x, clientY: y }) => {
-      stop();
-      pressRef.current = undefined;
-      if (pointerType !== 'touch' || !isPrimary || onHold === undefined) {
-        return;
-      }
-      const press: Press = { x, y, timer: 0, isHeld: false };
-      press.timer = window.setTimeout(() => {
-        press.isHeld = true;
-        onHold();
-      }, HOLD);
-      pressRef.current = press;
-    },
-    onPointerMove: ({ clientX, clientY }) => {
-      const press = pressRef.current;
-      if (press !== undefined && Math.hypot(clientX - press.x, clientY - press.y) > STILL) {
-        stop();
-      }
-    },
-    onPointerUp: stop,
-    onPointerCancel: stop,
-    onContextMenu: (event) => {
-      if (pressRef.current !== undefined) {
-        event.preventDefault();
-      }
-    },
-    onClickCapture: (event) => {
-      // The finger that leaves after a long press is no tap.
-      if (pressRef.current?.isHeld === true) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-      pressRef.current = undefined;
-    },
-  };
+/**
+ * For `inert` of a form whose answer closes it: what the owner writes on the way would be lost.
+ * When the form stays, the focus is again where it was.
+ */
+export function useHold(isPending: boolean): boolean {
+  const heldRef = useRef<Element>(null);
+  useLayoutEffect(() => {
+    if (isPending) {
+      heldRef.current = document.activeElement;
+    }
+  }, [isPending]);
+  useEffect(() => {
+    const held = heldRef.current;
+    if (isPending || held === null) {
+      return;
+    }
+    heldRef.current = null;
+    // Not when something else has the focus now, such as the heading of a conflict.
+    if (held instanceof HTMLElement && document.activeElement?.contains(held) !== false) {
+      held.focus();
+    }
+  }, [isPending]);
+  return isPending;
 }
