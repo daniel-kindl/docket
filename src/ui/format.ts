@@ -40,6 +40,12 @@ const CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
   timeZone: document.documentElement.dataset['timeZone'],
 });
+
+/** The time of a moment whose day is already there. */
+export function formatHour(at: string): string {
+  return CLOCK.format(new Date(at));
+}
+
 const HALF_DAY = 12 * 60 * 60 * 1000;
 
 /** The time of a moment that is mostly today. */
