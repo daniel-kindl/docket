@@ -72,6 +72,25 @@ describe('AC-082: GitHub', () => {
     expect(await problems()).toBe(0);
   });
 
+  it('tells the open pages of the first read, and of each check', async () => {
+    github.hold();
+    const other = await Docket.start({ env: github.env });
+    try {
+      const page = await (await other.login()).live();
+      const messages = (): number => page.text().match(/^data:/gm)?.length ?? 0;
+      await github.queried(2);
+      let before = messages();
+      github.release();
+      await expect.poll(messages, { timeout: 2_000 }).toBeGreaterThan(before);
+      before = messages();
+      expect((await (await other.login()).post('/api/github/check')).status).toBe(200);
+      await expect.poll(messages, { timeout: 2_000 }).toBeGreaterThan(before);
+      page.close();
+    } finally {
+      await other.stop();
+    }
+  });
+
   it('is no problem without a token', async () => {
     github.writeToken();
     await owner.post('/api/github/check');
