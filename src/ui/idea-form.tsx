@@ -319,10 +319,10 @@ export function IdeaForm({
   const problems = chosen.filter(({ problem }) => problem !== undefined);
 
   return (
-    <form
+    <Form
+      error={error}
       ref={formRef}
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSend={() => {
         isLateRef.current = false;
         mutate(
           {
@@ -429,6 +429,6 @@ export function IdeaForm({
         </p>
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={cancel} />
-    </form>
+    </Form>
   );
 }

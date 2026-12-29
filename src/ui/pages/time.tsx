@@ -155,10 +155,10 @@ function Head({ report }: { report: Report }): JSX.Element {
         </Link>
         <DialogButton label="Dates" title="Dates" className="" isCurrent={span === 'dates'}>
           {(close) => (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
+            <Form
+              error={null}
+              onSend={(element) => {
+                const form = new FormData(element);
                 const day = (name: string): string => {
                   const value = form.get(name);
                   return typeof value === 'string' ? value : '';
@@ -179,7 +179,7 @@ function Head({ report }: { report: Report }): JSX.Element {
                   Cancel
                 </button>
               </div>
-            </form>
+            </Form>
           )}
         </DialogButton>
       </div>

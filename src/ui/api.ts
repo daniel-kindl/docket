@@ -33,10 +33,16 @@ export class ApiError extends Error {
     message: string,
     /** What the task or the item has now, when an edit was refused because of it. */
     readonly current?: CurrentText | RefusedIdea,
+    /** What is wrong with each field of the form. */
+    readonly fields?: Readonly<Record<string, string>>,
   ) {
     super(message);
   }
 }
+
+/** Whether the same request can work later. The server did not refuse it. */
+export const isFailure = (error: Error | null): boolean =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
 /** A server that hangs. The page waited long enough, so it does not try twice more before it says so. */
 export class LateError extends ApiError {
@@ -151,7 +157,12 @@ async function call(path: string, request: RequestInit, onStart?: () => void): P
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
-      error?: { code?: unknown; message?: unknown; current?: CurrentText | RefusedIdea };
+      error?: {
+        code?: unknown;
+        message?: unknown;
+        current?: CurrentText | RefusedIdea;
+        fields?: Record<string, string>;
+      };
     };
     // A proxy can have a limit of its own. Docket got nothing then, but it runs.
     if (response.status === 413 && typeof error?.code !== 'string') {
@@ -160,7 +171,7 @@ async function call(path: string, request: RequestInit, onStart?: () => void): P
     // Each other error comes from a proxy before a Docket that does not run.
     const isGateway = GATEWAY.includes(response.status) && error?.code !== 'github_unavailable';
     throw typeof error?.code === 'string' && typeof error.message === 'string' && !isGateway
-      ? new ApiError(response.status, error.message, error.current)
+      ? new ApiError(response.status, error.message, error.current, error.fields)
       : new ApiError(0, 'Docket does not answer.');
   }
   // The connection ended within the answer.

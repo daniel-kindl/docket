@@ -161,13 +161,12 @@ export function ValueForm({
       send('PATCH', `/api/tasks/${task.id}`, { changes: { [name]: value } }),
     onSuccess: close,
   });
-  const isHeld = useHold(isPending);
   return (
-    <form
-      inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const value = new FormData(event.currentTarget).get(name);
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(form) => {
+        const value = new FormData(form).get(name);
         mutate(value === '' ? null : value);
       }}
     >
@@ -187,7 +186,7 @@ export function ValueForm({
         />
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }
 
@@ -715,9 +714,10 @@ export function ChangeForm({
     onSuccess: close,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         const changed = base.filter(({ name, value }) => values[name] !== value);
         if (changed.length === 0) {
           close();
@@ -730,8 +730,6 @@ export function ChangeForm({
         const shown = {
           name,
           value: values[name] ?? '',
-          // The form closes after the save, so nothing that the owner writes now would stay.
-          readOnly: isPending,
           onChange: ({ target }: { target: { value: string } }): void => {
             setValues({ ...values, [name]: target.value });
           },
@@ -745,6 +743,6 @@ export function ChangeForm({
         );
       })}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }

@@ -172,15 +172,16 @@ export function MoveDialog({
     <dialog ref={ref} aria-label={title} onClose={onClose}>
       <h2>{title}</h2>
       {about !== undefined && <p className="muted">{about}</p>}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+      <Form
+        error={error}
+        isPending={isPending}
+        onSend={() => {
           void save();
         }}
       >
         {children}
         <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-      </form>
+      </Form>
     </dialog>
   );
 }

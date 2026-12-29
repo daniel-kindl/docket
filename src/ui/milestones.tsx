@@ -79,9 +79,10 @@ function MilestoneForm({
     }
   };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         save();
       }}
     >
@@ -110,7 +111,7 @@ function MilestoneForm({
         isPending={isPending}
         onCancel={close}
       />
-    </form>
+    </Form>
   );
 }
 

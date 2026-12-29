@@ -21,8 +21,9 @@ import type {
   TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
-import { send } from './api.ts';
+import { isFailure, send } from './api.ts';
 import { useDraft } from './draft.ts';
+import { FieldArea, Form, useForm } from './form.tsx';
 import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
 import {
   actorName,
@@ -275,8 +276,7 @@ export function Field({
   children?: ReactNode;
 } & JSX.IntrinsicElements['input']): JSX.Element {
   return (
-    <label className="field">
-      {label}
+    <FieldArea label={label} name={name}>
       {children ?? (
         <input
           name={name}
@@ -286,7 +286,7 @@ export function Field({
           {...input}
         />
       )}
-    </label>
+    </FieldArea>
   );
 }
 
@@ -302,7 +302,7 @@ export function PriorityOptions(): JSX.Element {
   );
 }
 
-/** What went wrong, and the buttons of a form. */
+/** What went wrong and is not at a field, and the buttons of a form. */
 export function FormEnd({
   label,
   error,
@@ -324,9 +324,10 @@ export function FormEnd({
   /** More about the error. */
   children?: ReactNode;
 }): JSX.Element {
+  const { isAtFields } = useForm();
   return (
     <>
-      {error !== null && (
+      {error !== null && !isAtFields(error) && (
         <>
           <p className="danger" role="alert">
             {error.message}
@@ -336,7 +337,7 @@ export function FormEnd({
       )}
       <div className="buttons">
         <button type="submit" className={`button ${tone}`} disabled={isPending}>
-          {label}
+          {isFailure(error) ? 'Try again' : label}
         </button>
         {onCancel !== undefined && (
           <button type="button" className="button" onClick={onCancel}>
@@ -390,15 +391,13 @@ export function SendForm({
     },
   });
   return (
-    <form
+    <Form
       ref={formRef}
+      error={error}
+      isPending={isPending}
       onChange={keep}
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutate({
-          body: Object.fromEntries(new FormData(event.currentTarget)),
-          onSent: sending(),
-        });
+      onSend={(form) => {
+        mutate({ body: Object.fromEntries(new FormData(form)), onSent: sending() });
       }}
     >
       {children}
@@ -421,7 +420,7 @@ export function SendForm({
         tone={tone}
         extra={extra}
       />
-    </form>
+    </Form>
   );
 }
 

@@ -48,12 +48,13 @@ export function MoveForm({
   });
   if (chosen !== undefined) {
     return (
-      <form
+      <Form
+        error={error}
+        isPending={isPending}
         ref={formRef}
         onChange={keep}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const comment = new FormData(event.currentTarget).get('comment');
+        onSend={(form) => {
+          const comment = new FormData(form).get('comment');
           const onSent = sending();
           mutate(
             { move: chosen, comment: typeof comment === 'string' ? comment : '' },
@@ -78,7 +79,7 @@ export function MoveForm({
             close();
           }}
         />
-      </form>
+      </Form>
     );
   }
   return (

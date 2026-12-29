@@ -190,10 +190,11 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
   }
 
   return (
-    <form
+    <Form
+      error={error}
+      isPending={isPending}
       inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSend={() => {
         save();
       }}
     >
@@ -209,7 +210,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
       </Field>
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }
 

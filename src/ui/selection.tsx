@@ -126,10 +126,11 @@ function MilestoneForm(props: Changing): JSX.Element {
 function DueForm(props: Changing): JSX.Element {
   const { mutate, isPending, error } = useChange(props);
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutate({ due: new FormData(event.currentTarget).get('due') });
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(form) => {
+        mutate({ due: new FormData(form).get('due') });
       }}
     >
       <Field label="Due date" name="due" type="date" />
@@ -152,7 +153,7 @@ function DueForm(props: Changing): JSX.Element {
           Cancel
         </button>
       </div>
-    </form>
+    </Form>
   );
 }
 

@@ -593,10 +593,10 @@ export function ViewForm({
     setState((old) => ({ ...old, ...change }));
   };
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         const body = toBody(state, base.state, base.view);
         if (base.view !== undefined && Object.keys(body).length === 0) {
           close();
@@ -666,6 +666,6 @@ export function ViewForm({
         isPending={isPending}
         onCancel={close}
       />
-    </form>
+    </Form>
   );
 }

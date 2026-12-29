@@ -187,10 +187,11 @@ function SaveForm({
     onSuccess: onSaved,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutate(new FormData(event.currentTarget).get('name'));
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(form) => {
+        mutate(new FormData(form).get('name'));
       }}
     >
       <Field label="Name" name="name" maxLength={100} autoFocus />
@@ -201,7 +202,7 @@ function SaveForm({
         onCancel={onCancel}
         {...(cancelLabel === undefined ? {} : { cancelLabel })}
       />
-    </form>
+    </Form>
   );
 }
 
