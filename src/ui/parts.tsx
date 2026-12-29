@@ -420,7 +420,6 @@ export function SendForm({
   );
 }
 
-/** A dialog that is open while the page says so. The browser keeps the focus inside. */
 /** Runs an action only while its part of the page is there. A late answer must not do it. */
 export function useWhileShown(action: () => void): () => void {
   const isShownRef = useRef(false);
@@ -448,6 +447,7 @@ function Opening({
   return children(useWhileShown(close));
 }
 
+/** A dialog that is open while the page says so. The browser keeps the focus inside. */
 export function Dialog({
   title,
   isTitleHidden = false,
