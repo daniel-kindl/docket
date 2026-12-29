@@ -1,6 +1,6 @@
 // Slices 37 and 39: the empty Inbox with the week, and the page At work.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 
 let docket: Docket;
@@ -33,6 +33,11 @@ async function start(agent: Agent, title: string): Promise<{ id: string; claim: 
   return { id, claim };
 }
 
+/** The width of the circle of a finished task. */
+async function circle(link: Locator): Promise<number> {
+  return (await link.locator('span').boundingBox())?.width ?? 0;
+}
+
 async function check(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((one) => `${one.id} ${one.nodes[0]?.html ?? ''}`)).toEqual([]);
@@ -61,10 +66,10 @@ for (const width of [1440, 390]) {
     await expect(week).toContainText('Mon');
     const byAgent = week.getByRole('link', { name: 'A long night, Claude 1 h 40 min' });
     const byHand = week.getByRole('link', { name: 'By hand, You 36 min' });
-    const [large, small] = [await byAgent.boundingBox(), await byHand.boundingBox()];
+    const [large, small] = [await circle(byAgent), await circle(byHand)];
     // The area is the time: 100 minutes to 36.
-    expect((large?.width ?? 0) / (small?.width ?? 1)).toBeCloseTo(10 / 6, 1);
-    await expect(byHand).toHaveCSS('background-color', 'rgb(255, 210, 63)');
+    expect(large / small).toBeCloseTo(10 / 6, 1);
+    await expect(byHand.locator('span')).toHaveCSS('background-color', 'rgb(255, 210, 63)');
     const working = page.getByRole('list', { name: 'At work', exact: true });
     await expect(working).toContainText('Still at work');
     await expect(working.getByRole('img', { name: 'Agent Codex' })).toBeVisible();
@@ -73,6 +78,29 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(`${docket.origin}/tasks/${long.id}`);
   });
 }
+
+test('a short task has a small circle in a large target on a phone', async ({ page }) => {
+  for (const [title, minutes] of [
+    ['One minute', 1],
+    ['Four minutes', 4],
+  ] as const) {
+    const id = await owner.task('HARB', title);
+    await owner.post(`/api/tasks/${id}/start-timer`);
+    docket.advance(minutes);
+    await owner.post(`/api/tasks/${id}/stop-timer`);
+    await owner.post(`/api/tasks/${id}/complete`);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await login(page);
+  const week = page.getByRole('list', { name: 'Completed this week' });
+  const one = week.getByRole('link', { name: 'One minute' });
+  const four = week.getByRole('link', { name: 'Four minutes' });
+  expect((await circle(four)) / (await circle(one))).toBeCloseTo(2, 1);
+  const target = await one.boundingBox();
+  expect(target?.width).toBeGreaterThanOrEqual(24);
+  expect(target?.height).toBeGreaterThanOrEqual(44);
+  await check(page);
+});
 
 test('AC-079: the owner frees a silent claim, and the rest follows without a reload', async ({
   page,
