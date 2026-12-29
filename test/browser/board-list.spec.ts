@@ -79,6 +79,7 @@ test('a question names its status when the category has several', async ({
   await ask(docket, owner, id);
   await open(page, docket, '/projects/HARB/board?layout=list');
   await expect(rows(page).getByRole('cell', { name: 'Question', exact: true })).toBeVisible();
+  await expect(rows(page).getByRole('img', { name: 'Agent Claude' })).toBeVisible();
   await owner.post('/api/projects/HARB/statuses', { category: 'ready', name: 'Prepared' });
   await expect(
     rows(page).getByRole('cell', { name: 'Question, Ready', exact: true }),
