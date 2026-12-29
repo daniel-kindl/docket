@@ -2,9 +2,9 @@
 import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { Agent, Docket, PASSWORD, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeNtfy } from '../support/ntfy.ts';
-import { openPlaces, openProjects } from '../support/frame.ts';
+import { connectionState, openPlaces, openProjects } from '../support/frame.ts';
 
 let ntfy: FakeNtfy;
 let docket: Docket;
@@ -123,7 +123,7 @@ test('a key is shown once, with the address for agents, and says when it was use
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  const state = page.getByRole('status', { name: 'Notifications' });
+  const state = connectionState(page, 'Notifications');
   await expect(state).toHaveText('On');
   const button = page.getByRole('button', { name: 'Send a test' });
   await expect(button).toBeHidden();
@@ -167,9 +167,9 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
   await expect(sections).toHaveText(['Agents', 'Connections', 'Version', 'Access', 'Keyboard']);
   const access = page.getByRole('list', { name: 'Access' });
   await expect(access.getByRole('listitem').first()).toContainText('LoginOn');
-  await expect(access.getByRole('textbox', { name: `Address ${docket.origin}` })).toHaveValue(
-    docket.origin,
-  );
+  for (const address of [docket.origin, SECURE_ORIGIN]) {
+    await expect(access.getByRole('textbox', { name: `Address ${address}` })).toHaveValue(address);
+  }
 
   ntfy.answers = [500];
   await owner.post('/api/notifications/test');
@@ -185,9 +185,42 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
   await rows.last().getByRole('heading').click();
   await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
   await checkPage(page, 'two problems');
+});
+
+test('AC-082: the phone counts the problems beside More', async ({ page }) => {
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  renameSync(docket.backup, `${docket.backup}-away`);
+  docket.advance(24 * 60);
   await page.setViewportSize({ width: 360, height: 800 });
-  await expect(page.getByRole('link', { name: 'More 2 problems' })).toBeVisible();
-  await checkPage(page, 'two problems on the phone');
+  await login(page);
+  await expect(page.getByRole('link', { name: 'More 2 problems' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.goto(`${docket.origin}/settings`);
+  await expect(connectionState(page, 'Backup')).toHaveText('Failed');
+  await checkPage(page, 'two problems');
+});
+
+test('AC-082: a test that works ends the problem, and its answer stays', async ({ page }) => {
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  // Two columns
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const summary = connectionState(page, 'Notifications').locator('..');
+  await expect(summary).toHaveText('Notificationsntfy did not take the last message');
+  await expect(page.locator('summary [aria-label]')).toHaveCount(0);
+  await checkPage(page, 'a problem');
+  const button = page.getByRole('button', { name: 'Send a test' });
+  await button.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No agent connected');
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await expect(button).toBeFocused();
+  // The owner can close it.
+  await summary.click();
+  await expect(button).toBeHidden();
 });
 
 test('the owner logs out', async ({ page }) => {
