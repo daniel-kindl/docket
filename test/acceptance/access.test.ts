@@ -207,6 +207,8 @@ describe('AC-054 and AC-055: the login', () => {
     ['DELETE', '/api/ideas/1/tags?tag=one'],
     ['DELETE', '/api/ideas/notes/1'],
     ['POST', '/api/logout'],
+    ['GET', '/api/connections'],
+    ['POST', '/api/github/check'],
     ['POST', '/api/notifications/test'],
     ['GET', '/api/unknown'],
   ];
