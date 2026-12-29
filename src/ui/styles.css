@@ -489,6 +489,10 @@ nav > :is(section, .foot) > a[aria-current] {
   font-weight: var(--medium);
 }
 
+.danger > .mark {
+  color: var(--alarm);
+}
+
 .dot {
   width: 6px;
   height: 6px;
