@@ -10,7 +10,6 @@ import {
 import { Link, useLocation } from 'wouter';
 import type { Home } from '../shared/schemas.ts';
 import { followChanges, useLostAt } from './api.ts';
-import { chunk } from './chunk.tsx';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
@@ -18,9 +17,8 @@ import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { Updating } from './updating.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
-
-const Updating = chunk('updating', async () => (await import('./updating.tsx')).Updating);
 
 /** The same widths as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');

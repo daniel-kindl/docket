@@ -6,7 +6,6 @@ import { readSmall, writeWhole } from '../shared/exchange.ts';
 import type { UpdateView } from '../shared/schemas.ts';
 import {
   FAILURES,
-  type Failure,
   type HelperStatus,
   helperStatus,
   LIFE,
@@ -22,22 +21,22 @@ import type { Versions } from './versions.ts';
 
 const LOOK = 1_000;
 
-/** The last try of the owner. The helper keeps how it ended, if it started it. */
+/** The last try of the owner, and how it ended. */
 const lastTry = z.object({
   number: z.int(),
   version: z.string(),
+  /** The time of the request, and then the one of the end. */
   at: z.iso.datetime(),
-  /** Why the helper never got it. */
-  failure: z.enum(FAILURES).nullable(),
+  state: z.enum(['asked', 'done', 'failed']),
+  reason: z.enum(FAILURES).nullable(),
 });
 type Try = z.output<typeof lastTry>;
 
 export class Updates {
-  private readonly timer: NodeJS.Timeout | undefined;
+  private timer: NodeJS.Timeout | undefined;
   private status: HelperStatus | undefined;
   private last: Try | undefined;
   private isAsking = false;
-  private isLooking = false;
   private isStopped = false;
   private shown = '';
 
@@ -56,29 +55,19 @@ export class Updates {
       .pluck()
       .get();
     this.last = text === undefined ? undefined : lastTry.parse(JSON.parse(text));
-    if (folder !== undefined) {
-      this.timer = setInterval(() => {
-        void this.look();
-      }, LOOK);
-    }
   }
 
   get state(): UpdateView {
-    const { last, status } = this;
-    const isAlive = this.isAlive;
-    const isOpen = this.isOpen;
-    const view = { can: isAlive && !isOpen, running: null, failed: null };
+    const { last, isOpen } = this;
+    const view = { can: this.isAlive && !isOpen, running: null, failed: null };
     if (last === undefined) {
       return view;
     }
     if (isOpen) {
       return { ...view, running: last.version };
     }
-    const own = status?.update?.number === last.number ? status.update : undefined;
-    const reason = own?.reason ?? last.failure;
-    return reason === null
-      ? view
-      : { ...view, failed: { version: last.version, reason, at: own?.at ?? last.at } };
+    const { version, reason, at } = last;
+    return reason === null ? view : { ...view, failed: { version, reason, at } };
   }
 
   /** Docket is ready for requests. The helper waits for this after it started a new version. */
@@ -87,6 +76,8 @@ export class Updates {
       return;
     }
     await this.look();
+    // Not before the first look, which would then find this one at work and read nothing.
+    this.goOn();
     if (typeof this.status?.start === 'string') {
       const sign = { version: this.running, start: this.status.start };
       await writeWhole(join(this.folder, 'request', READY_FILE), JSON.stringify(sign));
@@ -110,19 +101,22 @@ export class Updates {
     this.isAsking = true;
     try {
       const isRead = await this.versions.lookNow();
+      if (this.isStopped) {
+        return false;
+      }
       const at = this.now();
       // The helper starts each number once.
       const number = Math.max(at.getTime(), (this.last?.number ?? 0) + 1);
       const next = { number, version, at: at.toISOString() };
       if (!isRead) {
-        this.save({ ...next, failure: 'no_github' });
+        this.save({ ...next, state: 'failed', reason: 'no_github' });
         return false;
       }
       if (!this.shows(version)) {
         return false;
       }
-      this.save({ ...next, failure: null });
       await writeWhole(join(this.folder, 'request', REQUEST_FILE), JSON.stringify(next));
+      this.save({ ...next, state: 'asked', reason: null });
       return true;
     } finally {
       this.isAsking = false;
@@ -131,7 +125,19 @@ export class Updates {
 
   stop(): void {
     this.isStopped = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+  }
+
+  /** Looks again and again, one look after the other. */
+  private goOn(): void {
+    if (this.isStopped) {
+      return;
+    }
+    this.timer = setTimeout(() => {
+      void this.look().finally(() => {
+        this.goOn();
+      });
+    }, LOOK);
   }
 
   private shows(version: string): boolean {
@@ -145,11 +151,10 @@ export class Updates {
   /** The helper works on the last try, or can still start it. */
   private get isOpen(): boolean {
     const { last, status } = this;
-    if (last?.failure !== null) {
+    if (last?.state !== 'asked') {
       return false;
     }
-    const own = status?.update?.number === last.number ? status.update : undefined;
-    return own === undefined ? this.age(last.at) < LIFE : own.state === 'running' && this.isAlive;
+    return status?.update?.number === last.number ? this.isAlive : this.age(last.at) < LIFE;
   }
 
   /** Also a time in the future is not now. */
@@ -158,30 +163,41 @@ export class Updates {
   }
 
   private async look(): Promise<void> {
-    if (this.folder === undefined || this.isLooking) {
+    if (this.folder === undefined) {
       return;
     }
-    this.isLooking = true;
     const read = await readSmall(join(this.folder, 'status', STATUS_FILE), helperStatus);
-    this.isLooking = false;
     // After the stop, the database is closed.
     if (this.isStopped) {
       return;
     }
     this.status = read ?? this.status;
-    const { last } = this;
-    // The file of the request stays, but the helper starts none that is this old.
-    if (
-      last?.failure === null &&
-      this.status?.update?.number !== last.number &&
-      this.age(last.at) >= LIFE
-    ) {
-      this.save({ ...last, failure: 'no_helper' });
-    }
+    this.settle();
     const shown = JSON.stringify(this.state);
     if (shown !== this.shown) {
       this.shown = shown;
       this.onChange();
+    }
+  }
+
+  /** Keeps how the last try ended, because the helper can lose it. */
+  private settle(): void {
+    const { last, status } = this;
+    if (last?.state !== 'asked') {
+      return;
+    }
+    if (status?.update?.number === last.number) {
+      const { state, reason, at } = status.update;
+      if (state !== 'running') {
+        this.save({ ...last, at, state, reason });
+      }
+    } else if (this.age(last.at) >= LIFE) {
+      // The file of the request stays, but the helper starts none that is this old.
+      this.save(
+        this.running === last.version
+          ? { ...last, state: 'done' }
+          : { ...last, state: 'failed', reason: 'no_helper' },
+      );
     }
   }
 
@@ -193,11 +209,10 @@ export class Updates {
       )
       .run(JSON.stringify(last));
     this.last = last;
-    const failure: Failure | null = last.failure;
     this.log({
-      actor: failure === 'no_helper' ? 'system' : 'owner',
+      actor: last.state === 'asked' || last.reason === 'no_github' ? 'owner' : 'system',
       action: 'update_docket',
-      result: failure ?? 'asked',
+      result: last.reason ?? last.state,
     });
     this.onChange();
   }

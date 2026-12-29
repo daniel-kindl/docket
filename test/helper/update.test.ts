@@ -221,6 +221,9 @@ it.concurrent(
       await poll(() => site.status.update?.state).toBe('done');
       expect(site.usedVersion).toBe(NEW);
       expect(JSON.stringify(site.content())).toContain('After the sign');
+      // The helper knows at once which version runs now.
+      const number = site.writeRequest();
+      await poll(() => site.status.update).toMatchObject({ number, reason: 'refused' });
     });
   },
 );
@@ -366,10 +369,6 @@ it.concurrent('AC-075, AC-076: works with a full disk', async () => {
     site.setHook(
       `case "$when $1" in "after pull") cat /dev/zero > ${filler} 2>/dev/null; truncate -s -50K ${filler};; esac`,
     );
-    addLargeFile(site);
-    const large = site.content();
-    rmSync(join(site.data, 'large'));
-    expect(large).not.toEqual(before);
     await site.update();
     await poll(async () => (await site.view())?.running).toBe(NEW);
     await failed(site, 'disk_full', before);

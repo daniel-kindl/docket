@@ -5,8 +5,9 @@ Wants=network-online.target
 After=network-online.target docker.service
 
 [Service]
-# The owner of the folders of Docket, as in compose.yaml
+# The two numbers of `user` in compose.yaml
 User=1000
+Group=1000
 SupplementaryGroups=docker
 ExecStart=/usr/local/bin/docket-helper /srv/docket/compose.yaml
 StateDirectory=docket-helper

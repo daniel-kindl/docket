@@ -87,7 +87,7 @@ The helper needs Linux on x86-64 with systemd, Docker with Compose, and an image
    sudo install -m 644 docket-helper.service /etc/systemd/system/
    ```
 
-2. In `/etc/systemd/system/docket-helper.service`, set `User` to the first number of `user` in `compose.yaml`, and the path of your `compose.yaml` in `ExecStart`.
+2. In `/etc/systemd/system/docket-helper.service`, set `User` and `Group` to the two numbers of `user` in `compose.yaml`, and the path of your `compose.yaml` in `ExecStart`.
 
 3. In the folder of `compose.yaml`, make the two folders that Docket and the helper share:
 
@@ -95,7 +95,17 @@ The helper needs Linux on x86-64 with systemd, Docker with Compose, and an image
    mkdir -p update/request update/status
    ```
 
-4. In `compose.yaml`, turn on `DOCKET_UPDATE_DIR` and the two `update` lines under `volumes`. Then start both:
+4. In `compose.yaml`, add these lines to `environment` and to `volumes`, or remove the `#` before them:
+
+   ```yaml
+   environment:
+     DOCKET_UPDATE_DIR: /update
+   volumes:
+     - ./update/request:/update/request
+     - ./update/status:/update/status:ro
+   ```
+
+5. Start both:
 
    ```sh
    docker compose up -d

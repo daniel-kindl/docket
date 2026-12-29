@@ -41,15 +41,20 @@ export async function writeWhole(path: string, content: string, mode = 0o644): P
   const next = join(dirname(path), `.${basename(path)}.${process.pid}-${(count += 1)}.next`);
   // One that a stop left behind.
   await unlink(next).catch(() => undefined);
-  const file = await open(next, 'wx', mode);
   try {
-    await file.writeFile(content);
-    await file.chmod(mode);
-    await file.sync();
-  } finally {
-    await file.close();
+    const file = await open(next, 'wx', mode);
+    try {
+      await file.writeFile(content);
+      await file.chmod(mode);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(next, path);
+  } catch (error) {
+    await unlink(next).catch(() => undefined);
+    throw error;
   }
-  await rename(next, path);
   await syncFolder(dirname(path));
 }
 

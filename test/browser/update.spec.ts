@@ -125,9 +125,11 @@ const REASONS: Record<Failure, string> = {
 
 test('AC-077: each reason of Table 5 has its text', async ({ page }) => {
   const version = await openSettings(page);
-  await update(page, version);
   const entry = version.getByRole('listitem').filter({ hasText: NEW });
-  for (const [reason, text] of Object.entries(REASONS) as [Failure, string][]) {
+  for (const [index, [reason, text]] of (
+    Object.entries(REASONS) as [Failure, string][]
+  ).entries()) {
+    await update(page, version, index === 0 ? 'Update' : 'Try again');
     helper.report(docket, { state: 'failed', reason });
     await expect(entry).toContainText(text);
     for (const other of Object.values(REASONS).filter((one) => one !== text)) {

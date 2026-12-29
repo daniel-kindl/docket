@@ -1,6 +1,15 @@
 // The owner asks for a new version in the UI (SPEC.md, R-074, R-077). test/helper has the tests of
 // the helper that installs it.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -165,6 +174,12 @@ it.each(FAILURES)('AC-077: shows the reason %s until the next try', async (reaso
   docket.advance(1);
   helper.report(docket, { state: 'failed', reason, at });
   await shows({ ...IDLE, failed });
+  // A new helper knows nothing of it.
+  helper.write(docket);
+  docket.advance(3);
+  await docket.restart();
+  helper.write(docket);
+  await shows({ ...IDLE, failed });
   await ask();
   await shows({ can: false, running: NEW, failed: null });
 });
@@ -178,6 +193,34 @@ it('AC-077: a finished update leaves nothing', async () => {
   await shows({ can: false, running: NEW, failed: null });
   helper.report(docket, { state: 'done' });
   await shows(IDLE);
+  await expect.poll(() => docket.log).toContain('"action":"update_docket","result":"done"');
+  helper.write(docket);
+  docket.advance(3);
+  await docket.restart();
+  helper.write(docket);
+  await shows(IDLE);
+});
+
+it('AC-077: the new version runs, so the update did not fail, also without the helper', async () => {
+  await openWithHelper();
+  await ask();
+  docket.advance(3);
+  await docket.crash();
+  await docket.becomes(NEW);
+  await shows({ ...IDLE, can: false });
+  helper.write(docket);
+  await shows(IDLE);
+});
+
+it('AC-074: a request that cannot be written does not begin', async () => {
+  await openWithHelper();
+  const folder = join(helper.folder, 'request');
+  chmodSync(folder, 0o500);
+  expect((await ask()).status).toBe(500);
+  chmodSync(folder, 0o700);
+  await shows(IDLE);
+  expect(readdirSync(folder)).toEqual([]);
+  expect((await ask()).json()).toEqual({ began: true });
 });
 
 it('R-075: gives the sign of its start with the value of the helper', async () => {

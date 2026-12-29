@@ -125,6 +125,8 @@ export class Helper {
 
   private async look(): Promise<void> {
     if (this.job !== null) {
+      // It can have another version after this.
+      this.setup = undefined;
       const setup = await this.compose.read([this.folder]);
       await this.withBeat(setup, async () => this.finish(setup));
     }
@@ -154,8 +156,8 @@ export class Helper {
     const { number, version: to } = request;
     await this.save({ number, from: setup.version, to, start, step: 'prepare', reason: null });
     say(`Update from ${setup.version} to ${to}`);
-    await this.withBeat(setup, async () => this.update(setup, start));
     this.setup = undefined;
+    await this.withBeat(setup, async () => this.update(setup, start));
   }
 
   private async update(setup: Setup, start: string): Promise<void> {
@@ -217,9 +219,10 @@ export class Helper {
     await this.beat(setup);
     await or('not_started', this.compose.setVersion(setup, to));
     await or('not_started', this.compose.start());
-    const end = Date.now() + START_LIFE;
+    // Not the time of day, which can jump.
+    const end = performance.now() + START_LIFE;
     while (!(await this.isReady(setup, start))) {
-      if (Date.now() > end) {
+      if (performance.now() > end) {
         throw new UpdateError('not_started', 'The new version gave no sign.');
       }
       if (!(await or('not_started', this.compose.runs(setup, to)))) {
