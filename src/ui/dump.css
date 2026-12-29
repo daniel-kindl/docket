@@ -1,26 +1,25 @@
 /* The list of the Dump, and the page of an item */
 
-.idea-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 28px;
+.dump-page .title,
+.idea-page .title {
+  max-width: none;
 }
 
-.idea-head > h1 {
-  font-size: var(--heading);
-  font-weight: var(--bold);
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+.dump-parts {
+  display: grid;
+  gap: 24px 48px;
+  align-items: start;
+  margin-top: 28px;
+}
+
+.dump-parts > div {
+  min-width: 0;
 }
 
 .write-idea {
   width: 100%;
   min-height: 52px;
-  margin-bottom: 28px;
-  padding: 0 16px;
+  padding: 14px 16px;
   border: 1px solid var(--field);
   border-radius: 10px;
   background: none;
@@ -36,34 +35,46 @@
   }
 }
 
+@media (min-width: 1200px) {
+  .dump-parts {
+    grid-template-columns: minmax(280px, 0.45fr) minmax(0, 1fr);
+  }
+
+  .write-idea {
+    display: flex;
+    min-height: 200px;
+  }
+}
+
 .idea {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 24px;
-  align-items: start;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
-.idea.pictured {
-  grid-template-columns: 72px minmax(0, 1fr) auto;
-}
-
 .thumbnail {
-  width: 72px;
-  height: 72px;
+  flex: none;
+  width: 48px;
+  height: 48px;
   border-radius: 8px;
   object-fit: cover;
+}
+
+.idea-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .idea-title {
   display: -webkit-box;
   overflow: hidden;
   font-size: var(--body);
-  font-weight: var(--bold);
-  letter-spacing: -0.02em;
-  line-height: 1.3;
+  font-weight: var(--medium);
+  line-height: 1.4;
   text-decoration: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -76,24 +87,19 @@
 }
 
 .idea .excerpt {
-  margin-top: 4px;
-  font-size: var(--body);
+  font-size: var(--small);
+  -webkit-line-clamp: 1;
 }
 
 .idea .meta {
-  margin-top: 6px;
   color: var(--mid);
   font-size: var(--small);
 }
 
-.idea .meta .actor {
-  color: inherit;
-  font-weight: var(--regular);
-}
-
-/* The word stands on the edge of the page. */
-.idea > .button {
-  margin-right: -12px;
+.idea > .meta {
+  flex: none;
+  flex-wrap: nowrap;
+  max-width: 40%;
 }
 
 .more-ideas {
@@ -104,38 +110,100 @@
   padding-top: 12px;
 }
 
-.idea-page .meta {
-  gap: 4px 12px;
-  margin-top: 10px;
-  font-size: var(--body);
+.place {
+  margin-left: auto;
+  font-size: var(--small);
 }
 
-.idea-page section > .stack {
+.idea-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.idea-page > section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.idea-page section > .meta {
+  gap: 4px 12px;
+  margin-top: 10px;
+  color: var(--mid);
+  font-size: var(--small);
+}
+
+.idea-parts {
+  display: grid;
+  flex: 1;
+  gap: 32px 56px;
+  align-content: start;
+  align-items: start;
+  margin-top: 24px;
+}
+
+.idea-parts > .stack {
   gap: 24px;
-  margin-top: 28px;
+  min-width: 0;
+}
+
+.idea-parts > aside {
+  display: grid;
+  gap: 32px;
+  min-width: 0;
+}
+
+.idea-parts > aside .added {
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.idea-parts > aside .related {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+@media (min-width: 1200px) {
+  .idea-parts {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.55fr);
+  }
+}
+
+.idea-page > section > .actions {
+  position: sticky;
+  bottom: 0;
+  margin: 32px -44px 0;
+  padding: 12px 44px;
+  border-top: 1px solid var(--line);
+  background: var(--page);
 }
 
 @media (max-width: 800px) {
-  .idea-head {
-    margin-bottom: 20px;
+  .idea {
+    flex-wrap: wrap;
   }
 
-  .idea-head > .segments {
-    flex: 0 1 auto;
-  }
-
-  .idea,
-  .idea.pictured {
-    grid-template-columns: minmax(0, 1fr);
+  .idea-text {
+    flex: 1 0 calc(100% - 64px);
   }
 
   .idea-title {
     /* Room for a finger. In a padding, the line after the last one would show. */
-    border-block: 13px solid transparent;
+    border-block: 12px solid transparent;
   }
 
-  .idea > .button {
-    justify-self: start;
-    margin-left: -12px;
+  /* Each other part is below the picture and the text. */
+  .idea > .meta {
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 40%;
+    max-width: none;
+  }
+
+  .idea-page > section > .actions {
+    margin: 24px -16px 0;
+    padding: 10px 16px;
   }
 }

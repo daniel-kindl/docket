@@ -1,8 +1,8 @@
 // The one form of a new item of the Dump (SPEC.md, R-045). What the owner writes stays in the
 // browser until the server has it. Chosen files do not survive a reload.
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, useRef, useState, type JSX } from 'react';
-import { ApiError, send, sendFile } from './api.ts';
+import { ApiError, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
 import { Field, FormEnd } from './parts.tsx';
@@ -19,6 +19,7 @@ import {
 export const AddIdeaContext = createContext<(files?: File[]) => void>(() => undefined);
 
 const DRAFT = 'docket-idea';
+const DRAFT_PROJECT = 'docket-idea-project';
 const CHANGED = 'This share changed in another window. Load the page again.';
 
 /** The content is wrong, so Docket refuses it each time. */
@@ -30,6 +31,13 @@ const WRONG_CONTENT = [400, 413, 415];
 const isRefusal = (error: unknown, isRetry: boolean): boolean =>
   error instanceof ApiError &&
   (isRetry ? WRONG_CONTENT.includes(error.status) : error.status >= 400 && error.status < 500);
+
+interface Input {
+  text: string;
+  files: Chosen[];
+  /** The key of the project. */
+  belongsTo: string | undefined;
+}
 
 interface Chosen {
   key: number;
@@ -65,6 +73,13 @@ export function IdeaForm({
   onRefused: (problem: string) => void;
 }): JSX.Element {
   const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
+  const { data } = useQuery(queries.projects);
+  const [project, setProject] = useState(
+    () => (share === undefined ? localStorage.getItem(DRAFT_PROJECT) : share.project) ?? '',
+  );
+  /** Not a project that is gone or archived now. */
+  const chosenProject =
+    data === undefined || data.projects.some(({ key }) => key === project) ? project : '';
   const [chosen, setChosen] = useState<Chosen[]>(() =>
     (share?.files ?? (files ?? []).map((file) => ({ file }))).map((one, index) => ({
       ...one,
@@ -150,6 +165,14 @@ export function IdeaForm({
       void keepShare({ text, request: newId() });
     }
   };
+  const writeProject = (key: string): void => {
+    if (share === undefined) {
+      localStorage.setItem(DRAFT_PROJECT, key);
+    } else {
+      // With the ID of before, the server could return the item without it.
+      void keepShare({ project: key, request: newId() });
+    }
+  };
   /** Leaves the form, but not while the browser still has a share of it. */
   const finish = (): void => {
     if (share === undefined) {
@@ -159,7 +182,7 @@ export function IdeaForm({
     }
   };
 
-  const save = async ({ text, files }: { text: string; files: Chosen[] }): Promise<boolean> => {
+  const save = async ({ text, files, belongsTo }: Input): Promise<boolean> => {
     await storeRef.current;
     if (
       shareRef.current !== undefined &&
@@ -175,8 +198,9 @@ export function IdeaForm({
       setUnclear(undefined);
       await keepShare({ item: made, unclear: undefined });
       // The owner can have written more in another page.
-      if (share === undefined && localStorage.getItem(DRAFT) === text) {
+      if (share === undefined && (localStorage.getItem(DRAFT) ?? '') === text) {
         localStorage.removeItem(DRAFT);
+        localStorage.removeItem(DRAFT_PROJECT);
       }
       onSaved(made);
     };
@@ -209,7 +233,7 @@ export function IdeaForm({
     };
     // Without a text, the first file makes the item.
     if (number === undefined && (text.trim() !== '' || files.length === 0)) {
-      const input = { content: text, request: shareRef.current?.request };
+      const input = { content: text, request: shareRef.current?.request, project: belongsTo };
       await create(input.request, async () => send('POST', '/api/ideas', input));
     }
     const problems = new Map<number, string>();
@@ -220,9 +244,11 @@ export function IdeaForm({
       const { key, file, request } = one;
       try {
         if (number === undefined) {
-          await create(request, async () => sendFile('/api/ideas/files', file, request));
+          await create(request, async () =>
+            sendFile('/api/ideas/files', file, { request, project: belongsTo }),
+          );
         } else {
-          await sendFile(`/api/ideas/${number}/files`, file, request);
+          await sendFile(`/api/ideas/${number}/files`, file, { request });
         }
         await takeOut(one);
       } catch (refused) {
@@ -250,7 +276,7 @@ export function IdeaForm({
   };
   const { mutate, isPending, error } = useMutation({
     // Two pages can have the same share, and only one of them may save it.
-    mutationFn: async (input: { text: string; files: Chosen[] }) =>
+    mutationFn: async (input: Input) =>
       share === undefined
         ? save(input)
         : navigator.locks.request(`docket-share-${share.number}`, async () => save(input)),
@@ -299,7 +325,11 @@ export function IdeaForm({
         event.preventDefault();
         isLateRef.current = false;
         mutate(
-          { text: content, files: chosen },
+          {
+            text: content,
+            files: chosen,
+            belongsTo: chosenProject === '' ? undefined : chosenProject,
+          },
           {
             // This does not run when the owner closed this form, so a form after it stays open.
             onSuccess: (isComplete) => {
@@ -343,6 +373,24 @@ export function IdeaForm({
             writeDraft(target.value);
           }}
         />
+      </Field>
+      <Field label="Project" name="project" required={false}>
+        <select
+          name="project"
+          value={chosenProject}
+          disabled={isPending || isUnclear || item !== undefined}
+          onChange={({ target }) => {
+            setProject(target.value);
+            writeProject(target.value);
+          }}
+        >
+          <option value="">No project</option>
+          {data?.projects.map(({ key, name }) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
       </Field>
       <AddFiles onFiles={addFiles} disabled={isPending} />
       {chosen.length > 0 && (

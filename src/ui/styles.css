@@ -655,7 +655,7 @@ nav > :is(section, .foot) > a[aria-current] {
 
 .way li:last-child {
   flex-shrink: 0;
-  max-width: 60%;
+  max-width: min(100%, 360px);
   color: var(--ink);
   font-weight: var(--bold);
 }

@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { Link } from 'wouter';
-import type { CurrentIdea, IdeaPage as Idea, RefusedIdea } from '../../shared/schemas.ts';
+import type { Added, CurrentIdea, IdeaPage as Idea, RefusedIdea } from '../../shared/schemas.ts';
 import { ApiError, queries, send, sendFile } from '../api.ts';
 import { useGivenFiles } from '../attach.tsx';
 import { Clash, type ClashText } from '../clash.tsx';
@@ -23,7 +23,6 @@ import {
   Markdown,
   OutsideLink,
   Pending,
-  RelatedIdeas,
   SendForm,
   Time,
 } from '../parts.tsx';
@@ -526,10 +525,69 @@ function Files({
   );
 }
 
-/** What agents added, apart from the original (SPEC.md, R-050). */
+/** The owner says that an item belongs to a project (SPEC.md, R-045). */
+function AddProject({ number }: { number: number }): JSX.Element {
+  const { data } = useQuery(queries.projects);
+  return (
+    <DialogButton label="Add project" title="Add project">
+      {(close) => (
+        <SendForm
+          path={`/api/ideas/${number}/projects`}
+          label="Add"
+          onCancel={close}
+          onDone={close}
+        >
+          <Field label="Project" name="project">
+            <select name="project" autoFocus data-first>
+              {data?.projects.map(({ key, name }) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </SendForm>
+      )}
+    </DialogButton>
+  );
+}
+
+/** The projects, the tasks and the other items of an item, in one list. */
+const relationsOf = ({ projects, tasks, ideas }: Idea): (Added & Relation)[] => [
+  ...projects.map(({ key, name, by, at }) => ({
+    href: `/projects/${key}/board`,
+    name,
+    is: 'Project',
+    by,
+    at,
+  })),
+  ...tasks.map(({ id, title, status, by, at }) => ({
+    href: `/tasks/${id}`,
+    name: `${id} ${title}`,
+    is: status.name,
+    by,
+    at,
+  })),
+  ...ideas.map(({ number, title, state, by, at }) => ({
+    href: `/dump/${number}`,
+    name: `Idea ${number} ${title}`,
+    is: IDEA_STATE_NAMES[state],
+    by,
+    at,
+  })),
+];
+
+interface Relation {
+  href: string;
+  name: string;
+  /** What it is, or how it stands. */
+  is: string;
+}
+
+/** What was added, apart from the original (SPEC.md, R-050). */
 function Additions({ idea }: { idea: Idea }): JSX.Element {
   return (
-    <>
+    <aside aria-label="Added">
       <AddedList
         title="Notes"
         items={idea.notes}
@@ -543,26 +601,19 @@ function Additions({ idea }: { idea: Idea }): JSX.Element {
       >
         {({ text }) => <Markdown text={text} />}
       </AddedList>
-      <AddedList title="Tasks" items={idea.tasks} itemKey={({ id }) => id}>
-        {({ id, title, status }) => (
+      <AddedList
+        title="Belongs to"
+        items={relationsOf(idea)}
+        itemKey={({ href }) => href}
+        end={<AddProject number={idea.number} />}
+      >
+        {({ href, name, is }) => (
           <span className="related">
-            <Link href={`/tasks/${id}`}>
-              {id} {title}
-            </Link>
-            <span className="muted">{status.name}</span>
+            <Link href={href}>{name}</Link>
+            <span className="muted">{is}</span>
           </span>
         )}
       </AddedList>
-      <AddedList title="Projects" items={idea.projects} itemKey={({ key }) => key}>
-        {({ key, name }) => (
-          <span className="related">
-            <Link href={`/projects/${key}`}>
-              {key} {name}
-            </Link>
-          </span>
-        )}
-      </AddedList>
-      <RelatedIdeas ideas={idea.ideas} />
       <AddedList
         title="Tags"
         items={idea.tags}
@@ -575,7 +626,7 @@ function Additions({ idea }: { idea: Idea }): JSX.Element {
       >
         {({ tag }) => <span className="tag">{tag}</span>}
       </AddedList>
-    </>
+    </aside>
   );
 }
 
@@ -624,9 +675,15 @@ export function OpenIdea({
   }, [takesFocus, isThere, headingRef]);
   const isGone = idea === undefined || (error instanceof ApiError && error.status === 404);
   return (
-    <div className="narrow-page idea-page" onFocus={onFocus}>
+    <div className="work-page idea-page" onFocus={onFocus}>
       <title>{`Idea ${number} · Docket`}</title>
-      <Way steps={[{ name: 'Dump', href: back }]} here={`Idea ${number}`} />
+      <Way steps={[{ name: 'Dump', href: back }]} here={`Idea ${number}`}>
+        {!isGone && (
+          <span className="muted place">
+            {idea.place.at} of {idea.place.of}
+          </span>
+        )}
+      </Way>
       {/* An item that was deleted a moment ago is still in the memory of the page. */}
       {isGone ? (
         <Pending error={error} />
@@ -658,7 +715,6 @@ function Sheet({
       <div className="meta">
         <ActorLabel actor={created_by} />
         <Time at={created_at} />
-        <span>Idea {idea.number}</span>
         <span className="strong">{IDEA_STATE_NAMES[state]}</span>
         {versions.length > 0 && (
           <span className="fact">
@@ -666,23 +722,25 @@ function Sheet({
           </span>
         )}
       </div>
-      <div className="stack">
-        {body !== '' && (
-          <div className="lead">
-            <Markdown text={body} />
-          </div>
-        )}
-        {links.length > 0 && <LinkCards links={links} />}
-        <Files idea={idea} inputRef={inputRef} />
-        <Actions
-          idea={idea}
-          onAddFiles={() => {
-            inputRef.current?.click();
-          }}
-          onDeleted={onDeleted}
-        />
+      <div className="idea-parts">
+        <div className="stack">
+          {body !== '' && (
+            <div className="lead">
+              <Markdown text={body} />
+            </div>
+          )}
+          {links.length > 0 && <LinkCards links={links} />}
+          <Files idea={idea} inputRef={inputRef} />
+        </div>
         <Additions idea={idea} />
       </div>
+      <Actions
+        idea={idea}
+        onAddFiles={() => {
+          inputRef.current?.click();
+        }}
+        onDeleted={onDeleted}
+      />
     </section>
   );
 }

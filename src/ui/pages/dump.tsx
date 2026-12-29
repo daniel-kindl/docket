@@ -23,11 +23,15 @@ const FIRST_STATE = 'new';
 const withState = (path: string, state: string): string =>
   state === FIRST_STATE ? path : `${path}?${new URLSearchParams({ state }).toString()}`;
 
+/** What the server counted, in words. */
+const toHeadline = (state: string, total: number): string =>
+  `${total === 0 ? 'No' : total} ${state} ${total === 1 ? 'idea' : 'ideas'}`;
+
 function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
   const { number, line, excerpt, image, created_by, minutes, files, tasks, more_tasks } = idea;
   const [task] = tasks;
   return (
-    <li className={image === null ? 'idea' : 'idea pictured'}>
+    <li className="idea">
       {image !== null && (
         <img
           src={`/api/ideas/files/${image}/preview`}
@@ -36,27 +40,32 @@ function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
           className="thumbnail"
         />
       )}
-      <div>
+      <div className="idea-text">
         <Link href={href} className="idea-title" data-idea={number}>
           {line === '' ? `Idea ${number}` : line}
         </Link>
         <PlainText text={excerpt} />
-        <div className="meta">
-          <ActorLabel actor={created_by} />
-          <span>{formatMinutes(minutes)}</span>
-          {files > 0 && <span>{files === 1 ? '1 file' : `${files} files`}</span>}
-          {task !== undefined && (
-            <span>
-              Used in <Link href={`/tasks/${task.id}`}>{task.title}</Link>
-              {more_tasks > 0 && ` and ${more_tasks} more`}
-            </span>
-          )}
-        </div>
+        {(files > 0 || task !== undefined) && (
+          <div className="meta">
+            {files > 0 && <span>{files === 1 ? '1 file' : `${files} files`}</span>}
+            {task !== undefined && (
+              <span>
+                Used in <Link href={`/tasks/${task.id}`}>{task.title}</Link>
+                {more_tasks > 0 && ` and ${more_tasks} more`}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="meta">
+        <ActorLabel actor={created_by} />
+        {idea.projects.length > 0 && <span>{idea.projects.join(', ')}</span>}
+        <span>{formatMinutes(minutes)}</span>
       </div>
       <MakeTask
         number={number}
         title={line}
-        className="button quiet"
+        className="button"
         name={`Make a task of idea ${number}`}
       />
     </li>
@@ -99,12 +108,11 @@ function List({
     }
   }, [isLoaded, headingRef]);
   return (
-    <div className="narrow-page" onFocus={onFocus}>
+    <div className="work-page dump-page" onFocus={onFocus}>
       <title>Dump · Docket</title>
-      <header className="idea-head">
-        <h1 ref={headingRef} tabIndex={-1}>
-          Dump
-        </h1>
+      <div className="way">
+        <span className="here">Dump</span>
+        <span className="space" />
         <div className="segments" role="group" aria-label="State">
           {Object.entries(IDEA_STATE_NAMES).map(([one, name]) => (
             <Link
@@ -116,42 +124,50 @@ function List({
             </Link>
           ))}
         </div>
-      </header>
-      <button
-        type="button"
-        className="write-idea"
-        onClick={() => {
-          addIdea();
-        }}
-        onDragOver={(event) => {
-          if (hasFiles(event.dataTransfer)) {
-            event.preventDefault();
-          }
-        }}
-      >
-        Text, link or file
-      </button>
-      {(data === undefined || error !== null) && <Pending error={error} />}
-      {data?.ideas.length === 0 && (
-        <p className="muted">{state === 'archived' ? 'No archived ideas' : `No ${state} ideas`}</p>
-      )}
-      {data !== undefined && data.ideas.length > 0 && (
-        <ul aria-label="Ideas" ref={listRef}>
-          {data.ideas.map((idea) => (
-            <Row key={idea.number} idea={idea} href={withState(`/dump/${idea.number}`, state)} />
-          ))}
-        </ul>
-      )}
-      {data !== undefined && data.ideas.length < data.total && (
-        <div className="more-ideas">
-          <button type="button" className="button" onClick={onMore}>
-            Show more
-          </button>
-          <span className="muted">
-            {data.ideas.length} of {data.total}
-          </span>
+      </div>
+      <h1 className="title" ref={headingRef} tabIndex={-1}>
+        {data === undefined ? 'Dump' : toHeadline(state, data.total)}
+      </h1>
+      <div className="dump-parts">
+        <button
+          type="button"
+          className="write-idea"
+          onClick={() => {
+            addIdea();
+          }}
+          onDragOver={(event) => {
+            if (hasFiles(event.dataTransfer)) {
+              event.preventDefault();
+            }
+          }}
+        >
+          Text, link or file
+        </button>
+        <div>
+          {(data === undefined || error !== null) && <Pending error={error} />}
+          {data !== undefined && data.ideas.length > 0 && (
+            <ul aria-label="Ideas" ref={listRef}>
+              {data.ideas.map((idea) => (
+                <Row
+                  key={idea.number}
+                  idea={idea}
+                  href={withState(`/dump/${idea.number}`, state)}
+                />
+              ))}
+            </ul>
+          )}
+          {data !== undefined && data.ideas.length < data.total && (
+            <div className="more-ideas">
+              <button type="button" className="button" onClick={onMore}>
+                Show more
+              </button>
+              <span className="muted">
+                {data.ideas.length} of {data.total}
+              </span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

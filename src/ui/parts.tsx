@@ -10,11 +10,9 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Added,
-  RelatedIdea,
   Actor,
   Priority,
   PullRequest,
@@ -35,7 +33,6 @@ import {
   PULL_CHECKS,
   PULL_STATES,
   PULL_WARNINGS,
-  IDEA_STATE_NAMES,
 } from './format.ts';
 
 const WORDMARK = new URL('./wordmark.svg', import.meta.url).href;
@@ -901,12 +898,15 @@ export function AddedList<Item extends Added>({
   items,
   itemKey,
   removal,
+  end,
   children,
 }: {
   title: string;
   items: Item[];
   itemKey: (item: Item) => string | number;
   removal?: (item: Item, index: number) => Removal;
+  /** What comes after the list, also after an empty one. */
+  end?: ReactNode;
   children: (item: Item) => ReactNode;
 }): JSX.Element | null {
   const listRef = useRef<HTMLUListElement>(null);
@@ -924,7 +924,7 @@ export function AddedList<Item extends Added>({
     const next = buttons[deleted?.index ?? 0] ?? buttons.at(-1);
     (next ?? document.querySelector('main h1'))?.focus();
   });
-  return items.length === 0 ? null : (
+  return items.length === 0 && end === undefined ? null : (
     <section>
       <h2>{title}</h2>
       <ul className="added" ref={listRef}>
@@ -947,22 +947,7 @@ export function AddedList<Item extends Added>({
           </li>
         ))}
       </ul>
+      {end}
     </section>
-  );
-}
-
-/** The items of the Dump on the other side of a relation. */
-export function RelatedIdeas({ ideas }: { ideas: RelatedIdea[] }): JSX.Element {
-  return (
-    <AddedList title="Ideas" items={ideas} itemKey={({ number }) => number}>
-      {({ number, title, state }) => (
-        <span className="related">
-          <Link href={`/dump/${number}`}>
-            Idea {number} {title}
-          </Link>
-          <span className="muted">{IDEA_STATE_NAMES[state]}</span>
-        </span>
-      )}
-    </AddedList>
   );
 }
