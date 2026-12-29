@@ -107,6 +107,20 @@ describe('R-030: the address of a pull request', () => {
     expect(code(await submitPulls(claim, FIRST))).toBe('ok');
   });
 
+  it('AC-028 in part: has its size, which follows each read', async () => {
+    github.set(FIRST, { changedFiles: 3, additions: 12, deletions: 4 });
+    const { id, claim } = await start();
+    expect(code(await submitPulls(claim, FIRST))).toBe('ok');
+    const size = { files: 3, added: 12, removed: 4 };
+    expect(await read(id)).toMatchObject({ pull_requests: [{ size }] });
+    expect((await codex.use('get_task', { task: id })).data.pull_requests).toMatchObject([
+      { size },
+    ]);
+    github.set(FIRST, { additions: 13 });
+    await github.round(docket);
+    expect(await read(id)).toMatchObject({ pull_requests: [{ size: { ...size, added: 13 } }] });
+  });
+
   it('is the same in small and capital letters', async () => {
     github.set(FIRST);
     const { id, claim } = await start();

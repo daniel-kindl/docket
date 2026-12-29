@@ -479,6 +479,7 @@ export function createWeb(parts: Parts): Hono<Env> {
         notifier.state === 'failed',
     }),
   );
+  app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);
     return c.json({ began: await updates.ask(version) });
@@ -808,6 +809,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     const undo = rules.moveToColumn(c.req.param('id'), column, comment, from);
     ok('move_task', c.req.param('id'));
     return c.json({ undo });
+  });
+  app.post('/api/tasks/:id/free', async (c) => {
+    rules.freeClaim(c.req.param('id'), (await readBody(c, webInputs.free)).claim);
+    ok('move_task', c.req.param('id'));
+    return c.json({});
   });
   app.post('/api/tasks/:id/start-timer', (c) => {
     const stopped = rules.startTimer(c.req.param('id'));

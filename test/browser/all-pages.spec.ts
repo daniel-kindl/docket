@@ -11,6 +11,7 @@ import { picture } from '../support/pictures.ts';
 const PAGES: Record<string, { path: string; mark: string }> = {
   '/': { path: '/', mark: 'create_tasks.title' },
   '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.summary' },
+  '/work': { path: '/work', mark: 'log_progress.note' },
   '/more': { path: '/more', mark: 'save_view.name' },
   '/board': { path: '/board', mark: 'create_tasks.title' },
   '/plan': { path: '/plan', mark: 'save_milestone.name' },
@@ -286,6 +287,10 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
   const place = await agent.use('prepare_upload', { idea: 1, name: page, size: file.length });
   expect((await docket.bytes('PUT', place.data.address, file)).status).toBe(201);
   expect((await owner.post('/api/tasks/HARB-5/start-timer')).status).toBe(200);
+  // An agent still works on HARB-5.
+  const note = attack.line('log_progress.note');
+  await must(agent.use('move_task', { task: 'HARB-5', to: 'ready' }));
+  await must(agent.use('log_progress', { claim_id: await start(agent, 'HARB-5'), note }));
   docket.advance(5);
   return agent;
 }

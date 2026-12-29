@@ -23,7 +23,9 @@ import {
   type FindKind,
   type Handover,
   PRIORITIES,
+  type FinishedDay,
   type Home,
+  type Startable,
   type IdeaFile,
   type IdeaState,
   type Image,
@@ -186,6 +188,11 @@ const TASKS = `
 const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id AND undone = 0
   ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
 
+/** What `next_task` can give to an agent. */
+const STARTABLE = `tasks.category = 'ready' AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+  AND NOT EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
+  AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS})`;
+
 const STALE_LIST = 10;
 const FAILED_REVIEWS = 3;
 const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
@@ -337,6 +344,9 @@ interface StoredPull {
   state: PullState;
   head: string;
   checks: PullChecks;
+  files: number | null;
+  added: number | null;
+  removed: number | null;
 }
 
 /** One reason for each thing that is wrong with a pull request at the hand-over (R-026). */
@@ -1264,6 +1274,7 @@ export class Rules {
       forms: ownerForms(row.category),
       moves: ownerMoves(row.category),
       ...this.time.ofTask(id, now),
+      silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history, allMoves),
     };
@@ -1377,6 +1388,9 @@ export class Rules {
       all.filter(belongs).map((row) => this.getTask(row.id));
     const questions = tasks((row) => row.question !== null);
     const done = tasks((row) => row.category === 'done');
+    const working = tasks((row) => row.holder !== null).sort(
+      (a, b) => Number(b.stale) - Number(a.stale),
+    );
     return {
       waiting: questions.length + done.length,
       questions,
@@ -1386,14 +1400,64 @@ export class Rules {
         .filter((row) => row.question !== null || row.category === 'done')
         .sort(byUrgency)
         .map(({ id }) => id),
-      working: tasks((row) => row.category === 'active' || row.category === 'review'),
+      working,
+      claims: { total: working.length, stale: working.filter(({ stale }) => stale).length },
+      week: this.listWeek(now),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,
       completed: tasks((row) => row.category === 'completed'),
       timer: this.time.runningTimer(now.toISOString()),
       has_tasks: this.has('tasks'),
-      has_keys: this.has('keys WHERE revoked_at IS NULL'),
+      counts: {
+        keys: this.count('keys WHERE revoked_at IS NULL'),
+        projects: this.count(`projects WHERE key NOT IN (${ARCHIVED_PROJECTS})`),
+      },
       single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
+    };
+  }
+
+  private listWeek(now: Date): FinishedDay[] {
+    const at = now.toISOString();
+    const first = this.days.add(this.days.toLocal(at).slice(0, 10), -6);
+    const finished = this.db
+      .prepare<[string], { id: string; title: string; since: string }>(
+        `SELECT id, title, since FROM tasks WHERE category = 'completed' AND since >= ?
+           AND project NOT IN (${ARCHIVED_PROJECTS})
+         ORDER BY since, row`,
+      )
+      .all(new Date(this.days.startOf(first)).toISOString());
+    // An agent that was silent for too long has a claim, but no time (R-031).
+    const holders = this.db
+      .prepare<[string], string>(
+        `SELECT keys.name FROM claims JOIN keys ON keys.number = claims.key
+         WHERE claims.task = ? ORDER BY claims.number`,
+      )
+      .pluck();
+    const byDay = Map.groupBy(finished, ({ since }) => this.days.toLocal(since).slice(0, 10));
+    return [...byDay].map(([day, tasks]) => ({
+      day,
+      tasks: tasks.map(({ id, title }) => {
+        const { time, time_entries } = this.time.ofTask(id, at);
+        const agents = [...holders.all(id), ...time_entries.flatMap(({ by }) => by.name ?? [])];
+        return {
+          id,
+          title,
+          agents: [...new Set(agents)],
+          minutes: { agents: time.working + time.review, owner: time.timer },
+        };
+      }),
+    }));
+  }
+
+  listStartable(): Startable {
+    const now = this.now().toISOString();
+    return {
+      tasks: this.db
+        .prepare<[], TaskColumns>(
+          `${TASKS} WHERE ${STARTABLE} ORDER BY returned DESC, ${WORK_ORDER}`,
+        )
+        .all()
+        .map((row) => ({ ...toRow(row, now), project_name: row.project_name })),
     };
   }
 
@@ -1408,12 +1472,11 @@ export class Rules {
     );
   }
 
-  private has(
-    what:
-      | 'tasks'
-      | 'keys WHERE revoked_at IS NULL'
-      | `settings WHERE name = 'single_keys' AND value = 'off'`,
-  ): boolean {
+  private count(rows: string): number {
+    return this.db.prepare<[], number>(`SELECT count(*) FROM ${rows}`).pluck().get() ?? 0;
+  }
+
+  private has(what: 'tasks' | `settings WHERE name = 'single_keys' AND value = 'off'`): boolean {
     return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 
@@ -2004,6 +2067,21 @@ export class Rules {
     });
   }
 
+  /**
+   * Moves the task of a silent claim to Ready. The owner decides it for the claim that the page
+   * shows, so another claim and one with a new sign of life stay.
+   */
+  freeClaim(id: string, claim: number): void {
+    this.change((at) => {
+      const row = this.findRow(id);
+      if (row.holder_claim !== claim || !isStale(row, at)) {
+        const problem = `${id} did not move, because its agent is not silent any more.`;
+        throw new Refusal('conflict', problem, '', id);
+      }
+      this.moveAsOwner(id, 'ready', at, undefined, false);
+    });
+  }
+
   // Changes of several tasks
 
   /**
@@ -2336,10 +2414,8 @@ export class Rules {
       const { where, values } = this.selection(limit, {}, at);
       const id = this.db
         .prepare<(string | number)[], string>(
-          `SELECT id FROM tasks WHERE ${where} AND category = 'ready'
-           AND project NOT IN (${ARCHIVED_PROJECTS}) AND NOT EXISTS (
-             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL
-           ) AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS}) ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
+          `SELECT id FROM tasks WHERE ${where} AND ${STARTABLE}
+           ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
         )
         .pluck()
         .get(...values);
@@ -2940,7 +3016,7 @@ export class Rules {
       linked.some(({ number }) => number === pull.number);
     const removed = category === 'done' ? submitted.filter((pull) => !isLinked(pull)) : [];
     return [...linked, ...removed].map((pull) => {
-      const { number, address, title, state, checks, head } = pull;
+      const { number, address, title, state, checks, head, files, added, removed: gone } = pull;
       const commit = submitted.find((other) => other.number === number)?.commit ?? null;
       const shown = { state, checks, head, submitted: commit };
       return {
@@ -2948,6 +3024,10 @@ export class Rules {
         name: pullName(address),
         title,
         ...shown,
+        size:
+          files === null || added === null || gone === null
+            ? null
+            : { files, added, removed: gone },
         linked: isLinked(pull),
         warnings: category === 'done' ? pullWarnings(shown) : [],
       };
@@ -3010,10 +3090,20 @@ export class Rules {
       const read = reads?.pulls.get(address.toLowerCase());
       this.db
         .prepare(
-          `INSERT INTO pulls (address, title, state, head, checks) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO pulls (address, title, state, head, checks, files, added, removed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT DO NOTHING`,
         )
-        .run(address, read?.title, read?.state, read?.head, read?.checks);
+        .run(
+          address,
+          read?.title,
+          read?.state,
+          read?.head,
+          read?.checks,
+          read?.files,
+          read?.added,
+          read?.removed,
+        );
       this.db
         .prepare(
           `INSERT INTO task_pulls (task, pull, place)
@@ -3061,8 +3151,11 @@ export class Rules {
         const now = { ...old, ...(read ?? { state: 'unreadable' as const }) };
         if (JSON.stringify(now) !== JSON.stringify(old)) {
           this.db
-            .prepare('UPDATE pulls SET title = ?, state = ?, head = ?, checks = ? WHERE number = ?')
-            .run(now.title, now.state, now.head, now.checks, old.number);
+            .prepare(
+              `UPDATE pulls SET title = :title, state = :state, head = :head, checks = :checks,
+                 files = :files, added = :added, removed = :removed WHERE number = :number`,
+            )
+            .run(now);
         }
       }
     });

@@ -16,6 +16,9 @@ export interface Pull {
   head: string;
   /** The result of all checks of the head commit. Without checks, GitHub answers null. */
   checks: 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED' | null;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
 }
 
 /** A commit hash that is easy to see: `commit(7)` is forty times 7. */
@@ -148,6 +151,9 @@ export class FakeGitHub {
       isDraft: false,
       head: commit(1),
       checks: 'SUCCESS',
+      changedFiles: 1,
+      additions: 1,
+      deletions: 0,
     };
     this.pulls.set(name, { ...before, ...change });
     return address(name);
@@ -267,7 +273,7 @@ export class FakeGitHub {
         errors.push({ path: [alias, 'pullRequest'], message: 'Something went wrong' });
         continue;
       }
-      const { title, state, isDraft, head, checks } = pull;
+      const { head, checks, ...plain } = pull;
       const isHidden = this.failure === 'hidden_checks';
       if (isHidden) {
         const path = [alias, 'pullRequest', 'statusCheckRollup'];
@@ -275,7 +281,7 @@ export class FakeGitHub {
         errors.push({ type: 'FORBIDDEN', path, message });
       }
       const statusCheckRollup = checks === null || isHidden ? null : { state: checks };
-      data[alias] = { pullRequest: { title, state, isDraft, headRefOid: head, statusCheckRollup } };
+      data[alias] = { pullRequest: { ...plain, headRefOid: head, statusCheckRollup } };
     }
     return { status: 200, body: errors.length === 0 ? { data } : { data, errors } };
   }

@@ -22,6 +22,9 @@ interface PullRead {
   state: PullState;
   head: string;
   checks: PullChecks;
+  files: number;
+  added: number;
+  removed: number;
 }
 
 /**
@@ -34,12 +37,16 @@ export interface Reads {
   pulls: Map<string, PullRead | undefined>;
 }
 
+const count = z.int().nonnegative();
 const pullAnswer = z.object({
   title: z.string(),
   state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
   isDraft: z.boolean(),
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
   statusCheckRollup: z.object({ state: z.string() }).nullable(),
+  changedFiles: count,
+  additions: count,
+  deletions: count,
 });
 const errors = z.array(
   z.object({
@@ -79,6 +86,7 @@ function toQuery(addresses: string[]): { query: string; variables: Record<string
     return `p${index}: repository(owner: $o${index}, name: $r${index}) {
       pullRequest(number: $n${index}) {
         title state isDraft headRefOid statusCheckRollup { state }
+        changedFiles additions deletions
       }
     }`;
   });
@@ -108,6 +116,9 @@ function toRead(pull: z.output<typeof pullAnswer>): PullRead {
     state: pull.state === 'OPEN' ? open : pull.state === 'MERGED' ? 'merged' : 'closed',
     head: pull.headRefOid,
     checks: toChecks(pull.statusCheckRollup),
+    files: pull.changedFiles,
+    added: pull.additions,
+    removed: pull.deletions,
   };
 }
 

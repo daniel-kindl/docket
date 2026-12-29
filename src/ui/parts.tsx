@@ -672,13 +672,21 @@ export function Reason({ label, value }: { label: string; value: Reasoned }): JS
 export function PullRequests({ pulls }: { pulls: PullRequest[] }): JSX.Element | null {
   return pulls.length === 0 ? null : (
     <ul className="links pulls" aria-label="Pull requests">
-      {pulls.map(({ url, name, title, state, checks, head, warnings }) => (
+      {pulls.map(({ url, name, title, state, checks, head, size, warnings }) => (
         <li key={url}>
           <OutsideLink href={url}>{name}</OutsideLink> {title}
           <span className="facts muted">
             <span>{PULL_STATES[state]}</span>
             <span>{PULL_CHECKS[checks]}</span>
             <code>{head.slice(0, 7)}</code>
+            {size !== null && (
+              <>
+                <span>{size.files === 1 ? '1 file' : `${size.files} files`}</span>
+                <span>
+                  +{size.added} −{size.removed}
+                </span>
+              </>
+            )}
           </span>
           {warnings.map((warning) => (
             <div key={warning} className="danger">

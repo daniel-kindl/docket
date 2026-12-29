@@ -3,8 +3,11 @@ import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
+import { chunk } from '../chunk.tsx';
+import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
 import { actorName, formatDay, formatMinutes } from '../format.ts';
+import { Week } from '../week.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useSingleKey } from '../keys.ts';
 import { useIsNarrow } from '../media.ts';
@@ -19,10 +22,12 @@ import {
   PullRequests,
 } from '../parts.tsx';
 import { focusInPlace } from '../place.ts';
-import { WriteTaskContext } from '../quick.tsx';
 import { splitSteps, StepList } from '../steps.tsx';
 import { InboxContext, Waiting, type Inbox } from '../waiting.tsx';
 import { ProjectWay } from '../way.tsx';
+
+// Only an empty Docket has it.
+const First = chunk('first', async () => (await import('../first.tsx')).First);
 
 const ENDINGS: {
   name: string;
@@ -235,25 +240,29 @@ function Entry({
   );
 }
 
-function Clear({
-  data,
-  headingRef,
-}: {
-  data: Home;
-  headingRef?: Heading | undefined;
-}): JSX.Element {
-  const writeTask = use(WriteTaskContext);
+function Connect(): JSX.Element {
   return (
-    <section className="entry-open">
+    <section>
+      <h2>At work</h2>
+      <Link href="/settings" className="button">
+        Connect an agent
+      </Link>
+    </section>
+  );
+}
+
+function Clear({ data, headingRef }: { data: Home; headingRef?: Heading }): JSX.Element {
+  return (
+    <section className="clear">
       <h2 className="title" ref={headingRef} tabIndex={-1}>
-        {data.has_tasks ? 'Nothing waits for you' : 'Write your first task'}
+        Nothing waits for you
       </h2>
-      {!data.has_tasks && (
-        <div className="actions">
-          <button type="button" className="button main" onClick={writeTask}>
-            New task
-          </button>
-        </div>
+      <Week days={data.week} />
+      {data.working.length > 0 && (
+        <section>
+          <h2>At work</h2>
+          <Claims tasks={data.working} level="h3" />
+        </section>
       )}
     </section>
   );
@@ -297,28 +306,41 @@ export function HomePage(): JSX.Element {
   const { headingRef, onFocus } = useKeptFocus();
   useSteps(inbox);
   const hasList = !isNarrow || task === undefined;
+  const isClear = data !== undefined && waiting.length === 0 && task === undefined;
+  const title = (
+    <header>
+      <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
+        Inbox
+      </h1>
+      {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
+    </header>
+  );
+  if (isClear) {
+    return (
+      <div className="inbox is-clear" onFocus={onFocus}>
+        <title>Inbox · Docket</title>
+        {title}
+        {data.has_tasks ? (
+          <>
+            <Clear data={data} {...(!isNarrow && { headingRef })} />
+            {data.counts.keys === 0 && <Connect />}
+          </>
+        ) : (
+          <First home={data} {...(!isNarrow && { headingRef })} />
+        )}
+        <ByAgents data={data} current={undefined} />
+      </div>
+    );
+  }
   return (
     <div className="inbox" onFocus={onFocus}>
       <title>Inbox · Docket</title>
       {hasList ? (
         <div className="queue">
-          <header>
-            <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
-              Inbox
-            </h1>
-            {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
-          </header>
-          {isNarrow && data !== undefined && waiting.length === 0 && <Clear data={data} />}
+          {title}
           <Waiting inbox={inbox} />
           {data !== undefined && data.working.length > 0 && <AtWork tasks={data.working} />}
-          {data?.has_keys === false && (
-            <section>
-              <h2>At work</h2>
-              <Link href="/settings" className="button">
-                Connect an agent
-              </Link>
-            </section>
-          )}
+          {data?.counts.keys === 0 && <Connect />}
           {data !== undefined && <ByAgents data={data} current={task?.id} />}
         </div>
       ) : (
@@ -326,10 +348,10 @@ export function HomePage(): JSX.Element {
       )}
       {data === undefined ? (
         <Pending error={error} />
-      ) : task === undefined ? (
-        !isNarrow && <Clear data={data} headingRef={headingRef} />
       ) : (
-        <Entry key={task.id} inbox={inbox} task={task} headingRef={headingRef} />
+        task !== undefined && (
+          <Entry key={task.id} inbox={inbox} task={task} headingRef={headingRef} />
+        )
       )}
     </div>
   );

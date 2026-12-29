@@ -31,6 +31,7 @@ const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,
 );
+const WorkPage = chunk('work', async () => (await import('./pages/work.tsx')).WorkPage);
 const loadTask = async (): Promise<ComponentType<{ id: string }>> =>
   (await import('./pages/task.tsx')).TaskPage;
 const TaskPage = chunk('task', loadTask);
@@ -57,6 +58,9 @@ function App(): JSX.Element {
             </Route>
             <Route path="/waiting/:id">
               <HomePage />
+            </Route>
+            <Route path="/work">
+              <WorkPage />
             </Route>
             <Route path="/more">
               <MorePage />

@@ -1283,6 +1283,8 @@ export const webInputs = {
     column: z.union([category, statusNumber, z.literal(WAITING)]),
     comment: reply.optional(),
   }),
+  /** The number of the claim that the owner saw as silent. */
+  free: z.strictObject({ claim: z.int().positive() }),
   /** A drag on a grouped board. A move to another project is read, so that it can be refused. */
   group: z.discriminatedUnion('group', [
     z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
@@ -1414,6 +1416,8 @@ export interface PullRequest {
   checks: PullChecks;
   /** The last commit. */
   head: string;
+  /** The changed files and lines, once GitHub said it. */
+  size: { files: number; added: number; removed: number } | null;
   /** The commit of the last submission. */
   submitted: string | null;
   /** The owner can remove the link of a pull request that was handed over. */
@@ -1804,6 +1808,8 @@ export interface Task extends TaskRow {
   /** The newest first. */
   time_entries: TimeEntry[];
   timer_runs: boolean;
+  /** The whole minutes since the last sign of life of the claim. */
+  silent: number | null;
   steps: Step[];
 
   /** The newest first. */
@@ -1846,6 +1852,26 @@ export interface UpdateView {
   failed: { version: string; reason: Failure; at: string } | null;
 }
 
+export interface FinishedTask {
+  id: string;
+  title: string;
+  /** The names of the agents that worked on it. */
+  agents: string[];
+  /** The time of the agents, and the one of the owner's timer. */
+  minutes: { agents: number; owner: number };
+}
+
+/** A day with at least one completed task, the oldest first. */
+export interface FinishedDay {
+  day: string;
+  tasks: FinishedTask[];
+}
+
+/** What an agent can start now, in the order of `next_task`. */
+export interface Startable {
+  tasks: (TaskRow & { project_name: string })[];
+}
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -1855,8 +1881,11 @@ export interface Home {
   done: Task[];
   /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
   order: string[];
-  /** What agents work on or review, the oldest first. */
+  /** The tasks with a claim: the stale ones, then the oldest first. */
   working: Task[];
+  claims: { total: number; stale: number };
+  /** What became Completed today or in the six days before, by day (SPEC.md, R-040). */
+  week: FinishedDay[];
   /** What agents cancelled in the last seven days, the oldest first. */
   cancelled: Task[];
   /** What agents reopened in the last seven days, the oldest first. */
@@ -1876,7 +1905,8 @@ export interface Home {
   timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;
-  has_keys: boolean;
+  /** The keys that work, and the projects that are not archived. */
+  counts: { keys: number; projects: number };
   /** Whether a single letter does something on the pages (SPEC.md, R-080). */
   single_keys: boolean;
 }

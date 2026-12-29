@@ -132,6 +132,7 @@ describe('AC-054 and AC-055: the login', () => {
   const routes: [string, string][] = [
     ['GET', '/api/events'],
     ['GET', '/api/home'],
+    ['GET', '/api/startable'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
     ['GET', '/api/projects/HARB'],
@@ -160,6 +161,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['POST', '/api/tasks/HARB-1/release'],
     ['POST', '/api/tasks/HARB-1/move'],
     ['POST', '/api/tasks/HARB-1/column'],
+    ['POST', '/api/tasks/HARB-1/free'],
     ['POST', '/api/tasks/HARB-1/group'],
     ['GET', '/api/board'],
     ['GET', '/api/roadmap'],

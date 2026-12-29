@@ -13,6 +13,7 @@ const PAUSE = 150;
 
 const PAGES = [
   ['Inbox', '/'],
+  ['At work', '/work'],
   ['Board', '/board'],
   ['Plan', '/plan'],
   ['Roadmap', '/plan'],

@@ -87,7 +87,7 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'views'];
+const IN_MORE = ['more', 'work', 'plan', 'time', 'search', 'settings', 'views'];
 
 /** The entry of a page. In the sidebar, a project and a view have their own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -149,6 +149,27 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
   );
 }
 
+/** At work, with the number of claims that are silent. */
+export function WorkLink({
+  data,
+  isCurrent = false,
+}: {
+  data: Home | undefined;
+  isCurrent?: boolean;
+}): JSX.Element {
+  const stale = data?.claims.stale ?? 0;
+  return (
+    <NavLink href="/work" isCurrent={isCurrent}>
+      At work
+      {stale > 0 && (
+        <span className="nav-marks">
+          <span className="danger">{stale} stale</span>
+        </span>
+      )}
+    </NavLink>
+  );
+}
+
 const ENTRIES = { board: 'Board', plan: 'Plan', dump: 'Dump', time: 'Time' };
 
 /** All but the end of the sidebar. */
@@ -181,6 +202,7 @@ function Entries({
       </div>
       <section>
         <InboxLink data={data} isCurrent={entry === 'inbox'} />
+        <WorkLink data={data} isCurrent={entry === 'work'} />
         {Object.entries(ENTRIES).map(([name, label]) => (
           <NavLink key={name} href={`/${name}`} isCurrent={entry === name}>
             {label}

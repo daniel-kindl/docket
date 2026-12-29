@@ -1189,9 +1189,315 @@ select:has(> option[value='high']:checked) {
   gap: 24px;
 }
 
-/* The first step of an empty Inbox. */
-.entry-open > .title + .actions {
-  margin-top: 20px;
+.copy {
+  display: flex;
+  gap: 8px;
+}
+
+.copy > input {
+  min-width: 0;
+}
+
+.copy > .button {
+  flex: none;
+}
+
+/* The Inbox before the first task */
+.first {
+  max-width: 1130px;
+}
+
+.first h2:not(.title) {
+  margin-bottom: 8px;
+  font-size: var(--body);
+  font-weight: var(--bold);
+}
+
+.first form {
+  margin: 20px 0 36px;
+}
+
+.first-task form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.first-task form > input {
+  flex: 1 1 300px;
+}
+
+.first-task form > select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.first-task form > .danger {
+  flex: 1 0 100%;
+  order: 1;
+}
+
+.first .copy {
+  align-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--side);
+}
+
+.first .copy > input {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+  font: inherit;
+}
+
+.first-connections > li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.first-connections > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.first-connections h3 {
+  flex: 1;
+}
+
+@media (min-width: 1300px) {
+  .first {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+    gap: 64px;
+    align-items: start;
+  }
+}
+
+/* An Inbox in which nothing waits, and the page At work */
+.is-clear > header > h1 {
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+  letter-spacing: 0;
+}
+
+.is-clear .title {
+  margin-top: 28px;
+}
+
+:is(.is-clear, .work-page) section > h2:not(.title) {
+  margin-bottom: 8px;
+  font-size: var(--body);
+  font-weight: var(--bold);
+}
+
+.is-clear section:not(.clear) {
+  margin-top: 40px;
+}
+
+.is-clear > section > .waiting-list {
+  max-width: 760px;
+  margin-inline: -10px;
+}
+
+.work-page {
+  padding: 48px 44px 64px;
+}
+
+.columns {
+  display: grid;
+  gap: 40px 64px;
+  align-items: start;
+  margin-top: 28px;
+}
+
+@media (min-width: 1300px) {
+  .columns:has(> section) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* The time of a task is the area of its circle. */
+.week {
+  --unit: 0.9cqw;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px 32px;
+  margin: 40px 0 0;
+  color: var(--mid);
+  font-size: var(--small);
+}
+
+.is-clear > .clear {
+  container-type: inline-size;
+}
+
+.week > li {
+  display: grid;
+  gap: 12px;
+}
+
+.week ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+/* The target can be larger than the circle. */
+.week a {
+  display: grid;
+  place-items: end center;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.week a > span {
+  width: calc(var(--root) * var(--unit));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.week .own > span {
+  background: var(--sun);
+}
+
+/* A claim: the task, its last steps, and its last sign of life */
+.claim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 8px 32px;
+  padding: 18px 0;
+}
+
+.claim + .claim:not(.stale) {
+  border-top: 1px solid var(--line);
+}
+
+.claim.stale {
+  margin: 0 -16px;
+  padding: 18px 16px;
+  border-radius: 12px;
+  background: var(--alarm-page);
+}
+
+.claim.stale + .claim {
+  border-top: 0;
+}
+
+.claim > div:first-child {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.claim > div > :is(h2, h3) {
+  font-size: var(--body);
+  font-weight: var(--bold);
+}
+
+.claim :is(h2, h3) > a,
+.next a {
+  text-decoration: none;
+}
+
+.claim .meta {
+  gap: 4px 12px;
+}
+
+.claim .excerpt {
+  color: var(--ink);
+}
+
+.claim > .sign,
+.trail {
+  color: var(--mid);
+  font-size: var(--small);
+}
+
+.is-clear .trail {
+  display: none;
+}
+
+.trail {
+  grid-column: 1;
+}
+
+.claim > .sign {
+  grid-area: 1 / 2;
+}
+
+.trail > li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 0;
+}
+
+@media (min-width: 1500px) {
+  .claim {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px;
+  }
+
+  .is-clear .trail {
+    display: block;
+  }
+
+  .trail {
+    grid-column: 2;
+  }
+
+  .claim > .sign {
+    grid-column: 3;
+  }
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--pressed);
+  appearance: none;
+}
+
+progress::-webkit-progress-bar {
+  background: var(--pressed);
+}
+
+progress::-webkit-progress-value {
+  background: var(--ink);
+}
+
+progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
+.next a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.next > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.next .marks {
+  color: var(--mid);
+  font-size: var(--small);
 }
 
 /* A long question is still the headline, but it must stay easy to read. */
@@ -1391,7 +1697,7 @@ select:has(> option[value='high']:checked) {
 }
 
 @media (min-width: 1101px) {
-  .inbox {
+  .inbox:not(.is-clear) {
     display: grid;
     grid-template-columns: 336px minmax(0, 1fr);
     align-items: start;
@@ -1406,7 +1712,7 @@ select:has(> option[value='high']:checked) {
     padding: 20px 8px;
   }
 
-  .inbox > :not(.queue) {
+  .inbox:not(.is-clear) > :not(.queue) {
     min-height: 100dvh;
     padding: 28px 40px 0;
     border-left: 1px solid var(--line);
@@ -2488,8 +2794,39 @@ th {
   }
 
   .inbox > .entry-open,
-  .queue > .entry-open {
+  .is-clear > :not(ul) {
     padding: 0 10px;
+  }
+
+  .work-page {
+    padding: 24px 16px;
+  }
+
+  .week {
+    --unit: 1.9cqw;
+  }
+
+  .week a {
+    min-height: 44px;
+  }
+
+  .claim {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .claim > .sign {
+    grid-area: auto;
+  }
+
+  /* The target is larger than the text, and moves nothing. */
+  .claim :is(h2, h3) > a {
+    display: inline-block;
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+
+  .next a {
+    min-height: 48px;
   }
 
   .steps > li > label {

@@ -9,19 +9,6 @@
   font-weight: var(--medium);
 }
 
-.copy {
-  display: flex;
-  gap: 8px;
-}
-
-.copy > input {
-  min-width: 0;
-}
-
-.copy > .button {
-  flex: none;
-}
-
 .new-key {
   display: grid;
   gap: 8px;
