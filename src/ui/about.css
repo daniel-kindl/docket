@@ -1,0 +1,65 @@
+.about {
+  padding-top: 32px;
+}
+
+.hero {
+  padding: 20px 44px 44px;
+}
+
+.hero > .brand {
+  width: min(420px, 78%);
+  height: auto;
+  aspect-ratio: 3277 / 739;
+}
+
+.hero > p {
+  min-height: 1lh;
+  margin-top: 18px;
+  color: var(--mid);
+}
+
+.about .part li + li {
+  border-top: 1px solid var(--line);
+}
+
+.about .part li > a {
+  flex: 1 0 auto;
+  font-weight: var(--bold);
+}
+
+.about .part li > span {
+  flex: 0 1 auto;
+  max-width: none;
+  text-align: end;
+  font-size: var(--small);
+}
+
+.about-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.about-facts > div {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+}
+
+.about-facts dt {
+  color: var(--mid);
+}
+
+.about-facts dd {
+  margin: 0;
+}
+
+.about textarea {
+  min-height: 0;
+  field-sizing: content;
+}
+
+@media (max-width: 800px) {
+  .hero {
+    padding: 20px 16px 32px;
+  }
+}

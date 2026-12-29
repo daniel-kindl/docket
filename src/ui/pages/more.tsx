@@ -26,6 +26,7 @@ export function MorePage(): JSX.Element {
           Settings
           <SettingsMarks home={home} />
         </Link>
+        <Link href="/about">About</Link>
       </section>
       {data === undefined && <Pending error={error} />}
       <SavedViews>
