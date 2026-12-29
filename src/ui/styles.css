@@ -603,7 +603,7 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 12px 44px 0;
 }
 
-:is(.task, .narrow-page) > .way {
+:is(.task, .narrow-page, .work-page) > .way {
   margin-top: -20px;
   padding: 0 0 12px;
 }
@@ -2943,6 +2943,13 @@ th {
     grid-area: auto;
   }
 
+  /* The target is larger than the text, and moves nothing. */
+  .claim :is(h2, h3) > a {
+    display: inline-block;
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+
   .next a {
     min-height: 48px;
   }
@@ -3000,7 +3007,7 @@ th {
     padding: 12px 16px 0;
   }
 
-  :is(.task, .narrow-page) > .way {
+  :is(.task, .narrow-page, .work-page) > .way {
     margin-top: -4px;
   }
 

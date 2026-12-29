@@ -216,6 +216,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['POST', '/api/tasks/HARB-1/release'],
     ['POST', '/api/tasks/HARB-1/move'],
     ['POST', '/api/tasks/HARB-1/column'],
+    ['POST', '/api/tasks/HARB-1/free'],
     ['POST', '/api/tasks/HARB-1/group'],
     ['GET', '/api/board'],
     ['GET', '/api/roadmap'],
@@ -262,6 +263,8 @@ describe('AC-054 and AC-055: the login', () => {
     ['DELETE', '/api/ideas/1/tags?tag=one'],
     ['DELETE', '/api/ideas/notes/1'],
     ['POST', '/api/logout'],
+    ['GET', '/api/connections'],
+    ['POST', '/api/github/check'],
     ['POST', '/api/notifications/test'],
     ['GET', '/api/unknown'],
   ];
