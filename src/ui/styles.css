@@ -320,7 +320,7 @@ nav > a[aria-current] {
 }
 
 /* A new version of Docket: the word beside Settings, and the dot beside More on the phone */
-.marks {
+.nav-marks {
   display: flex;
   align-items: center;
   gap: 6px;
