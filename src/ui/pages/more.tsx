@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link } from 'wouter';
 import { queries } from '../api.ts';
-import { SettingsMark, settingsPath } from '../nav.tsx';
+import { SettingsMarks, settingsPath } from '../nav.tsx';
 import { Pending } from '../parts.tsx';
 import { Views } from '../project-menu.tsx';
 
@@ -19,7 +19,7 @@ export function MorePage(): JSX.Element {
         <Link href="/projects">Projects</Link>
         <Link href={settingsPath(home)}>
           Settings
-          <SettingsMark home={home} />
+          <SettingsMarks home={home} />
         </Link>
       </div>
       {data === undefined ? <Pending error={error} /> : <Views views={data.views} />}

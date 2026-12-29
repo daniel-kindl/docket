@@ -9,8 +9,9 @@ import type { Log } from './log.ts';
 
 const REPOSITORY = 'daniel-kindl/docket';
 const TIMEOUT = 10_000;
-const HOUR = 60 * 60 * 1_000;
-const DAY = 24 * HOUR;
+/** The notes of a release are in the answer too. */
+const LIMIT = 1_000_000;
+const DAY = 24 * 60 * 60 * 1_000;
 /** How often this looks at the clock, which the tests move. */
 const LOOK = 1_000;
 
@@ -31,6 +32,20 @@ function isHigher(tag: string, other: string): boolean {
   const others = numbersOf(other);
   const steps = numbersOf(tag).map((number, place) => number - (others[place] ?? 0));
   return (steps.find((step) => step !== 0) ?? 0) > 0;
+}
+
+/** Ends the connection at the first byte over the limit. */
+async function readText(response: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    if (size > LIMIT) {
+      throw new Error('The answer of GitHub is too large.');
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 export class Versions {
@@ -96,7 +111,7 @@ export class Versions {
   private look(): void {
     const time = this.now().getTime();
     // A clock that was set back must not stop the checks.
-    if (!this.isRunning && Math.abs(time - this.lastTry) >= (this.hasFailed ? HOUR : DAY)) {
+    if (!this.isRunning && Math.abs(time - this.lastTry) >= DAY) {
       this.lastTry = time;
       this.isRunning = true;
       void this.check().finally(() => {
@@ -135,7 +150,7 @@ export class Versions {
       await response.body?.cancel();
       throw new Error('GitHub did not name a release.');
     }
-    return release.parse(await response.json());
+    return release.parse(JSON.parse(await readText(response)));
   }
 
   private toNewer({
