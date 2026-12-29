@@ -1,4 +1,7 @@
 // The page About and its report (R-081).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { About } from '../../src/shared/schemas.ts';
 import { Docket, type Owner } from '../support/docket.ts';
@@ -42,7 +45,14 @@ it('AC-081: has each fact of this Docket', async () => {
   expect(file.status, file.text).toBe(201);
   const full = await about();
   expect(full).toMatchObject({ projects: 2, tasks: 3, ideas: 1, files: 1234 });
-  expect(full.database).toBeGreaterThan(100_000);
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  expect(full).toMatchObject({ version, zone: 'Europe/Prague' });
+  const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
+  const [pages, size] = ['page_count', 'page_size'].map((name) =>
+    db.pragma(name, { simple: true }),
+  );
+  db.close();
+  expect(full.database).toBe(Number(pages) * Number(size));
 });
 
 it('AC-081: the report has no text, name or address of the owner', async () => {
@@ -80,10 +90,17 @@ it('AC-081: the report has no text, name or address of the owner', async () => {
   }
 });
 
-it('has the licenses of the packages in the UI', async () => {
+it('has the licenses of all packages that Docket runs with, and of no others', async () => {
   const { text } = await owner.get('/licenses.txt');
-  for (const name of ['react', 'wouter', '@tanstack/react-query']) {
-    expect(text).toContain(name);
+  const { dependencies, devDependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  };
+  const listed = [...text.matchAll(/^(\S+) \d\S*: \S/gm)].map(([, name]) => name);
+  expect(listed).toEqual(expect.arrayContaining(Object.keys(dependencies)));
+  for (const name of ['eslint', 'vitest', 'typescript']) {
+    expect(Object.keys(devDependencies)).toContain(name);
+    expect(listed).not.toContain(name);
   }
-  expect(text).toContain('MIT');
+  expect(text).toContain('Permission is hereby granted, free of charge');
 });

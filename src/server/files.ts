@@ -2,8 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 const PAGE = 'index.html';
-/** The build writes it. */
-const LICENSES = 'licenses.txt';
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -21,15 +19,13 @@ export interface UiFiles {
   assets: UiFolder;
   /** Those with a fixed name: the worker, the manifest and its icons. */
   fixed: UiFolder;
-  /** The licenses of the packages in the UI. */
-  licenses: string;
 }
 
 function readFolder(folder: string, path: string): UiFolder {
   const files: UiFolder = new Map();
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const { name } = entry;
-    if (entry.isDirectory() || name === PAGE || name === LICENSES) {
+    if (entry.isDirectory() || name === PAGE) {
       continue;
     }
     const type = TYPES[extname(name)];
@@ -51,6 +47,5 @@ export function readUi(folder: string, zone: string): UiFiles {
     page,
     assets: readFolder(join(folder, 'assets'), '/assets/'),
     fixed: readFolder(folder, '/'),
-    licenses: readFileSync(join(folder, LICENSES), 'utf8'),
   };
 }
