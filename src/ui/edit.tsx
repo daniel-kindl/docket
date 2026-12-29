@@ -50,7 +50,7 @@ function toFields(task: Task): Fields {
 const lines = (items: { text: string }[]): string => items.map(({ text }) => text).join('\n');
 
 /** Keeps each item that is still there. One that both sides added is the same item, with its tick. */
-function withIds(items: ItemRow[], checklist: ChecklistItem[]): ItemRow[] {
+function withIds(items: ItemRow[], checklist: { id?: number; text: string }[]): ItemRow[] {
   const free = checklist.filter(({ id }) => !items.some((item) => item.id === id));
   return items.map(({ id, ...item }) => {
     if (id !== undefined && checklist.some((other) => other.id === id)) {
@@ -58,7 +58,7 @@ function withIds(items: ItemRow[], checklist: ChecklistItem[]): ItemRow[] {
     }
     const same = free.findIndex(({ text }) => text === item.text.trim());
     const [found] = same === -1 ? [] : free.splice(same, 1);
-    return found === undefined ? item : { id: found.id, ...item };
+    return found?.id === undefined ? item : { id: found.id, ...item };
   });
 }
 
@@ -470,13 +470,15 @@ export function EditTask({
   const isHeld = useHold(isPending);
 
   const save = (): void => {
+    // The owner can take an item of now into theirs, by its text.
+    const checklist = toChecklist(withIds(items, base.items));
     const changes = {
       ...Object.fromEntries(
         Object.entries(fields).filter(
           ([name, value]) => value !== base.fields[name as keyof Fields],
         ),
       ),
-      ...(hasNewItems ? { checklist: toChecklist(items) } : {}),
+      ...(isSame(checklist, toChecklist(base.items)) ? {} : { checklist }),
       ...(isSame(links, base.links)
         ? {}
         : { links: links.map(({ url, label }) => ({ url, label })) }),
