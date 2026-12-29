@@ -1552,8 +1552,9 @@ export class Rules {
     work();
     const { category, status, status_name } = this.findRow(id);
     const isSame = category === from && status === oldStatus;
-    const hasEnded = holder !== null || question !== null;
-    if (isSame || (category !== from && hasEnded) || needsComment(from, category)) {
+    // A move ended the claim. After a change of the status alone, the agent still has the task.
+    const hasEnded = holder !== null || (category !== from && question !== null);
+    if (isSame || hasEnded || needsComment(from, category)) {
       return null;
     }
     const mark = this.placeMark(id);
@@ -1567,12 +1568,12 @@ export class Rules {
       if (!this.projects.statuses.has(project, oldStatus, from)) {
         throw cannotUndo('The status from before does not exist any more.', id);
       }
+      if (row.holder !== null) {
+        throw cannotUndo(`An agent has ${id} now.`, id);
+      }
       if (from === category) {
         this.setStatus(row, oldStatus, { kind: 'owner' }, null, now);
         return;
-      }
-      if (row.holder !== null) {
-        throw cannotUndo(`An agent has ${id} now.`, id);
       }
       this.db
         .prepare(

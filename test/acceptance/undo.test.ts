@@ -297,6 +297,24 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     expect((await read(id)).holder).not.toBeNull();
   });
 
+  it('when an agent has the task now, also after a change of the status alone', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const input = { name: 'Playtest', category: 'active' };
+    const { status } = (await owner.post('/api/projects/HARB/statuses', input)).json() as {
+      status: number;
+    };
+    await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+    const token = await change(`/api/tasks/${id}/column`, { column: status });
+    expect(token).not.toBeNull();
+    expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
+    await expectRefused(id, token);
+    // While the agent has it, a change of the status alone has no Undo either.
+    const { statuses } = (await owner.get('/api/projects/HARB')).json() as ProjectPage;
+    const first = statuses.find(({ category }) => category === 'active')?.status;
+    expect(await change(`/api/tasks/${id}/column`, { column: first })).toBeNull();
+    expect((await read(id)).holder).not.toBeNull();
+  });
+
   it('when the earlier status is gone', async () => {
     const id = await owner.task('HARB', 'A task');
     const status = await owner.post('/api/projects/HARB/statuses', {
