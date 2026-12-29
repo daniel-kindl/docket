@@ -123,11 +123,26 @@ test('AC-053 in part: the owner connects an agent with a command that has its ke
   await (await Agent.connect(docket, key)).close();
   await expect(created).toContainText('Connected');
   docket.advance(5);
+
+  // The next key has the same steps, and nothing of it is copied yet.
+  await page.getByRole('button', { name: 'Connect an agent' }).click();
+  await page.getByRole('button', { name: 'Create key' }).click();
+  await expect(created).toContainText('Claude laptop');
+  await expect(created.getByRole('button', { name: 'Copy run once' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Claude laptop' }).click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByText('Revoked 1')).toBeVisible();
+  await expect(created).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Connect an agent' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Attic');
+  await page.getByRole('button', { name: 'Create key' }).click();
   await created.getByRole('button', { name: 'Done' }).click();
   await expect(created).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Agents' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeFocused();
   await page.reload();
-  await expect(row).toContainText('5 min ago');
+  await expect(row.first()).toContainText('5 min ago');
 });
 
 test('AC-053: each client has its setup, to select where the browser cannot copy', async ({

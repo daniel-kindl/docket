@@ -244,14 +244,16 @@ function Agents(): JSX.Element {
     );
   }
   const { keys, revoked, addresses } = data;
-  const isUsed = keys.some(({ number, idle }) => number === made?.number && idle !== null);
+  // The list can be older than the new key.
+  const entry = keys.find(({ number }) => number === made?.number);
   return (
     <Section title="Agents" headingRef={headingRef}>
       <div className="stack" onFocus={onFocus}>
-        {made !== undefined && (
+        {made !== undefined && (entry?.revoked_at ?? null) === null && (
           <Created
+            key={made.number}
             made={made}
-            isUsed={isUsed}
+            isUsed={(entry?.idle ?? null) !== null}
             onClose={() => {
               setMade(undefined);
             }}
