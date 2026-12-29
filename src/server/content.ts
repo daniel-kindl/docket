@@ -71,6 +71,12 @@ export function checklistChange(
   return texts.old === texts.new ? { old: withIds(old), new: withIds(now) } : texts;
 }
 
+/** Whether a change of the history has another text, and not only a tick. */
+export function isRewritten({ old, new: now }: { old: string; new: string }): boolean {
+  const texts = (value: string): string => value.replaceAll(/^(?:\d+\. )?\[[x ]\] /gm, '');
+  return texts(old) !== texts(now);
+}
+
 function checklistText(items: ChecklistItem[]): string {
   return items.map(({ text, done }) => `[${done ? 'x' : ' '}] ${text}`).join('\n');
 }
