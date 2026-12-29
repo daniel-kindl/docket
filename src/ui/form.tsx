@@ -41,17 +41,18 @@ type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const nameOf = (target: EventTarget): string => (target as Partial<Named>).name ?? '';
 
-/** What is in a field and has no value, such as a date without a year. */
+/** What the browser has no value for, such as a date without a year. */
 function findHalf(form: HTMLFormElement): Problems | undefined {
   const half = [...form.querySelectorAll<HTMLInputElement>('input[name]')].filter(
-    ({ validity }) => validity.badInput,
+    ({ validity: { badInput, rangeOverflow }, type }) =>
+      badInput || (type.startsWith('date') && rangeOverflow),
   );
   return half.length === 0
     ? undefined
     : Object.fromEntries(
         half.map(({ name, type }) => [
           name,
-          type === 'number' ? 'Must be a number.' : 'Must be a complete date.',
+          type === 'number' ? 'Must be a number.' : 'Must be a date with a year of four digits.',
         ]),
       );
 }

@@ -85,7 +85,7 @@ test('AC-086: a half date is not sent as no date', async ({ page }) => {
   const due = dialog.getByLabel('Due date');
   await due.pressSequentially('01');
   await dialog.getByRole('button', { name: 'Create task' }).click();
-  await expect(due).toHaveAccessibleDescription('Must be a complete date.');
+  await expect(due).toHaveAccessibleDescription('Must be a date with a year of four digits.');
   await expect(due).toBeFocused();
   await due.fill('2027-01-31');
   await expect(due).not.toHaveAttribute('aria-invalid');
