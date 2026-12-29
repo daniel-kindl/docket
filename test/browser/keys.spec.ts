@@ -182,6 +182,7 @@ for (const [width, colorScheme] of [
     if (width === 360) {
       expect((await field(page).boundingBox())?.width).toBe(360);
     }
+    await marked(page).hover();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     const least = width === 360 ? 44 : 24;
     for (const control of [single, ...(await results.all())]) {
