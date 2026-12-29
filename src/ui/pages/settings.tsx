@@ -22,6 +22,7 @@ import {
   GITHUB_PROBLEMS,
   UPDATE_FAILURES,
 } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -78,6 +79,7 @@ function EditKey({ entry, close }: { entry: Key; close: () => void }): JSX.Eleme
   const path = `/api/keys/${entry.number}`;
   return isRevoking ? (
     <SendForm
+      key="revoke"
       path={`${path}/revoke`}
       label="Revoke key"
       tone="danger"
@@ -88,6 +90,7 @@ function EditKey({ entry, close }: { entry: Key; close: () => void }): JSX.Eleme
     </SendForm>
   ) : (
     <SendForm
+      key="rename"
       method="PATCH"
       path={path}
       label="Save"
@@ -198,10 +201,13 @@ function ConnectForm({
 /** The key and its commands. The server does not have them any more. */
 function Created({
   made,
+  name,
   isUsed,
   onClose,
 }: {
   made: NewKey;
+  /** Its name now, also after a new one. */
+  name: string;
   isUsed: boolean;
   onClose: () => void;
 }): JSX.Element {
@@ -209,7 +215,7 @@ function Created({
     <section className="new-key" aria-label="New key">
       <header>
         <h3>
-          <ActorLabel actor={{ kind: 'agent', name: made.name }} />
+          <ActorLabel actor={{ kind: 'agent', name }} />
         </h3>
         <span className="muted">Shown once</span>
       </header>
@@ -234,6 +240,7 @@ function Created({
 function Agents(): JSX.Element {
   const { data, error } = useQuery(queries.keys);
   const [made, setMade] = useState<NewKey>();
+  const { headingRef, onFocus } = useKeptFocus();
   if (data === undefined) {
     return (
       <Section title="Agents">
@@ -242,14 +249,17 @@ function Agents(): JSX.Element {
     );
   }
   const { keys, revoked, addresses } = data;
-  const isUsed = keys.some(({ number, idle }) => number === made?.number && idle !== null);
+  // The list can be older than the new key.
+  const entry = keys.find(({ number }) => number === made?.number);
   return (
-    <Section title="Agents">
-      <div className="stack">
-        {made !== undefined && (
+    <Section title="Agents" headingRef={headingRef}>
+      <div className="stack" onFocus={onFocus}>
+        {made !== undefined && (entry?.revoked_at ?? null) === null && (
           <Created
+            key={made.number}
             made={made}
-            isUsed={isUsed}
+            name={entry?.name ?? made.name}
+            isUsed={(entry?.idle ?? null) !== null}
             onClose={() => {
               setMade(undefined);
             }}
@@ -301,7 +311,16 @@ function Agents(): JSX.Element {
 
 const DOCS = 'https://github.com/daniel-kindl/docket/blob/main/docs/settings.md';
 
-/** A connection opens. With a problem, it is open already. */
+/** Once true, it stays so: what is first keeps its place while the owner looks at the answer. */
+function useOnce(isNow: boolean): boolean {
+  const [was, setWas] = useState(isNow);
+  if (isNow && !was) {
+    setWas(true);
+  }
+  return isNow || was;
+}
+
+/** A connection opens. With a problem, it is open already, and stays so when the problem ends. */
 function Connection({
   name,
   state,
@@ -313,12 +332,23 @@ function Connection({
   isBad: boolean;
   children: ReactNode;
 }): JSX.Element {
+  const [isOpen, setIsOpen] = useState(isBad);
+  const [wasBad, setWasBad] = useState(isBad);
+  if (isBad !== wasBad) {
+    setWasBad(isBad);
+    setIsOpen(isOpen || isBad);
+  }
   return (
     <li>
-      <details open={isBad}>
+      <details
+        open={isOpen}
+        onToggle={({ currentTarget }) => {
+          setIsOpen(currentTarget.open);
+        }}
+      >
         <summary>
           <h3>{name}</h3>
-          <span role="status" aria-label={name} className={isBad ? 'danger' : 'muted'}>
+          <span role="status" className={isBad ? 'danger' : 'muted'}>
             {state}
           </span>
         </summary>
@@ -376,9 +406,12 @@ function Try({
       <button
         type="button"
         className="button"
-        disabled={isPending}
+        aria-disabled={isPending}
         onClick={() => {
-          mutate();
+          // A button that is disabled loses the focus.
+          if (!isPending) {
+            mutate();
+          }
         }}
       >
         {label}
@@ -473,23 +506,28 @@ function ConnectionsList({
 }: {
   of: ConnectionFacts;
 }): JSX.Element {
-  const rows: [string, boolean, JSX.Element][] = [
-    [
-      'github',
-      github.problem !== null && github.problem !== 'missing',
-      <GitHubConnection key="github" of={github} />,
-    ],
-    [
-      'notifications',
-      notifications === 'failed',
-      <NotificationConnection key="notifications" state={notifications} />,
-    ],
-    ['backup', backup?.failed === true, <BackupConnection key="backup" of={backup} />],
-  ];
+  const isBad = {
+    github: github.problem !== null && github.problem !== 'missing',
+    notifications: notifications === 'failed',
+    backup: backup?.failed === true,
+  };
+  const wasBad = {
+    github: useOnce(isBad.github),
+    notifications: useOnce(isBad.notifications),
+    backup: useOnce(isBad.backup),
+  };
+  const rows = {
+    github: <GitHubConnection key="github" of={github} />,
+    notifications: <NotificationConnection key="notifications" state={notifications} />,
+    backup: <BackupConnection key="backup" of={backup} />,
+  };
+  /** A problem is first, and then what had one while the page was open. */
+  const rank = (name: keyof typeof rows): number => (isBad[name] ? 0 : wasBad[name] ? 1 : 2);
+  const names = ['github', 'notifications', 'backup'] as const;
   return (
     <ul className="connections" aria-label="Connections">
-      {/* One list, so that a connection keeps its answer when it moves to the front. */}
-      {rows.toSorted((a, b) => Number(b[1]) - Number(a[1])).map(([, , row]) => row)}
+      {/* One list, so that a connection keeps its answer when it moves. */}
+      {names.toSorted((a, b) => rank(a) - rank(b)).map((name) => rows[name])}
     </ul>
   );
 }
@@ -679,7 +717,7 @@ export function SettingsPage(): JSX.Element {
   const connections = useQuery(queries.connections);
   const projects = useQuery(queries.projects);
   const { archived, deleted } = projects.data ?? {};
-  const hasProblem = (home?.problems ?? 0) > 0;
+  const hasProblem = useOnce((home?.problems ?? 0) > 0);
   const hasVersion = home !== undefined && (home.version.newer ?? home.update.failed) !== null;
   const version = home !== undefined && (
     <Section key="version" title="Version" id="version">

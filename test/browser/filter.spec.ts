@@ -103,7 +103,8 @@ test('AC-086: each part of the filter goes alone, or all together', async ({
   owner,
 }) => {
   expect(owner).toBeDefined();
-  const address = 'priorities=high,urgent&claim=none&due=none&group=priority&sort=title';
+  // An address that the owner wrote can have a value twice.
+  const address = 'priorities=high,urgent,high&claim=none&due=none&group=priority&sort=title';
   await open(page, docket, `/board?${address}&descending=true`);
   await expect(cards(page)).toHaveCount(3);
   const parts = main(page).getByRole('group', { name: 'Filter' });
@@ -116,8 +117,8 @@ test('AC-086: each part of the filter goes alone, or all together', async ({
   await expect(cards(page)).toHaveCount(2);
   // The focus goes to the next part.
   await expect(parts.getByRole('button', { name: 'Remove No date' })).toBeFocused();
-  await parts.getByRole('button', { name: 'Remove the order by title' }).click();
-  await parts.getByRole('button', { name: 'Remove the grouping by priority' }).click();
+  await parts.getByRole('button', { name: 'Remove Title down' }).click();
+  await parts.getByRole('button', { name: 'Remove By priority' }).click();
   await expect(page).toHaveURL(`${docket.origin}/board?priorities=high&due=none&claim=none`);
   await parts.getByRole('link', { name: 'Clear' }).press('Enter');
   await expect(parts).toHaveCount(0);
@@ -259,6 +260,12 @@ test('the owner can choose again while the server is slow or fails', async ({
   await expect(cards(page)).toHaveCount(3);
   await page.keyboard.press('Escape');
   await expect(main(page).getByRole('alert')).toHaveText('The tide is out.');
+  // The page knows the tasks of this address from before. They can be old.
+  await main(page).getByRole('button', { name: 'Remove Low' }).click();
+  await expect(cards(page)).toHaveCount(3);
+  await expect(main(page).getByRole('alert')).toHaveText('The tide is out.');
+  await page.goBack();
+  await expect(main(page).getByRole('button', { name: 'Remove Low' })).toBeVisible();
   await page.unroute('**/api/board?*');
   await main(page).getByRole('button', { name: 'Remove Low' }).click();
   await expect(main(page).getByRole('alert')).toHaveCount(0);
