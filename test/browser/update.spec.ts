@@ -110,7 +110,12 @@ test('AC-077: the open page comes back with the reason of a failure', async ({ p
   await page.reload();
   await expect(entry).toContainText('The new version did not start');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${NEW} was not installed`);
-  await expect(page.getByRole('link', { name: 'Settings Update failed' })).toBeVisible();
+  const mark = page.getByRole('link', { name: 'Settings Update failed' }).locator('.mark');
+  await expect(mark).toBeVisible();
+  // The color of what failed, as the reason in the settings has it
+  const colorOf = async (one: Locator): Promise<string> =>
+    one.evaluate((element) => getComputedStyle(element).color);
+  expect(await colorOf(mark)).toBe(await colorOf(page.locator('main .danger').first()));
 
   await update(page, version, 'Try again');
   helper.report(docket);

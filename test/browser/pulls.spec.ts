@@ -4,6 +4,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { address, commit, FakeGitHub, TOKEN } from '../support/github.ts';
 import { approve, finish } from '../support/steps.ts';
+import { connectionState } from '../support/frame.ts';
 
 interface Fixtures {
   github: FakeGitHub;
@@ -127,11 +128,22 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   await expect(page.getByRole('list', { name: 'Pull requests' })).toContainText('Merged');
 });
 
-test('AC-030: the page names each problem of the token', async ({ page, github, docket }) => {
+test('AC-030: the page names each problem of the token', async ({
+  page,
+  github,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, SECOND);
   await login(page, docket);
   await page.goto(`${docket.origin}/settings`);
-  const problem = page.getByRole('status', { name: 'GitHub' });
+  const problem = connectionState(page, 'GitHub');
   await expect(problem).toHaveText('Connected');
+  const row = page.getByRole('list', { name: 'Connections' }).locator('details[open]');
+  await problem.click();
+  await expect(row).toContainText('Last read4 Jan 2027, 10:00');
+  await expect(row).toContainText('Open pull requests1');
   github.writeToken();
   docket.advance(1);
   await expect(problem).toHaveText('No GitHub token');
@@ -154,9 +166,13 @@ test('AC-030: the page names each problem of the token', async ({ page, github, 
   github.failure = undefined;
   // The owner does not have to wait.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('GitHub needs you');
-  await page.getByRole('button', { name: 'Check now' }).click();
+  const check = page.getByRole('button', { name: 'Check now' });
+  await check.click();
   await expect(problem).toHaveText('Connected');
   await expect(warning).toHaveCount(0);
+  // The answer stays in view, and the button keeps the focus.
+  await expect(page.getByText('Checked', { exact: true })).toBeVisible();
+  await expect(check).toBeFocused();
 });
 
 test('AC-002 in part: the owner links pull requests in the form', async ({

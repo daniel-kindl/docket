@@ -106,11 +106,15 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
 
+  await page.goto(`${docket.origin}/projects/HARB/board`);
   await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Title').fill('Show tide times');
   await page.getByLabel('Description').fill('For the selected harbor');
   await page.getByRole('button', { name: 'Create task' }).click();
-  // The page of the project does not show its tasks, so the new one opens.
+  await page
+    .locator('main')
+    .getByRole('link', { name: /Show tide times/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Show tide times', level: 1 })).toBeVisible();
   await expect(page.locator('.task-status')).toHaveText('Ready');
 
@@ -179,15 +183,12 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
 }) => {
   await owner.project('Harbor', 'HARB');
   await login(page, docket);
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Title').fill('Before the storm');
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');
   await page.getByRole('button', { name: 'Create task' }).click();
-  // The page of the project does not show its tasks, so the new one opens.
-  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
-  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   const row = page.locator('main [data-task]').filter({ hasText: 'Before the storm' });
   await expect(row).toContainText('Urgent');
   await expect(row).toContainText('6 Jan 2027');
@@ -409,6 +410,7 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await page.getByRole('button', { name: 'Edit Claude desktop' }).click();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByRole('heading', { name: 'Agents' })).toBeFocused();
   await page.getByText('Revoked 1').click();
   await expect(page.getByRole('list', { name: 'Revoked keys' })).toContainText('Claude desktop');
   await page.goto(`${docket.origin}/tasks/HARB-1`);

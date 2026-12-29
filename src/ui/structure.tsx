@@ -68,11 +68,14 @@ export function Switch({
 export function Section({
   title,
   id,
+  headingRef,
   children,
 }: {
   title: string;
   /** Where a link leads to. */
   id?: string;
+  /** For a title that gets the focus. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   children: ReactNode;
 }): JSX.Element {
   const partRef = useRef<HTMLElement>(null);
@@ -85,7 +88,9 @@ export function Section({
       className="part"
       aria-label={title}
     >
-      <h2>{title}</h2>
+      <h2 ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
+        {title}
+      </h2>
       {children}
     </section>
   );

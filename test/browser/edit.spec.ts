@@ -452,7 +452,7 @@ test('the owner sets the priority and the due date in More', async ({ page, dock
     await route.continue();
   });
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.locator('form')).toHaveAttribute('inert');
+  await expect(dialog.locator('.field[inert]').getByText('Priority')).toBeVisible();
   resolve(undefined);
   await expect(facts).toContainText('Urgent');
   await more('Due date');
