@@ -142,6 +142,22 @@ test('AC-085: each step of a path opens its page', async ({ page, docket, owner,
   }
 });
 
+test('AC-085: the path of an archived project has its workspace, unless that is archived too', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.post('/api/workspaces', { name: 'Coast' });
+  await owner.send('PATCH', '/api/projects/HARB', { archived: true });
+  await page.goto(`${docket.origin}/projects/HARB/board`);
+  await expect(path(page).getByRole('listitem')).toHaveText(['General', 'Harbor']);
+  await expect(back(page)).toHaveAccessibleName('Back to General');
+  await owner.send('PATCH', '/api/workspaces/1', { archived: true });
+  await expect(path(page).getByRole('listitem')).toHaveText(['Projects', 'Harbor']);
+  await back(page).click();
+  await expect(page).toHaveURL(`${docket.origin}/projects`);
+});
+
 test('AC-085: on the phone, Back is an arrow with a label', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', `Paint ${'the long pier '.repeat(8)}`);
   await owner.send('PATCH', '/api/projects/HARB', { name: `Harbor ${'of the north '.repeat(6)}` });
