@@ -46,6 +46,7 @@ import {
   type TaskRow,
   type TimeChange,
   type TimePage,
+  type Undo,
   type TimeReport,
   type ToolInput,
   type ToolName,
@@ -91,7 +92,7 @@ import {
 } from './find.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
-import { rangeOf } from './milestones.ts';
+import { rangeOf, type MilestoneEdit } from './milestones.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
@@ -114,6 +115,7 @@ import {
   type StoredQuestion,
 } from './view.ts';
 import { Ideas } from './ideas.ts';
+import { Undos } from './undo.ts';
 import { Views } from './views.ts';
 
 /** Who does something: the owner, Docket itself, or an agent with its key. */
@@ -180,7 +182,7 @@ const TASKS = `
  * Whether an agent made the last move of a task. The owner ends many tasks, and Docket completes
  * them after a merge. The home page does not show those, so it must not read them one by one.
  */
-const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id
+const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id AND undone = 0
   ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
 
 const STALE_LIST = 10;
@@ -354,6 +356,10 @@ function pullProblems(
   ];
 }
 
+function cannotUndo(why: string, task?: string): Refusal {
+  return new Refusal('conflict', `This cannot be taken back. ${why}`, 'Load the page again.', task);
+}
+
 type EndReason = 'released' | 'taken_over' | 'moved' | 'asked' | 'failed_reviews';
 
 /** The last thing that the owner said: an answer or a send-back comment. */
@@ -428,6 +434,7 @@ type CalendarMove = { date: string } & (
 export class Rules {
   /** The last read that was saved for each pull request. */
   private readonly newest = new Map<string, number>();
+  private readonly undos = new Undos();
   readonly projects: Projects;
   readonly views: Views;
   readonly ideas: Ideas;
@@ -1116,7 +1123,7 @@ export class Rules {
         const review = reviews.find((entry) => entry.submission === submission);
         return review === undefined ? [] : [{ ...rest, review, by: agentActor(key_name, claim) }];
       });
-    const moves = this.db
+    const allMoves = this.db
       .prepare<
         [string],
         ActorColumns & {
@@ -1125,9 +1132,10 @@ export class Rules {
           at: string;
           note: string;
           submission: number | null;
+          undone: 0 | 1 | 2;
         }
       >(
-        `SELECT row, category, actor, at, claim, note, submission, keys.name AS key_name
+        `SELECT row, category, actor, at, claim, note, submission, undone, keys.name AS key_name
          FROM moves LEFT JOIN keys ON keys.number = moves.key WHERE task = ? ORDER BY row`,
       )
       .all(id)
@@ -1138,7 +1146,9 @@ export class Rules {
         at: move.at,
         note: move.note,
         submission: move.submission,
+        undone: move.undone,
       }));
+    const moves = allMoves.filter(({ undone }) => undone === 0);
     const notes = this.db
       .prepare<[string], Omit<StoredNote, 'by'> & { key_name: string; claim: number }>(
         `SELECT kind, text, at, claim, keys.name AS key_name
@@ -1239,7 +1249,7 @@ export class Rules {
       moves: ownerMoves(row.category),
       ...this.time.ofTask(id, now),
       steps: toSteps(history, row.category, now),
-      activity: toActivity(history),
+      activity: toActivity(history, allMoves),
     };
   }
 
@@ -1334,9 +1344,9 @@ export class Rules {
     const reopened = this.db
       .prepare<[string], string>(
         `SELECT task FROM moves JOIN tasks ON tasks.id = task
-         WHERE moves.category = 'ready' AND moves.actor = 'agent' AND at > ?
+         WHERE moves.category = 'ready' AND moves.actor = 'agent' AND undone = 0 AND at > ?
            AND (SELECT category FROM moves AS before
-             WHERE before.task = moves.task AND before.row < moves.row
+             WHERE before.task = moves.task AND before.row < moves.row AND before.undone = 0
              ORDER BY before.row DESC LIMIT 1) IN ('done', 'completed', 'cancelled')
            AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          GROUP BY task ORDER BY max(moves.row)`,
@@ -1397,12 +1407,16 @@ export class Rules {
     doer: Doer,
     claim: number | null,
     at: string,
-    { note = '', submission }: { note?: string | undefined; submission?: number } = {},
+    {
+      note = '',
+      submission,
+      isUndo = false,
+    }: { note?: string | undefined; submission?: number; isUndo?: boolean } = {},
   ): void {
     this.db
       .prepare(
-        `INSERT INTO moves (task, category, actor, key, claim, at, note, submission)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO moves (task, category, actor, key, claim, at, note, submission, undone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1413,6 +1427,7 @@ export class Rules {
         at,
         note,
         submission ?? null,
+        isUndo ? 2 : 0,
       );
   }
 
@@ -1425,30 +1440,30 @@ export class Rules {
     this.db.prepare('UPDATE tasks SET failed_reviews = ? WHERE id = ?').run(count, id);
   }
 
-  // The owner's moves
+  // The owner's moves. Each returns what takes it back, or null (SPEC.md, R-078).
 
-  release(id: string): void {
-    this.act(id, 'release', 'ready');
+  release(id: string): Undo | null {
+    return this.act(id, 'release', 'ready');
   }
 
-  complete(id: string): void {
-    this.act(id, 'complete', 'completed');
+  complete(id: string): Undo | null {
+    return this.act(id, 'complete', 'completed');
   }
 
-  reopen(id: string): void {
-    this.act(id, 'reopen', 'ready');
+  reopen(id: string): Undo | null {
+    return this.act(id, 'reopen', 'ready');
   }
 
-  cancel(id: string, reason?: string): void {
-    this.act(id, 'cancel', 'cancelled', reason);
+  cancel(id: string, reason?: string): Undo | null {
+    return this.act(id, 'cancel', 'cancelled', reason);
   }
 
-  sendBack(id: string, comment: string): void {
-    this.act(id, 'send_back', 'ready', comment);
+  sendBack(id: string, comment: string): Undo | null {
+    return this.act(id, 'send_back', 'ready', comment);
   }
 
-  moveByOwner(id: string, to: Category): void {
-    this.act(id, 'move', to);
+  moveByOwner(id: string, to: Category): Undo | null {
+    return this.act(id, 'move', to);
   }
 
   private act(
@@ -1456,8 +1471,8 @@ export class Rules {
     action: OwnerAction | OwnerForm | 'move',
     to: Category,
     note?: string,
-  ): void {
-    this.change((at) => {
+  ): Undo | null {
+    return this.change((at) => {
       const { category } = this.findRow(id);
       const allowed: string[] = [...ownerActions(category), ...ownerForms(category)];
       const isAllowed =
@@ -1466,7 +1481,9 @@ export class Rules {
         const problem = `${id} is in ${categoryName(category)}, so this is not possible.`;
         throw new Refusal('conflict', problem, 'Load the task again.', id);
       }
-      this.moveAsOwner(id, to, at, note, action === 'send_back');
+      return this.offerPlace(id, at, () => {
+        this.moveAsOwner(id, to, at, note, action === 'send_back');
+      });
     });
   }
 
@@ -1485,6 +1502,160 @@ export class Rules {
     if (isSentBack) {
       this.markReturned(id);
     }
+  }
+
+  // Undo (SPEC.md, R-078)
+
+  /** Takes one change of the owner back. Returns what the log calls the thing. */
+  takeBack(word: string): string {
+    return this.change(
+      (at) => {
+        const undo = this.undos.find(word, at);
+        if (undo === undefined) {
+          throw cannotUndo('The time for it is over, or it was taken back already.');
+        }
+        undo.run(at);
+        return undo.id;
+      },
+      () => {
+        this.undos.forget(word);
+      },
+    );
+  }
+
+  /** The last change of each value that an Undo of a move must find as it was. */
+  private placeMark(id: string): string {
+    return JSON.stringify(
+      this.db
+        .prepare(
+          `SELECT (SELECT max(row) FROM moves WHERE task = :id) AS move,
+             (SELECT max(row) FROM changes WHERE task = :id AND field = 'status') AS status,
+             (SELECT max(row) FROM changes WHERE task = :id AND field = 'pull_requests') AS pulls`,
+        )
+        .get({ id }),
+    );
+  }
+
+  /** Runs a move or a change of the status, and offers to take it back when this is possible. */
+  private offerPlace(id: string, at: string, work: () => void): Undo | null {
+    const before = this.findRow(id);
+    const valid = this.db
+      .prepare<[string], number>('SELECT number FROM submissions WHERE task = ? AND valid = 1')
+      .pluck()
+      .all(id);
+    const waitsSince = this.time.waitsSince(id);
+    const place = this.db
+      .prepare<[string], Record<string, unknown>>(
+        'SELECT category, status, since, returned, failed_reviews FROM tasks WHERE id = ?',
+      )
+      .get(id);
+    work();
+    const { category, status, status_name } = this.findRow(id);
+    const isSame = category === before.category && status === before.status;
+    const hasEnded = before.holder !== null || before.question !== null;
+    if (
+      isSame ||
+      (category !== before.category && hasEnded) ||
+      needsComment(before.category, category)
+    ) {
+      return null;
+    }
+    const mark = this.placeMark(id);
+    const text = ['completed', 'cancelled'].includes(category)
+      ? `${id} ${category}`
+      : `${id} moved to ${status_name}`;
+    const run = (now: string): void => {
+      if (this.placeMark(id) !== mark) {
+        throw cannotUndo(`${id} changed again.`, id);
+      }
+      const row = this.findRow(id);
+      if (!this.projects.statuses.has(before.project, before.status, before.category)) {
+        throw cannotUndo('The status from before does not exist any more.', id);
+      }
+      if (before.category === category) {
+        this.setStatus(row, before.status, { kind: 'owner' }, null, now);
+        return;
+      }
+      if (row.holder !== null) {
+        throw cannotUndo(`An agent has ${id} now.`, id);
+      }
+      this.db
+        .prepare(
+          `UPDATE tasks SET category = :category, status = :status, since = :since,
+             returned = :returned, failed_reviews = :failed_reviews WHERE id = :id`,
+        )
+        .run({ ...place, id });
+      if (before.category === 'done') {
+        const restore = 'UPDATE submissions SET valid = 1 WHERE task = ? AND number = ?';
+        for (const number of valid) {
+          this.db.prepare(restore).run(id, number);
+        }
+      }
+      if (waitsSince !== undefined) {
+        this.time.resumeWaiting(id, waitsSince);
+      }
+      this.db
+        .prepare(
+          'UPDATE moves SET undone = 1 WHERE row = (SELECT max(row) FROM moves WHERE task = ?)',
+        )
+        .run(id);
+      this.recordMove(id, before.category, { kind: 'owner' }, null, now, { isUndo: true });
+    };
+    return this.undos.add(at, { id, text, run });
+  }
+
+  /** Runs a change of one field, and offers to take it back. */
+  private offerField(
+    id: string,
+    field: 'priority' | 'due',
+    at: string,
+    work: () => void,
+  ): Undo | null {
+    const lastChange = (): number | null | undefined =>
+      this.db
+        .prepare<[string, string], number | null>(
+          'SELECT max(row) FROM changes WHERE task = ? AND field = ?',
+        )
+        .pluck()
+        .get(id, field);
+    const before = this.findRow(id)[field];
+    work();
+    if (this.findRow(id)[field] === before) {
+      return null;
+    }
+    const mark = lastChange();
+    const run = (now: string): void => {
+      if (lastChange() !== mark) {
+        throw cannotUndo(`${id} changed again.`, id);
+      }
+      this.saveChanges(this.findRow(id), { [field]: before }, { kind: 'owner' }, null, now);
+    };
+    return this.undos.add(at, {
+      id,
+      text: `${id} has another ${field === 'due' ? 'due date' : field}`,
+      run,
+    });
+  }
+
+  /** The owner edits a milestone. Only its date or its horizon can be taken back. */
+  editMilestone(number: number, edit: MilestoneEdit): Undo | null {
+    const { milestones } = this.projects;
+    return this.change((at) => {
+      const before = milestones.whenOf(number);
+      const project = milestones.edit(number, edit);
+      const turn = milestones.whenOf(number)?.turn;
+      if (before === undefined || turn === before.turn) {
+        return null;
+      }
+      const { target, horizon } = before;
+      const run = (): void => {
+        if (milestones.whenOf(number)?.turn !== turn) {
+          throw cannotUndo(`Milestone ${number} changed again.`);
+        }
+        milestones.edit(number, target === null ? { horizon } : { target });
+      };
+      return this.undos.add(at, { id: project, text: `${before.name} moved`, run });
+    });
   }
 
   // Boards, the roadmap and the calendar
@@ -1622,10 +1793,11 @@ export class Rules {
   }
 
   /** A drag of a due date or of a target to another day. Returns the project. */
-  moveInCalendar(move: CalendarMove): string {
-    return this.change(() => {
+  moveInCalendar(move: CalendarMove): { project: string; undo: Undo | null } {
+    return this.change((at) => {
       if (move.kind === 'target') {
-        return this.projects.milestones.moveTarget(move.milestone, move.date);
+        const project = this.projects.milestones.requireTarget(move.milestone);
+        return { project, undo: this.editMilestone(move.milestone, { target: move.date }) };
       }
       const { task: id, date } = move;
       const { category, due, project } = this.findRow(id);
@@ -1636,8 +1808,10 @@ export class Rules {
       if (due === null) {
         throw stays(`${id} has no due date any more.`);
       }
-      this.updateTask({ task: id, changes: { due: date } }, { kind: 'owner' });
-      return project;
+      const undo = this.offerField(id, 'due', at, () => {
+        this.updateTask({ task: id, changes: { due: date } }, { kind: 'owner' });
+      });
+      return { project, undo };
     });
   }
 
@@ -1712,8 +1886,8 @@ export class Rules {
    * A drag on a grouped board (SPEC.md, R-035). It changes the priority, the labels or the
    * milestone as an edit of the owner does. A task stays in its project.
    */
-  moveInGroup(id: string, move: GroupMove): void {
-    this.change(() => {
+  moveInGroup(id: string, move: GroupMove): Undo | null {
+    return this.change((at) => {
       const row = this.findRow(id);
       const stays = (): Refusal => {
         const problem = `${id} cannot be moved to another project. A task stays in its project.`;
@@ -1733,7 +1907,14 @@ export class Rules {
       } else {
         throw stays();
       }
-      this.updateTask({ task: id, changes }, { kind: 'owner' });
+      const work = (): void => {
+        this.updateTask({ task: id, changes }, { kind: 'owner' });
+      };
+      if (move.group === 'priority') {
+        return this.offerField(id, 'priority', at, work);
+      }
+      work();
+      return null;
     });
   }
 
@@ -1742,8 +1923,13 @@ export class Rules {
    * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
    * changes, which is no move.
    */
-  moveToColumn(id: string, column: Place['column'], comment?: string, left?: typeof WAITING): void {
-    this.change((at) => {
+  moveToColumn(
+    id: string,
+    column: Place['column'],
+    comment?: string,
+    left?: typeof WAITING,
+  ): Undo | null {
+    return this.change((at) => {
       const row = this.findRow(id);
       const from = row.category;
       const refuse = (code: 'not_allowed' | 'invalid_input', problem: string): Refusal =>
@@ -1756,7 +1942,7 @@ export class Rules {
         if (comment !== undefined) {
           throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
         }
-        return;
+        return null;
       }
       const to = this.categoryAt(row, column);
       if (left === WAITING && to === from && row.question !== null) {
@@ -1775,12 +1961,14 @@ export class Rules {
       if (!isSentBack && comment !== undefined) {
         throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
       }
-      if (to !== from) {
-        this.moveAsOwner(id, to, at, comment, isSentBack);
-      }
-      if (typeof column === 'number') {
-        this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
-      }
+      return this.offerPlace(id, at, () => {
+        if (to !== from) {
+          this.moveAsOwner(id, to, at, comment, isSentBack);
+        }
+        if (typeof column === 'number') {
+          this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
+        }
+      });
     });
   }
 

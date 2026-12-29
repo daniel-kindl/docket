@@ -98,7 +98,17 @@ function toListed(stored: Stored): ListedMilestone {
   };
 }
 
+/** The name of a milestone, and what it has of a target date and a horizon. */
+interface When {
+  name: string;
+  target: string | null;
+  horizon: 'now' | 'next' | 'later' | null;
+}
+
 export class Milestones {
+  /** How often the date or the horizon of a milestone changed since the start. */
+  private readonly turns = new Map<number, number>();
+
   constructor(
     private readonly db: Db,
     private readonly change: Change,
@@ -152,21 +162,22 @@ export class Milestones {
       .all(JSON.stringify(projects), from, to);
   }
 
-  /** A drag in the calendar. A milestone whose target is gone has no entry there to move. */
-  moveTarget(number: number, target: string): string {
-    return this.change(() => {
-      const { project } = this.find(number);
-      const has = this.db
-        .prepare<[number], number>('SELECT target IS NOT NULL FROM milestones WHERE number = ?')
-        .pluck()
-        .get(number);
-      if (has !== 1) {
-        const problem = `Milestone ${number} has no target date any more.`;
-        throw new Refusal('not_allowed', problem, 'Load the page again.');
-      }
-      this.edit(number, { target });
-      return project;
-    });
+  /** The project. In the calendar, a milestone whose target is gone has no entry to move. */
+  requireTarget(number: number): string {
+    const { project } = this.find(number);
+    if (this.whenOf(number)?.target === null) {
+      const problem = `Milestone ${number} has no target date any more.`;
+      throw new Refusal('not_allowed', problem, 'Load the page again.');
+    }
+    return project;
+  }
+
+  /** The date or the horizon now, and the number of its last change. */
+  whenOf(number: number): (When & { turn: number }) | undefined {
+    const when = this.db
+      .prepare<[number], When>('SELECT name, target, horizon FROM milestones WHERE number = ?')
+      .get(number);
+    return when === undefined ? undefined : { ...when, turn: this.turns.get(number) ?? 0 };
   }
 
   /** Of these projects, in the order of the lists. */
@@ -298,9 +309,15 @@ export class Milestones {
       // The one that is given replaces the other one.
       const when = target ?? horizon;
       if (when !== undefined && when !== null) {
-        this.db
-          .prepare('UPDATE milestones SET target = ?, horizon = ? WHERE number = ?')
-          .run(target ?? null, horizon ?? null, number);
+        const { changes } = this.db
+          .prepare(
+            `UPDATE milestones SET target = :target, horizon = :horizon
+             WHERE number = :number AND coalesce(target, horizon) <> :when`,
+          )
+          .run({ target: target ?? null, horizon: horizon ?? null, number, when });
+        if (changes > 0) {
+          this.turns.set(number, (this.turns.get(number) ?? 0) + 1);
+        }
       }
       return project;
     });

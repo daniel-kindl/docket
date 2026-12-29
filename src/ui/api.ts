@@ -19,6 +19,7 @@ import type {
   Task,
   TaskChoices,
   TimePage,
+  Undo,
   ViewPage,
 } from '../shared/schemas.ts';
 import { FIRST_TASKS } from './more.ts';
@@ -56,9 +57,42 @@ export async function send(method: string, path: string, body?: unknown): Promis
       ? {}
       : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
   };
-  return method === 'GET' || LIKE_READS.includes(path)
-    ? callInTime(path, request)
-    : call(path, request);
+  if (method === 'GET' || LIKE_READS.includes(path)) {
+    return callInTime(path, request);
+  }
+  const answer = await call(path, request);
+  const { undo } = answer as { undo?: Undo | null };
+  if (typeof undo === 'object' && undo !== null) {
+    setUndo(undo);
+  }
+  return answer;
+}
+
+let offered: Undo | undefined;
+const undoWatchers = new Set<() => void>();
+
+/** With `word`, only while this one is still the last. */
+export function setUndo(undo: Undo | undefined, word = offered?.word): void {
+  if (offered?.word !== word) {
+    return;
+  }
+  offered = undo;
+  for (const watcher of undoWatchers) {
+    watcher();
+  }
+}
+
+/** The last change that the owner can take back. */
+export function useUndo(): Undo | undefined {
+  return useSyncExternalStore(
+    (watcher) => {
+      undoWatchers.add(watcher);
+      return () => {
+        undoWatchers.delete(watcher);
+      };
+    },
+    () => offered,
+  );
 }
 
 /** The page has what the server saved, also when it cannot load again after that. */

@@ -140,6 +140,19 @@ export class TimeLog {
     }
   }
 
+  /** When the wait of a task began that goes on now. */
+  waitsSince(task: string): string | undefined {
+    return this.findOpen('waiting', task)?.started_at;
+  }
+
+  /** The wait that ended last goes on, as if it had not ended. */
+  resumeWaiting(task: string, since: string): void {
+    this.db
+      .prepare(`DELETE FROM time_entries WHERE task = ? AND kind = 'waiting' AND started_at = ?`)
+      .run(task, since);
+    this.begin(task, 'waiting', since);
+  }
+
   /** One timer runs at most, so this stops the other one. */
   startTimer(task: string, at: string): void {
     if (this.findOpen('timer')?.task !== task) {

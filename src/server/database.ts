@@ -801,6 +801,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE keys ADD COLUMN used_at TEXT;
   `,
+  `
+  -- A move that the owner took back has 1, and its Undo has 2 (SPEC.md, R-078). Only the activity
+  -- shows them. For all else, neither of them happened.
+  ALTER TABLE moves ADD COLUMN undone INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

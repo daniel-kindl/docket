@@ -543,9 +543,9 @@ export function createWeb(parts: Parts): Hono<Env> {
     const number = pathNumber(c);
     const edit = await readBody(c, webInputs.milestoneEdit);
     rules.projects.milestones.require(key, number);
-    rules.projects.milestones.edit(number, edit);
+    const undo = rules.editMilestone(number, edit);
     ok('update_milestone', key, `milestone-${number}`);
-    return c.json({});
+    return c.json({ undo });
   });
   app.delete('/api/projects/:key/milestones/:number', (c) => {
     const key = c.req.param('key');
@@ -592,15 +592,20 @@ export function createWeb(parts: Parts): Hono<Env> {
   app.get('/api/calendar', (c) =>
     c.json(rules.getCalendar(readInput(webInputs.calendar, c.req.query()))),
   );
+  app.post('/api/undo', async (c) => {
+    const { undo } = await readBody(c, webInputs.undo);
+    ok('undo', rules.takeBack(undo));
+    return c.json({});
+  });
   app.post('/api/calendar/move', async (c) => {
     const move = await readBody(c, webInputs.calendarMove);
-    const project = rules.moveInCalendar(move);
+    const { project, undo } = rules.moveInCalendar(move);
     if (move.kind === 'due') {
       ok('update_task', move.task);
     } else {
       ok('update_milestone', project, `milestone-${move.milestone}`);
     }
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/views', async (c) => {
     const view = rules.views.save(await readBody(c, webInputs.view), { kind: 'owner' });
@@ -775,26 +780,26 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/tasks/:id/group', async (c) => {
     const task = c.req.param('id');
-    rules.moveInGroup(task, await readBody(c, webInputs.group));
+    const undo = rules.moveInGroup(task, await readBody(c, webInputs.group));
     ok('update_task', task);
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/release', (c) => {
-    rules.release(c.req.param('id'));
+    const undo = rules.release(c.req.param('id'));
     ok('release_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/move', async (c) => {
     const { to } = await readBody(c, webInputs.move);
-    rules.moveByOwner(c.req.param('id'), to);
+    const undo = rules.moveByOwner(c.req.param('id'), to);
     ok('move_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/column', async (c) => {
     const { column, comment, from } = await readBody(c, webInputs.column);
-    rules.moveToColumn(c.req.param('id'), column, comment, from);
+    const undo = rules.moveToColumn(c.req.param('id'), column, comment, from);
     ok('move_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/start-timer', (c) => {
     rules.startTimer(c.req.param('id'));
@@ -807,14 +812,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({});
   });
   app.post('/api/tasks/:id/complete', (c) => {
-    rules.complete(c.req.param('id'));
+    const undo = rules.complete(c.req.param('id'));
     ok('complete_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/reopen', (c) => {
-    rules.reopen(c.req.param('id'));
+    const undo = rules.reopen(c.req.param('id'));
     ok('reopen_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/answer', async (c) => {
     const { question, text } = await readBody(c, webInputs.answer);
@@ -824,15 +829,15 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/tasks/:id/send-back', async (c) => {
     const { comment } = await readBody(c, webInputs.sendBack);
-    rules.sendBack(c.req.param('id'), comment);
+    const undo = rules.sendBack(c.req.param('id'), comment);
     ok('send_back_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/cancel', async (c) => {
     const { reason } = await readBody(c, webInputs.cancel);
-    rules.cancel(c.req.param('id'), reason);
+    const undo = rules.cancel(c.req.param('id'), reason);
     ok('cancel_task', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo });
   });
 
   app.post('/api/tasks/:id/comments', async (c) => {
