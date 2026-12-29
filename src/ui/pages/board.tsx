@@ -79,7 +79,7 @@ const placeOf = (id: string, from: ColumnId): string => `${from}\u0000${id}`;
 const cardAt = (columns: BoardColumn[], column: ColumnId, id: string): BoardCard | undefined =>
   columns.find((other) => other.column === column)?.cards.find((card) => card.id === id);
 
-/** The board with the cards where the owner put them. */
+/** The board with the cards where the owner put them. The counts wait for the server. */
 function place(board: Columns, moves: Placed[]): Columns {
   let { columns } = board;
   for (const { id, from, to } of moves) {
@@ -95,12 +95,10 @@ function place(board: Columns, moves: Placed[]): Columns {
     columns = columns.map((column) => {
       if (column.column === to) {
         const cards = [...column.cards, card].toSorted((a, b) => a.rank - b.rank);
-        return { ...column, total: column.total + 1, cards };
+        return { ...column, cards };
       }
       const cards = column.cards.filter((other) => other.id !== id || !isLeft(column.column));
-      return cards.length === column.cards.length
-        ? column
-        : { ...column, total: column.total - 1, cards };
+      return cards.length === column.cards.length ? column : { ...column, cards };
     });
   }
   return { ...board, columns };
@@ -249,7 +247,7 @@ function Column({
   end: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLElement>(null);
-  const { name, total, cards } = column;
+  const { name, total, more, cards } = column;
   const isOver = useCardTarget(ref, column.column);
   const cardsRef = useRef<HTMLUListElement>(null);
   useAreaPlace(cardsRef, `column ${column.column}`, isReady);
@@ -279,7 +277,7 @@ function Column({
           />
         ))}
       </ul>
-      {cards.length < total && (
+      {more && (
         <button
           type="button"
           className="end-task"
