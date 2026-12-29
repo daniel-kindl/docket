@@ -165,6 +165,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['GET', '/api/roadmap'],
     ['GET', '/api/calendar'],
     ['POST', '/api/calendar/move'],
+    ['POST', '/api/update'],
     ['GET', '/api/find'],
     ['POST', '/api/views'],
     ['GET', '/api/views/1'],

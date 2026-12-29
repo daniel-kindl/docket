@@ -379,6 +379,18 @@ export class Docket {
     await this.run();
   }
 
+  /** Starts the server after `crash`, as another version. */
+  async becomes(version: string): Promise<void> {
+    this.extra['DOCKET_TEST_VERSION'] = version;
+    await this.run();
+  }
+
+  /** Ends the server like a crash as soon as a file exists. Another process is fast enough for it. */
+  crashAt(file: string): void {
+    const kill = `until [ -e "$0" ]; do :; done; kill -9 ${this.child?.pid ?? 0}`;
+    spawn('sh', ['-c', kill, file], { stdio: 'ignore' });
+  }
+
   /** Ends the server like a crash, at any moment, and leaves its data. */
   async crash(): Promise<void> {
     await this.halt('SIGKILL');

@@ -17,6 +17,7 @@ import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { Updating } from './updating.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
 
 /** The same widths as in the styles. */
@@ -259,6 +260,14 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       navigate('/dump', { replace: true });
     }
   }, [showShare, navigate]);
+  // From here on, only the new page of a version ends the update.
+  const [isUpdating, setIsUpdating] = useState(false);
+  if (!isUpdating && typeof inbox.data?.update.running === 'string') {
+    setIsUpdating(true);
+  }
+  if (isUpdating) {
+    return <Updating />;
+  }
   return (
     <div className="shell">
       <Lost />
