@@ -134,3 +134,35 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
 
   expect([...new Set(seen)].toSorted()).toEqual(table4());
 });
+
+it('AC-086: a refused form names each wrong field, in words for the owner', async () => {
+  const fields = async (answer: Promise<{ text: string }>): Promise<unknown> =>
+    (JSON.parse((await answer).text) as { error: { fields?: object } }).error.fields;
+  expect(await fields(owner.post('/api/projects', { name: ' ', key: 'harb' }))).toEqual({
+    name: 'Must not be empty.',
+    key: 'Must be 2 to 10 capital letters and digits, letter first.',
+  });
+  expect(await fields(owner.post('/api/projects', { name: 'Port', key: 'HARB' }))).toEqual({
+    key: 'The key HARB is used already.',
+  });
+  expect(await fields(owner.post('/api/keys', { name: 'Claude' }))).toEqual({
+    name: 'A key named "Claude" exists already.',
+  });
+  const id = await owner.task('HARB', 'Paint the pier');
+  // The changes of a task are in an object of their own.
+  const changes = { title: 'x'.repeat(201), due: 'soon' };
+  expect(await fields(owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes }))).toEqual({
+    title: 'Must have at most 200 characters.',
+    due: 'Must be a day such as 2027-01-31.',
+  });
+  // An agent has the names in the message.
+  const { data } = await claude.use('save_project', { key: 'harb', name: '', workspace: 1 });
+  expect(data).toEqual({
+    error: {
+      code: 'invalid_input',
+      message:
+        'name: must not be empty; key: must be 2 to 10 capital letters and digits, letter first',
+      next: 'Correct these fields and send the request again.',
+    },
+  });
+});
