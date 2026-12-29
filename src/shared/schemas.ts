@@ -558,7 +558,9 @@ const filter = z.strictObject({
   workspaces: anyOf(workspaceNumber),
   projects: anyOf(projectKey),
   text: query.optional().describe('Words, as in query'),
-  categories: anyOf(category),
+  categories: anyOf(z.enum([...CATEGORIES, WAITING])).describe(
+    'waiting: Needs you, so each task in Done and each one with an open question to the owner',
+  ),
   statuses: anyOf(statusNumber),
   priorities: anyOf(z.enum(PRIORITIES)),
   labels: anyOf(label),

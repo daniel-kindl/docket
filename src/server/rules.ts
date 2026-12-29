@@ -64,7 +64,6 @@ import {
   readColumns,
   readGroupedList,
   readGroups,
-  WAITS,
   type BoardCards,
   type Place,
 } from './board.ts';
@@ -98,6 +97,7 @@ import {
   type FoundIdeas,
   type Moment,
   type Selection,
+  WAITS,
 } from './find.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';

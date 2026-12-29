@@ -12,7 +12,16 @@ import {
   type ViewScope,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
-import { daysLate, fold, isStale, listOrder, PROJECT_ORDER, todayOf, type Moment } from './find.ts';
+import {
+  daysLate,
+  fold,
+  isStale,
+  listOrder,
+  PROJECT_ORDER,
+  todayOf,
+  WAITS,
+  type Moment,
+} from './find.ts';
 import { MILESTONE_ORDER } from './milestones.ts';
 import { DUE_ORDER, OPEN_BLOCKERS, PRIORITY_RANK } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
@@ -97,12 +106,6 @@ interface Row extends CardRow {
   /** How many statuses its category has in its project. */
   choices: number;
 }
-
-const HAS_QUESTION = `EXISTS (
-  SELECT 1 FROM questions WHERE questions.task = tasks.id AND questions.ended_at IS NULL)`;
-
-/** The tasks of the column "Needs you". */
-export const WAITS = `(category = 'done' OR ${HAS_QUESTION})`;
 
 const isFinished = `category IN ('completed', 'cancelled')`;
 

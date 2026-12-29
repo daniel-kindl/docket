@@ -166,57 +166,110 @@
 
 /* The filter */
 
-.options {
+.filter-panel {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 88px);
+  margin: 64px 32px auto auto;
+  padding: 18px 18px 0;
+  background: var(--raised);
+}
+
+.filter-panel::backdrop {
+  background: transparent;
+}
+
+.filter-panel > h2 {
+  margin-bottom: 14px;
+}
+
+.filter-panel > form {
+  gap: 14px;
+}
+
+.filter-panel legend {
+  margin-bottom: 6px;
+}
+
+.filter-panel :is(legend, .check) {
+  font-size: var(--small);
+}
+
+.options,
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
+.chips {
+  align-items: center;
+  padding: 0 44px 16px;
+}
+
 .options > label {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: var(--control-height);
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--raised);
-  font-weight: var(--medium);
-  cursor: pointer;
 }
 
-@media (hover: hover) {
-  .options > label:hover {
-    border-color: var(--field);
-  }
-}
-
-.options > label:has(:checked) {
-  border-color: transparent;
-  background: var(--ink);
-  color: var(--page);
-}
-
-.options > label:has(:focus-visible) {
-  outline: 2px solid var(--go);
-  outline-offset: 2px;
-}
-
-/* The whole label is the control, with its border. */
 .options input {
   position: absolute;
-  inset: -1px;
-  width: calc(100% + 2px);
-  height: calc(100% + 2px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
   opacity: 0;
   cursor: pointer;
 }
 
+.options span,
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--pressed);
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+@media (hover: hover) {
+  .options > label:hover > span,
+  .chip:hover {
+    background: var(--line);
+  }
+}
+
+.options > label > :checked + span {
+  background: var(--ink);
+  color: var(--page);
+}
+
+.options :focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .options > label > :checked + span {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* It stays in view while the choices scroll. */
 form > .filter-end {
-  width: 100%;
+  position: sticky;
+  bottom: 0;
+  justify-self: stretch;
+  width: auto;
+  margin: 4px -18px 0;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
 }
 
 .filter-end > .bare {
@@ -233,10 +286,6 @@ form > .filter-end {
   .button.bare:hover {
     background: var(--hover);
   }
-}
-
-.fields {
-  color: var(--go);
 }
 
 .end-task {
@@ -278,8 +327,31 @@ form > .filter-end {
 }
 
 @media (max-width: 800px) {
-  .filter-end > .button {
-    flex: 1 1 40%;
+  .filter-panel {
+    width: 100vw;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    padding-bottom: 0;
+  }
+
+  .filter-panel::backdrop {
+    background: rgb(20 22 26 / 45%);
+  }
+
+  .filter-panel > form > .check {
+    min-height: 44px;
+  }
+
+  .options span,
+  .chip {
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0 14px;
+  }
+
+  .chips {
+    padding: 0 16px 16px;
   }
 
   /* The columns are one below the other, and the page scrolls. */

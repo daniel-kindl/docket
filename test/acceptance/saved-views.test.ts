@@ -322,6 +322,7 @@ describe('each scope and each filter', () => {
     const filters: Record<string, unknown>[] = [
       { text: 'alpha' },
       { categories: ['backlog', 'completed'] },
+      { categories: ['waiting', 'backlog'] },
       { statuses: [playtest] },
       { priorities: ['high'] },
       { labels: ['údržba'] },

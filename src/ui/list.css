@@ -177,8 +177,7 @@ h2.group {
 }
 
 .board-list > .tasks {
-  width: calc(100% + 32px);
-  margin-left: -32px;
+  width: 100%;
 }
 
 .board-list .tasks :is(th, td) {
@@ -253,24 +252,6 @@ h2.group {
 
   .board-list .tasks .subject ~ td {
     min-width: 0;
-  }
-}
-
-/* A checkbox is there for the pointer that is over the row, for the keyboard and in a selection. */
-@media (pointer: fine) and (min-width: 801px) {
-  .board-list .pick {
-    opacity: 0;
-  }
-
-  .board-list .pick:focus-within,
-  .board-list .tasks:has(:checked) .pick {
-    opacity: 1;
-  }
-
-  @media (hover: hover) {
-    .board-list tr:hover .pick {
-      opacity: 1;
-    }
   }
 }
 

@@ -76,6 +76,17 @@ describe('the filter of a board', () => {
     expect(idsOf(await board('claim=stale'))).toEqual(['HARB-2']);
   });
 
+  it('finds what waits for the owner, alone and with a category', async () => {
+    await tasks();
+    const claude = await Agent.connect(docket, (await owner.key('Claude')).key);
+    const { claim_id } = (await claude.use('start_task', { task: 'HARB-2' })).data;
+    await claude.use('ask_owner', { claim_id, question: 'Which one?' });
+    const waiting = await board('categories=waiting');
+    expect(idsOf(waiting)).toEqual(['HARB-2']);
+    expect(waiting).toMatchObject({ total: 1, waiting: 1, filtered: true });
+    expect(idsOf(await board('categories=waiting,backlog'))).toEqual(['HARB-2', 'HARB-3']);
+  });
+
   it('leaves the tasks of an archived project out, except on its own board', async () => {
     await tasks();
     await owner.send('PATCH', '/api/projects/LANT', { archived: true });
@@ -87,7 +98,7 @@ describe('the filter of a board', () => {
 
   it.each([
     'priorities=highest',
-    'categories=waiting',
+    'categories=needs_you',
     'due=soon',
     'claim=me',
     'group=due',

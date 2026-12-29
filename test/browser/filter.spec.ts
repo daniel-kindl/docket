@@ -1,7 +1,7 @@
-// Slice 22: the filter dialog of the board and of its list (R-034, R-035, R-044).
+// The filter panel of the board and of its list (R-034, R-035, R-044).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
@@ -70,11 +70,18 @@ test('the owner filters the board, and the address keeps it', async ({ page, doc
     dialog(page).getByRole('button', { name: 'Show 1 task', exact: true }),
   ).toBeVisible();
   await choice(page, 'Priority', 'High').check();
+  // The page follows each choice at once, behind the panel.
+  await expect(cards(page)).toHaveCount(3);
+  await expect(main(page).locator('h1')).toHaveText('3 of 5 tasks');
   await dialog(page).getByRole('button', { name: 'Show 3 tasks' }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/, /Light the lamp/]);
-  await expect(button(page)).toHaveText('Filter 1');
+  await expect(button(page)).toHaveText('Filter 2');
   await expect(button(page)).toBeFocused();
+  // All choices of one opening are one step back.
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(5);
+  await page.goForward();
   await page.reload();
   await expect(cards(page)).toHaveCount(3);
 
@@ -90,11 +97,35 @@ test('the owner filters the board, and the address keeps it', async ({ page, doc
   await expect(cards(page)).toHaveCount(2);
 });
 
-test('Cancel changes nothing, and the dialog starts with the filter of now', async ({
+test('AC-086: each part of the filter goes alone, or all together', async ({
   page,
   docket,
   owner,
 }) => {
+  expect(owner).toBeDefined();
+  const address = 'priorities=high,urgent&claim=none&due=none&group=priority&sort=title';
+  await open(page, docket, `/board?${address}&descending=true`);
+  await expect(cards(page)).toHaveCount(3);
+  const parts = main(page).getByRole('group', { name: 'Filter' });
+  const chips = parts.getByRole('button', { name: /^Remove/ });
+  const names = ['High×', 'Urgent×', 'No date×', 'No claim×', 'By priority×', 'Title down×'];
+  await expect(chips).toHaveText(names);
+  // The columns and the order are no filter.
+  await expect(button(page)).toHaveText('Filter 4');
+  await parts.getByRole('button', { name: 'Remove Urgent' }).press('Enter');
+  await expect(cards(page)).toHaveCount(2);
+  // The focus goes to the next part.
+  await expect(parts.getByRole('button', { name: 'Remove No date' })).toBeFocused();
+  await parts.getByRole('button', { name: 'Remove the order by title' }).click();
+  await parts.getByRole('button', { name: 'Remove the grouping by priority' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/board?priorities=high&due=none&claim=none`);
+  await parts.getByRole('link', { name: 'Clear' }).press('Enter');
+  await expect(parts).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(4);
+  await expect(button(page)).toBeFocused();
+});
+
+test('the panel starts with the filter of now, and clears it', async ({ page, docket, owner }) => {
   await owner.send('PATCH', '/api/tasks/HARB-3', { changes: { due: '2027-02-01' } });
   await open(page, docket, '/board?priorities=high');
   await button(page).click();
@@ -102,11 +133,25 @@ test('Cancel changes nothing, and the dialog starts with the filter of now', asy
   await expect(choice(page, 'Due', 'Any')).toBeChecked();
   await choice(page, 'Priority', 'High').uncheck();
   await choice(page, 'Due', 'No date').check();
-  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(cards(page)).toHaveCount(2);
-  await button(page).click();
-  await expect(choice(page, 'Priority', 'High')).toBeChecked();
+  await expect(cards(page)).toHaveCount(3);
+  await dialog(page).getByRole('button', { name: 'Clear' }).click();
   await expect(choice(page, 'Due', 'Any')).toBeChecked();
+  await expect(cards(page)).toHaveCount(4);
+  // A click beside the panel closes it.
+  await page.mouse.click(400, 600);
+  await expect(dialog(page)).toBeHidden();
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+});
+
+test('the owner finds what needs them', async ({ page, docket, owner }) => {
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const { claim_id } = (await agent.use('start_task', { task: 'LANT-1' })).data;
+  await agent.use('ask_owner', { claim_id, question: 'Which lamp?' });
+  await open(page, docket);
+  await button(page).click();
+  await choice(page, 'Status', 'Needs you').check();
+  await expect(cards(page)).toHaveText([/Light the lamp/]);
+  await expect(page).toHaveURL(`${docket.origin}/board?categories=waiting`);
 });
 
 test('the keyboard groups the board, and a card still moves', async ({ page, docket, owner }) => {
@@ -129,15 +174,15 @@ test('the owner sorts the list, and saves the sort too', async ({ page, docket, 
   await open(page, docket, '/projects/HARB/board?layout=list');
   await expect(cards(page)).toHaveText([/Mend the net/, /Paint the pier/, /Sweep the hall/]);
   await button(page).click();
-  await expect(dialog(page).getByRole('group', { name: 'Direction' })).toHaveCount(0);
-  await choice(page, 'Sort', 'Title').check();
-  await choice(page, 'Direction', 'Descending').check();
+  const reverse = dialog(page).getByLabel('Reverse the order');
+  await expect(reverse).toBeDisabled();
+  await choice(page, 'Sort by', 'Title').check();
+  await reverse.check();
   await dialog(page).getByRole('button', { name: 'Show 3 tasks' }).click();
   await expect(cards(page)).toHaveText([/Sweep the hall/, /Paint the pier/, /Mend the net/]);
-  await expect(button(page)).toHaveText('Filter 1');
-  await button(page).click();
-  await dialog(page).getByRole('button', { name: 'Save as view' }).click();
-  await dialog(page).getByLabel('Name').fill('From Z');
+  await expect(button(page)).toHaveText('Filter');
+  await main(page).getByRole('button', { name: 'Save as view' }).click();
+  await page.getByRole('dialog', { name: 'Save as view' }).getByLabel('Name').fill('From Z');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'From Z' })).toBeVisible();
   expect((await owner.get('/api/views/1')).json()).toMatchObject({
@@ -147,7 +192,7 @@ test('the owner sorts the list, and saves the sort too', async ({ page, docket, 
   // Without a sort, there is no direction.
   await page.goto(`${docket.origin}/board?sort=title&descending=true`);
   await button(page).click();
-  await choice(page, 'Sort', 'Default').check();
+  await choice(page, 'Sort by', 'Default').check();
   await dialog(page).getByRole('button', { name: 'Show 4 tasks' }).click();
   await expect(page).toHaveURL(`${docket.origin}/board`);
 });
@@ -177,50 +222,30 @@ test('the owner saves the filter as a view', async ({ page, docket, owner }) => 
   });
 });
 
-test('the button waits for the number of the new choices', async ({ page, docket, owner }) => {
+test('the owner can choose again while the server is slow or fails', async ({
+  page,
+  docket,
+  owner,
+}) => {
   expect(owner).toBeDefined();
-  await open(page, docket);
-  await button(page).click();
-  await expect(dialog(page).getByRole('button', { name: 'Show 4 tasks' })).toBeEnabled();
-  const answer = Promise.withResolvers<undefined>();
-  await page.route('**/api/board?*', async (route) => {
-    await answer.promise;
-    await route.continue();
-  });
-  await choice(page, 'Priority', 'Urgent').check();
-  await expect(dialog(page).getByRole('button', { name: 'Show tasks' })).toBeDisabled();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/board`);
-  answer.resolve(undefined);
-  const show = dialog(page).getByRole('button', { name: 'Show 1 task', exact: true });
-  await show.click();
-  await expect(page).toHaveURL(`${docket.origin}/board?priorities=urgent`);
-});
-
-test('the button waits also for choices that the page knows', async ({ page, docket, owner }) => {
   await open(page, docket);
   await button(page).click();
   const show = (name: string): Locator =>
     dialog(page).getByRole('button', { name: `Show ${name}`, exact: true });
-  await choice(page, 'Priority', 'Urgent').check();
-  await expect(show('1 task')).toBeEnabled();
-  await choice(page, 'Priority', 'Urgent').uncheck();
-  await expect(show('4 tasks')).toBeEnabled();
-  await owner.task('HARB', 'Fix the rope', '', { priority: 'urgent' });
-  await expect(show('5 tasks')).toBeEnabled();
+  await expect(show('4 tasks')).toBeVisible();
   const answer = Promise.withResolvers<undefined>();
   await page.route('**/api/board?*', async (route) => {
     await answer.promise;
     await route.continue();
   });
   await choice(page, 'Priority', 'Urgent').check();
-  await expect(show('tasks')).toBeDisabled();
+  // The number of before is not the one of this choice.
+  await expect(show('tasks')).toBeVisible();
+  await expect(cards(page)).toHaveCount(4);
+  await choice(page, 'Priority', 'High').check();
   answer.resolve(undefined);
-  await expect(show('2 tasks')).toBeEnabled();
+  await expect(show('3 tasks')).toBeVisible();
 
-  // An answer that failed leaves the number of before in the memory of the page.
-  await choice(page, 'Priority', 'Urgent').uncheck();
-  await expect(show('5 tasks')).toBeEnabled();
   await page.route('**/api/board?*', async (route) => {
     await route.fulfill({
       status: 500,
@@ -228,14 +253,16 @@ test('the button waits also for choices that the page knows', async ({ page, doc
       body: JSON.stringify({ error: { code: 'failed', message: 'The tide is out.' } }),
     });
   });
-  await owner.task('HARB', 'Oil the crane', '', { priority: 'urgent' });
-  await expect(show('6 tasks')).toBeEnabled();
-  await choice(page, 'Priority', 'Urgent').check();
+  await choice(page, 'Priority', 'Low').check();
   await expect(dialog(page).getByRole('alert')).toHaveText('The tide is out.');
-  await expect(show('tasks')).toBeDisabled();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/board`);
-  await expect(dialog(page)).toBeVisible();
+  await expect(show('tasks')).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(main(page).getByRole('alert')).toHaveText('The tide is out.');
+  await page.unroute('**/api/board?*');
+  await main(page).getByRole('button', { name: 'Remove Low' }).click();
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(3);
 });
 
 test('an address that the owner wrote opens in the dialog and is saved', async ({
@@ -251,8 +278,8 @@ test('an address that the owner wrote opens in the dialog and is saved', async (
   await expect(choice(page, 'Priority', 'High')).toBeChecked();
   await expect(choice(page, 'Priority', 'Urgent')).toBeChecked();
   await expect(choice(page, 'Due', 'Tomorrow')).toBeChecked();
-  await expect(choice(page, 'Sort', 'Title')).toBeChecked();
-  await expect(choice(page, 'Direction', 'Ascending')).toBeChecked();
+  await expect(choice(page, 'Sort by', 'Title')).toBeChecked();
+  await expect(dialog(page).getByLabel('Reverse the order')).not.toBeChecked();
   await dialog(page).getByRole('button', { name: 'Save as view' }).click();
   await dialog(page).getByLabel('Name').fill('Tomorrow');
   await page.keyboard.press('Enter');
@@ -300,7 +327,9 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(overflow.every((pixels) => pixels === 0)).toBe(true);
         if (width === 360) {
           const scope = (await dialog(page).isVisible()) ? dialog(page) : main(page);
-          for (const control of await scope.locator('a, button, input').all()) {
+          for (const control of await scope
+            .locator('a, button, label, input:not(label input)')
+            .all()) {
             if (await control.isVisible()) {
               const box = await control.boundingBox();
               expect(box?.height).toBeGreaterThanOrEqual(43.9);
