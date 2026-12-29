@@ -1116,7 +1116,7 @@ select:has(> option[value='high']:checked) {
   border-top: 1px solid var(--line);
 }
 
-@media (min-width: 801px) {
+@media (min-width: 1101px) {
   .inbox:has(> .waiting) {
     display: grid;
     grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
@@ -2007,6 +2007,13 @@ th {
   }
 }
 
+/* Beside the sidebar, the list and the item have no room next to each other. */
+@media (max-width: 1100px) {
+  .inbox .waiting {
+    margin-bottom: 24px;
+  }
+}
+
 @media (max-width: 800px) {
   .move {
     right: 2px;
@@ -2164,10 +2171,6 @@ th {
     align-items: center;
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .inbox .waiting {
-    margin-bottom: 24px;
   }
 
   .inbox .waiting > h2 {
