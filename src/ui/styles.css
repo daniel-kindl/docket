@@ -2167,6 +2167,11 @@ mark {
   outline: none;
 }
 
+/* Room for the two texts beside each other */
+dialog:has(.both) {
+  width: min(760px, calc(100vw - 32px));
+}
+
 .clash h2 .actor {
   font-weight: inherit;
 }

@@ -248,6 +248,19 @@ test('tracked time of more than a day keeps its minutes', async ({ page, docket,
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('26 h 35 min');
 });
 
+test('an entry of another day says its day one time', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A task');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(12);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await page.clock.setFixedTime('2027-01-09T12:00:00Z');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('list', { name: 'Time entries' })).toContainText(
+    /4 Jan 2027, 10:00 – 10:12/,
+  );
+});
+
 test('the time of one project stays with it in the other periods', async ({
   page,
   docket,
