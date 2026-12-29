@@ -337,7 +337,11 @@ describe('AC-054 and AC-055: the login', () => {
   it('says to the login page whether the browser has a session of this address', async () => {
     const state = async (browser: Owner): Promise<unknown> =>
       (await browser.get('/api/login')).json();
-    const isLoggedIn = (logged_in: boolean): object => ({ password_set: true, logged_in });
+    const isLoggedIn = (logged_in: boolean): object => ({
+      password_set: true,
+      logged_in,
+      wait: 0,
+    });
     const other = await docket.login();
     expect(await state(other)).toEqual(isLoggedIn(true));
     const elsewhere = new Owner(docket, SECURE_ORIGIN);
@@ -365,10 +369,15 @@ describe('AC-054 in part: limits that need their own server', () => {
       expect(await attempt('wrong')).toBe(401);
     }
     expect(await attempt(PASSWORD)).toBe(429);
+    const wait = async (): Promise<unknown> =>
+      (await new Owner(own, own.origin).get('/api/login')).json();
+    expect(await wait()).toMatchObject({ wait: 900 });
     await own.restart();
     own.advance(14);
+    expect(await wait()).toMatchObject({ wait: 60 });
     expect(await attempt(PASSWORD)).toBe(429);
     own.advance(2);
+    expect(await wait()).toMatchObject({ wait: 0 });
     expect(await attempt(PASSWORD)).toBe(200);
   });
 
@@ -422,6 +431,7 @@ describe('start and log', () => {
       expect((await fresh.call('/api/login')).json()).toEqual({
         password_set: false,
         logged_in: false,
+        wait: 0,
       });
       const answer = await new Owner(fresh, fresh.origin).post('/api/login', { password: '' });
       expect(answer.status).toBe(401);

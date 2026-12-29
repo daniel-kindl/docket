@@ -333,6 +333,51 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   await expect(page.getByLabel('Password')).toBeVisible();
 });
 
+test('AC-086 in part: the login says why it lets nobody in', async ({ page, docket }) => {
+  await page.goto(docket.origin);
+  const field = page.getByLabel('Password');
+  const send = page.getByRole('button', { name: 'Log in' });
+  await field.fill('wrong password');
+  await send.click();
+  await expect(field).toHaveAccessibleDescription('The password is wrong.');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('wrong password');
+  await field.fill('wrong again');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+
+  await page.route('**/api/login', async (route) => route.abort());
+  await send.click();
+  await expect(page.getByRole('alert')).toHaveText('Docket does not answer.');
+  await expect(field).toHaveValue('wrong again');
+  await page.unroute('**/api/login');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The password is wrong.');
+
+  for (let count = 0; count < 3; count++) {
+    await field.fill(`wrong ${count}`);
+    await send.click();
+    await expect(page.getByRole('alert')).toBeVisible();
+  }
+  await expect(page.getByRole('alert')).toHaveText('Too many wrong passwords. Wait 15 minutes.');
+  await expect(field).toBeDisabled();
+  await expect(send).toBeDisabled();
+  docket.advance(15);
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await login(page, docket);
+});
+
+test('AC-086 in part: a login page without an answer tries again', async ({ page, docket }) => {
+  await page.route('**/api/login', async (route) => route.abort());
+  await page.goto(docket.origin);
+  await expect(page.getByRole('alert')).toHaveText('Docket does not answer.');
+  await page.unroute('**/api/login');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByLabel('Password')).toBeVisible();
+});
+
 test('without a password, the login names the command', async ({ page }) => {
   const docket = await Docket.start({ password: false });
   try {

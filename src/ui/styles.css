@@ -2623,27 +2623,49 @@ th {
 
 .login {
   display: grid;
-  gap: 20px;
-  width: min(320px, calc(100vw - 32px));
-  margin: 36vh auto 0;
-}
-
-.login form > *,
-.login .button {
-  width: 100%;
+  gap: 16px;
+  justify-items: start;
+  max-width: 400px;
+  margin: 31vh 0 0 max(12vw, 44px);
+  padding-right: 44px;
+  box-sizing: content-box;
 }
 
 .login h1 {
-  margin-bottom: 8px;
+  margin-bottom: 28px;
 }
 
 .login .brand {
-  width: 142px;
-  height: 32px;
+  width: min(320px, 61vw);
+  height: auto;
 }
 
-.login :is(.button, input) {
+.login :is(form, .command) {
+  width: 100%;
+}
+
+.login input {
   min-height: 44px;
+}
+
+.login .button {
+  min-width: 112px;
+  min-height: 44px;
+}
+
+.login .field .danger {
+  font-size: var(--small, 13px);
+}
+
+[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.command {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--side);
 }
 
 /* On a card: for the pointer that is over it, and for the keyboard. A finger always sees it. */
