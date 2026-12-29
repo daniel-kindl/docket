@@ -185,7 +185,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await approve(codex, id, 2);
   await finish(claude, claim);
   docket.advance(5);
-  await see('/', '.proved', ['Claude', 'Codex']);
+  await see('/', '.task-head .meta', ['Claude']);
+  await see('/', '.proved', ['Codex']);
   await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
   await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
   await page.getByRole('button', { name: 'More actions' }).click();

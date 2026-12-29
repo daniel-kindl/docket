@@ -164,6 +164,7 @@ code,
 
 .danger {
   color: var(--alarm);
+  overflow-wrap: anywhere;
 }
 
 .attention {

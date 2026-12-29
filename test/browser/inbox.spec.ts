@@ -66,15 +66,15 @@ test('the question is the headline, and a suggested answer waits for a confirmat
 }) => {
   const id = await ask(owner, agent, 'Read it *every 8* minutes?', ['Every 8 minutes', 'Twice']);
   await login(page, docket);
-  const entry = page.getByRole('list', { name: 'Questions' }).getByRole('link');
-  await expect(entry).toContainText('Read the sensor');
+  const entry = page.getByRole('list', { name: 'Waiting for you' }).getByRole('link');
+  await expect(entry).toContainText('Read it every 8 minutes?');
   await expect(entry).toContainText('Question');
   await expect(entry).toHaveAttribute('aria-current', 'true');
   const sheet = page.getByRole('region', { name: id });
   await expect(
     sheet.getByRole('heading', { name: 'Read it every 8 minutes?', exact: true }),
   ).toBeVisible();
-  await expect(sheet).toContainText('Claude asks');
+  await expect(sheet).toContainText('Claude asked 0 min ago');
   await expect(sheet).toContainText('Read the sensor first.');
 
   const dialog = page.getByRole('dialog');
@@ -169,7 +169,7 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     const sheet = page.getByRole('region', { name: id });
     await expect(sheet.getByRole('heading', { name: headline, exact: true })).toBeVisible();
     await expect(
-      page.getByRole('list', { name: 'Questions' }).locator('[aria-current=true]'),
+      page.getByRole('list', { name: 'Waiting for you' }).locator('[aria-current=true]'),
     ).toHaveAttribute('href', `/waiting/${id}`);
     if (link !== undefined) {
       await expect(sheet.getByRole('link', { name: 'this build' })).toHaveAttribute('href', link);
@@ -184,19 +184,16 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
     }
   }
 
-  // The list of a phone is below the entry, and has the others.
+  // The phone has the list first, with all of them, and then the entry.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(docket.origin);
-  const queue = page.getByRole('list', { name: 'Questions' });
-  await expect(queue.getByRole('listitem')).toHaveCount(cases.length - 1);
+  const queue = page.getByRole('list', { name: 'Waiting for you' });
+  await expect(queue.getByRole('listitem')).toHaveCount(cases.length);
   await expect(queue.locator('[aria-current=true]')).toHaveCount(0);
-  await expect(
-    page.getByRole('main').getByRole('region', { name: 'HARB-1', exact: true }),
-  ).toBeVisible();
-  await queue.getByRole('link').first().click();
+  await queue.locator('[href="/waiting/HARB-2"]').click();
   const second = page.getByRole('region', { name: 'HARB-2', exact: true });
   await expect(second.getByRole('heading', { name: '[Question]: Proceed?' })).toBeFocused();
-  await expect(queue.locator('[href="/waiting/HARB-1"]')).toBeVisible();
+  await expect(queue).toHaveCount(0);
 });
 
 test('the menu has what the owner needs less often, and works with the keyboard', async ({
@@ -253,15 +250,14 @@ test('the owner reopens a task from the list of what agents did', async ({
   await expect(list).toContainText('Order rope');
   await expect(list).toContainText('Enough rope');
   await expect(list.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
-  await list.getByRole('button', { name: `Reopen ${id}` }).click();
+  await list.getByRole('link', { name: 'Order rope' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
+  await page.getByRole('region', { name: id }).getByRole('button', { name: 'Reopen' }).click();
   await expect(list).toHaveCount(0);
   await expect(page).toHaveURL(`${docket.origin}/`);
 
   await agent.use('cancel_task', { task: id, reason: 'Still enough rope' });
-  await list.getByRole('link', { name: 'Order rope' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
-  await list.getByRole('button', { name: `Reopen ${id}` }).click();
-  await expect(page).toHaveURL(`${docket.origin}/`);
+  await expect(list).toContainText('Still enough rope');
 });
 
 for (const width of [1280, 390]) {
@@ -281,22 +277,26 @@ for (const width of [1280, 390]) {
       page.getByRole('main').getByRole('heading', { name, exact: true });
     const complete = page.getByRole('main').getByRole('button', { name: 'Complete', exact: true });
 
-    const first = (await page.locator('.entry-open .title').textContent()) ?? '';
-    const second = first === 'Draw the map' ? 'Paint the buoy' : 'Draw the map';
+    // Beside the list, the next entry is there. On the phone, the list is.
+    const open = async (name: string): Promise<void> => {
+      await page.getByRole('main').getByRole('link', { name }).focus();
+      await page.keyboard.press('Enter');
+      if (width === 390) {
+        await expect(heading(name)).toBeFocused();
+      }
+    };
+    await open('Draw the map');
     await complete.focus();
     await page.keyboard.press('Enter');
-    await expect(heading(second)).toBeFocused();
+    await expect(heading(width === 390 ? 'Inbox' : 'Paint the buoy')).toBeFocused();
 
-    // The list below the entry opens it above.
-    const list = page.getByRole('list', { name: 'Cancelled by agents' });
-    await list.getByRole('link', { name: 'Order rope' }).focus();
-    await page.keyboard.press('Enter');
-    await expect(heading('Order rope')).toBeFocused();
+    await open('Order rope');
     await expect(heading('Order rope')).toBeInViewport();
-    await list.getByRole('button', { name: `Reopen ${rope}` }).focus();
+    await page.getByRole('main').getByRole('button', { name: 'Reopen' }).focus();
     await page.keyboard.press('Enter');
-    await expect(heading(second)).toBeFocused();
+    await expect(heading(width === 390 ? 'Inbox' : 'Paint the buoy')).toBeFocused();
 
+    await open('Paint the buoy');
     await complete.focus();
     await page.keyboard.press('Enter');
     await expect(heading('Nothing waits for you')).toBeFocused();
@@ -318,11 +318,12 @@ test('a long status and a failed reopen fit on a phone', async ({ page, docket, 
   await page.route('**/reopen', async (route) =>
     route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'x'.repeat(90) } } }),
   );
-  const list = page.getByRole('list', { name: 'Cancelled by agents' });
-  await list.getByRole('button', { name: `Reopen ${rope}` }).click();
-  await expect(list.getByRole('alert')).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Order rope' }).click();
+  const entry = page.getByRole('region', { name: rope });
+  await entry.getByRole('button', { name: 'Reopen' }).click();
+  await expect(entry.getByRole('alert')).toBeVisible();
   // The alarm color of DESIGN.md
-  await expect(list.getByRole('alert')).toHaveCSS('color', 'rgb(179, 38, 30)');
+  await expect(entry.getByRole('alert')).toHaveCSS('color', 'rgb(179, 38, 30)');
   const main = page.getByRole('main');
   expect(await main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
@@ -336,6 +337,7 @@ test('the menu is inside the page of a phone, and is not there without an action
   const id = await handOver(owner, agent, 'Draw the map');
   await page.setViewportSize({ width: 360, height: 780 });
   await login(page, docket);
+  await page.getByRole('main').getByRole('link', { name: 'Draw the map' }).click();
   const sheet = page.getByRole('region', { name: id });
   await sheet.getByRole('button', { name: 'More actions' }).click();
   await expectInPage(page, sheet.locator('.popup'));
@@ -362,9 +364,10 @@ for (const width of [1440, 1110, 840, 390]) {
     await login(page, docket);
     const working = page.getByRole('list', { name: 'At work', exact: true });
     await working.scrollIntoViewIfNeeded();
-    for (const text of ['Show the tides', 'Claude', 'Active']) {
+    for (const text of ['Show the tides', 'Active']) {
       await expect(working).toContainText(text);
     }
+    await expect(working.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
     await expect(working.getByRole('link')).toHaveAttribute('href', `/tasks/${id}`);
     await expect(working.getByRole('link')).toBeInViewport();
     const over = await page.evaluate(() =>
@@ -388,4 +391,182 @@ test('R-044: the running timer is large enough for a finger', async ({ page, doc
   await page.goto(docket.origin);
   const box = await page.getByRole('group', { name: 'Timer' }).getByRole('link').boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
+const queue = (page: Page): Locator =>
+  page.getByRole('list', { name: 'Waiting for you' }).getByRole('listitem');
+
+test('AC-040: priority, then due date, then the wait make the order', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const add = async (title: string, more: object, isAsked = false): Promise<void> => {
+    const id = await owner.task('HARB', title, '', more);
+    const claimId = (await agent.use('start_task', { task: id })).data.claim_id;
+    if (isAsked) {
+      await agent.use('ask_owner', { claim_id: claimId, question: title });
+    } else {
+      await submit(agent, claimId);
+      await approve(agent, id);
+      expect((await finish(agent, claimId)).ok).toBe(true);
+    }
+    docket.advance(30);
+  };
+  // The one that was created first waits last of all.
+  const late = await owner.task('HARB', 'Normal, asked last');
+  await add('Normal, waits for long', {});
+  await add('High without a date', { priority: 'high' });
+  await add('High, 9 January', { priority: 'high', due: '2027-01-09' }, true);
+  await add('High, 7 January', { priority: 'high', due: '2027-01-07' });
+  await add('Low', { priority: 'low', due: '2027-01-05' });
+  await add('Urgent since now', { priority: 'urgent' }, true);
+  const claimId = (await agent.use('start_task', { task: late })).data.claim_id;
+  await agent.use('ask_owner', { claim_id: claimId, question: 'Normal, asked last' });
+  await login(page, docket);
+  await expect(queue(page).locator('.strong')).toHaveText([
+    'Urgent since now',
+    'High, 7 January',
+    'High, 9 January',
+    'High without a date',
+    'Normal, waits for long',
+    'Normal, asked last',
+    'Low',
+  ]);
+  const second = queue(page).nth(1);
+  for (const text of ['Done', 'Harbor', 'High', 'Due 7 Jan 2027', '1 h 30 min']) {
+    await expect(second).toContainText(text);
+  }
+  await expect(second.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+  await expect(queue(page).nth(0)).toContainText('Question');
+});
+
+test('AC-040: the ticks of the steps count, and never prevent Complete', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const [id, claimId] = await claim(owner, agent, 'Draw the map');
+  await submit(agent, claimId);
+  await approve(agent, id);
+  const steps = [
+    'On the server:',
+    '',
+    '1. Open the [map](https://example.org/map)',
+    '   and wait.',
+    '2. Run this:',
+    '',
+    '   ```sh',
+    '   npm start',
+    '   ```',
+    '3. Look at **both** piers',
+    '   - north',
+    '   - south',
+    '',
+    'Then close it.',
+  ].join('\n');
+  const finished = await agent.use('finish_task', {
+    claim_id: claimId,
+    summary: 'The map is there.',
+    how_to_check: steps,
+    ui_change: false,
+  });
+  expect(finished.ok).toBe(true);
+  await login(page, docket);
+  const sheet = page.getByRole('region', { name: id });
+  await expect(sheet.getByRole('checkbox')).toHaveCount(3);
+  await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
+  for (const text of ['On the server:', 'npm start', 'south', 'Then close it.']) {
+    await expect(sheet.getByText(text, { exact: true })).toBeVisible();
+  }
+  await sheet.getByText('Run this:').click();
+  await expect(sheet.getByRole('checkbox', { name: 'Run this:' })).toBeChecked();
+  await expect(sheet.getByText('1 of 3 checked')).toBeVisible();
+  await page.reload();
+  await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
+  await sheet.getByRole('checkbox').first().click();
+  // After a tick, the single keys work too.
+  await page.keyboard.press('c');
+  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
+});
+
+test('AC-080: J and K go through the Inbox, C completes and S sends back', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const ids: string[] = [];
+  for (const title of ['First', 'Second', 'Third']) {
+    ids.push(await handOver(owner, agent, title));
+    docket.advance(1);
+  }
+  await login(page, docket);
+  const title = page.locator('.entry-open .title');
+  await expect(title).toHaveText('First');
+  await expect(page.getByRole('main').getByText('1 of 3', { exact: true })).toBeVisible();
+  await page.keyboard.press('k');
+  await page.keyboard.press('j');
+  await expect(title).toHaveText('Second');
+  await expect(title).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(title).toHaveText('Third');
+  await page.keyboard.press('j');
+  await page.keyboard.press('k');
+  await expect(title).toHaveText('Second');
+
+  await page.keyboard.press('s');
+  const dialog = page.getByRole('dialog', { name: `Send back: ${ids[1] ?? ''}` });
+  await expect(dialog.getByLabel('Comment')).toBeFocused();
+  // In the field, a letter is only text.
+  await page.keyboard.type('jc');
+  await expect(dialog.getByLabel('Comment')).toHaveValue('jc');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
+  await expect(queue(page)).toHaveCount(2);
+  await expect(title).toHaveText('First');
+  await page.keyboard.press('c');
+  await expect(queue(page)).toHaveCount(1);
+  await expect(title).toHaveText('Third');
+
+  // On another page, the letters do nothing.
+  await page.goto(`${docket.origin}/tasks/${ids[2] ?? ''}`);
+  await expect(page.getByRole('button', { name: 'Complete' })).toBeVisible();
+  await page.keyboard.press('c');
+  await page.keyboard.press('s');
+  await page.keyboard.press('/');
+  await expect(page).toHaveURL(`${docket.origin}/search`);
+  await page.goto(docket.origin);
+  await expect(queue(page)).toHaveCount(1);
+
+  // Without the single keys, C does nothing, and its cap is gone.
+  await expect(page.locator('.actions kbd')).toHaveText(['C', 'S']);
+  await owner.send('PATCH', '/api/settings', { single_keys: false });
+  await expect(page.locator('.actions kbd')).toHaveCount(0);
+  await page.keyboard.press('c');
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  await expect(queue(page)).toHaveCount(1);
+});
+
+test('AC-040: on the phone, the Inbox opens with the list', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await handOver(owner, agent, 'Draw the map');
+  await handOver(owner, agent, 'Paint the buoy');
+  await page.setViewportSize({ width: 360, height: 640 });
+  await login(page, docket);
+  await expect(queue(page)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Complete' })).toHaveCount(0);
+  await page.keyboard.press('c');
+  await queue(page).getByRole('link', { name: 'Draw the map' }).click();
+  await expect(queue(page)).toHaveCount(0);
+  const sheet = page.getByRole('region', { name: id });
+  await expect(sheet.getByRole('button', { name: 'Complete' })).toBeInViewport();
+  await sheet.getByRole('button', { name: 'Back to Inbox' }).click();
+  await expect(queue(page)).toHaveCount(2);
 });
