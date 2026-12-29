@@ -15,6 +15,7 @@ const PAGES = [
   ['Inbox', '/'],
   ['Board', '/board'],
   ['Plan', '/plan'],
+  ['Roadmap', '/plan'],
   ['Calendar', '/plan/calendar'],
   ['Dump', '/dump'],
   ['Time', '/time'],

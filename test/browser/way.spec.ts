@@ -69,6 +69,27 @@ test('AC-085: Back on a workspace goes to the workspace before', async ({
   await expect(back(page)).toHaveText('Board');
 });
 
+test('AC-085: Back shows its name only when it leads to another page than the one above', async ({
+  page,
+  docket,
+  id,
+}) => {
+  const harbor = page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Harbor' });
+  await page.goto(`${docket.origin}/projects`);
+  await harbor.click();
+  await expect(back(page).getByText('Projects')).toBeVisible();
+  await path(page).getByRole('link', { name: 'General' }).click();
+  await expect(headline(page, 'General')).toBeVisible();
+  await harbor.click();
+  await expect(back(page)).toHaveAccessibleName('Back to General');
+  await expect(back(page).getByText('General')).toBeHidden();
+  await main(page).getByRole('link', { name: 'Paint the pier' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
+  await expect(back(page).getByText('Harbor')).toBeHidden();
+});
+
 test('AC-085: Back on a task from the Inbox', async ({ page, docket, owner, id }) => {
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
