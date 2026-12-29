@@ -111,7 +111,9 @@ export function Palette({
     if (wanted === '') {
       return atFirst(home, current);
     }
-    const has = (name: string): boolean => name.toLowerCase().includes(wanted.toLowerCase());
+    // The start of a word, or "an" would find Plan before Anchor.
+    const has = (name: string): boolean =>
+      ` ${name}`.toLowerCase().includes(` ${wanted.toLowerCase()}`);
     const tasks = (answer?.tasks ?? []).map(({ id, title, project_name }) => ({
       name: title,
       detail: project_name,

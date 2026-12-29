@@ -2433,6 +2433,12 @@ th {
     min-height: 44px;
   }
 
+  .palette[open] {
+    width: 100vw;
+    margin-top: 0;
+    border-radius: 0 0 20px 20px;
+  }
+
   .palette [role='option'] {
     min-height: 44px;
   }

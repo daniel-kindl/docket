@@ -35,7 +35,7 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeVisible();
   for (const [text, name, path] of [
     ['calen', 'Calendar Page', '/plan/calendar'],
-    ['anch', 'Anchor Project', '/projects/ANCH/board'],
+    ['an', 'Anchor Project', '/projects/ANCH/board'],
     ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],
   ] as const) {
     await page.keyboard.press('Control+k');
@@ -175,6 +175,9 @@ for (const [width, colorScheme] of [
     await field(page).fill('pa');
     const results = page.getByRole('option');
     await expect(results).toHaveCount(2);
+    if (width === 360) {
+      expect((await field(page).boundingBox())?.width).toBe(360);
+    }
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     const least = width === 360 ? 44 : 24;
     for (const control of [single, ...(await results.all())]) {
