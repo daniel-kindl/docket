@@ -142,6 +142,19 @@ it('AC-035: each column is in the order of priority, then due date, with no date
   }
 });
 
+it('AC-035: a grouped board has that order too, also with finished tasks', async () => {
+  const low = await owner.task('HARB', 'Low', '', { priority: 'low' });
+  const soon = await owner.task('HARB', 'Soon', '', { due: '2027-01-06' });
+  const urgent = await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
+  await act(`/api/tasks/${urgent}/complete`, {});
+  for (const group of ['project', 'label', 'milestone']) {
+    expect(
+      (await board(`?group=${group}`)).columns[0]?.cards.map(({ id }) => id),
+      group,
+    ).toEqual([urgent, soon, low]);
+  }
+});
+
 it('AC-035: the rank says where a card belongs in another column', async () => {
   const first = await owner.task('HARB', 'First', '', { due: '2027-01-05' });
   const last = await owner.task('HARB', 'Last');
