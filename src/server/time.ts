@@ -513,9 +513,10 @@ export class TimeLog {
       .sort(([, one], [, other]) => other.working + other.review - (one.working + one.review))
       .map(([key, { name, working, review }]) => ({
         key,
-        by: { kind: 'agent', name },
+        by: { kind: 'agent' as const, name },
         minutes: { working: Math.floor(working / MINUTE), review: Math.floor(review / MINUTE) },
-      }));
+      }))
+      .filter(({ minutes }) => minutes.working + minutes.review > 0);
   }
 
   private typicalWait(period: Period, project: string | undefined): number | null {
