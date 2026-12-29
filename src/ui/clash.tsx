@@ -1,7 +1,8 @@
 // Another one changed a text while the owner wrote theirs (SPEC.md, R-083).
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { Actor } from '../shared/schemas.ts';
-import { actorName } from './format.ts';
+import { useHold } from './hold.ts';
+import { ActorLabel } from './parts.tsx';
 
 export interface ClashText {
   name: string;
@@ -11,29 +12,25 @@ export interface ClashText {
   now: string;
 }
 
-const isLetter = (letter: string | undefined): boolean =>
-  letter !== undefined && /[\p{L}\p{N}]/u.test(letter);
+const words = new Intl.Segmenter('en', { granularity: 'word' });
+const split = (text: string): string[] => [...words.segment(text)].map(({ segment }) => segment);
 
 /** Splits the text of now into what is the same as before, what is new, and the same again. */
 function splitNew(before: string, now: string): [string, string, string] {
-  const most = Math.min(before.length, now.length);
+  const [old, all] = [split(before), split(now)];
+  const most = Math.min(old.length, all.length);
   let start = 0;
-  while (start < most && before[start] === now[start]) {
+  while (start < most && old[start] === all[start]) {
     start++;
   }
   let end = 0;
-  while (end < most - start && before.at(-1 - end) === now.at(-1 - end)) {
+  while (end < most - start && old.at(-1 - end) === all.at(-1 - end)) {
     end++;
   }
-  let until = now.length - end;
-  // Only whole words.
-  while (start > 0 && isLetter(now[start - 1])) {
-    start--;
-  }
-  while (until < now.length && isLetter(now[until])) {
-    until++;
-  }
-  return [now.slice(0, start), now.slice(start, until), now.slice(until)];
+  const until = all.length - end;
+  return [all.slice(0, start), all.slice(start, until), all.slice(until)].map((part) =>
+    part.join(''),
+  ) as [string, string, string];
 }
 
 function Now({ before, now }: Pick<ClashText, 'before' | 'now'>): JSX.Element {
@@ -72,6 +69,7 @@ export function Clash({
   return (
     <form
       className="clash"
+      inert={useHold(isPending)}
       onSubmit={(event) => {
         event.preventDefault();
         onSave();
@@ -80,7 +78,7 @@ export function Clash({
       {texts.map((text) => (
         <section key={text.name} aria-label={text.name}>
           <h2 ref={text.name === first ? headingRef : undefined} tabIndex={-1}>
-            {actorName(text.by)} changed the {text.name}
+            <ActorLabel actor={text.by} /> changed the {text.name}
           </h2>
           <div className="both">
             <div>
