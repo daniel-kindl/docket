@@ -365,9 +365,19 @@ test('AC-086 in part: the login says why it lets nobody in', async ({ page, dock
   await expect(field).toBeFocused();
   await expect(field).not.toBeEditable();
   await expect(send).toHaveAttribute('aria-disabled', 'true');
+  // The open page opens the form again.
   docket.advance(15);
-  await page.reload();
+  await page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(field).toBeEditable();
+  await page.route('**/api/login', async (route) => route.fulfill({ status: 500, body: '{}' }));
+  await field.fill(PASSWORD);
+  await send.click();
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await page.unroute('**/api/login');
+  await page.reload();
   await login(page, docket);
 });
 
