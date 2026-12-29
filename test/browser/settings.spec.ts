@@ -1,7 +1,7 @@
 // Slice 25: the settings of Docket, the login, and the pages without data or without an answer.
 import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeNtfy } from '../support/ntfy.ts';
 import { connectionState, openPlaces, openProjects } from '../support/frame.ts';
@@ -124,13 +124,22 @@ test('AC-053 in part: the owner connects an agent with a command that has its ke
   await expect(created).toContainText('Connected');
   docket.advance(5);
 
+  const dialogOf = (name: string): Locator => page.getByRole('dialog', { name });
   // The next key has the same steps, and nothing of it is copied yet.
   await page.getByRole('button', { name: 'Connect an agent' }).click();
   await page.getByRole('button', { name: 'Create key' }).click();
   await expect(created).toContainText('Claude laptop');
   await expect(created.getByRole('button', { name: 'Copy run once' })).toBeVisible();
   await page.getByRole('button', { name: 'Edit Claude laptop' }).click();
+  await dialogOf('Claude laptop').getByLabel('Name').fill('Cellar');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(created.getByRole('heading', { name: 'Cellar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Cellar' }).click();
+  await dialogOf('Cellar').getByLabel('Name').fill('Workshop');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Revoke key' }).click();
   await expect(page.getByText('Revoked 1')).toBeVisible();
   await expect(created).toHaveCount(0);
