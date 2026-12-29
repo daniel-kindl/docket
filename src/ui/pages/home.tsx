@@ -163,7 +163,7 @@ function Entry({
     <section className="entry-open" aria-label={id}>
       <ProjectWay project={project} here={id} above={{ name: 'Inbox', href: '/' }}>
         <span className="marks">
-          {priority !== 'normal' && <PriorityMark priority={priority} />}
+          <PriorityMark priority={priority} />
           {due !== null && <span>Due {formatDay(due)}</span>}
           {milestone !== null && <span>{milestone.name}</span>}
         </span>

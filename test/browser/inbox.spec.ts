@@ -420,6 +420,7 @@ test('AC-040: priority, then due date, then the wait make the order', async ({
   await add('Normal, waits for long', {});
   await add('High without a date', { priority: 'high' });
   await add('High, 9 January', { priority: 'high', due: '2027-01-09' }, true);
+  await add('High, the last day', { priority: 'high', due: '9999-12-31' });
   await add('High, 7 January', { priority: 'high', due: '2027-01-07' });
   await add('Low', { priority: 'low', due: '2027-01-05' });
   await add('Urgent since now', { priority: 'urgent' }, true);
@@ -430,6 +431,7 @@ test('AC-040: priority, then due date, then the wait make the order', async ({
     'Urgent since now',
     'High, 7 January',
     'High, 9 January',
+    'High, the last day',
     'High without a date',
     'Normal, waits for long',
     'Normal, asked last',
@@ -441,6 +443,10 @@ test('AC-040: priority, then due date, then the wait make the order', async ({
   }
   await expect(second.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
   await expect(queue(page).nth(0)).toContainText('Question');
+  const normal = queue(page).filter({ hasText: 'Normal, waits for long' });
+  await expect(normal.locator('.priority')).toHaveText('Normal');
+  await normal.click();
+  await expect(page.locator('.entry-open .way .priority')).toHaveText('Normal');
 });
 
 test('AC-040: the ticks of the steps count, and never prevent Complete', async ({
@@ -543,8 +549,11 @@ test('AC-080: J and K go through the Inbox, C completes and S sends back', async
 
   // Without the single keys, C does nothing, and its cap is gone.
   await expect(page.locator('.actions kbd')).toHaveText(['C', 'S']);
+  const complete = page.getByRole('button', { name: 'Complete' });
+  await expect(complete).toHaveAttribute('aria-keyshortcuts', 'C');
   await owner.send('PATCH', '/api/settings', { single_keys: false });
   await expect(page.locator('.actions kbd')).toHaveCount(0);
+  await expect(page.locator('.actions [aria-keyshortcuts]')).toHaveCount(0);
   await page.keyboard.press('c');
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();

@@ -148,7 +148,7 @@ test('AC-040 in part: the next task stays open when the answer about the last on
     answered++;
   });
   await page.getByRole('region', { name: first }).getByRole('button', { name: 'Reopen' }).click();
-  await expect(list).not.toContainText('Which color?');
+  await expect(list).not.toContainText('Pick a color');
   await list.getByRole('link', { name: 'Order rope' }).click();
   await expect(page).toHaveURL(new RegExp(`/waiting/${second}$`));
   late.resolve(undefined);
@@ -192,7 +192,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   await page.getByRole('dialog').getByLabel('Answer').fill('Blue');
   await page.getByRole('dialog').getByRole('button', { name: 'Answer' }).click();
   await expect(page.getByRole('list', { name: 'Waiting for you' })).not.toContainText(
-    'Pick a color',
+    'Which color?',
   );
 
   await open('Waiting for you', 'Show tide times');

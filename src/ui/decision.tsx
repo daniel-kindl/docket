@@ -5,7 +5,7 @@ import { useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { useSingleKey } from './keys.ts';
+import { useKeyName, useSingleKey } from './keys.ts';
 import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
 import {
   ActorLabel,
@@ -423,11 +423,12 @@ function ActionButton({
   onPress: () => void;
 }): JSX.Element {
   useSingleKey(shortcut ?? '', shortcut === undefined || isPending ? undefined : onPress);
+  const keyName = useKeyName(shortcut);
   return (
     <button
       type="button"
       className="button main"
-      aria-keyshortcuts={shortcut?.toUpperCase()}
+      aria-keyshortcuts={keyName}
       disabled={isPending}
       onClick={onPress}
     >
