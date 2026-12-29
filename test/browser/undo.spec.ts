@@ -124,3 +124,11 @@ test('AC-078: a long name keeps Undo on the phone', async ({ page, docket, owner
   const button = await undo.boundingBox();
   expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(360);
 });
+
+test('the place of the offer moves nothing on the phone', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await owner.task('HARB', 'Show tide times');
+  await page.goto(`${docket.origin}/more`);
+  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
+  expect((await page.getByRole('main').boundingBox())?.y).toBe(0);
+});

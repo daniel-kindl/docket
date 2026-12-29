@@ -56,8 +56,9 @@ const column = (page: Page, name: string): Locator =>
   page.getByRole('region', { name, exact: true });
 const card = (page: Page, name: string, title: string): Locator =>
   column(page, name).getByRole('listitem').filter({ hasText: title });
+/** What the board says. The offer to take a move back can have the same words. */
 const announced = (page: Page, text: string): Locator =>
-  page.getByRole('status').filter({ hasText: text });
+  page.getByRole('main').getByRole('status').filter({ hasText: text });
 
 /**
  * `dragTo` scrolls the target into view before the drag has begun, so on a board that scrolls it

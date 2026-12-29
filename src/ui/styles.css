@@ -2254,11 +2254,15 @@ th {
   }
 }
 
-/* The offer to take a change back. */
-.undo {
+/* The offer to take a change back. Its place has no row in the frame. */
+.undo-place {
   position: fixed;
   inset: auto 16px 24px;
   z-index: 3;
+  pointer-events: none;
+}
+
+.undo {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -2270,6 +2274,7 @@ th {
   color: var(--on-selected);
   font-weight: 600;
   overflow-wrap: anywhere;
+  pointer-events: auto;
 }
 
 .undo button {
@@ -2288,7 +2293,7 @@ th {
 }
 
 @media (max-width: 800px) {
-  .undo {
+  .undo-place {
     bottom: 88px;
   }
 
