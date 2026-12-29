@@ -701,6 +701,8 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   const isGone = error instanceof ApiError && error.status === 404;
   const isKept = query.data === undefined && !isGone && last?.project?.key === projectKey;
   const data = isKept ? last : query.data;
+  // The tasks can be of before the failure. The page says it when the server does not answer at all.
+  const isOld = isKept || (error instanceof ApiError && error.status !== 0);
   const isKnown = query.isSuccess && !query.isPlaceholderData && query.fetchStatus === 'idle';
   const head =
     data === undefined ? null : (
@@ -709,7 +711,7 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
         filter={filter}
         isList={isList}
         total={isKnown ? data.total : undefined}
-        error={isKept ? error : null}
+        error={isOld ? error : null}
       />
     );
   const newTask =

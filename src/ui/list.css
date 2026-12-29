@@ -243,7 +243,7 @@ h2.group {
   }
 
   .board-list .tasks :is(th, td) {
-    padding-right: 12px;
+    padding-right: 8px;
   }
 
   .board-list .tasks .subject {
