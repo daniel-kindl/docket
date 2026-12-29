@@ -1789,7 +1789,12 @@ export class Rules {
         project === null
           ? null
           : { key: project.key, name: project.name, archived: project.archived },
-      ...this.readBoard(project === null ? 'all' : { projects: [project.key] }, group, cards),
+      ...this.readBoard(
+        moment,
+        project === null ? 'all' : { projects: [project.key] },
+        group,
+        cards,
+      ),
       total: count(condition),
       all: count(place),
       filtered: Object.values(filter).some((value) => value !== undefined),
@@ -1804,11 +1809,11 @@ export class Rules {
 
   /** The columns: those of the group, the statuses of the only project, or the categories. */
   private readBoard(
+    moment: Moment,
     scope: ViewScope,
     group: ViewGroup | null | undefined,
     cards: BoardCards,
   ): Pick<Board, 'by' | 'columns'> {
-    const moment = this.momentOf(this.now().toISOString());
     if (group !== null && group !== undefined) {
       return {
         by: group,
@@ -2000,7 +2005,8 @@ export class Rules {
       return { ...page, layout, ...this.getCalendar(address, { scope: view.scope, selection }) };
     }
     const cards = { ...condition, order, more };
-    return { ...page, layout, ...this.readBoard(view.scope, view.group, cards) };
+    const moment = this.momentOf(this.now().toISOString());
+    return { ...page, layout, ...this.readBoard(moment, view.scope, view.group, cards) };
   }
 
   /** A move on a board by priority (SPEC.md, R-035). It changes the value as an edit does. */
