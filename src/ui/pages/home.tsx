@@ -3,9 +3,9 @@ import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
+import { chunk } from '../chunk.tsx';
 import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
-import { First } from '../first.tsx';
 import { actorName, formatDay, formatMinutes } from '../format.ts';
 import { Week } from '../week.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
@@ -25,6 +25,9 @@ import { focusInPlace } from '../place.ts';
 import { splitSteps, StepList } from '../steps.tsx';
 import { InboxContext, Waiting, type Inbox } from '../waiting.tsx';
 import { ProjectWay } from '../way.tsx';
+
+// Only an empty Docket has it.
+const First = chunk('first', async () => (await import('../first.tsx')).First);
 
 const ENDINGS: {
   name: string;
