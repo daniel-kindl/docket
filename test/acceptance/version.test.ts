@@ -147,7 +147,10 @@ it.each([
   expect(docket.log).toContain('"action":"check_version","result":"failed"');
 
   github.latest = releaseOf('99.1.0');
-  docket.advance(DAY);
+  docket.advance(DAY - 1);
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  expect(github.releaseReads).toHaveLength(2);
+  docket.advance(1);
   await expect
     .poll(async () => (await state()).check)
     .toEqual({ at: docket.now.toISOString(), failed: false });

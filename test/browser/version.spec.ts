@@ -47,7 +47,9 @@ test('a new version appears in the menu and in the settings', async ({ page }) =
   await expect(version.getByRole('listitem').first()).toContainText('Running since');
   await expect(version.getByRole('heading', { name: '99.1.0' })).toBeVisible();
   await expect(version.getByText('Released 12 Jan 2026')).toBeVisible();
-  await expect(version.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', NOTES);
+  const notes = version.getByRole('link', { name: 'Release notes' });
+  await expect(notes).toHaveAttribute('href', NOTES);
+  await expect(notes).toHaveCSS('text-decoration-line', 'underline');
   await expect(version.getByRole('button')).toHaveCount(0);
 
   await page.setViewportSize({ width: 360, height: 800 });

@@ -86,10 +86,15 @@ export function SettingsMarks({
 }: {
   home: Marks | undefined;
   isShort?: boolean;
-}): JSX.Element {
+}): JSX.Element | null {
+  const isNew = hasNewVersion(home);
+  const hasProblem = home?.has_problem === true;
+  if (!isNew && !hasProblem) {
+    return null;
+  }
   return (
-    <span className="marks">
-      {hasNewVersion(home) &&
+    <span className="nav-marks">
+      {isNew &&
         (isShort ? (
           <span className="dot">
             <span className="hidden-text">A new version is there</span>
@@ -97,7 +102,7 @@ export function SettingsMarks({
         ) : (
           <span className="mark">Update</span>
         ))}
-      {home?.has_problem === true && <ConnectionProblem />}
+      {hasProblem && <ConnectionProblem />}
     </span>
   );
 }

@@ -84,7 +84,7 @@
   display: block;
 }
 
-.versions a {
+.part .versions a {
   flex: none;
   color: var(--mid);
   font-weight: 600;
