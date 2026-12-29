@@ -1,16 +1,17 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode, type JSX } from 'react';
+import { StrictMode, type ComponentType, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Redirect, Route, Switch, useSearch } from 'wouter';
 import { client } from './api.ts';
+// It follows each move from the start, also before a page with a way back opens.
+import './before.ts';
 import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
-import { TaskPage } from './pages/task.tsx';
 import './styles.css';
 
-// The Inbox and a task open at once. The start does not wait for the rest.
+// The Inbox opens at once. The start does not wait for the rest.
 const BoardPage = chunk('board', async () => (await import('./pages/board.tsx')).BoardPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
@@ -30,6 +31,9 @@ const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,
 );
+const loadTask = async (): Promise<ComponentType<{ id: string }>> =>
+  (await import('./pages/task.tsx')).TaskPage;
+const TaskPage = chunk('task', loadTask);
 const TimePage = chunk('time', async () => (await import('./pages/time.tsx')).TimePage);
 
 /** An address of before, which a bookmark can have. */
@@ -127,6 +131,9 @@ function App(): JSX.Element {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/worker.js', { type: 'module' }).catch(() => undefined);
 }
+
+// Most ways lead to a task, so its page is there before the owner opens one.
+loadTask().catch(() => undefined);
 
 const root = document.getElementById('root');
 if (root !== null) {

@@ -31,9 +31,12 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await owner.project('Anchor', 'ANCH');
   const id = await owner.task('HARB', 'Paint the pier');
   await owner.task('HARB', `Move the sign of ${id}`);
+  await owner.post('/api/views', { name: 'Late work', scope: 'all', layout: 'list' });
   await page.goto(`${docket.origin}/dump`);
   await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeVisible();
   for (const [text, name, path] of [
+    ['search', 'Search Page', '/search'],
+    ['late', 'Late work View', '/views/1'],
     ['calen', 'Calendar Page', '/plan/calendar'],
     ['an', 'Anchor Project', '/projects/ANCH/board'],
     ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],

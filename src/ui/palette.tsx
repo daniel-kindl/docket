@@ -19,7 +19,10 @@ const PAGES = [
   ['Dump', '/dump'],
   ['Time', '/time'],
   ['Projects', '/projects'],
+  ['Search', '/search'],
   ['Settings', '/settings'],
+  ['Connections', '/settings/connections'],
+  ['Archive', '/settings/archive'],
 ] as const;
 
 const NEW_TASK = 'New task';
@@ -138,6 +141,9 @@ export function Palette({
               detail: 'Project',
               href: `/projects/${key}/board`,
             })),
+          ...(projects?.views ?? [])
+            .filter(({ name }) => has(name))
+            .map(({ view, name }) => ({ name, detail: 'View', href: `/views/${view}` })),
           ...tasks.filter(({ isNamed }) => !isNamed),
         ],
       },
