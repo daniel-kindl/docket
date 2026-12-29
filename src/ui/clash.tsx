@@ -1,6 +1,7 @@
 // Another one changed a text while the owner wrote theirs (SPEC.md, R-083).
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { Actor } from '../shared/schemas.ts';
+import { useHold } from './hold.ts';
 import { ActorLabel } from './parts.tsx';
 
 export interface ClashText {
@@ -72,8 +73,7 @@ export function Clash({
   return (
     <form
       className="clash"
-      // The answer closes the form, so nothing can change on the way.
-      inert={isPending}
+      inert={useHold(isPending)}
       onSubmit={(event) => {
         event.preventDefault();
         onSave();

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
+import { useHold } from './hold.ts';
 import { Field, FormEnd, PriorityOptions } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
@@ -350,6 +351,8 @@ export function EditTask({
     },
   });
 
+  const isHeld = useHold(isPending);
+
   const save = (): void => {
     const changes = {
       ...Object.fromEntries(
@@ -442,6 +445,7 @@ export function EditTask({
       ref={formRef}
       className="edit-task"
       aria-label={`Edit ${task.id}`}
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
         save();

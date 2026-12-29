@@ -312,6 +312,32 @@ test('an item that both sides added keeps the tick of the agent', async ({
   expect(data.checklist).toMatchObject([{ id: 1, text: 'Same', done: true }]);
 });
 
+test('nothing changes in the form while it is on the way', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A task', 'First');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const form = page.locator('form.edit-task');
+  const title = form.locator('[name="title"]');
+  await title.fill('Mine');
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route(`**/api/tasks/${id}`, async (route) => {
+    await promise;
+    await route.abort();
+  });
+  await title.press('Enter');
+  await expect(form).toHaveAttribute('inert');
+  await page.keyboard.type(' and more');
+  await expect(title).toHaveValue('Mine');
+  resolve(undefined);
+  await expect(form.getByRole('alert')).toBeVisible();
+  // The owner goes on where they were.
+  await expect(title).toBeFocused();
+  await page.unroute(`**/api/tasks/${id}`);
+  await title.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Mine', level: 1 })).toBeVisible();
+});
+
 test('nothing changes in a conflict while it is on the way', async ({
   page,
   docket,

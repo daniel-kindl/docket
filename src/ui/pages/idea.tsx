@@ -10,6 +10,7 @@ import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { useHold } from '../hold.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
@@ -127,6 +128,8 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
     },
   });
 
+  const isHeld = useHold(isPending);
+
   const save = (): void => {
     if (hasText || hasLinks) {
       mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
@@ -179,6 +182,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
 
   return (
     <form
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
         save();
