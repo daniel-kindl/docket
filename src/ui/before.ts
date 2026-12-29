@@ -21,7 +21,7 @@ function read(): Before | undefined {
 
 let before = read();
 /** The page of one workspace has the path of all projects. Other parts of an address are filters. */
-function placeOf({ pathname, search }: Location): string {
+export function placeOf({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string {
   const workspace = new URLSearchParams(search).get('workspace');
   return workspace === null ? pathname : `${pathname}?workspace=${workspace}`;
 }

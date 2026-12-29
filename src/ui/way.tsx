@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX, ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { queries } from './api.ts';
-import { useBefore } from './before.ts';
+import { placeOf, useBefore } from './before.ts';
 import { Icon } from './icons.tsx';
 
 interface Step {
@@ -11,13 +11,12 @@ interface Step {
   href: string;
 }
 
-const pathOf = (href: string): string => href.split('?')[0] ?? href;
-
 function Back({ above }: { above: Step }): JSX.Element {
   const [, navigate] = useLocation();
   const before = useBefore();
   const name = before?.name ?? above.name;
-  const isAbove = before === undefined || before.path === pathOf(above.href);
+  const isAbove =
+    before === undefined || before.path === placeOf(new URL(above.href, location.origin));
   return (
     <button
       type="button"
