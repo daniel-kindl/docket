@@ -45,3 +45,11 @@ export async function holdOn(page: Page, target: Locator): Promise<void> {
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await session.detach();
 }
+
+/** What the settings say about a connection, beside its name. */
+export const connectionState = (page: Page, name: string): Locator =>
+  page
+    .getByRole('list', { name: 'Connections' })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name, exact: true }) })
+    .locator('summary > [role="status"]');
