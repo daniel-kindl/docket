@@ -166,8 +166,8 @@ describe('AC-059 in part: without an address', () => {
 describe('a test message', () => {
   const send = async (): Promise<number> => (await owner.post('/api/notifications/test')).status;
   const shown = async (): Promise<unknown> => {
-    const { notifications, has_problem } = (await owner.get('/api/home')).json() as Home;
-    return [notifications, has_problem];
+    const { notifications, problems } = (await owner.get('/api/home')).json() as Home;
+    return [notifications, problems > 0];
   };
 
   it('goes once to ntfy, and the state follows the last message', async () => {

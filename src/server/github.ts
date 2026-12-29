@@ -125,6 +125,8 @@ function toRead(pull: z.output<typeof pullAnswer>): PullRead {
 export class GitHub {
   /** Why Docket cannot read GitHub now. */
   problem: GitHubProblem | null = null;
+  /** The last time that GitHub answered. */
+  readAt: string | null = null;
   private order = 0;
   private readonly stopped = new AbortController();
   /** GitHub said that this token must wait. */
@@ -139,6 +141,11 @@ export class GitHub {
 
   stop(): void {
     this.stopped.abort();
+  }
+
+  /** The owner asks again, also before the time that GitHub named. */
+  endPause(): void {
+    this.pause = undefined;
   }
 
   /** Reads all of them, or refuses the call as temporary. */
@@ -174,6 +181,7 @@ export class GitHub {
         await this.readBatch(addresses.slice(start, start + BATCH), reads);
         start += BATCH;
       } while (start < addresses.length);
+      this.readAt = this.now().toISOString();
       this.setProblem(null);
       const isComplete = addresses.every((address) => reads.pulls.has(address.toLowerCase()));
       return { reads, isComplete };

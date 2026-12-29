@@ -143,7 +143,7 @@ it.each([
   docket.advance(DAY);
   await expect.poll(async () => (await state()).check).toEqual({ at: good, failed: true });
   expect(await state()).toMatchObject({ newer: { version: '99.0.0' } });
-  expect(((await owner.get('/api/home')).json() as Home).has_problem).toBe(false);
+  expect(((await owner.get('/api/home')).json() as Home).problems).toBe(0);
   expect(docket.log).toContain('"action":"check_version","result":"failed"');
 
   github.latest = releaseOf('99.1.0');

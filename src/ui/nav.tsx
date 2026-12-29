@@ -37,53 +37,62 @@ function NavLink({
   );
 }
 
-function ConnectionProblem(): JSX.Element {
-  return (
-    <span className="problem">
-      <Icon name="warning" />
-      <span className="hidden-text">A connection has a problem</span>
-    </span>
-  );
+type Marks = Pick<Home, 'problems' | 'version' | 'update'>;
+
+/** A new version, and whether the last try to install it failed. */
+function newVersion(home: Marks | undefined): 'none' | 'there' | 'failed' {
+  if (home === undefined || (home.version.newer === null && home.update.failed === null)) {
+    return 'none';
+  }
+  return home.update.failed === null ? 'there' : 'failed';
 }
 
-type Marks = Pick<Home, 'has_problem' | 'version'>;
-
-const hasNewVersion = (home: Marks | undefined): boolean => (home?.version.newer ?? null) !== null;
-
-/** What the settings have to say. Beside More on the phone, a dot is enough for a new version. */
+/** What the settings have to say. A problem is more important than a version. */
 export function SettingsMarks({
   home,
   isShort = false,
 }: {
   home: Marks | undefined;
+  /** Beside More on the phone, there is room for a number or a dot. */
   isShort?: boolean;
 }): JSX.Element | null {
-  const isNew = hasNewVersion(home);
-  const hasProblem = home?.has_problem === true;
-  if (!isNew && !hasProblem) {
+  const problems = home?.problems ?? 0;
+  const version = newVersion(home);
+  if (problems > 0) {
+    return (
+      <span className="nav-marks danger">
+        <span>
+          {problems}
+          <span className={isShort ? 'hidden-text' : undefined}>
+            {problems === 1 ? ' problem' : ' problems'}
+          </span>
+        </span>
+      </span>
+    );
+  }
+  if (version === 'none') {
     return null;
   }
+  const name = version === 'failed' ? 'Update failed' : 'Update';
   return (
-    <span className="nav-marks">
-      {isNew &&
-        (isShort ? (
-          <span className="dot">
-            <span className="hidden-text">A new version is there</span>
-          </span>
-        ) : (
-          <span className="mark">Update</span>
-        ))}
-      {hasProblem && <ConnectionProblem />}
+    <span className={`nav-marks ${version === 'failed' ? 'danger' : ''}`}>
+      {isShort ? (
+        <span className="dot">
+          <span className="hidden-text">{name}</span>
+        </span>
+      ) : (
+        <span className="mark">{name}</span>
+      )}
     </span>
   );
 }
 
 /** The settings open where that is. A problem comes first. */
 export function settingsPath(home: Marks | undefined): string {
-  if (home?.has_problem === true) {
+  if (home !== undefined && home.problems > 0) {
     return '/settings#connections';
   }
-  return hasNewVersion(home) ? '/settings#version' : '/settings';
+  return newVersion(home) === 'none' ? '/settings' : '/settings#version';
 }
 
 /** The pages that the bar of the phone has no entry for. */

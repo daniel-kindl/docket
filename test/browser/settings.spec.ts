@@ -1,9 +1,10 @@
 // Slice 25: the settings of Docket, the login, and the pages without data or without an answer.
+import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { Agent, Docket, PASSWORD, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeNtfy } from '../support/ntfy.ts';
-import { openPlaces, openProjects } from '../support/frame.ts';
+import { connectionState, openPlaces, openProjects } from '../support/frame.ts';
 
 let ntfy: FakeNtfy;
 let docket: Docket;
@@ -122,9 +123,11 @@ test('a key is shown once, with the address for agents, and says when it was use
 test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  const state = page.getByRole('status', { name: 'Notifications' });
+  const state = connectionState(page, 'Notifications');
   await expect(state).toHaveText('On');
   const button = page.getByRole('button', { name: 'Send a test' });
+  await expect(button).toBeHidden();
+  await page.getByRole('heading', { name: 'Notifications' }).click();
   await button.click();
   await expect(page.getByText('Sent', { exact: true })).toBeVisible();
   expect(ntfy.messages).toHaveLength(1);
@@ -133,21 +136,100 @@ test('the connections show their state, and a test message goes to ntfy', async 
   await button.click();
   await expect(page.getByRole('alert')).toHaveText('ntfy did not take the message.');
   await expect(state).toHaveText('ntfy did not take the last message');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notifications need you');
   // The sidebar says it on each page, and leads there.
   await page.goto(docket.origin);
-  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'Settings 1 problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(page.getByRole('region', { name: 'Connections' })).toBeFocused();
   const desk = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.getByRole('link', { name: 'More A connection has a problem' }).click();
-  await page.getByRole('link', { name: 'Settings A connection has a problem' }).click();
+  await page.getByRole('link', { name: 'More 1 problem' }).click();
+  await page.getByRole('link', { name: 'Settings 1 problem' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(state).toBeInViewport();
   await page.setViewportSize(desk ?? { width: 1280, height: 800 });
   await button.click();
   await expect(state).toHaveText('On');
-  await expect(page.getByText('A connection has a problem')).toHaveCount(0);
+  await expect(page.getByText('1 problem')).toHaveCount(0);
+});
+
+test('AC-082, AC-084: two problems come first, and count in the menu', async ({ page }) => {
+  await owner.key('Claude');
+  await owner.key('Codex');
+  await owner.key('Old laptop');
+  await owner.post('/api/keys/3/revoke');
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  const headline = page.getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('2 agents connected');
+  const sections = page.locator('.sections .part > h2');
+  await expect(sections).toHaveText(['Agents', 'Connections', 'Version', 'Access', 'Keyboard']);
+  const access = page.getByRole('list', { name: 'Access' });
+  await expect(access.getByRole('listitem').first()).toContainText('LoginOn');
+  for (const address of [docket.origin, SECURE_ORIGIN]) {
+    await expect(access.getByRole('textbox', { name: `Address ${address}` })).toHaveValue(address);
+  }
+
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  renameSync(docket.backup, `${docket.backup}-away`);
+  docket.advance(24 * 60);
+  await expect(headline).toHaveText('Notifications and Backup need you', { timeout: 10_000 });
+  await expect(page.getByRole('link', { name: 'Settings 2 problems' })).toBeVisible();
+  await expect(sections.first()).toHaveText('Connections');
+  const rows = page.getByRole('list', { name: 'Connections' }).getByRole('listitem');
+  await expect(rows.locator('h3')).toHaveText(['Notifications', 'Backup', 'GitHub']);
+  await expect(rows.locator('details[open]')).toHaveCount(2);
+  // Without a token, the page says how to set it.
+  await rows.last().getByRole('heading').click();
+  await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
+  await checkPage(page, 'two problems');
+
+  // What works again gives its place to what does not, also with its answer open.
+  await rows.first().getByRole('button', { name: 'Send a test' }).click();
+  await expect(rows.locator('h3')).toHaveText(['Backup', 'Notifications', 'GitHub']);
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send a test' })).toBeFocused();
+});
+
+test('AC-082: the phone counts the problems beside More', async ({ page }) => {
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  renameSync(docket.backup, `${docket.backup}-away`);
+  docket.advance(24 * 60);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await login(page);
+  await expect(page.getByRole('link', { name: 'More 2 problems' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.goto(`${docket.origin}/settings`);
+  await expect(connectionState(page, 'Backup')).toHaveText('Failed');
+  await checkPage(page, 'two problems');
+});
+
+test('AC-082: a test that works ends the problem, and its answer stays', async ({ page }) => {
+  ntfy.answers = [500];
+  await owner.post('/api/notifications/test');
+  await login(page);
+  await page.goto(`${docket.origin}/settings`);
+  // Two columns
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const summary = connectionState(page, 'Notifications').locator('..');
+  await expect(summary).toHaveText('Notificationsntfy did not take the last message');
+  await expect(page.locator('summary [aria-label]')).toHaveCount(0);
+  const connections = await page.getByRole('region', { name: 'Connections' }).boundingBox();
+  const access = await page.getByRole('region', { name: 'Access' }).boundingBox();
+  expect(access?.x).toBeGreaterThan((connections?.x ?? 0) + (connections?.width ?? Infinity));
+  await checkPage(page, 'a problem');
+  const button = page.getByRole('button', { name: 'Send a test' });
+  await button.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No agent connected');
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await expect(button).toBeFocused();
+  // The owner can close it.
+  await summary.click();
+  await expect(button).toBeHidden();
 });
 
 test('the owner logs out', async ({ page }) => {
@@ -415,7 +497,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       if (width === 360) {
         for (const control of await page
           .getByRole('main')
-          .locator('a, button, input')
+          .locator('a, button, input, summary')
           .filter({ visible: true })
           .all()) {
           expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);

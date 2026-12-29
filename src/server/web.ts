@@ -4,9 +4,16 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
-import { FILE_LIMIT, ideaFileId, webInputs, type LoginState } from '../shared/schemas.ts';
+import {
+  FILE_LIMIT,
+  ideaFileId,
+  webInputs,
+  type Connections,
+  type LoginState,
+} from '../shared/schemas.ts';
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
+import type { Watcher } from './watcher.ts';
 import { Refusal, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
@@ -52,6 +59,7 @@ export interface Parts {
   ideaFiles: FileStore;
   github: GitHub;
   backup: Backup;
+  watcher: Watcher;
   notifier: Notifier;
   live: Live;
   log: Log;
@@ -132,6 +140,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     ideaFiles,
     github,
     backup,
+    watcher,
     notifier,
     live,
     log,
@@ -473,12 +482,32 @@ export function createWeb(parts: Parts): Hono<Env> {
       notifications: notifier.state,
       version: versions.state,
       update: updates.state,
-      has_problem:
-        backup.state?.failed === true ||
-        (github.problem !== null && github.problem !== 'missing') ||
+      problems: [
+        backup.state?.failed === true,
+        github.problem !== null && github.problem !== 'missing',
         notifier.state === 'failed',
+      ].filter(Boolean).length,
     }),
   );
+  app.get('/api/connections', async (c) => {
+    const connections: Connections = {
+      github: {
+        problem: github.problem,
+        read_at: github.readAt,
+        open: rules.countOpenPulls(),
+      },
+      backup: await backup.readFacts(),
+      notifications: notifier.state,
+      login,
+      addresses: [...origins.values()].map(({ origin }) => origin),
+    };
+    return c.json(connections);
+  });
+  app.post('/api/github/check', async (c) => {
+    await watcher.check();
+    ok('check_github');
+    return c.json({});
+  });
   app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);

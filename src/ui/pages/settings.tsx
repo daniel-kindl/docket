@@ -3,11 +3,24 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import type { Home, Key, NewKey, ProjectList } from '../../shared/schemas.ts';
+import type {
+  Connections as ConnectionFacts,
+  Home,
+  Key,
+  NewKey,
+  ProjectList,
+} from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
 import { CopyField } from '../copy.tsx';
 import { MoreActions } from '../decision.tsx';
-import { formatDate, formatTime, GITHUB_PROBLEMS, UPDATE_FAILURES } from '../format.ts';
+import {
+  BACKUP_PROBLEMS,
+  formatDate,
+  formatSize,
+  formatTime,
+  GITHUB_PROBLEMS,
+  UPDATE_FAILURES,
+} from '../format.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -19,24 +32,41 @@ function LogOut(): JSX.Element {
     onSuccess: openLogin,
   });
   return (
-    <Section title="Session">
-      <div className="buttons">
-        <button
-          type="button"
-          className="button"
-          disabled={isPending}
-          onClick={() => {
-            mutate();
-          }}
-        >
-          Log out
-        </button>
-        {error !== null && (
-          <span className="danger" role="alert">
-            {error.message}
-          </span>
-        )}
-      </div>
+    <>
+      <button
+        type="button"
+        className="button"
+        disabled={isPending}
+        onClick={() => {
+          mutate();
+        }}
+      >
+        Log out
+      </button>
+      {error !== null && (
+        <span className="danger" role="alert">
+          {error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
+function Access({ of: { login, addresses } }: { of: ConnectionFacts }): JSX.Element {
+  return (
+    <Section title="Access">
+      <ul className="access" aria-label="Access">
+        <li>
+          <h3>Login</h3>
+          <span>{login ? 'On' : 'Off, open to the whole network'}</span>
+          {login && <LogOut />}
+        </li>
+        {addresses.map((address) => (
+          <li key={address}>
+            <CopyField label={`Address ${address}`} value={address} />
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -141,45 +171,115 @@ function Agents(): JSX.Element {
   );
 }
 
+const DOCS = 'https://github.com/daniel-kindl/docket/blob/main/docs/settings.md';
+
+/** Once true, it stays so: what is first keeps its place while the owner looks at the answer. */
+function useOnce(isNow: boolean): boolean {
+  const [was, setWas] = useState(isNow);
+  if (isNow && !was) {
+    setWas(true);
+  }
+  return isNow || was;
+}
+
+/** A connection opens. With a problem, it is open already, and stays so when the problem ends. */
 function Connection({
   name,
+  state,
   isBad,
   children,
-  action,
 }: {
   name: string;
+  state: string;
   isBad: boolean;
   children: ReactNode;
-  action?: ReactNode;
 }): JSX.Element {
+  const [isOpen, setIsOpen] = useState(isBad);
+  const [wasBad, setWasBad] = useState(isBad);
+  if (isBad !== wasBad) {
+    setWasBad(isBad);
+    setIsOpen(isOpen || isBad);
+  }
   return (
     <li>
-      <h3>{name}</h3>
-      <span role="status" aria-label={name} className={isBad ? 'danger' : ''}>
-        {children}
-      </span>
-      {action}
+      <details
+        open={isOpen}
+        onToggle={({ currentTarget }) => {
+          setIsOpen(currentTarget.open);
+        }}
+      >
+        <summary>
+          <h3>{name}</h3>
+          <span role="status" className={isBad ? 'danger' : 'muted'}>
+            {state}
+          </span>
+        </summary>
+        <div className="more">{children}</div>
+      </details>
     </li>
   );
 }
 
-function SendTest(): JSX.Element {
+function Facts({ facts }: { facts: [string, string | null][] }): JSX.Element {
+  return (
+    <dl className="connection-facts">
+      {facts.map(
+        ([name, value]) =>
+          value !== null && (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+/** A connection that is off names the setting that turns it on. */
+function TurnOn({ setting, guide }: { setting: string; guide: string }): JSX.Element {
+  return (
+    <>
+      <CopyField label={`Setting ${setting}`} value={setting} />
+      <div>
+        <OutsideLink href={`${DOCS}#${guide}`}>Guide</OutsideLink>
+      </div>
+    </>
+  );
+}
+
+/** Asks the server to do something with a connection now, and says how it went. */
+function Try({
+  path,
+  label,
+  done,
+  children,
+}: {
+  path: string;
+  label: string;
+  done: string;
+  children?: ReactNode;
+}): JSX.Element {
   const { mutate, isPending, isSuccess, error } = useMutation({
-    mutationFn: async () => send('POST', '/api/notifications/test'),
+    mutationFn: async () => send('POST', path),
   });
   return (
     <div className="test">
       <button
         type="button"
         className="button"
-        disabled={isPending}
+        aria-disabled={isPending}
         onClick={() => {
-          mutate();
+          // A button that is disabled loses the focus.
+          if (!isPending) {
+            mutate();
+          }
         }}
       >
-        Send a test
+        {label}
       </button>
-      <span role="status">{isSuccess && 'Sent'}</span>
+      {children}
+      <span role="status">{isSuccess && done}</span>
       {error !== null && (
         <span className="danger" role="alert">
           {error.message}
@@ -189,28 +289,107 @@ function SendTest(): JSX.Element {
   );
 }
 
-function Connections({ home }: { home: Home }): JSX.Element {
-  const { backup, github, notifications } = home;
-  const last = backup === null || backup.at === null ? null : formatTime(backup.at);
+function GitHubConnection({ of }: { of: ConnectionFacts['github'] }): JSX.Element {
+  const { problem, read_at, open } = of;
+  const isMissing = problem === 'missing';
+  const connected = read_at === null ? 'Not read yet' : 'Connected';
+  return (
+    <Connection
+      name="GitHub"
+      state={problem === null ? connected : GITHUB_PROBLEMS[problem]}
+      isBad={problem !== null && !isMissing}
+    >
+      {isMissing ? (
+        <TurnOn setting="DOCKET_GITHUB_TOKEN_FILE=/run/secrets/github" guide="connect-github" />
+      ) : (
+        <Facts
+          facts={[
+            ['Last read', read_at === null ? 'None yet' : formatTime(read_at)],
+            ['Open pull requests', String(open)],
+          ]}
+        />
+      )}
+      <Try path="/api/github/check" label="Check now" done="Checked">
+        <OutsideLink href="https://github.com/settings/personal-access-tokens">
+          Tokens on GitHub
+        </OutsideLink>
+      </Try>
+    </Connection>
+  );
+}
+
+function NotificationConnection({
+  state,
+}: {
+  state: ConnectionFacts['notifications'];
+}): JSX.Element {
+  return (
+    <Connection
+      name="Notifications"
+      state={{ on: 'On', off: 'Off', failed: 'ntfy did not take the last message' }[state]}
+      isBad={state === 'failed'}
+    >
+      {state === 'off' ? (
+        <TurnOn setting="DOCKET_NTFY_FILE=/run/secrets/ntfy" guide="messages-on-your-phone" />
+      ) : (
+        <Try path="/api/notifications/test" label="Send a test" done="Sent" />
+      )}
+    </Connection>
+  );
+}
+
+function BackupConnection({ of }: { of: ConnectionFacts['backup'] }): JSX.Element {
+  if (of === null) {
+    return (
+      <Connection name="Backup" state="Off" isBad={false}>
+        <TurnOn setting="DOCKET_BACKUP=/backup" guide="settings" />
+      </Connection>
+    );
+  }
+  const { at, failed, reason, next, size, folder } = of;
+  const last = at === null ? 'None yet' : formatTime(at);
+  return (
+    <Connection name="Backup" state={failed ? 'Failed' : last} isBad={failed}>
+      <Facts
+        facts={[
+          ['Last copy', last],
+          ['Size', size === null ? null : formatSize(size)],
+          ['Reason', reason === null ? null : BACKUP_PROBLEMS[reason]],
+          [failed ? 'Next try' : 'Next copy', formatTime(next)],
+          ['Folder', folder],
+        ]}
+      />
+    </Connection>
+  );
+}
+
+function ConnectionsList({
+  of: { github, notifications, backup },
+}: {
+  of: ConnectionFacts;
+}): JSX.Element {
+  const isBad = {
+    github: github.problem !== null && github.problem !== 'missing',
+    notifications: notifications === 'failed',
+    backup: backup?.failed === true,
+  };
+  const wasBad = {
+    github: useOnce(isBad.github),
+    notifications: useOnce(isBad.notifications),
+    backup: useOnce(isBad.backup),
+  };
+  const rows = {
+    github: <GitHubConnection key="github" of={github} />,
+    notifications: <NotificationConnection key="notifications" state={notifications} />,
+    backup: <BackupConnection key="backup" of={backup} />,
+  };
+  /** A problem is first, and then what had one while the page was open. */
+  const rank = (name: keyof typeof rows): number => (isBad[name] ? 0 : wasBad[name] ? 1 : 2);
+  const names = ['github', 'notifications', 'backup'] as const;
   return (
     <ul className="connections" aria-label="Connections">
-      <Connection name="Backup" isBad={backup?.failed === true}>
-        {backup === null
-          ? 'Off'
-          : backup.failed
-            ? `Failed${last === null ? '' : `. Last ${last}`}`
-            : (last ?? 'None yet')}
-      </Connection>
-      <Connection name="GitHub" isBad={github !== null && github !== 'missing'}>
-        {github === null ? 'No problem' : GITHUB_PROBLEMS[github]}
-      </Connection>
-      <Connection
-        name="Notifications"
-        isBad={notifications === 'failed'}
-        action={notifications === 'off' ? undefined : <SendTest />}
-      >
-        {{ on: 'On', off: 'Off', failed: 'ntfy did not take the last message' }[notifications]}
-      </Connection>
+      {/* One list, so that a connection keeps its answer when it moves. */}
+      {names.toSorted((a, b) => rank(a) - rank(b)).map((name) => rows[name])}
     </ul>
   );
 }
@@ -370,39 +549,82 @@ function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
   );
 }
 
+const LIST = new Intl.ListFormat('en-GB');
+
+/** What the owner needs to know first (SPEC.md, R-084). */
+function toHeadline(home: Home): string {
+  const { github, notifications, backup, version, update, counts } = home;
+  const bad = [
+    ...(github !== null && github !== 'missing' ? ['GitHub'] : []),
+    ...(notifications === 'failed' ? ['Notifications'] : []),
+    ...(backup?.failed === true ? ['Backup'] : []),
+  ];
+  if (bad.length > 0) {
+    const isOne = bad.length === 1 && notifications !== 'failed';
+    return `${LIST.format(bad)} ${isOne ? 'needs' : 'need'} you`;
+  }
+  if (update.failed !== null) {
+    return `${update.failed.version} was not installed`;
+  }
+  if (version.newer !== null) {
+    return `${version.newer.version} is ready`;
+  }
+  return counts.keys === 0
+    ? 'No agent connected'
+    : `${counts.keys} ${counts.keys === 1 ? 'agent' : 'agents'} connected`;
+}
+
 export function SettingsPage(): JSX.Element {
-  const home = useQuery(queries.home);
+  const { data: home, error } = useQuery(queries.home);
+  const connections = useQuery(queries.connections);
   const projects = useQuery(queries.projects);
   const { archived, deleted } = projects.data ?? {};
+  const hasProblem = useOnce((home?.problems ?? 0) > 0);
+  const hasVersion = home !== undefined && (home.version.newer ?? home.update.failed) !== null;
+  const version = home !== undefined && (
+    <Section key="version" title="Version" id="version">
+      <Versions home={home} />
+    </Section>
+  );
+  const agents = <Agents key="agents" />;
+  const linked = (
+    <Section key="connections" title="Connections" id="connections">
+      {connections.data === undefined ? (
+        <Pending error={connections.error} />
+      ) : (
+        <ConnectionsList of={connections.data} />
+      )}
+    </Section>
+  );
   return (
     <>
       <title>Settings · Docket</title>
-      <header className="top narrow">
-        <h1>Settings</h1>
+      <div className="way">
+        <span className="here">Settings</span>
+      </div>
+      <header className="top">
+        <h1>{home === undefined ? 'Settings' : toHeadline(home)}</h1>
       </header>
-      <div className="sections">
-        <Agents />
-        <Section title="Connections" id="connections">
-          {home.data === undefined ? (
-            <Pending error={home.error} />
-          ) : (
-            <Connections home={home.data} />
+      {home === undefined && error !== null && <Pending error={error} />}
+      <div className="sections halves">
+        <div>
+          {hasProblem && linked}
+          {hasVersion && version}
+          {agents}
+          {!hasProblem && linked}
+        </div>
+        <div>
+          {!hasVersion && version}
+          {connections.data !== undefined && <Access of={connections.data} />}
+          {home !== undefined && <Keyboard isOn={home.single_keys} />}
+          {projects.data === undefined && projects.error !== null && (
+            <Pending error={projects.error} />
           )}
-        </Section>
-        {home.data !== undefined && (
-          <Section title="Version" id="version">
-            <Versions home={home.data} />
-          </Section>
-        )}
-        {home.data !== undefined && <Keyboard isOn={home.data.single_keys} />}
-        {projects.data === undefined && projects.error !== null && (
-          <Pending error={projects.error} />
-        )}
-        {archived !== undefined && archived.workspaces.length + archived.projects.length > 0 && (
-          <Archive archived={archived} />
-        )}
-        {deleted !== undefined && <Deleted entries={deleted} />}
-        {home.data?.login === true && <LogOut />}
+          {archived !== undefined && archived.workspaces.length + archived.projects.length > 0 && (
+            <Archive archived={archived} />
+          )}
+          {deleted !== undefined && <Deleted entries={deleted} />}
+        </div>
       </div>
     </>
   );
