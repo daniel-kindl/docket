@@ -81,6 +81,18 @@ it('AC-040 in part: the week has each completed task at its day, with its time',
   expect((await home()).week).toEqual([]);
 });
 
+it('AC-040 in part: the first page has the number of keys and projects that are in use', async () => {
+  const counts = async (): Promise<unknown> =>
+    ((await owner.get('/api/home')).json() as { counts: unknown }).counts;
+  expect(await counts()).toEqual({ keys: 2, projects: 1 });
+  const { number } = await owner.key('Antigravity');
+  await owner.project('Anchor', 'ANCH');
+  expect(await counts()).toEqual({ keys: 3, projects: 2 });
+  await owner.post(`/api/keys/${number}/revoke`);
+  await owner.send('PATCH', '/api/projects/ANCH', { archived: true });
+  expect(await counts()).toEqual({ keys: 2, projects: 1 });
+});
+
 it('AC-079 in part: a stale claim is first, and says for how long it is silent', async () => {
   const fresh = await start(claude, 'Fresh');
   docket.advance(5);

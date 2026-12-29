@@ -323,7 +323,7 @@ export function HomePage(): JSX.Element {
         {data.has_tasks ? (
           <>
             <Clear data={data} {...(!isNarrow && { headingRef })} />
-            {!data.has_keys && <Connect />}
+            {data.counts.keys === 0 && <Connect />}
           </>
         ) : (
           <First home={data} {...(!isNarrow && { headingRef })} />
@@ -340,7 +340,7 @@ export function HomePage(): JSX.Element {
           {title}
           <Waiting inbox={inbox} />
           {data !== undefined && data.working.length > 0 && <AtWork tasks={data.working} />}
-          {data?.has_keys === false && <Connect />}
+          {data?.counts.keys === 0 && <Connect />}
           {data !== undefined && <ByAgents data={data} current={task?.id} />}
         </div>
       ) : (
