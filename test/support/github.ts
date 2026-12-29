@@ -42,8 +42,27 @@ interface Answer {
 const PART =
   /(\w+)\s*:\s*repository\s*\(\s*owner\s*:\s*\$(\w+)\s*,\s*name\s*:\s*\$(\w+)\s*\)\s*\{\s*pullRequest\s*\(\s*number\s*:\s*\$(\w+)\s*\)/g;
 
+/** What GitHub says about the latest release of Docket. */
+export function releaseOf(
+  version: string,
+  change: Record<string, unknown> = {},
+): { status: number; body: unknown } {
+  const body = {
+    tag_name: `v${version}`,
+    published_at: '2026-01-12T09:00:00Z',
+    draft: false,
+    prerelease: false,
+    ...change,
+  };
+  return { status: 200, body };
+}
+
 export class FakeGitHub {
   readonly queries: Query[] = [];
+  /** The requests for the latest release of Docket, with all their headers. */
+  readonly releaseReads: string[] = [];
+  /** The latest release of Docket: its answer, such as the one of `releaseOf`. */
+  latest: { status: number; body: unknown } | 'silent' = releaseOf('0.0.1');
   /** The requests that came to another address after a redirect. */
   readonly redirected: string[] = [];
   /** How GitHub fails now. */
@@ -76,6 +95,13 @@ export class FakeGitHub {
       request.setEncoding('utf8');
       request.on('data', (chunk: string) => (body += chunk));
       request.on('end', () => {
+        if (request.url === '/repos/daniel-kindl/docket/releases/latest') {
+          github.releaseReads.push(JSON.stringify([request.method, request.headers, body]));
+          if (github.latest !== 'silent') {
+            github.send(response, github.latest);
+          }
+          return;
+        }
         const isQuery = request.method === 'POST' && request.url === '/graphql';
         const answer = isQuery
           ? github.answer(request.headers.authorization ?? '', body)

@@ -1795,6 +1795,23 @@ export interface BackupState {
 /** Whether ntfy is set, and whether it took the last message. */
 export type NotificationState = 'off' | 'on' | 'failed';
 
+/** A release of Docket that is higher than the one that runs. */
+export interface NewVersion {
+  version: string;
+  released_at: string;
+  /** The address of its notes. */
+  notes: string;
+}
+
+export interface VersionState {
+  running: string;
+  /** Since when this version runs on this data. */
+  since: string;
+  newer: NewVersion | null;
+  /** The last good look for a new version, and whether the last one failed. */
+  check: { at: string | null; failed: boolean } | null;
+}
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -1818,6 +1835,7 @@ export interface Home {
   notifications: NotificationState;
   /** Whether one of these three needs the owner. */
   has_problem: boolean;
+  version: VersionState;
   timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;

@@ -21,6 +21,8 @@ export interface Config {
   days: Days;
   /** Where the daily copy goes, and its local time, such as 03:00. */
   backup: { folder: string; time: string } | undefined;
+  /** Whether Docket looks for a new version of itself. */
+  updateCheck: boolean;
 }
 
 function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
@@ -38,10 +40,10 @@ function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
   return { folder, time };
 }
 
-function readLogin(env: NodeJS.ProcessEnv): boolean {
-  const text = env['DOCKET_LOGIN'] ?? 'on';
+function readSwitch(env: NodeJS.ProcessEnv, name: string): boolean {
+  const text = env[name] ?? 'on';
   if (text !== 'on' && text !== 'off') {
-    throw new Error(`DOCKET_LOGIN must be on or off, not "${text}".`);
+    throw new Error(`${name} must be on or off, not "${text}".`);
   }
   return text === 'on';
 }
@@ -129,10 +131,11 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     host,
     port,
     origins,
-    login: readLogin(env),
+    login: readSwitch(env, 'DOCKET_LOGIN'),
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
     days: readDays(env),
     backup: readBackup(env, data),
+    updateCheck: readSwitch(env, 'DOCKET_UPDATE_CHECK'),
   };
 }
