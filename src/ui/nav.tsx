@@ -10,6 +10,7 @@ import {
 import { Link, useLocation } from 'wouter';
 import type { Home } from '../shared/schemas.ts';
 import { followChanges, useLostAt } from './api.ts';
+import { chunk } from './chunk.tsx';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
@@ -18,6 +19,8 @@ import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
+
+const Updating = chunk('updating', async () => (await import('./updating.tsx')).Updating);
 
 /** The same widths as in the styles. */
 const PHONE = window.matchMedia('(max-width: 800px)');
@@ -251,6 +254,14 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       navigate('/dump', { replace: true });
     }
   }, [showShare, navigate]);
+  // From here on, only the new page of a version ends the update.
+  const [isUpdating, setIsUpdating] = useState(false);
+  if (!isUpdating && typeof inbox.data?.update.running === 'string') {
+    setIsUpdating(true);
+  }
+  if (isUpdating) {
+    return <Updating />;
+  }
   return (
     <div className="shell">
       <Lost />

@@ -64,6 +64,10 @@
   padding: 16px 0;
 }
 
+.versions > li:has(.button) {
+  flex-wrap: wrap;
+}
+
 .versions > li:first-child {
   padding-top: 0;
 }

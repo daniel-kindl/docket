@@ -180,6 +180,50 @@ code,
   padding: 24px 16px;
 }
 
+/* During an update, the only thing on the page */
+
+.updating {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+
+.updating > [role='progressbar'] {
+  width: 200px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.updating > [role='progressbar']::before {
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: var(--ink);
+  content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .updating > [role='progressbar']::before {
+    animation: pass 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes pass {
+  from {
+    translate: -100%;
+  }
+
+  to {
+    translate: 225%;
+  }
+}
+
 /* Frame */
 
 .shell {

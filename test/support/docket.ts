@@ -379,6 +379,12 @@ export class Docket {
     await this.run();
   }
 
+  /** Starts the server after `crash`, as another version. */
+  async becomes(version: string): Promise<void> {
+    this.extra['DOCKET_TEST_VERSION'] = version;
+    await this.run();
+  }
+
   /** Ends the server like a crash, at any moment, and leaves its data. */
   async crash(): Promise<void> {
     await this.halt('SIGKILL');
