@@ -810,6 +810,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('move_task', c.req.param('id'));
     return c.json({ undo });
   });
+  app.post('/api/tasks/:id/free', async (c) => {
+    rules.freeClaim(c.req.param('id'), (await readBody(c, webInputs.free)).claim);
+    ok('move_task', c.req.param('id'));
+    return c.json({});
+  });
   app.post('/api/tasks/:id/start-timer', (c) => {
     const stopped = rules.startTimer(c.req.param('id'));
     ok('start_timer', c.req.param('id'));

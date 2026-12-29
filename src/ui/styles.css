@@ -2884,6 +2884,13 @@ th {
     grid-area: auto;
   }
 
+  /* The target is larger than the text, and moves nothing. */
+  .claim :is(h2, h3) > a {
+    display: inline-block;
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+
   .next a {
     min-height: 48px;
   }
