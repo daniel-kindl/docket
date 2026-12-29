@@ -17,6 +17,7 @@ import {
   type Board,
   type Category,
   type ChecklistItem,
+  type About,
   type Comment,
   type CurrentText,
   type FieldChange,
@@ -99,6 +100,7 @@ import {
   type Selection,
   WAITS,
 } from './find.ts';
+import { readAbout } from './about.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
 import { rangeOf, type MilestoneEdit } from './milestones.ts';
@@ -3139,6 +3141,10 @@ export class Rules {
   }
 
   /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
+  getAbout(about: Pick<About, 'version' | 'since' | 'online'>): About {
+    return readAbout(this.db, { ...about, zone: this.days.zone });
+  }
+
   /** How many pull requests are open, of the tasks that Docket still reads them for. */
   countOpenPulls(): number {
     return (

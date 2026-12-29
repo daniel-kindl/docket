@@ -24,6 +24,7 @@ const PAGES = [
   ['Search', '/search'],
   ['Settings', '/settings'],
   ['Connections', '/settings/connections'],
+  ['About', '/about'],
   ['More', '/more'],
 ] as const;
 

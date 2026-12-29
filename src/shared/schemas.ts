@@ -1915,6 +1915,22 @@ export interface Home {
   single_keys: boolean;
 }
 
+/** The facts of this Docket, for the page About (SPEC.md, R-081). The sizes are in bytes. */
+export interface About {
+  version: string;
+  since: string;
+  zone: string;
+  projects: number;
+  tasks: number;
+  ideas: number;
+  database: number;
+  files: number;
+  /** What Docket asks other servers for. It always reads the titles of links in the Dump. */
+  online: { github: boolean; versions: boolean; ntfy: boolean };
+  /** The same facts as a text, to send with a report of a problem. */
+  report: string;
+}
+
 /** What Settings says about each connection and about the access (SPEC.md, R-082). */
 export interface Connections {
   github: {

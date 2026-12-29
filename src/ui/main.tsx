@@ -27,6 +27,7 @@ const ProjectsPage = chunk(
   async () => (await import('./pages/projects.tsx')).ProjectsPage,
 );
 const SearchPage = chunk('search', async () => (await import('./pages/search.tsx')).SearchPage);
+const AboutPage = chunk('about', async () => (await import('./pages/about.tsx')).AboutPage);
 const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,
@@ -61,6 +62,9 @@ function App(): JSX.Element {
             </Route>
             <Route path="/work">
               <WorkPage />
+            </Route>
+            <Route path="/about">
+              <AboutPage />
             </Route>
             <Route path="/more">
               <MorePage />

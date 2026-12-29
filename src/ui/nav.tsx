@@ -96,7 +96,7 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'work', 'plan', 'time', 'search', 'settings', 'views'];
+const IN_MORE = ['more', 'work', 'plan', 'time', 'search', 'settings', 'about', 'views'];
 
 /** The entry of a page. In the sidebar, a project and a view have their own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -372,10 +372,15 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             </div>
             {timer !== null && <Running key={timer.task} timer={timer} />}
             {!isPhone && (
-              <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
-                Settings
-                <SettingsMarks home={inbox.data} />
-              </NavLink>
+              <>
+                <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
+                  Settings
+                  <SettingsMarks home={inbox.data} />
+                </NavLink>
+                <NavLink href="/about" isCurrent={path === '/about'}>
+                  About
+                </NavLink>
+              </>
             )}
           </div>
           {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
