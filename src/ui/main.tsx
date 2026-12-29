@@ -3,6 +3,8 @@ import { StrictMode, type ComponentType, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Redirect, Route, Switch, useSearch } from 'wouter';
 import { client } from './api.ts';
+// It follows each move from the start, also before a page with a way back opens.
+import './before.ts';
 import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
 import { HomePage } from './pages/home.tsx';

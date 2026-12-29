@@ -20,7 +20,13 @@ function read(): Before | undefined {
 }
 
 let before = read();
-let here = location.pathname;
+/** The page of one workspace has the path of all projects. Other parts of an address are filters. */
+function placeOf({ pathname, search }: Location): string {
+  const workspace = new URLSearchParams(search).get('workspace');
+  return workspace === null ? pathname : `${pathname}?workspace=${workspace}`;
+}
+
+let here = placeOf(location);
 
 /** A task is known by its ID, and another page by its title. */
 function nameOf(path: string): string {
@@ -34,7 +40,7 @@ for (const move of MOVES) {
     move,
     ({ type }) => {
       const from = here;
-      here = location.pathname;
+      here = placeOf(location);
       if (type === 'popstate') {
         before = read();
         return;

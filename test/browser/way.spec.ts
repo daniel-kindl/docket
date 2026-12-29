@@ -52,6 +52,23 @@ test('AC-085: Back on a task goes to the page before and names it', async ({
   await expect(headline(page, 'Board')).toBeVisible();
 });
 
+test('AC-085: Back on a workspace goes to the workspace before', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.post('/api/workspaces', { name: 'Coast' });
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  await page.goto(`${docket.origin}/board`);
+  await menu.getByRole('link', { name: 'General' }).click();
+  await expect(back(page)).toHaveText('Board');
+  await menu.getByRole('link', { name: 'Coast' }).click();
+  await expect(back(page)).toHaveText('General');
+  await back(page).click();
+  await expect(headline(page, 'General')).toBeVisible();
+  await expect(back(page)).toHaveText('Board');
+});
+
 test('AC-085: Back on a task from the Inbox', async ({ page, docket, owner, id }) => {
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
