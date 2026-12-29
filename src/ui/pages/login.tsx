@@ -48,7 +48,7 @@ function LoginForm({ wait }: { wait: number }): JSX.Element {
           type="password"
           autoComplete="current-password"
           required
-          readOnly={isWaiting}
+          readOnly={isPending || isWaiting}
           aria-invalid={message !== undefined && !isLost && !isWaiting}
           aria-describedby={message === undefined ? undefined : 'password-error'}
           onChange={() => {
