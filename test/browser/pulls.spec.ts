@@ -128,11 +128,22 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   await expect(page.getByRole('list', { name: 'Pull requests' })).toContainText('Merged');
 });
 
-test('AC-030: the page names each problem of the token', async ({ page, github, docket }) => {
+test('AC-030: the page names each problem of the token', async ({
+  page,
+  github,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, SECOND);
   await login(page, docket);
   await page.goto(`${docket.origin}/settings`);
   const problem = connectionState(page, 'GitHub');
   await expect(problem).toHaveText('Connected');
+  const row = page.getByRole('list', { name: 'Connections' }).locator('details[open]');
+  await problem.click();
+  await expect(row).toContainText('Last read4 Jan 2027, 10:00');
+  await expect(row).toContainText('Open pull requests1');
   github.writeToken();
   docket.advance(1);
   await expect(problem).toHaveText('No GitHub token');
