@@ -1285,6 +1285,8 @@ export const webInputs = {
     column: z.union([category, statusNumber, z.literal(WAITING)]),
     comment: reply.optional(),
   }),
+  /** The number of the claim that the owner saw as silent. */
+  free: z.strictObject({ claim: z.int().positive() }),
   /** A move on a board that groups by priority. */
   group: z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
   cancel: z.strictObject({
