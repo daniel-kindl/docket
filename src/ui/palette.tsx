@@ -147,6 +147,13 @@ export function Palette({
               detail: 'Project',
               href: `/projects/${key}/board`,
             })),
+          ...(projects?.workspaces ?? [])
+            .filter(({ name }) => has(name))
+            .map(({ workspace, name }) => ({
+              name,
+              detail: 'Workspace',
+              href: `/projects?workspace=${workspace}`,
+            })),
           ...(projects?.views ?? [])
             .filter(({ name }) => has(name))
             .map(({ view, name }) => ({ name, detail: 'View', href: `/views/${view}` })),
@@ -157,6 +164,14 @@ export function Palette({
               name,
               detail: 'Archived project',
               href: `/projects/${key}/board`,
+            })),
+          // The name of a project leads to its board first.
+          ...[...(projects?.projects ?? []), ...(archived?.projects ?? [])]
+            .filter(({ name, key }) => has(name) || has(key))
+            .map(({ name, key }) => ({
+              name,
+              detail: 'Project page',
+              href: `/projects/${key}`,
             })),
         ],
       },
