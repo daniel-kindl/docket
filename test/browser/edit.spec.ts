@@ -188,7 +188,7 @@ test('the current text of a refused edit stays when another field is wrong', asy
   await agent.use('update_task', { task: id, version: 1, changes });
   await form.getByRole('button', { name: 'Save' }).click();
   const checklist = page.getByRole('region', { name: 'checklist' });
-  await expect(checklist).toContainText('My item');
+  await expect(checklist.getByLabel('Item 1', { exact: true })).toHaveValue('My item');
   await checklist.getByRole('button', { name: 'Keep this' }).click();
   await expect(checklist).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
@@ -379,11 +379,16 @@ test('an item that both sides rewrote is open again', async ({ page, docket, own
   const changes = { checklist: [{ id: 1, text: 'Theirs' }] };
   await agent.use('update_task', { task: id, version: 2, changes });
   await form.getByRole('button', { name: 'Save' }).click();
+  // The owner can still take from both.
+  const checklist = page.getByRole('region', { name: 'checklist' });
+  await expect(checklist).toContainText('Theirs');
+  await checklist.getByRole('button', { name: 'Add item' }).click();
+  await checklist.getByLabel('Item 2', { exact: true }).fill('Theirs too');
   await page.getByRole('button', { name: 'Save yours' }).click();
   await expect(page.getByRole('region', { name: 'checklist' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
   const { data } = await agent.use('get_task', { task: id });
-  expect(data.checklist).toMatchObject([{ text: 'Mine', done: false }]);
+  expect(data.checklist).toMatchObject([{ text: 'Mine', done: false }, { text: 'Theirs too' }]);
 });
 
 test('a page shows that another one deleted the task', async ({ page, docket, owner }) => {
@@ -405,7 +410,14 @@ test('the owner sets the priority and the due date in More', async ({ page, dock
   };
   await more('Priority');
   await dialog.getByLabel('Priority').selectOption('Urgent');
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route(`**/api/tasks/${id}`, async (route) => {
+    await promise;
+    await route.continue();
+  });
   await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.locator('form')).toHaveAttribute('inert');
+  resolve(undefined);
   await expect(facts).toContainText('Urgent');
   await more('Due date');
   await dialog.getByLabel('Due date').fill('2027-03-01');

@@ -156,8 +156,10 @@ export function ValueForm({
       send('PATCH', `/api/tasks/${task.id}`, { changes: { [name]: value } }),
     onSuccess: close,
   });
+  const isHeld = useHold(isPending);
   return (
     <form
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
         const value = new FormData(event.currentTarget).get(name);
@@ -181,6 +183,71 @@ export function ValueForm({
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
     </form>
+  );
+}
+
+/** The checklist of a task, as the owner changes it. */
+function ItemRows({
+  items,
+  onChange,
+}: {
+  items: ItemRow[];
+  onChange: (items: ItemRow[]) => void;
+}): JSX.Element {
+  const move = (from: number, to: number): void => {
+    const [item] = items.slice(from, from + 1);
+    if (item !== undefined) {
+      onChange(items.toSpliced(from, 1).toSpliced(to, 0, item));
+    }
+  };
+  return (
+    <RowList
+      title="Checklist"
+      add="Add item"
+      onAdd={() => {
+        onChange([...items, { row: newRow(), text: '' }]);
+      }}
+    >
+      {items.map((item, index) => (
+        <div key={item.row} className="edit-row">
+          <input
+            ref={focusNew(item.row)}
+            aria-label={`Item ${index + 1}`}
+            value={item.text}
+            maxLength={300}
+            required
+            autoComplete="off"
+            onChange={({ target }) => {
+              onChange(items.with(index, { ...item, text: target.value }));
+            }}
+          />
+          <RowButton
+            label={`Move item ${index + 1} up`}
+            sign="↑"
+            isOff={index === 0}
+            onClick={() => {
+              move(index, index - 1);
+            }}
+          />
+          <RowButton
+            label={`Move item ${index + 1} down`}
+            sign="↓"
+            isOff={index === items.length - 1}
+            onClick={() => {
+              move(index, index + 1);
+            }}
+          />
+          <RowButton
+            label={`Remove item ${index + 1}`}
+            sign="×"
+            onClick={(button) => {
+              focusAdd(button);
+              onChange(items.toSpliced(index, 1));
+            }}
+          />
+        </div>
+      ))}
+    </RowList>
   );
 }
 
@@ -434,13 +501,6 @@ export function EditTask({
       setFields({ ...fields, [name]: target.value });
     },
   });
-  const move = (from: number, to: number): void => {
-    const [item] = items.slice(from, from + 1);
-    if (item !== undefined) {
-      setItems(items.toSpliced(from, 1).toSpliced(to, 0, item));
-    }
-  };
-
   /** Takes the text of now. What else the owner changed waits in the form. */
   const keepNow = (name: string): void => {
     const wanted = {
@@ -477,7 +537,7 @@ export function EditTask({
                 {...field('description')}
               />
             ) : (
-              <div className="now">{lines(items)}</div>
+              <ItemRows items={items} onChange={setItems} />
             )
           }
           isPending={isPending}
@@ -510,53 +570,7 @@ export function EditTask({
       <Field label="Description" name="description">
         <textarea rows={8} maxLength={10_000} {...field('description')} />
       </Field>
-      <RowList
-        title="Checklist"
-        add="Add item"
-        onAdd={() => {
-          setItems([...items, { row: newRow(), text: '' }]);
-        }}
-      >
-        {items.map((item, index) => (
-          <div key={item.row} className="edit-row">
-            <input
-              ref={focusNew(item.row)}
-              aria-label={`Item ${index + 1}`}
-              value={item.text}
-              maxLength={300}
-              required
-              autoComplete="off"
-              onChange={({ target }) => {
-                setItems(items.with(index, { ...item, text: target.value }));
-              }}
-            />
-            <RowButton
-              label={`Move item ${index + 1} up`}
-              sign="↑"
-              isOff={index === 0}
-              onClick={() => {
-                move(index, index - 1);
-              }}
-            />
-            <RowButton
-              label={`Move item ${index + 1} down`}
-              sign="↓"
-              isOff={index === items.length - 1}
-              onClick={() => {
-                move(index, index + 1);
-              }}
-            />
-            <RowButton
-              label={`Remove item ${index + 1}`}
-              sign="×"
-              onClick={(button) => {
-                focusAdd(button);
-                setItems(items.toSpliced(index, 1));
-              }}
-            />
-          </div>
-        ))}
-      </RowList>
+      <ItemRows items={items} onChange={setItems} />
       <div className="pair">
         <Field label="Priority" name="priority">
           <select {...field('priority')}>

@@ -464,6 +464,28 @@ test('a late answer to an edit keeps what the owner writes in a new one', async 
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ text: 'First and second' });
 });
 
+test('the owner takes from both lists of links in a conflict', async ({ page, docket, owner }) => {
+  await add(owner, 'Base');
+  await open(page, docket, '/dump/1');
+  await choose(page, 'Edit');
+  const edit = dialogOf(page, 'Edit Idea 1');
+  const addLink = async (address: string, number: number): Promise<void> => {
+    await edit.getByRole('button', { name: 'Add link' }).click();
+    await edit.getByLabel(`Address ${number}`).fill(address);
+  };
+  await addLink('https://example.com/mine', 1);
+  const theirs = 'https://example.com/theirs';
+  await owner.send('PATCH', '/api/ideas/1', { version: 1, links: [{ url: theirs, label: '' }] });
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit.getByRole('region', { name: 'links' })).toContainText(theirs);
+  await addLink(theirs, 2);
+  await edit.getByRole('button', { name: 'Save yours' }).click();
+  await expect(edit).toBeHidden();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    links: [{ url: 'https://example.com/mine' }, { url: theirs }],
+  });
+});
+
 test('AC-049: the owner makes a task and follows the link both ways', async ({
   page,
   docket,
