@@ -405,7 +405,15 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   const edit = dialogOf(page, 'Edit Idea 1');
   await edit.getByLabel('Text').fill('Mine');
   await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'Theirs' });
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas/1', async (route) => {
+    await promise;
+    await route.continue();
+  });
   await edit.getByRole('button', { name: 'Save' }).click();
+  // On the way, nothing changes that the answer would remove.
+  await expect(edit.locator('form')).toHaveAttribute('inert');
+  resolve(undefined);
   await expect(edit.getByRole('heading', { name: 'You changed the text' })).toBeVisible();
   await expect(edit).toContainText('Theirs');
   await expect(edit.getByLabel('Your text')).toHaveValue('Mine');

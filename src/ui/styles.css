@@ -2164,7 +2164,7 @@ mark {
   background: var(--side);
   font-size: var(--body);
   overflow-wrap: anywhere;
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 
 .now > mark {
