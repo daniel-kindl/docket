@@ -66,8 +66,9 @@ export function ProjectWay({
   here?: string;
 }): JSX.Element {
   const { data } = useQuery(queries.projects);
-  const { workspace } = data?.projects.find(({ key }) => key === project.key) ?? {};
-  // A project in the archive has no workspace in the sidebar.
+  const all = [...(data?.projects ?? []), ...(data?.archived.projects ?? [])];
+  const { workspace } = all.find(({ key }) => key === project.key) ?? {};
+  // A workspace in the archive has no page.
   const group = data?.workspaces.find((one) => one.workspace === workspace);
   const first =
     group === undefined
