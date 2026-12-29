@@ -72,17 +72,17 @@ function Row({ name, children }: { name: string; children: ReactNode }): JSX.Ele
   );
 }
 
-function Connections({ home, projects }: { home: Home; projects: number }): JSX.Element {
-  const keys = useQuery(queries.keys).data?.keys.filter(({ revoked_at }) => revoked_at === null);
-  const { github, notifications } = home;
+function Connections({ home }: { home: Home }): JSX.Element {
+  const { github, notifications, counts } = home;
+  const { keys, projects } = counts;
   return (
     <section>
       <h2>Connections</h2>
       <ul className="first-connections" aria-label="Connections">
         <Row name="Agents">
-          {home.has_keys ? (
+          {keys > 0 ? (
             <span className="muted">
-              {keys !== undefined && `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`}
+              {keys} {keys === 1 ? 'key' : 'keys'}
             </span>
           ) : (
             <Link href="/settings" className="button">
@@ -133,7 +133,7 @@ export function First({
           <FirstTask projects={projects} last={last_used ?? first.key} />
         )}
       </section>
-      <Connections home={home} projects={projects.length} />
+      <Connections home={home} />
     </div>
   );
 }
