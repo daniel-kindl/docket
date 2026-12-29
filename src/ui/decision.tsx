@@ -156,23 +156,23 @@ export function SendAnswer({ task }: { task: string }): JSX.Element {
 
 function Option({
   text,
-  number,
+  shortcut,
   isSelected,
   onSelect,
 }: {
   text: string;
-  /** Also its key. */
-  number: number;
+  /** The single key that selects it. */
+  shortcut: string | undefined;
   isSelected: boolean;
   onSelect: (field: HTMLInputElement) => void;
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null);
-  const key = String(number);
-  const keyName = useKeyName(key);
-  useSingleKey(key, () => {
+  const keyName = useKeyName(shortcut);
+  const select = (): void => {
     ref.current?.focus();
     ref.current?.click();
-  });
+  };
+  useSingleKey(shortcut ?? '', shortcut === undefined ? undefined : select);
   return (
     <label>
       <input
@@ -189,7 +189,7 @@ function Option({
         onChange={() => undefined}
       />
       <span>{text}</span>
-      <KeyCap name={key} />
+      {shortcut !== undefined && <KeyCap name={shortcut} />}
     </label>
   );
 }
@@ -198,11 +198,14 @@ function Option({
 export function QuestionPart({
   task,
   question,
+  hasKeys = false,
   onDone,
   children,
 }: {
   task: string;
   question: Question;
+  /** Whether 1 to 5 select an answer. These keys belong to the Inbox. */
+  hasKeys?: boolean;
   onDone?: () => void;
   /** The button, when it is not somewhere else on the page. */
   children?: ReactNode;
@@ -212,7 +215,13 @@ export function QuestionPart({
     <section className="stack" aria-label="Question">
       {rest !== '' && <Markdown text={rest} />}
       <Findings findings={question.findings} />
-      <AnswerForm key={question.number} task={task} question={question} onDone={onDone}>
+      <AnswerForm
+        key={question.number}
+        task={task}
+        question={question}
+        hasKeys={hasKeys}
+        onDone={onDone}
+      >
         {children}
       </AnswerForm>
     </section>
@@ -222,11 +231,13 @@ export function QuestionPart({
 function AnswerForm({
   task,
   question: { number, options },
+  hasKeys,
   onDone,
   children,
 }: {
   task: string;
   question: Question;
+  hasKeys: boolean;
   onDone: (() => void) | undefined;
   children: ReactNode;
 }): JSX.Element {
@@ -268,7 +279,7 @@ function AnswerForm({
             <Option
               key={text}
               text={text}
-              number={index + 1}
+              shortcut={hasKeys ? String(index + 1) : undefined}
               isSelected={text === option}
               onSelect={(field) => {
                 field.checked = text !== option;
