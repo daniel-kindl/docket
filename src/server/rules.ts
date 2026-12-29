@@ -44,7 +44,6 @@ import {
   type Review,
   type Submission,
   type Task,
-  type GroupMove,
   type TaskChanges,
   type TaskLink,
   type TaskRow,
@@ -61,6 +60,7 @@ import { hashSecret, newSecret, requireWorkingKey, type AgentKey } from './acces
 import {
   entersDone,
   needsComment,
+  movesFrom,
   readColumns,
   readGroupedList,
   readGroups,
@@ -208,23 +208,6 @@ const CYCLE_LIST = 20;
 /** How long the home page shows what agents cancelled or reopened. */
 const RECENT = 7 * 24 * 60 * 60 * 1000;
 const ADDRESS_AGE = 10 * 60 * 1000;
-/** The labels of a task after a drag from one label column to another. An empty one is none. */
-function relabel({ id, labels }: TaskColumns, from: string, to: string): string[] {
-  const own = JSON.parse(labels) as string[];
-  const has = (label: string): boolean => own.some((other) => fold(other) === fold(label));
-  if (from === '' ? own.length > 0 : !has(from)) {
-    const problem = `${id} is not in that column any more.`;
-    throw new Refusal('conflict', problem, 'Load the board again.', id);
-  }
-  if (fold(from) === fold(to)) {
-    return own;
-  }
-  if (to !== '' && has(to)) {
-    throw new Refusal('not_allowed', `${id} has the label of that column already.`, '', id);
-  }
-  return to === '' ? [] : [...own.filter((label) => fold(label) !== fold(from)), to];
-}
-
 const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
 
 /**
@@ -1240,7 +1223,6 @@ export class Rules {
     return {
       ...toRow(row, this.momentOf(now)),
       project: { key: row.project, name: row.project_name },
-      status_choices: this.projects.statuses.choices(row.project, row.category),
       version: row.version,
       description: row.description,
       milestone: milestones.find((other) => other.milestone === row.milestone) ?? null,
@@ -1283,7 +1265,10 @@ export class Rules {
       comments,
       actions: ownerActions(row.category),
       forms: ownerForms(row.category),
-      moves: ownerMoves(row.category),
+      moves: movesFrom(this.listPlaces(row.project), {
+        column: row.status,
+        category: row.category,
+      }),
       ...this.time.ofTask(id, now),
       steps: toSteps(history, row.category, now),
       activity: toActivity(history, allMoves),
@@ -1828,7 +1813,10 @@ export class Rules {
     cards: BoardCards,
   ): Pick<Board, 'by' | 'columns'> {
     if (group !== null && group !== undefined) {
-      return { by: group, columns: readGroups(this.db, moment, group, scope, cards) };
+      return {
+        by: group,
+        columns: readGroups(this.db, moment, group, scope, cards, (key) => this.listPlaces(key)),
+      };
     }
     const projects = scope !== 'all' && 'projects' in scope ? scope.projects : [];
     const one = projects.length === 1 ? projects[0] : undefined;
@@ -2016,40 +2004,13 @@ export class Rules {
     return { ...page, layout, ...this.readBoard(moment, view.scope, view.group, cards) };
   }
 
-  /**
-   * A drag on a grouped board (SPEC.md, R-035). It changes the priority, the labels or the
-   * milestone as an edit of the owner does. A task stays in its project.
-   */
-  moveInGroup(id: string, move: GroupMove): Undo | null {
-    return this.change((at) => {
-      const row = this.findRow(id);
-      const stays = (): Refusal => {
-        const problem = `${id} cannot be moved to another project. A task stays in its project.`;
-        return new Refusal('not_allowed', problem, '', id);
-      };
-      let changes: TaskChanges;
-      if (move.group === 'priority') {
-        changes = { priority: move.to };
-      } else if (move.group === 'label') {
-        changes = { labels: relabel(row, move.from, move.to) };
-      } else if (move.group === 'milestone') {
-        const to = move.to === '' ? null : move.to;
-        if (to !== null && this.projects.milestones.projectOf(to) !== row.project) {
-          throw stays();
-        }
-        changes = { milestone: to };
-      } else {
-        throw stays();
-      }
-      const work = (): void => {
-        this.updateTask({ task: id, changes }, { kind: 'owner' });
-      };
-      if (move.group === 'priority') {
-        return this.offerField(id, 'priority', at, work);
-      }
-      work();
-      return null;
-    });
+  /** A move on a board by priority (SPEC.md, R-035). It changes the value as an edit does. */
+  moveToPriority(id: string, priority: Priority): Undo | null {
+    return this.change((at) =>
+      this.offerField(id, 'priority', at, () => {
+        this.updateTask({ task: id, changes: { priority } }, { kind: 'owner' });
+      }),
+    );
   }
 
   /**

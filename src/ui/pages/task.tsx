@@ -13,15 +13,15 @@ import {
   type MenuItem,
 } from '../decision.tsx';
 import { Checklist, EditTask, hasDraft, ValueForm, type EditStart } from '../edit.tsx';
-import { CATEGORY_NAMES, formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
+import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useIsPhone } from '../media.ts';
+import { MoveForm, sendMove } from '../move-to.tsx';
 import {
   ActorLabel,
   DeletePart,
   DialogButton,
-  Field,
   Images,
   Links,
   Markdown,
@@ -33,7 +33,6 @@ import {
   Time,
   DueMark,
 } from '../parts.tsx';
-import { StatusForm } from '../statuses.tsx';
 import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
 import { ProjectWay } from '../way.tsx';
 
@@ -72,25 +71,19 @@ function CommentForm({ task }: { task: string }): JSX.Element {
   );
 }
 
-function MoveForm({ task, close }: { task: Task; close: () => void }): JSX.Element {
+function MoveTask({ task, close }: { task: Task; close: () => void }): JSX.Element {
   return (
-    <SendForm
-      path={`/api/tasks/${task.id}/move`}
-      label="Move"
-      cancelLabel="Back"
-      onCancel={close}
-      onDone={close}
-    >
-      <Field label="To" name="to">
-        <select name="to">
-          {task.moves.map((category) => (
-            <option key={category} value={category}>
-              {CATEGORY_NAMES[category]}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </SendForm>
+    <MoveForm
+      moves={task.moves}
+      draft={`send-back ${task.id}`}
+      onMove={async ({ column }, comment) =>
+        sendMove(task.id, column, {
+          isPriority: false,
+          ...(comment === undefined ? {} : { comment }),
+        })
+      }
+      close={close}
+    />
   );
 }
 
@@ -337,7 +330,7 @@ function Actions({
                 {
                   label: 'Move',
                   title: `Move ${task.id}`,
-                  dialog: (close: () => void) => <MoveForm task={task} close={close} />,
+                  dialog: (close: () => void) => <MoveTask task={task} close={close} />,
                 },
               ]
             : []),
@@ -359,15 +352,6 @@ function Actions({
       title: `Due date of ${task.id}`,
       dialog: (close: () => void) => <ValueForm task={task} name="due" close={close} />,
     },
-    ...(task.status_choices.length === 0
-      ? []
-      : [
-          {
-            label: 'Status',
-            title: `Status of ${task.id}`,
-            dialog: (close: () => void) => <StatusForm task={task} close={close} />,
-          },
-        ]),
     {
       label: 'Delete',
       isLast: true,
@@ -402,7 +386,7 @@ function Actions({
             </button>
             {task.moves.length > 0 && (
               <DialogButton label="Move" title={`Move ${task.id}`}>
-                {(close) => <MoveForm task={task} close={close} />}
+                {(close) => <MoveTask task={task} close={close} />}
               </DialogButton>
             )}
           </>

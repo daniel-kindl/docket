@@ -38,17 +38,31 @@ export function needsComment(from: Category, to: Category): boolean {
 const isCapped = (category: Category): boolean =>
   category === 'completed' || category === 'cancelled';
 
-function movesFrom(places: Place[], { column, category }: Place): BoardMove[] {
+/** The other places that the owner can move a task to (SPEC.md, Table 2). */
+export function movesFrom(
+  places: Place[],
+  { column, category }: Pick<Place, 'column' | 'category'>,
+): BoardMove[] {
   return places
     .filter((place) => place.column !== column && !entersDone(category, place.category))
-    .map((place) => ({ column: place.column, comment: needsComment(category, place.category) }));
+    .map((place) => ({ ...place, comment: needsComment(category, place.category) }));
+}
+
+/** The other priorities, for a board that groups by priority. */
+function movesOfPriority(from: Priority): BoardMove[] {
+  return PRIORITIES.filter((priority) => priority !== from).map((priority) => ({
+    column: priority,
+    name: priorityName(priority),
+    category: null,
+    comment: false,
+  }));
 }
 
 /** From the column "Needs you", a card goes to another category. */
 function movesOfWaiting(places: Place[], category: Category): BoardMove[] {
   return movesFrom(
     places.filter((place) => place.category !== category),
-    { column: WAITING, name: '', category },
+    { column: WAITING, category },
   );
 }
 
@@ -280,9 +294,10 @@ interface Member {
 interface Group {
   column: string;
   name: string;
-  /** The only project whose tasks the column can take. */
-  project?: string;
 }
+
+const priorityName = (priority: Priority): string =>
+  `${priority.charAt(0).toUpperCase()}${priority.slice(1)}`;
 
 /** The projects of the scope, the archived ones only when the scope names them. */
 function projectGroups(db: Db, scope: ViewScope): Group[] {
@@ -342,7 +357,6 @@ function milestoneGroups(db: Db, scope: ViewScope, tasks: Member[]): Group[] {
     .map(({ number, name, project }) => ({
       column: String(number),
       name: projects.size > 1 ? `${projects.get(project) ?? ''}: ${name}` : name,
-      project,
     }));
   return [...columns, { column: '', name: 'No milestone' }];
 }
@@ -358,22 +372,12 @@ function groupsOf(db: Db, by: ViewGroup, scope: ViewScope, tasks: Member[]): Gro
     ? projectGroups(db, scope)
     : PRIORITIES.map((priority) => ({
         column: priority,
-        name: `${priority.charAt(0).toUpperCase()}${priority.slice(1)}`,
+        name: priorityName(priority),
       }));
 }
 
-/** A column as the target of a move, with its name in the form that the keys of a task have. */
-interface Target {
-  key: string;
-  project: string | undefined;
-  move: BoardMove;
-}
-
-/** A card of a column, with what says where it can go. */
-interface Placement {
-  id: string;
-  project: string;
-  keys: string[];
+/** A card of a column. */
+interface Placement extends Pick<Member, 'id' | 'project'> {
   rank: number;
 }
 
@@ -387,26 +391,6 @@ function keysOf(by: ViewGroup, task: Member): string[] {
   }
   const labels = JSON.parse(task.labels) as string[];
   return labels.length === 0 ? [''] : [...new Set(labels.map(fold))];
-}
-
-/**
- * The other columns that the rule of a move accepts. A move to another project or to its milestone
- * is refused, and a label that the task has already is no target.
- */
-function groupMoves(
-  by: ViewGroup,
-  targets: Target[],
-  column: string,
-  { project, keys }: Placement,
-): BoardMove[] {
-  if (by === 'project') {
-    return [];
-  }
-  const has = new Set(by === 'label' ? keys.filter((key) => key !== '') : []);
-  return targets
-    .filter((target) => target.project === undefined || target.project === project)
-    .filter(({ key, move }) => move.column !== column && !has.has(key))
-    .map(({ move }) => move);
 }
 
 /** The statuses of these tasks, by their numbers. */
@@ -469,6 +453,8 @@ export function readGroups(
   by: ViewGroup,
   scope: ViewScope,
   cards: BoardCards,
+  /** The statuses of a project. */
+  placesOf: (project: string) => Place[],
 ): BoardColumn[] {
   const order = by === 'priority' ? SAME_PRIORITY_ORDER : CARD_ORDER;
   const isSorted = cards.order !== undefined && cards.order !== null;
@@ -477,11 +463,6 @@ export function readGroups(
   const rankOf = new Map(ranked.map(({ id }, rank) => [id, rank]));
   const tasks = isSorted ? ranked : readMembers(db, NEWEST, cards);
   const groups = groupsOf(db, by, scope, tasks);
-  const targets = groups.map(({ column, project }) => ({
-    key: fold(column),
-    project,
-    move: { column, comment: false },
-  }));
   const columns = new Map(
     groups.map((group) => [
       fold(group.column),
@@ -503,7 +484,7 @@ export function readGroups(
         }
       }
       const { id, project } = task;
-      column.members.push({ id, project, keys, rank: rankOf.get(id) ?? 0 });
+      column.members.push({ id, project, rank: rankOf.get(id) ?? 0 });
     }
   }
   const shown = [...columns.values()].flatMap(({ members }) => members.map(({ id }) => id));
@@ -520,6 +501,15 @@ export function readGroups(
     db,
     [...rows.values()].map(({ status }) => status),
   );
+  const places = new Map(
+    [...new Set(tasks.map(({ project }) => project))].map((key) => [key, placesOf(key)]),
+  );
+  // Only a priority is a value that a card changes with its column. The other boards offer the
+  // statuses of its project (SPEC.md, R-035).
+  const movesOf = ({ project }: Placement, { priority, status, category }: CardRow): BoardMove[] =>
+    by === 'priority'
+      ? movesOfPriority(priority)
+      : movesFrom(places.get(project) ?? [], { column: status, category });
   return [...columns.values()].map(({ column, name, total, members }) => ({
     column,
     name,
@@ -535,16 +525,7 @@ export function readGroups(
           return [];
         }
         const status = { name: statuses.get(row.status) ?? '', category: row.category };
-        return [
-          toCard(
-            row,
-            moment,
-            member.rank,
-            groupMoves(by, targets, column, member),
-            status.name,
-            status,
-          ),
-        ];
+        return [toCard(row, moment, member.rank, movesOf(member, row), status.name, status)];
       }),
   }));
 }

@@ -293,12 +293,12 @@ test('Done to Ready asks for the comment, and a refusal changes nothing', async 
   const dialog = dialogOf(page, 'Status');
   await expect(dialog.getByRole('button', { name: 'Done' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('Comment').fill('Please fix it');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await dialog.getByLabel('What is wrong').fill('Please fix it');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('There is no task HARB-99.');
   expect((await stored(owner, 'HARB-1')).category).toBe('done');
   await page.unroute('**/api/tasks/changes');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(announced(page, '1 task changed')).toHaveCount(1);
   expect(await stored(owner, 'HARB-1')).toMatchObject({
@@ -318,13 +318,13 @@ test('a live update keeps the comment that the owner writes', async ({ page, doc
   await act(page, 'Status').click();
   const dialog = dialogOf(page, 'Status');
   await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('Comment').fill('Please fix it');
+  await dialog.getByLabel('What is wrong').fill('Please fix it');
   // The list gets another order, and with it the selection.
   const change = { tasks: ['HARB-2'], changes: { priority: 'low' } };
   expect((await owner.post('/api/tasks/changes', change)).status).toBe(200);
   await expect(rows(page).first()).toContainText('Handed over');
-  await expect(dialog.getByLabel('Comment')).toHaveValue('Please fix it');
-  await dialog.getByRole('button', { name: 'Move tasks' }).click();
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('Please fix it');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await stored(owner, 'HARB-1')).toMatchObject({
     category: 'ready',
@@ -464,4 +464,20 @@ test('a click beside a checkbox does not open the task', async ({ page, docket, 
   await cell.click({ position: { x: 3, y: 3 } });
   await expect(page).toHaveURL(`${docket.origin}/views/1`);
   await expect(bar(page)).toContainText('1 selected');
+});
+
+test('the words for a task stay when it leaves the list', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await owner.task('HARB', 'Oil the crane');
+  await handOver(owner, docket, 'HARB-1');
+  await open(page, docket, '/board?layout=list');
+  await page.getByRole('link', { name: 'Paint the pier' }).focus();
+  await page.keyboard.press('m');
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  await dialog.getByRole('button', { name: 'Ready' }).click();
+  await dialog.getByLabel('What is wrong').fill('The paint is wet.');
+  // Another page completes it, and Completed is folded.
+  expect((await owner.post('/api/tasks/HARB-1/complete', {})).status).toBe(200);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('The paint is wet.');
 });

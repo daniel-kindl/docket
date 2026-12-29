@@ -38,6 +38,8 @@ interface ViewPage {
 }
 
 interface WebTask {
+  status: { status: number };
+  moves: unknown[];
   priority: string;
   labels: string[];
   category: Category;
@@ -112,8 +114,6 @@ function cardIn(columns: Column[], column: string, id: string): Card {
   }
   return card;
 }
-
-const targets = (card: Card): string[] => card.moves.map(({ column }) => column);
 
 const label = async (id: string, labels: string[]): Promise<unknown> =>
   ok('PATCH', `/api/tasks/${id}`, { changes: { labels } });
@@ -434,11 +434,7 @@ describe('the board by label', () => {
     const columns = (await page(view)).columns;
     expect(columnIds(columns)).toEqual(['night', 'Údržba', '']);
     expect(cardIds(columnOf(columns, 'Údržba'))).toEqual([harbor, pier]);
-    expect(targets(cardIn(columns, 'Údržba', pier))).toEqual(['night', '']);
-    await moved(other, { group: 'label', from: 'night', to: 'Údržba' });
-    expect((await task(other)).labels).toEqual(['údržba']);
-    await moved(pier, { group: 'label', from: 'ÚDRŽBA', to: '' });
-    expect((await task(pier)).labels).toEqual([]);
+    expect(cardIds(columnOf(columns, 'night'))).toEqual([other]);
   });
 
   it('keeps the order of find in each column', async () => {
@@ -474,7 +470,7 @@ describe('the board by project', () => {
       ['ANCH', 'Anchor', null, 1],
     ]);
     expect(cardIn(columns, 'ANCH', id)).toMatchObject({
-      moves: [],
+      moves: expect.any(Array) as unknown,
       status: { name: 'Ready', category: 'ready' },
     });
   });
@@ -498,18 +494,6 @@ describe('the board by project', () => {
     const columns = (await page(named)).columns;
     expect(columnIds(columns)).toEqual(['ANCH', 'QUAY']);
     expect(cardIds(columnOf(columns, 'ANCH'))).toEqual([kept]);
-  });
-
-  it('refuses a move, and changes nothing', async () => {
-    await owner.project('Anchor', 'ANCH');
-    const id = await owner.task('HARB', 'Stays');
-    const before = await task(id);
-    const answer = await owner.post(`/api/tasks/${id}/group`, { group: 'project', to: 'ANCH' });
-    expect(answer.status).toBe(403);
-    const { error } = answer.json() as { error: { code: string; message: string } };
-    expect(error.code).toBe('not_allowed');
-    expect(error.message).toContain('project');
-    expect(await task(id)).toEqual(before);
   });
 });
 
@@ -540,6 +524,8 @@ describe('AC-035: a move by priority', () => {
       expect(card.moves).toEqual(
         PRIORITIES.filter((priority) => priority !== from).map((column) => ({
           column,
+          name: `${column.charAt(0).toUpperCase()}${column.slice(1)}`,
+          category: null,
           comment: false,
         })),
       );
@@ -559,9 +545,9 @@ describe('AC-035: a move by priority', () => {
       { group: 'priority', to: '' },
       { group: 'priority', to: 'high', from: 'low' },
       { group: 'status', to: 'high' },
-      { group: 'label', to: 'a' },
-      { group: 'label', from: '', to: 'a,b' },
-      { group: 'label', from: '', to: 'x'.repeat(41) },
+      { group: 'label', from: '', to: 'a' },
+      { group: 'milestone', to: '1' },
+      { group: 'project', to: 'HARB' },
     ]) {
       expect(await move(id, body), JSON.stringify(body)).toEqual([400, 'invalid_input']);
     }
@@ -582,78 +568,36 @@ describe('AC-035: a move by priority', () => {
   });
 });
 
-describe('AC-035: a move by label', () => {
-  it('takes one label away, adds the other and keeps the rest', async () => {
-    const id = await labelled('A task', ['keep', 'old']);
-    await labelled('Another', ['new']);
-    await moved(id, { group: 'label', from: 'old', to: 'new' });
-    const after = await task(id);
-    expect(after.labels).toEqual(['keep', 'new']);
-    expect(after.activity[0]).toMatchObject({
-      by: { kind: 'owner' },
-      change: { field: 'labels', old: 'keep, old', new: 'keep, new' },
-    });
-    await expect
-      .poll(() => docket.log)
-      .toContain(`"actor":"owner","action":"update_task","id":"${id}"`);
-    for (const text of ['keep', '"new"']) {
-      expect(docket.log).not.toContain(text);
-    }
-  });
-
-  it('only adds from No label, and takes all away to No label', async () => {
-    const id = await owner.task('HARB', 'A task');
-    await moved(id, { group: 'label', from: '', to: 'first' });
-    expect((await task(id)).labels).toEqual(['first']);
-    await label(id, ['first', 'second']);
-    await moved(id, { group: 'label', from: 'second', to: '' });
-    expect((await task(id)).labels).toEqual([]);
-  });
-
-  it('refuses what the board does not offer, and changes nothing', async () => {
-    const id = await labelled('A task', ['one', 'two']);
-    const bare = await owner.task('HARB', 'Bare');
-    const before = [await task(id), await task(bare)];
-    expect(await move(id, { group: 'label', from: 'three', to: 'four' })).toEqual([
-      409,
-      'conflict',
-    ]);
-    expect(await move(id, { group: 'label', from: '', to: 'four' })).toEqual([409, 'conflict']);
-    expect(await move(bare, { group: 'label', from: 'one', to: '' })).toEqual([409, 'conflict']);
-    expect(await move(id, { group: 'label', from: 'one', to: 'two' })).toEqual([
-      403,
-      'not_allowed',
-    ]);
-    expect([await task(id), await task(bare)]).toEqual(before);
-  });
-
-  it.each(CATEGORIES)('accepts exactly the moves of a card in %s', async (category) => {
+describe('AC-035: a move on a board by label, milestone or project', () => {
+  it.each(CATEGORIES)('leads a task in %s to the statuses of its project', async (category) => {
+    await owner.project('Anchor', 'ANCH');
+    await ok('POST', '/api/projects/ANCH/statuses', { category: 'review', name: 'Elsewhere' });
+    await ok('POST', '/api/projects/HARB/statuses', { category: 'review', name: 'Playtest' });
+    const { statuses } = (await read('/api/projects/HARB')) as {
+      statuses: { status: number; name: string; category: string }[];
+    };
     const id = await taskIn(category);
     await label(id, ['a', 'b']);
-    await labelled('Another', ['c']);
-    const view = await save({ group: 'label' });
-    const columns = (await page(view)).columns;
-    expect(columnIds(columns)).toEqual(['a', 'b', 'c', '']);
-    expect(targets(cardIn(columns, 'a', id))).toEqual(['c', '']);
-    expect(targets(cardIn(columns, 'b', id))).toEqual(['c', '']);
-    for (const from of ['a', 'b']) {
-      for (const to of ['a', 'b', 'c', ''].filter((other) => other !== from)) {
-        const offered = targets(cardIn(columns, from, id)).includes(to);
-        const [status] = await move(id, { group: 'label', from, to });
-        expect(status === 200, `${from} to ${to}`).toBe(offered);
-        await label(id, ['a', 'b']);
-      }
+    const own = (await task(id)).status.status;
+    const expected = statuses
+      .filter(({ status }) => status !== own)
+      .filter((status) => status.category !== 'done' || category === 'done')
+      .map(({ status, name, category: to }) => ({
+        column: status,
+        name,
+        category: to,
+        comment: category === 'done' && to === 'ready',
+      }));
+    expect(expected.length).toBeGreaterThan(4);
+    expect((await task(id)).moves).toEqual(expected);
+    for (const [group, column] of [
+      ['label', 'a'],
+      ['label', 'b'],
+      ['milestone', ''],
+      ['project', 'HARB'],
+    ] as const) {
+      const view = await save({ group });
+      expect(cardIn((await page(view)).columns, column, id).moves, group).toEqual(expected);
     }
-    expect((await task(id)).category).toBe(category);
-  });
-
-  it('offers each label from No label', async () => {
-    await labelled('Labelled', ['a', 'b']);
-    const bare = await owner.task('HARB', 'Bare');
-    const view = await save({ group: 'label' });
-    expect(cardIn((await page(view)).columns, '', bare).moves).toEqual([
-      { column: 'a', comment: false },
-      { column: 'b', comment: false },
-    ]);
   });
 });

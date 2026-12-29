@@ -194,14 +194,16 @@ test('Table 2: the owner moves a task from Review to Active', async ({
   await page.goto(`${docket.origin}/tasks/${id}`);
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('To').getByRole('option')).toHaveText([
+  await expect(dialog.getByRole('button')).toHaveText([
     'Backlog',
     'Ready',
     'Active',
+    'Completed',
+    'Cancelled',
+    'Cancel',
   ]);
   await checkPage(page);
-  await dialog.getByLabel('To').selectOption('Active');
-  await dialog.getByRole('button', { name: 'Move' }).click();
+  await dialog.getByRole('button', { name: 'Active' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.task-status')).toHaveText('Active');
   // AC-023: the page keeps each review and submission.

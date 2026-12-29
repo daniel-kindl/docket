@@ -138,12 +138,6 @@ export class Statuses {
     });
   }
 
-  /** What a task can change to. Nothing, when its category has one status. */
-  choices(project: string, category: Category): StatusName[] {
-    const all = this.listCategory(project, category);
-    return all.length > 1 ? all.map(({ status, name }) => ({ status, name })) : [];
-  }
-
   /** The category of a status of this project, which a column of its board has. */
   categoryOf(project: string, number: number): Category {
     const status = this.listStored(project).find((other) => other.status === number);

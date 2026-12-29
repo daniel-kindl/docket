@@ -287,7 +287,7 @@ export function ListView({
   const allRef = useRef<HTMLInputElement | null>(null);
   const ids = tasks.map(({ id }) => id);
   const parts = partsOf(tasks, groups);
-  const { chosen, setSelected, announced, picking, bar } = useSelection(ids, {
+  const { chosen, setSelected, announced, picking, bar, moveDialog } = useSelection(ids, {
     className: isPhone ? 'selection below' : 'selection',
     onEmpty: () => {
       allRef.current?.focus();
@@ -340,6 +340,7 @@ export function ListView({
           {isPhone && bar}
         </>
       )}
+      {moveDialog}
     </>
   );
 }

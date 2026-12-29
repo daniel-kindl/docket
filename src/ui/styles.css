@@ -1018,6 +1018,14 @@ dialog > .segments {
   gap: 8px;
 }
 
+.choices > .target {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+
 .choices .button {
   overflow-wrap: anywhere;
   white-space: normal;

@@ -789,7 +789,8 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/tasks/:id/group', async (c) => {
     const task = c.req.param('id');
-    const undo = rules.moveInGroup(task, await readBody(c, webInputs.group));
+    const { to } = await readBody(c, webInputs.group);
+    const undo = rules.moveToPriority(task, to);
     ok('update_task', task);
     return c.json({ undo });
   });

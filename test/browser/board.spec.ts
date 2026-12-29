@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { approve, finish, submit } from '../support/steps.ts';
-import { expectInPage, openPlaces, openProjects } from '../support/frame.ts';
+import { expectInPage, holdOn, openPlaces, openProjects } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -56,13 +56,14 @@ const column = (page: Page, name: string): Locator =>
   page.getByRole('region', { name, exact: true });
 const card = (page: Page, name: string, title: string): Locator =>
   column(page, name).getByRole('listitem').filter({ hasText: title });
-/** What the board says. The offer to take a move back can have the same words. */
+/** What Docket says once: the offer to take a move back, or else the board. */
 const announced = (page: Page, text: string): Locator =>
-  page.getByRole('main').getByRole('status').filter({ hasText: text });
+  page.getByRole('status').filter({ hasText: text });
 
 /**
  * `dragTo` scrolls the target into view before the drag has begun, so on a board that scrolls it
- * would drag whatever is then under the pointer. This starts the drag first.
+ * would drag whatever is then under the pointer. Also, the columns get higher when a drag begins.
+ * This starts the drag first.
  */
 async function dragFar(page: Page, from: Locator, to: Locator): Promise<void> {
   await from.hover();
@@ -94,7 +95,7 @@ test('AC-035: a drag moves a card, and it survives a reload', async ({ page, doc
   await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
 
   // A folded column takes a card too.
-  await card(page, 'Review', 'Show tide times').dragTo(column(page, 'Backlog'));
+  await dragFar(page, card(page, 'Review', 'Show tide times'), column(page, 'Backlog'));
   await expect(column(page, 'Backlog')).toContainText('1');
   await column(page, 'Backlog').getByRole('button', { name: 'Unfold Backlog' }).click();
   await expect(card(page, 'Backlog', 'Show tide times')).toBeVisible();
@@ -154,21 +155,21 @@ test('a drag from Done to Ready asks for the comment first', async ({
   await open(page, docket);
   await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
-  await expect(dialog.getByLabel('Comment')).toBeFocused();
-  await dialog.getByLabel('Comment').fill('Not yet');
+  await expect(dialog.getByLabel('What is wrong')).toBeFocused();
+  await dialog.getByLabel('What is wrong').fill('Not yet');
   // Escape leaves the text, and Cancel removes it.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
-  await expect(dialog.getByLabel('Comment')).toHaveValue('Not yet');
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('Not yet');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(card(page, 'Needs you', 'Show tide times')).toBeVisible();
 
   await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
-  await expect(dialog.getByLabel('Comment')).toHaveValue('');
-  await dialog.getByLabel('Comment').fill('The button is missing');
-  await dialog.getByRole('button', { name: 'Move task' }).click();
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('');
+  await dialog.getByLabel('What is wrong').fill('The button is missing');
+  await dialog.getByRole('button', { name: 'Send back' }).click();
   await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
   await expect(dialog).toBeHidden();
   expect((await owner.get(`/api/tasks/${id}`)).json()).toMatchObject({
@@ -191,10 +192,10 @@ test('AC-035: the same moves work with the keyboard only', async ({
   await expect(dialog.getByRole('button', { name: /Done|Needs you/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Ready' }).focus();
   await page.keyboard.press('Enter');
-  await expect(dialog.getByLabel('Comment')).toBeFocused();
+  await expect(dialog.getByLabel('What is wrong')).toBeFocused();
   await page.keyboard.type('Add the times of tomorrow');
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('button', { name: 'Move task' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Send back' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(announced(page, `${id} moved to Ready`)).toBeVisible();
   await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
@@ -204,13 +205,86 @@ test('AC-035: the same moves work with the keyboard only', async ({
   await page.keyboard.press('Enter');
   await dialog.getByRole('button', { name: 'Cancelled' }).focus();
   await page.keyboard.press('Enter');
-  await expect(announced(page, `${id} moved to Cancelled`)).toBeVisible();
+  await expect(announced(page, `${id} cancelled`)).toBeVisible();
   const unfold = page.getByRole('button', { name: 'Unfold Cancelled' });
   await expect(unfold).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(card(page, 'Cancelled', 'Show tide times')).toBeVisible();
   await page.reload();
   await expect(card(page, 'Cancelled', 'Show tide times')).toBeVisible();
+});
+
+test('AC-080: M moves the card or the row that has the focus', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await owner.task('HARB', 'Oil the crane');
+  await open(page, docket);
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  const link = page.getByRole('link', { name: 'Paint the pier' });
+  await expect(link).toBeVisible();
+  // Nothing has the focus.
+  await page.keyboard.press('m');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await link.focus();
+  await page.keyboard.press('m');
+  const names = ['Backlog', 'Active', 'Review', 'Completed', 'Cancelled', 'Cancel'];
+  await expect(dialog.getByRole('button')).toHaveText(names);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('m');
+  await dialog.getByRole('button', { name: 'Active' }).press('Enter');
+  await expect(announced(page, 'HARB-1 moved to Active')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Move HARB-1' })).toBeFocused();
+
+  await page.getByRole('link', { name: 'List', exact: true }).click();
+  await link.focus();
+  await page.keyboard.press('m');
+  await dialog.getByRole('button', { name: 'Ready' }).press('Enter');
+  await expect(announced(page, 'HARB-1 moved to Ready')).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await page.keyboard.press('m');
+  await dialog.getByRole('button', { name: 'Completed' }).press('Enter');
+  await expect(announced(page, 'HARB-1 completed')).toHaveCount(1);
+  // The row left the list, and the focus stays in it.
+  await expect(link).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Select HARB-2' })).toBeFocused();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(link).toBeVisible();
+
+  await owner.send('PATCH', '/api/settings', { single_keys: false });
+  await page.reload();
+  await link.focus();
+  await page.keyboard.press('m');
+  await page.keyboard.press('Alt+n');
+  await expect(page.getByRole('dialog', { name: 'New task' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('AC-035: a drag to each folded column works, and the card takes its place', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.task('HARB', 'High one', '', { priority: 'high' });
+  await owner.task('HARB', 'Low one', '', { priority: 'low' });
+  await owner.task('HARB', 'Moves', '', { due: '2027-01-08' });
+  await open(page, docket);
+  const cards = column(page, 'Active').getByRole('listitem');
+  for (const title of ['Low one', 'High one', 'Moves']) {
+    await card(page, 'Ready', title).dragTo(column(page, 'Active'));
+    await expect(card(page, 'Active', title)).toBeVisible();
+  }
+  await expect(cards).toHaveText([/High one/, /Moves/, /Low one/]);
+  for (const [title, name] of [
+    ['High one', 'Backlog'],
+    ['Low one', 'Completed'],
+    ['Moves', 'Cancelled'],
+  ] as const) {
+    await dragFar(page, card(page, 'Active', title), column(page, name));
+    await expect(
+      column(page, name).getByRole('button', { name: `Unfold ${name} 1` }),
+    ).toBeVisible();
+  }
 });
 
 test('the owner folds and unfolds columns, and the browser remembers it', async ({
@@ -392,12 +466,14 @@ test('a card that is held at the edge scrolls the board', async ({ page, docket,
   await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
 });
 
-test('a touch on the title holds the card, and a tap opens the task', async ({
+test('a finger that holds a card opens Move, and one that scrolls or taps does not', async ({
   browser,
   docket,
   owner,
 }) => {
-  await owner.task('HARB', 'Show tide times');
+  for (let count = 1; count <= 12; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
   const context = await browser.newContext({
     viewport: { width: 360, height: 780 },
     isMobile: true,
@@ -405,17 +481,37 @@ test('a touch on the title holds the card, and a tap opens the task', async ({
   });
   const page = await context.newPage();
   await open(page, docket);
-  const title = page.getByRole('link', { name: 'Show tide times' });
-  const box = await title.boundingBox();
-  const point = { x: (box?.x ?? 0) + 20, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
-  // Android opens its menu for a link that is held, and then there is no drag.
-  const isLink = await page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.closest('a') !== null,
-    point,
-  );
-  expect(isLink).toBe(false);
-  await page.touchscreen.tap(point.x, point.y);
-  await expect(page).toHaveURL(/\/tasks\/HARB-1$/);
+  const item = card(page, 'Ready', 'Task 2');
+  await expect(item).not.toHaveAttribute('draggable', 'true');
+  const box = await item.boundingBox();
+  const x = (box?.x ?? 0) + 40;
+  const y = (box?.y ?? 0) + 20;
+  const session = await context.newCDPSession(page);
+  const touch = async (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    to?: number,
+  ): Promise<void> => {
+    const touchPoints = to === undefined ? [] : [{ x, y: to }];
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  await touch('touchStart', y);
+  for (const way of [20, 40, 80]) {
+    await touch('touchMove', y - way);
+  }
+  await page.waitForTimeout(600);
+  await touch('touchEnd');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await holdOn(page, item);
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-2' });
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(`${docket.origin}/board`);
+  // Only the finger that left was no tap.
+  await item.getByRole('link').press('Enter');
+  await expect(page).toHaveURL(/\/tasks\/HARB-2$/);
+  await page.goBack();
+  await item.tap();
+  await expect(page).toHaveURL(/\/tasks\/HARB-2$/);
   await context.close();
 });
 
@@ -432,7 +528,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   await expect(nav.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Board', exact: true }).tap();
-  await page.getByRole('button', { name: `Move ${id}` }).tap();
+  await holdOn(page, card(page, 'Ready', 'Show tide times'));
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
   await dialog.getByRole('button', { name: 'Active' }).tap();
   await expect(card(page, 'Active', 'Show tide times')).toBeVisible();

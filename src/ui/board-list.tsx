@@ -77,10 +77,11 @@ export function BoardList({
   const shown = open.flatMap((column) => column.cards);
   // By label, a task is in the column of each of its labels.
   const cards = [...new Map(shown.map((card) => [card.id, card])).values()];
-  const { announced, picking, bar } = useSelection(
+  const { announced, picking, bar, moveDialog } = useSelection(
     cards.map(({ id }) => id),
     {
       className: 'selection below',
+      movesOf: (id) => cards.find((card) => card.id === id)?.moves,
       onEmpty: (last) => {
         const root = ref.current;
         const next =
@@ -142,6 +143,7 @@ export function BoardList({
         </div>
       )}
       {bar}
+      {moveDialog}
     </div>
   );
 }

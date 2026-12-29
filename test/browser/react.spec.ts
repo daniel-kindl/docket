@@ -120,8 +120,8 @@ test('React has no warning on any page', async ({ page }) => {
       .getByRole('region', { name: 'two', exact: true })
       .getByRole('button', { name: 'Move HARB-2' })
       .click();
-    await page.getByRole('dialog').getByRole('button', { name: 'three' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'moved to three' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Backlog' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'moved to Backlog' })).toBeVisible();
     // The roadmap and the dialog of a move.
     await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
     await page.goto(`${docket.origin}/plan`);

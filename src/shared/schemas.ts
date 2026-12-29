@@ -1064,9 +1064,6 @@ const viewForm = z.strictObject({
   group: z.preprocess(emptyAs(null), viewFields.group),
 });
 
-/** The column of a label. The empty text is the column of the tasks without one. */
-const labelColumn = z.union([z.literal(''), label]);
-
 const IDEA_STATES = ['new', 'used', 'archived'] as const;
 
 /** A new ID for each new thing that the browser sends. The same one makes it only once. */
@@ -1285,17 +1282,8 @@ export const webInputs = {
   }),
   /** The number of the claim that the owner saw as silent. */
   free: z.strictObject({ claim: z.int().positive() }),
-  /** A drag on a grouped board. A move to another project is read, so that it can be refused. */
-  group: z.discriminatedUnion('group', [
-    z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
-    z.strictObject({ group: z.literal('label'), from: labelColumn, to: labelColumn }),
-    // The empty text is the column of the tasks without a milestone.
-    z.strictObject({
-      group: z.literal('milestone'),
-      to: z.union([z.literal(''), z.preprocess(fromForm, milestoneNumber)]),
-    }),
-    z.strictObject({ group: z.literal('project'), from: projectKey.optional(), to: projectKey }),
-  ]),
+  /** A move on a board that groups by priority. */
+  group: z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -1769,8 +1757,6 @@ export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
 
 export interface Task extends TaskRow {
   project: Pick<Project, 'key' | 'name'>;
-  /** The statuses that the task can have in its category. Empty when there is only one. */
-  status_choices: StatusName[];
   /** Grows with each change of the title, the description or the checklist. */
   version: number;
   description: string;
@@ -1814,7 +1800,7 @@ export interface Task extends TaskRow {
   actions: OwnerAction[];
   forms: OwnerForm[];
   /** Where the owner can move the task. */
-  moves: Category[];
+  moves: BoardMove[];
 
   time: TimeMinutes;
   /** The newest first. */
@@ -1980,9 +1966,6 @@ export interface ProjectList {
   views: Pick<SavedView, 'view' | 'name'>[];
 }
 
-/** What a drag on a grouped board sends. */
-export type GroupMove = z.output<typeof webInputs.group>;
-
 /**
  * A column of a board: a category over all projects, a status on the board of one, or in the place
  * of Done the tasks that wait for the owner. On a grouped board, a priority, a label, a milestone
@@ -1996,6 +1979,9 @@ export type BoardBy = 'status' | 'category' | ViewGroup;
 /** A column that a card can go to now. */
 export interface BoardMove {
   column: ColumnId;
+  name: string;
+  /** Null for a move to another priority. */
+  category: Category | null;
   /** Whether the owner must say why (SPEC.md, R-027). */
   comment: boolean;
 }
@@ -2083,7 +2069,7 @@ interface MilestoneTarget {
 
 /** Where the owner can move several tasks together, and which milestones they can get. */
 export interface TaskChoices {
-  columns: (BoardMove & { name: string; category: Category })[];
+  columns: BoardMove[];
   milestones: MilestoneTarget[];
 }
 

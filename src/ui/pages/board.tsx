@@ -5,12 +5,7 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import {
   use,
   useEffect,
@@ -28,28 +23,29 @@ import {
   type BoardBy,
   type BoardCard,
   type BoardColumn,
+  type BoardMove,
   type ColumnId,
 } from '../../shared/schemas.ts';
-import { ApiError, boardIn, queries, send } from '../api.ts';
+import { ApiError, boardIn, queries } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
-import { useDraft } from '../draft.ts';
-import { followEdge } from '../drag.ts';
+import { useKeyName } from '../keys.ts';
+import { useLongPress } from '../press.ts';
 import { FilterForm } from '../filter-form.tsx';
-import { useIsPhone } from '../media.ts';
+import { useIsPhone, useIsTouch } from '../media.ts';
 import { formatMinutes } from '../format.ts';
 import {
   ActorLabel,
+  Dialog,
   DialogButton,
   DueMark,
-  Field,
-  FormEnd,
   Pending,
   PriorityMark,
   StaleMark,
 } from '../parts.tsx';
 import { StatusCircle } from '../icons.tsx';
 import { MORE_CARDS, useMore } from '../more.ts';
+import { MoveForm, sendMove, useMoveKey } from '../move-to.tsx';
 import { useAreaPlace } from '../place.ts';
 import { ProjectMenu } from '../project-menu.tsx';
 import { WriteTaskContext } from '../quick.tsx';
@@ -89,15 +85,12 @@ function place(board: Columns, moves: Placed[]): Columns {
     if (card === undefined || isThere || !columns.some((column) => column.column === to)) {
       continue;
     }
-    // A card that loses all its labels leaves each column.
-    const isLeft = (column: ColumnId): boolean =>
-      column === from || (board.by === 'label' && to === '');
     columns = columns.map((column) => {
       if (column.column === to) {
         const cards = [...column.cards, card].toSorted((a, b) => a.rank - b.rank);
         return { ...column, cards };
       }
-      const cards = column.cards.filter((other) => other.id !== id || !isLeft(column.column));
+      const cards = column.cards.filter((other) => other.id !== id || column.column !== from);
       return cards.length === column.cards.length ? column : { ...column, cards };
     });
   }
@@ -141,6 +134,7 @@ function Card({
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
+  const moveKey = useKeyName('m');
   const [isDragged, setIsDragged] = useState(false);
   const { id, title, holder, waiting, minutes, silent, moves } = card;
   useEffect(() => {
@@ -158,9 +152,18 @@ function Card({
           },
         });
   }, [id, column, canDrag]);
+  const hold = useLongPress(
+    moves.length === 0
+      ? undefined
+      : () => {
+          onMove(card);
+        },
+  );
   return (
     <li
       ref={ref}
+      {...hold}
+      data-card={id}
       className={`card${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
       onClick={({ target }) => {
         // The whole card opens the task. Its link and its button do their own.
@@ -190,6 +193,7 @@ function Card({
           className="move"
           data-move={id}
           aria-label={`Move ${id}`}
+          aria-keyshortcuts={moveKey}
           onClick={() => {
             onMove(card);
           }}
@@ -249,12 +253,15 @@ function Column({
   const ref = useRef<HTMLElement>(null);
   const { name, total, more, cards } = column;
   const isOver = useCardTarget(ref, column.column);
+  // A finger that holds a card opens Move. A label, a milestone or a project is no place to drag
+  // a card to.
+  const canDrag = !useIsTouch() && ['status', 'category', 'priority'].includes(by);
   const cardsRef = useRef<HTMLUListElement>(null);
   useAreaPlace(cardsRef, `column ${column.column}`, isReady);
   return (
     <section
       ref={ref}
-      className={`board-column${isOver ? ' over' : ''}`}
+      className={`board-column${isOver ? ' over' : ''}${column.waits ? ' waits' : ''}`}
       aria-label={name}
       data-column={column.column}
     >
@@ -271,8 +278,7 @@ function Column({
             card={card}
             column={column.column}
             hasProject={hasProject}
-            // A task stays in its project.
-            canDrag={by !== 'project'}
+            canDrag={canDrag}
             onMove={onMove}
           />
         ))}
@@ -322,115 +328,7 @@ interface Asked {
   /** The column that the card was taken from. */
   from: ColumnId;
   /** Where the card was dropped. */
-  dropped?: ColumnId;
-}
-
-function MoveDialog({
-  asked: { card, dropped },
-  columns,
-  onMove,
-  onDropped,
-  onClose,
-}: {
-  asked: Asked;
-  columns: BoardColumn[];
-  /** A move without words. */
-  onMove: (column: ColumnId) => void;
-  /** A move with a comment. The answer says what went wrong. */
-  onDropped: (column: ColumnId, comment: string) => Promise<Error | null>;
-  onClose: () => void;
-}): JSX.Element {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [chosen, setChosen] = useState(dropped);
-  const [error, setError] = useState<Error | null>(null);
-  const [isPending, setIsPending] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-  // The same text as in "Send back" on the page of the task.
-  const { keep, forget, sending } = useDraft(
-    formRef,
-    chosen === undefined ? undefined : `send-back ${card.id}`,
-  );
-  useEffect(() => {
-    if (ref.current?.open === false) {
-      ref.current.showModal();
-    }
-  }, []);
-  // The browser returns the focus when the dialog closes.
-  const close = (): void => {
-    ref.current?.close();
-  };
-  const name = (id: ColumnId): string => columns.find(({ column }) => column === id)?.name ?? '';
-  return (
-    <dialog ref={ref} aria-label={`Move ${card.id}`} onClose={onClose}>
-      <h2>Move {card.id}</h2>
-      {chosen === undefined ? (
-        <div className="choices">
-          {card.moves.map(({ column, comment }) => (
-            <button
-              key={column}
-              type="button"
-              className="button"
-              onClick={() => {
-                if (comment) {
-                  setChosen(column);
-                } else {
-                  close();
-                  onMove(column);
-                }
-              }}
-            >
-              {name(column)}
-            </button>
-          ))}
-          <button type="button" className="button" onClick={close}>
-            Back
-          </button>
-        </div>
-      ) : (
-        <form
-          ref={formRef}
-          onChange={keep}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const comment = new FormData(event.currentTarget).get('comment');
-            setIsPending(true);
-            const onSent = sending();
-            void (async () => {
-              const problem = await onDropped(chosen, typeof comment === 'string' ? comment : '');
-              setError(problem);
-              setIsPending(false);
-              if (problem === null) {
-                onSent();
-                close();
-              }
-            })();
-          }}
-        >
-          <Field label="Comment" name="comment">
-            <textarea name="comment" rows={4} maxLength={1_200} required autoFocus />
-          </Field>
-          <FormEnd
-            label="Move task"
-            error={error}
-            isPending={isPending}
-            onCancel={() => {
-              forget();
-              close();
-            }}
-          />
-        </form>
-      )}
-    </dialog>
-  );
-}
-
-/** A move as the owner makes it. */
-interface Move {
-  id: string;
-  by: BoardBy;
-  from: ColumnId;
-  to: ColumnId;
-  comment?: string;
+  dropped?: BoardMove;
 }
 
 /** A board of a page or of a saved view. */
@@ -450,20 +348,7 @@ export function BoardView({
   /** The button below the cards of Ready. */
   newTask?: ReactNode;
 }): JSX.Element {
-  const { mutateAsync } = useMutation({
-    mutationFn: async ({ id, ...move }: Move) => {
-      const task = `/api/tasks/${encodeURIComponent(id)}`;
-      const { by, from, to, comment } = move;
-      if (by === 'status' || by === 'category') {
-        const left = from === WAITING ? { from } : {};
-        return send('POST', `${task}/column`, { column: to, comment, ...left });
-      }
-      const body = by === 'label' ? { group: by, from, to } : { group: by, to };
-      return send('POST', `${task}/group`, body);
-    },
-  });
   const rootRef = useRef<HTMLDivElement>(null);
-  const isPhone = useIsPhone();
   const { isFolded, toggle } = useFolding();
   const [placed, setPlaced] = useState(() => new Map<string, Placed>());
   const [asked, setAsked] = useState<Asked>();
@@ -477,7 +362,7 @@ export function BoardView({
     ({ until }) => until === undefined || query.dataUpdatedAt <= until,
   );
   if (asked?.dropped !== undefined) {
-    shown.push({ id: asked.card.id, from: asked.from, to: asked.dropped });
+    shown.push({ id: asked.card.id, from: asked.from, to: asked.dropped.column });
   }
   const data = held ?? query.data;
   const board = data === undefined ? undefined : place(data, shown);
@@ -485,15 +370,6 @@ export function BoardView({
   const isLoaded = data !== undefined;
   const isReady = isLoaded && !query.isPlaceholderData;
   useAreaPlace(rootRef, 'board', isReady);
-  useEffect(() => {
-    const element = rootRef.current;
-    // On the phone, the columns are one below the other, and the page scrolls.
-    const area = isPhone ? element?.closest('main') : element;
-    return area === null || area === undefined || !isLoaded
-      ? undefined
-      : followEdge(area, { vertical: isPhone });
-  }, [isLoaded, isPhone]);
-
   // The focus goes where the card went, or to the button that unfolds its column.
   useEffect(() => {
     const target = focusRef.current;
@@ -518,47 +394,39 @@ export function BoardView({
   const move = async (
     id: string,
     from: ColumnId,
-    to: ColumnId,
+    { column: to, name, category }: Pick<BoardMove, 'column' | 'name' | 'category'>,
     comment?: string,
-  ): Promise<Error | null> => {
-    if (board === undefined) {
-      return null;
-    }
+  ): Promise<void> => {
     const key = placeOf(id, from);
     setProblem('');
     setAnnounced('');
     setPlaced((old) => new Map(old).set(key, { id, from, to }));
+    let undo;
     try {
-      const more = comment === undefined ? {} : { comment };
-      await mutateAsync({ id, by: board.by, from, to, ...more });
+      undo = await sendMove(id, to, {
+        isPriority: category === null && to !== WAITING,
+        ...(comment === undefined ? {} : { comment }),
+        ...(from === WAITING ? { from } : {}),
+      });
     } catch (error) {
       setPlaced((old) => new Map([...old].filter(([other]) => other !== key)));
-      return error instanceof Error ? error : new Error('Docket does not answer.');
+      throw error;
     }
     const until = query.dataUpdatedAt;
     setPlaced((old) => new Map(old).set(key, { id, from, to, until }));
-    const name = board.columns.find((other) => other.column === to)?.name ?? '';
-    setAnnounced(`${id} moved to ${name}`);
-    return null;
-  };
-
-  const moveAndReport = async (id: string, from: ColumnId, to: ColumnId): Promise<void> => {
-    const error = await move(id, from, to);
-    setProblem(error?.message ?? '');
+    // The offer to take it back says the same.
+    setAnnounced(undo === null ? `${id} moved to ${name}` : '');
   };
 
   /** A move of the dialog leaves the focus on the card, wherever it is then. */
   const moveFromDialog = async (
     { card: { id }, from }: Asked,
-    to: ColumnId,
+    to: BoardMove,
     comment?: string,
-  ): Promise<Error | null> => {
-    focusRef.current = { column: to, card: id };
-    const error = await move(id, from, to, comment);
-    if (error !== null) {
-      focusRef.current = { column: from, card: id };
-    }
-    return error;
+  ): Promise<void> => {
+    await move(id, from, to, comment);
+    const isShown = data?.columns.some((other) => other.column === to.column) === true;
+    focusRef.current = { column: isShown ? to.column : from, card: id };
   };
 
   const drop = useEffectEvent((id: string, from: ColumnId, to: ColumnId): void => {
@@ -566,11 +434,17 @@ export function BoardView({
     if (card === undefined || from === to) {
       return;
     }
-    if (card.moves.some((other) => other.column === to && other.comment)) {
-      setAsked({ card, from, dropped: to });
-    } else {
-      // Also a move that the board does not offer: the server says why it refuses.
-      void moveAndReport(id, from, to);
+    const offered = card.moves.find((other) => other.column === to);
+    if (offered?.comment === true) {
+      setAsked({ card, from, dropped: offered });
+      return;
+    }
+    // Also a move that the board does not offer: the server says why it refuses.
+    const target = offered ?? query.data?.columns.find((other) => other.column === to);
+    if (target !== undefined) {
+      move(id, from, target).catch((error: unknown) => {
+        setProblem(error instanceof Error ? error.message : 'Docket does not answer.');
+      });
     }
   });
   const hold = useEffectEvent((): void => {
@@ -595,6 +469,15 @@ export function BoardView({
     [],
   );
 
+  useMoveKey((id, element) => {
+    const from = element.closest<HTMLElement>('[data-column]')?.dataset['column'];
+    const column = board?.columns.find((other) => String(other.column) === from);
+    const card = column?.cards.find((other) => other.id === id);
+    if (column !== undefined && card !== undefined && card.moves.length > 0) {
+      setAsked({ card, from: column.column });
+    }
+  });
+
   // A project that was deleted a moment ago is still in the memory of the page. Any other error
   // keeps the board, which the next answer brings up to date.
   if (board === undefined || (query.error instanceof ApiError && query.error.status === 404)) {
@@ -614,7 +497,7 @@ export function BoardView({
       <p className="hidden-text" role="status">
         {announced}
       </p>
-      <div className="board" ref={rootRef}>
+      <div className={held === undefined ? 'board' : 'board drags'} ref={rootRef}>
         {inOrder(columns)
           .filter((column) => !isFolded(column))
           .map((column) => (
@@ -647,22 +530,28 @@ export function BoardView({
           })}
         </div>
       )}
-      {asked !== undefined && (
-        <MoveDialog
-          asked={asked}
-          columns={columns}
-          onMove={(column) => {
-            void (async () => {
-              const error = await moveFromDialog(asked, column);
-              setProblem(error?.message ?? '');
-            })();
-          }}
-          onDropped={async (column, comment) => moveFromDialog(asked, column, comment)}
-          onClose={() => {
+      {/* It stays on the page, so that the browser gives the focus back when it closes. */}
+      <Dialog
+        title={`Move ${asked?.card.id ?? ''}`}
+        isOpen={asked !== undefined}
+        onChange={(isOpen) => {
+          if (!isOpen) {
             setAsked(undefined);
-          }}
-        />
-      )}
+          }
+        }}
+      >
+        {(close) =>
+          asked !== undefined && (
+            <MoveForm
+              moves={asked.card.moves}
+              target={asked.dropped}
+              draft={`send-back ${asked.card.id}`}
+              onMove={async (to, comment) => moveFromDialog(asked, to, comment)}
+              close={close}
+            />
+          )
+        }
+      </Dialog>
     </>
   );
 }

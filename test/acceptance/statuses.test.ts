@@ -94,7 +94,7 @@ interface Activity {
 interface WebTask {
   category: Category;
   status: Named;
-  status_choices: Named[];
+  moves: { column: number }[];
   since: string;
   holder: Actor | null;
   activity: Activity[];
@@ -306,10 +306,9 @@ describe('AC-003: statuses of a project', () => {
     const { id, claim } = await inReview();
     const before = await task(id);
     expect(before.status).toEqual({ status: review, name: 'Review' });
-    expect(before.status_choices).toEqual([
-      { status: review, name: 'Review' },
-      { status: playtest, name: 'Playtest' },
-    ]);
+    const targets = before.moves.map(({ column }) => column);
+    expect(targets).toContain(playtest);
+    expect(targets).not.toContain(review);
     docket.advance(5);
     const saved = await good(change(id, playtest));
     expect(saved).toMatchObject({ task: id, category: 'review', version: 1 });
@@ -446,8 +445,6 @@ describe('AC-003: statuses of a project', () => {
     }
     expect(await statusesOf('HARB')).toHaveLength(7);
     expect((await page('HARB')).statuses.map(({ actions }) => actions)).toEqual(Array(7).fill([]));
-    const id = await owner.task('HARB', 'Show tide times');
-    expect((await task(id)).status_choices).toEqual([]);
   });
 
   it('has no tool that removes a status', async () => {

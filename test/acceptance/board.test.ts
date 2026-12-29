@@ -36,7 +36,7 @@ interface Card {
   milestone: string | null;
   checked: { done: number; total: number } | null;
   status: { name: string; category: Category } | null;
-  moves: { column: ColumnId; comment: boolean }[];
+  moves: { column: ColumnId; name: string; category: Category | null; comment: boolean }[];
 }
 
 interface Column {
@@ -387,6 +387,8 @@ describe('the column Needs you', () => {
     expect((await cardOf(first)).moves).toEqual(
       ['backlog', 'active', 'review', 'completed', 'cancelled'].map((column) => ({
         column,
+        name: `${column.charAt(0).toUpperCase()}${column.slice(1)}`,
+        category: column,
         comment: false,
       })),
     );
@@ -554,7 +556,12 @@ describe.each(BOARDS)('R-004 and Table 2 on the board of %s', (kind) => {
       const { id, claim } = await taskIn(from);
       const card = await cardOf(id, key);
       expect(card.moves).toEqual(
-        allowed(from).map(({ column, comment }) => ({ column: columnOf(column), comment })),
+        allowed(from).map(({ column, comment }) => ({
+          column: columnOf(column),
+          name: `${column.charAt(0).toUpperCase()}${column.slice(1)}`,
+          category: column,
+          comment,
+        })),
       );
       const before = await task(id);
       docket.advance(1);
@@ -711,7 +718,9 @@ describe('the effect of a move on a board', () => {
     const [refusedStatus] = await move(ready, shipped);
     expect(refusedStatus).toBe(403);
     const done = await taskIn('done');
-    expect((await cardOf(done.id, 'HARB')).moves).toEqual(
+    expect(
+      (await cardOf(done.id, 'HARB')).moves.map(({ column, comment }) => ({ column, comment })),
+    ).toEqual(
       ['Backlog', 'Ready', 'Active', 'Review', 'Playtest', 'Completed', 'Cancelled'].map(
         (name) => ({ column: numberOf(name), comment: name === 'Ready' }),
       ),
