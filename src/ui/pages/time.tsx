@@ -3,9 +3,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Period, TimeMinutes, TimePage as Report } from '../../shared/schemas.ts';
-import { queries } from '../api.ts';
+import { ApiError, queries } from '../api.ts';
 import { dayFormat, formatDay, formatHours } from '../format.ts';
 import '../head.css';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, Pending } from '../parts.tsx';
 import '../time.css';
 
@@ -315,12 +316,15 @@ export function TimePage(): JSX.Element {
     ...queries.time(useSearch()),
     placeholderData: keepPreviousData,
   });
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <div className="work-page time-page">
+    <div className="work-page time-page" onFocus={onFocus}>
       <title>Time · Docket</title>
       {data === undefined ? (
         <>
-          <h1 className="title">Time</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="title">
+            Time
+          </h1>
           <Pending error={error} />
           {error !== null && (
             <Link href="/time" className="button">
@@ -333,11 +337,17 @@ export function TimePage(): JSX.Element {
           <div className="way">
             <Head report={data} />
           </div>
-          <h1 className="title">{toHeadline(data.minutes)}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="title">
+            {toHeadline(data.minutes)}
+          </h1>
+          {/* The frame says it when Docket does not answer. */}
+          {error instanceof ApiError && error.status !== 0 && <Pending error={error} />}
           <Totals minutes={data.minutes} typical_wait={data.typical_wait} />
-          {data.projects.length > 0 && (
+          {sumOf(data.minutes) > 0 && (
             <div className="columns">
-              <Table from={data.from} to={data.to} projects={data.projects} />
+              {data.projects.length > 0 && (
+                <Table from={data.from} to={data.to} projects={data.projects} />
+              )}
               <section>
                 <h2>{CHARTS[data.bar]}</h2>
                 <Chart bar={data.bar} bars={data.bars} />

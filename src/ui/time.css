@@ -127,6 +127,16 @@
   margin-top: 32px;
 }
 
+.times .actor > .cut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The time that agents worked is in ink, and the others are beside it. */
+.times tbody td:not(.share) ~ td {
+  color: var(--mid);
+}
+
 /* The bar of a project has the length of its time beside the longest one. */
 .times .share {
   width: 45%;
