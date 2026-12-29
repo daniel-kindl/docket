@@ -1,4 +1,4 @@
-// docket-helper with real containers (SPEC.md, R-075, R-076).
+// The program docket-helper with real containers (SPEC.md, R-075, R-076).
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,

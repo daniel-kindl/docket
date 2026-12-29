@@ -286,7 +286,7 @@ services:
 
   startHelper(): void {
     const log = openSync(join(this.folder, 'helper.log'), 'a');
-    this.child = spawn(process.execPath, ['dist/helper/main.js', this.composeFile], {
+    this.child = spawn('dist/docket-helper', [this.composeFile], {
       env: {
         ...process.env,
         PATH: `${join(this.folder, 'bin')}:${process.env['PATH'] ?? ''}`,

@@ -1,5 +1,5 @@
-// Tests docker-helper with real containers. This needs podman or docker, and dist/ and the image
-// of scripts/container.ts.
+// Tests docket-helper with real containers. This needs podman or docker, dist/docket-helper, and the
+// image of scripts/container.ts.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

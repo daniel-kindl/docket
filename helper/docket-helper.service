@@ -1,0 +1,26 @@
+# Installs new versions of Docket when its owner asks for them. docs/install.md has the steps.
+[Unit]
+Description=Update helper of Docket
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+# The owner of the folders of Docket, as in compose.yaml
+User=1000
+SupplementaryGroups=docker
+ExecStart=/usr/local/bin/docket-helper /srv/docket/compose.yaml
+StateDirectory=docket-helper
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
