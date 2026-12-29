@@ -337,12 +337,21 @@ test('AC-086 in part: the login says why it lets nobody in', async ({ page, dock
   await page.goto(docket.origin);
   const field = page.getByLabel('Password');
   const send = page.getByRole('button', { name: 'Log in' });
+  const held = Promise.withResolvers<undefined>();
+  await page.route('**/api/login', async (route) => {
+    await held.promise;
+    await route.continue();
+  });
   await field.fill('wrong password');
   await send.click();
+  // A change now would hide the answer and let a second try start.
+  await expect(field).not.toBeEditable();
+  held.resolve(undefined);
   await expect(field).toHaveAccessibleDescription('The password is wrong.');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('wrong password');
+  await page.unroute('**/api/login');
   await field.fill('wrong again');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(field).toHaveAttribute('aria-invalid', 'false');
@@ -371,11 +380,19 @@ test('AC-086 in part: the login says why it lets nobody in', async ({ page, dock
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(field).toHaveAttribute('aria-invalid', 'false');
   await expect(field).toBeEditable();
-  await page.route('**/api/login', async (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.route('**/api/login', async (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: 'internal', message: 'Something went wrong.' } },
+        })
+      : route.continue(),
+  );
   await field.fill(PASSWORD);
   await send.click();
-  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong.');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
   await page.unroute('**/api/login');
   await page.reload();
   await login(page, docket);
