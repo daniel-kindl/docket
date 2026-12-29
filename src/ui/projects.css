@@ -15,10 +15,6 @@
 
 /* The projects of a workspace */
 
-.workspace {
-  max-width: 960px;
-}
-
 .workspace + .workspace {
   margin-top: 40px;
 }
@@ -32,10 +28,14 @@
   color: var(--mid);
 }
 
+.workspace > .heading .actor {
+  color: var(--mid);
+  font-size: var(--small);
+}
+
 .workspace > .heading > h2 {
   min-width: 0;
-  font-size: var(--small);
-  font-weight: var(--medium);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -43,48 +43,78 @@
   margin-left: auto;
 }
 
-.project-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px 110px;
-  gap: 4px 24px;
-  align-items: baseline;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-  font-size: var(--body);
-  text-decoration: none;
-  overflow-wrap: anywhere;
+.projects {
+  table-layout: fixed;
 }
 
-.project-row > :last-child {
+.projects th {
+  padding-block: 4px;
+}
+
+.projects :is(th, td):nth-child(n + 4) {
   text-align: right;
 }
 
-.project-text {
-  display: grid;
-  gap: 2px;
+.projects tbody :is(th, td) {
+  height: 38px;
+  padding-block: 0;
+  color: var(--ink);
+  font-size: var(--body);
 }
 
-.project-name {
-  font-size: var(--body);
+.projects tbody .muted {
+  color: var(--mid);
+}
+
+.projects tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.projects tbody a {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
   font-weight: var(--bold);
-  letter-spacing: -0.02em;
+  text-decoration: none;
 }
 
 @media (hover: hover) {
-  .project-row:hover .project-name {
+  .projects tbody a:hover {
     text-decoration: underline;
   }
 }
 
-.needs-you {
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--waiting);
-  color: var(--on-waiting);
-  font-weight: var(--medium);
+/* One project */
+
+.project-facts {
+  font-size: var(--small);
 }
 
-/* One project */
+.project-facts > div {
+  align-items: center;
+}
+
+.project-facts + .button {
+  justify-self: start;
+}
+
+.lined > li + li,
+.milestones > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.lined + .button {
+  margin-top: 10px;
+}
+
+.diamond {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 0 0 3px;
+  background: var(--ink);
+  transform: rotate(45deg);
+}
 
 .address {
   overflow-wrap: anywhere;
@@ -94,7 +124,7 @@
   flex-wrap: wrap;
 }
 
-.milestone > div:first-child {
+.milestone > .milestone-name {
   flex: 1;
 }
 
@@ -104,54 +134,12 @@
   color: var(--mid);
 }
 
+.sections .milestone {
+  padding-block: 4px;
+}
+
 .milestones {
   margin-bottom: 10px;
-}
-
-.status-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  min-height: 40px;
-}
-
-.status-line > ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  min-width: 0;
-}
-
-.status-line li {
-  gap: 0 8px;
-  max-width: 100%;
-}
-
-.status-line + .button {
-  margin-top: 10px;
-}
-
-.status-name {
-  min-width: 0;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mid);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.status-line li:first-child > .status-name {
-  color: inherit;
-  font-weight: var(--medium);
-}
-
-@media (hover: hover) {
-  .status-name:hover {
-    text-decoration: underline;
-  }
 }
 
 .status-steps {
@@ -168,22 +156,49 @@
     padding: 8px 16px 32px;
   }
 
-  .project-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 16px 0;
+  .projects .goal {
+    display: none;
   }
 
-  .project-text {
-    grid-column: 1 / -1;
+  .projects tbody :is(th, td) {
+    height: 44px;
   }
 
-  .status-line,
-  .status-name,
+  .projects tbody a {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  .way:has(> .here) {
+    gap: 8px;
+  }
+
+  /* The progress and the date have a line below the name. */
+  .milestone > .more-actions {
+    order: 1;
+  }
+
+  .milestone > span:not(.diamond) {
+    order: 2;
+  }
+
+  .milestone > .diamond ~ span:nth-child(3) {
+    margin-left: 27px;
+  }
+
+  .milestone > span:nth-child(4) {
+    margin-right: auto;
+  }
+
+  .milestone > :is(p, .milestone-text) {
+    order: 3;
+  }
+
+  .sections .milestone > .milestone-name {
+    flex-basis: 50%;
+  }
+
   .switch {
     min-height: 44px;
-  }
-
-  .status-name {
-    min-width: 44px;
   }
 }

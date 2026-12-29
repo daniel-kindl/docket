@@ -161,11 +161,14 @@ export function ArchiveButton({
 export function DeleteForm({
   path,
   kind,
+  typed,
   close,
   onDone,
 }: {
   path: string;
   kind: 'project' | 'workspace';
+  /** What the owner types first. The server compares it. */
+  typed?: string;
   close: () => void;
   onDone?: () => void;
 }): JSX.Element {
@@ -175,13 +178,14 @@ export function DeleteForm({
       path={path}
       label={`Delete ${kind}`}
       tone="danger"
-      cancelLabel="Back"
       onCancel={close}
       onDone={() => {
         close();
         onDone?.();
       }}
-    />
+    >
+      {typed !== undefined && <Field label={`Type ${typed}`} name="key" autoComplete="off" />}
+    </SendForm>
   );
 }
 
@@ -221,7 +225,7 @@ export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.E
       ? [
           {
             label: 'Delete',
-            title: `Delete ${name}`,
+            title: `Delete ${name}?`,
             dialog: (close: () => void) => (
               <DeleteForm path={path} kind="workspace" close={close} />
             ),

@@ -96,7 +96,9 @@ async function refused(answer: Promise<Answer>): Promise<[number, string, string
 
 const patch = async (path: string, body: object): Promise<Answer> =>
   owner.send('PATCH', path, body);
-const remove = async (path: string): Promise<Answer> => owner.send('DELETE', path);
+/** The key of a project is typed to delete it. */
+const remove = async (path: string, key = path.split('/').at(-1)): Promise<Answer> =>
+  owner.send('DELETE', path, ...(path.startsWith('/api/projects/') ? [{ key }] : []));
 
 async function saveProject(input: Record<string, unknown>): Promise<void> {
   const result = await claude.use('save_project', input);
@@ -460,7 +462,7 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
       const { projects } = (await read('/api/projects')) as { projects: { key: string }[] };
       return projects.find((project) => project.key === key);
     };
-    expect(await row('HARB')).toMatchObject({ waiting: 0, agents: [], next: null });
+    expect(await row('HARB')).toMatchObject({ waiting: 0, ready: 0, agents: [], next: null });
 
     const done = await owner.task('HARB', 'Show tide times');
     const asked = await owner.task('HARB', 'Pick a color');
@@ -471,6 +473,7 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     const { claim_id: second } = (await claude.use('start_task', { task: asked })).data;
     await claude.use('ask_owner', { claim_id: second, question: 'Which color?' });
     await claude.use('start_task', { task: await owner.task('HARB', 'Draw the map') });
+    await owner.task('HARB', 'List the boats');
     // The nearest one that is not reached.
     for (const [name, target] of [
       ['Later', '2027-03-01'],
@@ -485,6 +488,8 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     expect(await row('HARB')).toMatchObject({
       description: 'The guests',
       waiting: 2,
+      // Neither the task with a question nor the one at work.
+      ready: 1,
       agents: [{ kind: 'agent', name: 'Antigravity' }],
       next: {
         milestone: 3,
@@ -495,6 +500,7 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
       },
     });
     expect(await row('ANCH')).toMatchObject({ waiting: 0, agents: [], next: null });
+    expect(await read('/api/projects')).toMatchObject({ total: 2 });
     await owner.post('/api/projects/ANCH/milestones', { name: 'Chain', horizon: 'later' });
     expect(await row('ANCH')).toMatchObject({
       next: { name: 'Chain', target: null, horizon: 'later' },
@@ -593,6 +599,19 @@ describe('AC-006 in part: the owner deletes what is empty', () => {
       'not_found',
       expect.any(String),
     ]);
+  });
+
+  it('needs the key of the project in words', async () => {
+    await owner.project('Harbor', 'HARB');
+    const problem = 'Type HARB to delete the project.';
+    for (const key of ['', 'Harbor', 'harb']) {
+      const answer = await remove('/api/projects/HARB', key);
+      expect(answer.status, key).toBe(400);
+      expect(answer.json()).toMatchObject({ error: { fields: { key: problem } } });
+    }
+    expect((await owner.send('DELETE', '/api/projects/HARB')).status).toBe(400);
+    await ok(remove('/api/projects/HARB', ' HARB '));
+    expect(await webList()).toMatchObject({ projects: [] });
   });
 
   it('leaves only an entry, and never uses the ID of a task again', async () => {

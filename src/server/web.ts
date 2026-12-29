@@ -554,9 +554,10 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('update_project', key);
     return c.json(rules.getProject(key));
   });
-  app.delete('/api/projects/:key', (c) => {
+  app.delete('/api/projects/:key', async (c) => {
     const key = c.req.param('key');
-    const isGone = rules.projects.remove(key);
+    const typed = await readBody(c, webInputs.projectRemoval);
+    const isGone = rules.projects.remove(key, typed.key);
     ok('delete_project', key);
     return gone(c, isGone, { undo: null });
   });

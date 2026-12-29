@@ -40,12 +40,6 @@ async function done(project: string, title: string): Promise<{ id: string; claim
   return { id, claim };
 }
 
-async function press(page: Page, button: string, confirm = button): Promise<void> {
-  await page.getByRole('button', { name: button, exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: confirm, exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-}
-
 test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.goto(`${docket.origin}/projects`);
   await page.getByRole('button', { name: 'New workspace' }).click();
@@ -75,7 +69,8 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'github.com/octo/harbor' })).toBeVisible();
   const about = page.getByRole('region', { name: 'About' });
   await expect(about.locator('strong')).toHaveText('Tides');
-  await expect(about).toContainText('HARB, Port');
+  await expect(about.getByRole('definition').first()).toHaveText('HARB');
+  await expect(about.getByRole('definition').nth(1)).toHaveText('Port');
   await expect((await openEdit('Harbour')).getByLabel('Description')).toHaveValue(
     '**Tides** first.',
   );
@@ -96,7 +91,15 @@ test('AC-001: the owner arranges workspaces and projects', async ({ page }) => {
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
 
-  await press(page, 'Delete', 'Delete project');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const removal = page.getByRole('dialog', { name: 'Delete Harbour?' });
+  const typed = removal.getByLabel('Type HARB');
+  await typed.fill('Harbour');
+  await page.keyboard.press('Enter');
+  await expect(removal).toContainText('Type HARB to delete the project.');
+  await expect(typed).toBeFocused();
+  await typed.fill('HARB');
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/projects`);
   const archive = async (): Promise<void> => {
     await page.goto(`${docket.origin}/settings`);
@@ -307,23 +310,25 @@ test('a row shows what the project is, what waits, who works and the next milest
   await reviewer.use('start_task', { task: await owner.task('HARB', 'List the boats') });
   await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
   await owner.send('PATCH', `/api/tasks/${next}`, { changes: { milestone: 1 } });
-  await owner.send('PATCH', '/api/projects/HARB', { description: 'The **website** of the pier' });
+  await owner.task('ANCH', 'Paint it');
   await page.goto(`${docket.origin}/projects`);
-  const entries = page.getByRole('list', { name: 'General' });
+  const entries = page.getByRole('table', { name: 'General' });
   // The first workspace is of Docket itself (R-067).
   await expect(page.locator('.workspace', { has: entries }).locator('.heading .actor')).toHaveText(
     'Docket',
   );
-  const harbor = entries.getByRole('listitem').filter({ hasText: 'Harbor' });
-  await expect(harbor).toContainText('1 needs you');
-  await expect(harbor).toContainText('3 open');
+  const harbor = entries.getByRole('row').filter({ hasText: 'Harbor' });
+  await expect(harbor.getByRole('cell')).toHaveText([
+    'Pier, 1 Feb 2027',
+    /^Claude.*Claude Reviewer$/,
+    '1',
+    '',
+  ]);
   // Two keys of the same product have the same sign.
   await expect(harbor.locator('.actor')).toHaveText(['Claude', 'Claude Reviewer']);
-  await expect(harbor).toContainText('Pier, 1 Feb 2027');
-  await expect(harbor).toContainText('The website of the pier');
-  const anchor = entries.getByRole('listitem').filter({ hasText: 'Anchor' });
-  await expect(anchor).toContainText('No open tasks');
-  await expect(anchor).not.toContainText('need');
+  const anchor = entries.getByRole('row').filter({ hasText: 'Anchor' });
+  await expect(anchor.getByRole('cell')).toHaveText(['', '', '', '1']);
+  await expect(page.locator('main h1')).toHaveText('2 projects');
 
   await harbor.getByRole('link').click();
   const sidebar = page.getByRole('navigation');
@@ -373,12 +378,12 @@ test('the form keeps what the owner writes while an agent changes the project', 
   await expect(page.getByRole('region', { name: 'About' })).toContainText('Tides first');
 });
 
-test('the phone has the whole form of a new task on the page of a project', async ({ page }) => {
+test('the phone has the whole form of a new task on the board of a project', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto(`${docket.origin}/projects/HARB`);
-  const button = page.getByRole('main').getByRole('button', { name: 'New task' });
+  await page.goto(`${docket.origin}/projects/HARB/board`);
+  const button = page.getByRole('main').getByRole('button', { name: 'New task' }).first();
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await button.click();
   const dialog = page.getByRole('dialog', { name: 'New task' });
@@ -388,7 +393,7 @@ test('the phone has the whole form of a new task on the page of a project', asyn
   await dialog.getByLabel('Due').fill('2027-01-08');
   await dialog.getByLabel('Milestone').selectOption({ label: 'Pier' });
   await dialog.getByRole('button', { name: 'Create task' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await expect(dialog).toHaveCount(0);
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
     description: 'For the harbor',
     priority: 'high',

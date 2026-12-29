@@ -3,23 +3,27 @@ import type { ProjectStatus } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { ChangeForm } from './edit.tsx';
 import { CATEGORY_NAMES } from './format.ts';
-import { ActorLabel, DialogButton, Field, SendForm } from './parts.tsx';
+import { StatusCircle } from './icons.tsx';
+import { ActorLabel, Dialog, DialogButton, Field, SendForm } from './parts.tsx';
 import { Section } from './structure.tsx';
 
 /** The form of a status. To remove it needs a second step, with a target for its tasks. */
 function EditStatus({
   path,
   status,
+  isRemoved,
+  onStep,
   close,
 }: {
   path: string;
   status: ProjectStatus;
+  isRemoved: boolean;
+  onStep: (isRemoved: boolean) => void;
   close: () => void;
 }): JSX.Element {
-  const [isRemoved, setIsRemoved] = useState(false);
   const areaRef = useRef<HTMLDivElement>(null);
   const show = (removal: boolean): void => {
-    setIsRemoved(removal);
+    onStep(removal);
     // The button that had the focus goes.
     areaRef.current?.focus();
   };
@@ -39,7 +43,10 @@ function EditStatus({
           onDone={close}
         >
           {tasks > 0 && (
-            <Field label="Move tasks to" name="target">
+            <Field
+              label={tasks === 1 ? 'Move its task to' : `Move its ${tasks} tasks to`}
+              name="target"
+            >
               <select name="target">
                 {targets.map((target) => (
                   <option key={target.status} value={target.status}>
@@ -80,6 +87,57 @@ function EditStatus({
   );
 }
 
+function StatusRow({ path, status }: { path: string; status: ProjectStatus }): JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isRemoved, setIsRemoved] = useState(false);
+  const { name, category, created_by } = status;
+  const change = (isNowOpen: boolean): void => {
+    setIsOpen(isNowOpen);
+    if (!isNowOpen) {
+      setIsRemoved(false);
+    }
+  };
+  return (
+    <li>
+      <div>
+        <StatusCircle of={category} />
+        <span className="strong">{name}</span>
+        {/* What the status is for, when its name does not say it. */}
+        {name !== CATEGORY_NAMES[category] && (
+          <span className="muted">{CATEGORY_NAMES[category]}</span>
+        )}
+        {/* The first statuses are of Docket, and need no maker. Their form names it. */}
+        {created_by.kind !== 'system' && <ActorLabel actor={created_by} />}
+      </div>
+      <button
+        type="button"
+        className="button quiet"
+        aria-label={`Edit status ${name}`}
+        onClick={() => {
+          change(true);
+        }}
+      >
+        Edit
+      </button>
+      <Dialog
+        title={isRemoved ? `Remove ${name}?` : `Edit status ${name}`}
+        isOpen={isOpen}
+        onChange={change}
+      >
+        {(close) => (
+          <EditStatus
+            path={path}
+            status={status}
+            isRemoved={isRemoved}
+            onStep={setIsRemoved}
+            close={close}
+          />
+        )}
+      </Dialog>
+    </li>
+  );
+}
+
 /** The statuses of a project, in the order that the server gives. */
 export function ProjectStatuses({
   project,
@@ -92,39 +150,11 @@ export function ProjectStatuses({
   return (
     <Section title="Statuses">
       <div>
-        {Object.entries(CATEGORY_NAMES).map(([category, label]) => {
-          const own = statuses.filter((status) => status.category === category);
-          return (
-            <div key={category} className="status-line">
-              <ul aria-label={label}>
-                {own.map((status) => (
-                  <li key={status.status}>
-                    <DialogButton
-                      label={status.name}
-                      name={`Edit status ${status.name}`}
-                      title={`Edit status ${status.name}`}
-                      className="status-name"
-                    >
-                      {(close) => (
-                        <EditStatus
-                          path={`${path}/${status.status}`}
-                          status={status}
-                          close={close}
-                        />
-                      )}
-                    </DialogButton>
-                    {/* The first statuses are of Docket, and need no maker. Their form names it. */}
-                    {status.created_by.kind !== 'system' && (
-                      <ActorLabel actor={status.created_by} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {/* What the statuses are for, when their names do not say it. */}
-              {own[0]?.name !== label && <span className="muted">{label}</span>}
-            </div>
-          );
-        })}
+        <ul className="lined" aria-label="Statuses">
+          {statuses.map((status) => (
+            <StatusRow key={status.status} path={`${path}/${status.status}`} status={status} />
+          ))}
+        </ul>
         <DialogButton label="New status" title="New status">
           {(close) => (
             <SendForm path={path} label="Add status" onCancel={close} onDone={close}>

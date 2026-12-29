@@ -53,7 +53,12 @@ it('AC-006: leaves no text of any kind in the data, the pages and the repeated c
   const write = async (tool: string, input: Record<string, unknown>): Promise<ToolResult['data']> =>
     use(tool, { ...input, request_id: `r${++requests}` });
   const remove = async (path: string): Promise<void> => {
-    const answer = await owner.send('DELETE', path);
+    const key = path.split('/').at(-1);
+    const answer = await owner.send(
+      'DELETE',
+      path,
+      ...(path.includes('/projects/') ? [{ key }] : []),
+    );
     expect(answer.status, `${path}: ${answer.text}`).toBe(200);
   };
 

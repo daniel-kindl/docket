@@ -622,7 +622,7 @@ describe('R-006: the owner deletes a side of a relation', () => {
   });
 
   it('removes the relation of a project', async () => {
-    await ok(owner.send('DELETE', '/api/projects/MT'));
+    await ok(owner.send('DELETE', '/api/projects/MT', { key: 'MT' }));
     expect((await page(1)).projects).toMatchObject([{ key: 'HARB' }]);
     expect((await read(1)).projects).toMatchObject([{ key: 'HARB' }]);
     sound();

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
-import { useLocation } from 'wouter';
 import { queries } from './api.ts';
 import { draftOf } from './draft.ts';
 import { DialogButton, Field, PriorityOptions, SendForm } from './parts.tsx';
@@ -28,14 +27,10 @@ function MilestoneChoice({ project }: { project: string }): JSX.Element | null {
 export function NewTask({
   project,
   className = 'button',
-  opensTask = false,
 }: {
   project: string;
   className?: string;
-  /** For a page that does not show the new task. */
-  opensTask?: boolean;
 }): JSX.Element {
-  const [, navigate] = useLocation();
   return (
     <DialogButton label="New task" title="New task" className={className}>
       {(close) => (
@@ -44,12 +39,7 @@ export function NewTask({
           label="Create task"
           draft={draftName(project)}
           onCancel={close}
-          onDone={(answer) => {
-            close();
-            if (opensTask) {
-              navigate(`/tasks/${(answer as { id: string }).id}`);
-            }
-          }}
+          onDone={close}
         >
           <input type="hidden" name="project" value={project} />
           <Field label="Title" name="title" maxLength={200} />

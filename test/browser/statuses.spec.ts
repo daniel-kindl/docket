@@ -33,7 +33,7 @@ test.afterEach(async () => {
 
 const section = (page: Page): Locator => page.getByRole('region', { name: 'Statuses' });
 const review = (page: Page): Locator =>
-  section(page).getByRole('list', { name: 'Review' }).getByRole('listitem');
+  section(page).getByRole('listitem').filter({ hasText: 'Review' });
 
 /** Opens a status and asks to remove it. */
 async function startRemoval(page: Page, name: string): Promise<Locator> {
@@ -42,7 +42,7 @@ async function startRemoval(page: Page, name: string): Promise<Locator> {
     .click();
   const dialog = page.getByRole('dialog', { name: `Edit status ${name}` });
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
-  return dialog;
+  return page.getByRole('dialog', { name: `Remove ${name}?` });
 }
 
 async function addPlaytest(): Promise<void> {
@@ -59,7 +59,7 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
   await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
   await page.goto(`${docket.origin}/projects/HARB`);
-  await expect(section(page).getByRole('list')).toHaveCount(7);
+  await expect(section(page).getByRole('listitem')).toHaveCount(7);
   await section(page).getByRole('button', { name: 'Edit status Review' }).click();
   const first = page.getByRole('dialog', { name: 'Edit status Review' });
   await expect(first).toContainText('Created by Docket');
@@ -97,8 +97,8 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await expect(row).toContainText('Playtest');
   await page.getByRole('main').getByRole('link', { name: 'Project', exact: true }).click();
   const remove = await startRemoval(page, 'Playtest');
-  await expect(remove.getByLabel('Move tasks to')).toBeVisible();
-  await remove.getByLabel('Move tasks to').selectOption({ label: 'Review' });
+  await expect(remove.getByLabel('Move its task to')).toBeVisible();
+  await remove.getByLabel('Move its task to').selectOption({ label: 'Review' });
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(review(page)).toHaveCount(1);
@@ -110,13 +110,14 @@ test('AC-003: a status without a task needs no target', async ({ page }) => {
   await addPlaytest();
   await page.goto(`${docket.origin}/projects/HARB`);
   const remove = await startRemoval(page, 'Playtest');
-  await expect(remove.getByLabel('Move tasks to')).toHaveCount(0);
+  await expect(remove.getByRole('combobox')).toHaveCount(0);
   await remove.getByRole('button', { name: 'Back' }).click();
-  await expect(remove.getByLabel('Name')).toHaveValue('Playtest');
+  const edit = page.getByRole('dialog', { name: 'Edit status Playtest' });
+  await expect(edit.getByLabel('Name')).toHaveValue('Playtest');
   // The focus stays in the dialog when its step changes.
   await page.keyboard.press('Tab');
-  await expect(remove.getByLabel('Name')).toBeFocused();
-  await remove.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(edit.getByLabel('Name')).toBeFocused();
+  await edit.getByRole('button', { name: 'Remove', exact: true }).click();
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(review(page)).toHaveCount(1);
 });

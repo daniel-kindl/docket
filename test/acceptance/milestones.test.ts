@@ -770,10 +770,12 @@ describe('milestones', () => {
       const names = (await claude.tools()).map((tool) => tool.name);
       expect(names.filter((name) => /delete|remove/.test(name))).toEqual([]);
       expect((await page()).actions).toEqual(['archive']);
-      expect((await refused(owner.send('DELETE', '/api/projects/HARB')))[1]).toBe('conflict');
+      expect((await refused(owner.send('DELETE', '/api/projects/HARB', { key: 'HARB' })))[1]).toBe(
+        'conflict',
+      );
       await ok(owner.send('DELETE', `/api/projects/HARB/milestones/${number}`));
       expect((await page()).actions).toEqual(['archive', 'delete']);
-      await ok(owner.send('DELETE', '/api/projects/HARB'));
+      await ok(owner.send('DELETE', '/api/projects/HARB', { key: 'HARB' }));
     });
   });
 });
