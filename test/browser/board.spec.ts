@@ -228,12 +228,20 @@ test('AC-080: M moves the card or the row that has the focus', async ({ page, do
   await page.keyboard.press('m');
   const names = ['Backlog', 'Active', 'Review', 'Completed', 'Cancelled', 'Cancel'];
   await expect(dialog.getByRole('button')).toHaveText(names);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('m');
   await dialog.getByRole('button', { name: 'Active' }).press('Enter');
   await expect(announced(page, 'HARB-1 moved to Active')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Move HARB-1' })).toBeFocused();
 
   await page.getByRole('link', { name: 'List', exact: true }).click();
   await link.focus();
+  await page.keyboard.press('m');
+  await dialog.getByRole('button', { name: 'Ready' }).press('Enter');
+  await expect(announced(page, 'HARB-1 moved to Ready')).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
+  await expect(link).toBeFocused();
   await page.keyboard.press('m');
   await dialog.getByRole('button', { name: 'Completed' }).press('Enter');
   await expect(announced(page, 'HARB-1 completed')).toHaveCount(1);
@@ -498,6 +506,10 @@ test('a finger that holds a card opens Move, and one that scrolls or taps does n
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(`${docket.origin}/board`);
+  // Only the finger that left was no tap.
+  await item.getByRole('link').press('Enter');
+  await expect(page).toHaveURL(/\/tasks\/HARB-2$/);
+  await page.goBack();
   await item.tap();
   await expect(page).toHaveURL(/\/tasks\/HARB-2$/);
   await context.close();

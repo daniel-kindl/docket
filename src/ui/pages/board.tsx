@@ -29,6 +29,7 @@ import {
 import { ApiError, boardIn, queries } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
+import { useKeyName } from '../keys.ts';
 import { useLongPress } from '../press.ts';
 import { FilterChips, FilterForm, partsOf } from '../filter-form.tsx';
 import { useIsPhone, useIsTouch } from '../media.ts';
@@ -84,15 +85,12 @@ function place(board: Columns, moves: Placed[]): Columns {
     if (card === undefined || isThere || !columns.some((column) => column.column === to)) {
       continue;
     }
-    // A card that loses all its labels leaves each column.
-    const isLeft = (column: ColumnId): boolean =>
-      column === from || (board.by === 'label' && to === '');
     columns = columns.map((column) => {
       if (column.column === to) {
         const cards = [...column.cards, card].toSorted((a, b) => a.rank - b.rank);
         return { ...column, cards };
       }
-      const cards = column.cards.filter((other) => other.id !== id || !isLeft(column.column));
+      const cards = column.cards.filter((other) => other.id !== id || column.column !== from);
       return cards.length === column.cards.length ? column : { ...column, cards };
     });
   }
@@ -136,6 +134,7 @@ function Card({
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
+  const moveKey = useKeyName('m');
   const [isDragged, setIsDragged] = useState(false);
   const { id, title, holder, waiting, minutes, silent, moves } = card;
   useEffect(() => {
@@ -194,7 +193,7 @@ function Card({
           className="move"
           data-move={id}
           aria-label={`Move ${id}`}
-          aria-keyshortcuts="M"
+          aria-keyshortcuts={moveKey}
           onClick={() => {
             onMove(card);
           }}
@@ -531,17 +530,18 @@ export function BoardView({
           })}
         </div>
       )}
-      {asked !== undefined && (
-        <Dialog
-          title={`Move ${asked.card.id}`}
-          isOpen
-          onChange={(isOpen) => {
-            if (!isOpen) {
-              setAsked(undefined);
-            }
-          }}
-        >
-          {(close) => (
+      {/* It stays on the page, so that the browser gives the focus back when it closes. */}
+      <Dialog
+        title={`Move ${asked?.card.id ?? ''}`}
+        isOpen={asked !== undefined}
+        onChange={(isOpen) => {
+          if (!isOpen) {
+            setAsked(undefined);
+          }
+        }}
+      >
+        {(close) =>
+          asked !== undefined && (
             <MoveForm
               moves={asked.card.moves}
               target={asked.dropped}
@@ -549,9 +549,9 @@ export function BoardView({
               onMove={async (to, comment) => moveFromDialog(asked, to, comment)}
               close={close}
             />
-          )}
-        </Dialog>
-      )}
+          )
+        }
+      </Dialog>
     </>
   );
 }

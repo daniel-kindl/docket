@@ -234,10 +234,19 @@ function MoveOne({
   onMoved: (place?: string) => void;
   close: () => void;
 }): JSX.Element {
-  const { data, error } = useQuery({ ...queries.choices([id]), enabled: moves === undefined });
-  const targets = moves ?? data?.columns;
+  // The task can leave the list while the owner writes. The form stays as it is.
+  const [known] = useState(moves);
+  const { data, error } = useQuery({ ...queries.choices([id]), enabled: known === undefined });
+  const targets = known ?? data?.columns;
   return targets === undefined ? (
-    <Pending error={error} />
+    <>
+      <Pending error={error} />
+      <div className="buttons">
+        <button type="button" className="button" onClick={close}>
+          Cancel
+        </button>
+      </div>
+    </>
   ) : (
     <MoveForm
       moves={targets}
@@ -274,7 +283,7 @@ export function useSelection(
   picking: Picking;
   bar: JSX.Element | false;
   /** The dialog of the key M. */
-  moveDialog: JSX.Element | false;
+  moveDialog: JSX.Element;
 } {
   const [selected, setSelected] = useState(() => new Set<string>());
   const [announced, setAnnounced] = useState('');
@@ -295,11 +304,19 @@ export function useSelection(
   useMoveKey(setMoving);
   useEffect(() => {
     const moved = movedRef.current;
-    if (moved !== undefined && moving === undefined && !ids.includes(moved)) {
-      movedRef.current = undefined;
-      if (document.activeElement === document.body) {
-        giveFocus(moved);
+    if (moved === undefined || moving !== undefined) {
+      return;
+    }
+    const focused = document.activeElement?.closest<HTMLElement>('[data-task]')?.dataset['task'];
+    if (ids.includes(moved)) {
+      if (focused !== moved && document.activeElement !== document.body) {
+        movedRef.current = undefined;
       }
+      return;
+    }
+    movedRef.current = undefined;
+    if (document.activeElement === document.body) {
+      giveFocus(moved);
     }
   }, [ids, moving]);
   // The bar can leave with the control that has the focus.
@@ -332,27 +349,30 @@ export function useSelection(
     },
     announced,
     picking: { selected, pick },
-    moveDialog: moving !== undefined && (
+    // It stays on the page, so that the browser gives the focus back when it closes.
+    moveDialog: (
       <Dialog
-        title={`Move ${moving}`}
-        isOpen
+        title={`Move ${moving ?? ''}`}
+        isOpen={moving !== undefined}
         onChange={(isOpen) => {
           if (!isOpen) {
             setMoving(undefined);
           }
         }}
       >
-        {(close) => (
-          <MoveOne
-            id={moving}
-            moves={movesOf?.(moving)}
-            onMoved={(place) => {
-              movedRef.current = moving;
-              setAnnounced(place === undefined ? '' : `${moving} moved to ${place}`);
-            }}
-            close={close}
-          />
-        )}
+        {(close) =>
+          moving !== undefined && (
+            <MoveOne
+              id={moving}
+              moves={movesOf?.(moving)}
+              onMoved={(place) => {
+                movedRef.current = moving;
+                setAnnounced(place === undefined ? '' : `${moving} moved to ${place}`);
+              }}
+              close={close}
+            />
+          )
+        }
       </Dialog>
     ),
     bar: chosen.length > 0 && (
