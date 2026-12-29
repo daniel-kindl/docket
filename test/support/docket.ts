@@ -3,10 +3,12 @@
 import { randomInt } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
+  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -101,10 +103,11 @@ const CREATORS = [
 
 export class Docket {
   readonly folder = mkdtempSync(join(tmpdir(), 'docket-test-'));
-  log = '';
   private child: ChildProcess | undefined;
   /** What no answer and no log may contain. */
   private readonly secrets = new Set([PASSWORD, TOKEN, TOPIC]);
+  /** The log after `stop`, which removes its file. */
+  private lastLog: string | undefined;
   /** What the open pages got as live updates. */
   private readonly streams: (() => string)[] = [];
   private time = START;
@@ -181,6 +184,15 @@ export class Docket {
 
   get origin(): string {
     return `http://127.0.0.1:${this.port}`;
+  }
+
+  /** The server writes into a file, so each line is here before its answer. A pipe takes a moment. */
+  get log(): string {
+    return this.lastLog ?? readFileSync(this.logFile, 'utf8');
+  }
+
+  private get logFile(): string {
+    return join(this.folder, 'log');
   }
 
   get data(): string {
@@ -297,15 +309,13 @@ export class Docket {
       `--name=${this.container}`,
       ...this.containerArgs,
     ]);
+    const log = openSync(this.logFile, 'a');
     const child = spawn(program, words, {
       env: { PATH: process.env['PATH'], HOME: process.env['HOME'], ...this.env },
+      stdio: ['ignore', log, log],
     });
+    closeSync(log);
     this.child = child;
-    const collect = (chunk: Buffer): void => {
-      this.log += chunk.toString();
-    };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
     for (let attempt = 0; attempt < 200; attempt++) {
       if (child.exitCode !== null) {
         throw new Error(`The server stopped: ${this.log}`);
@@ -367,6 +377,7 @@ export class Docket {
 
   async stop(): Promise<void> {
     await this.halt('SIGKILL');
+    this.lastLog = existsSync(this.logFile) ? this.log : '';
     rmSync(this.folder, { recursive: true, force: true });
     rmSync(portFolder(this.port), { recursive: true, force: true });
     const leaked = [...this.secrets].filter((secret) => this.log.includes(secret));
