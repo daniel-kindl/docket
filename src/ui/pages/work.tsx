@@ -52,6 +52,9 @@ export function WorkPage(): JSX.Element {
         <Pending error={error} />
       ) : (
         <>
+          <div className="way">
+            <span className="here">At work</span>
+          </div>
           <h1 className="title" ref={headingRef} tabIndex={-1}>
             {toHeadline(data)}
           </h1>
