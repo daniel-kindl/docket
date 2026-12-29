@@ -21,6 +21,10 @@
   overflow-wrap: anywhere;
 }
 
+.buttons:has(> .revoke) {
+  justify-self: stretch;
+}
+
 .buttons > .revoke {
   margin-left: auto;
 }
