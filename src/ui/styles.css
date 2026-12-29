@@ -2677,7 +2677,7 @@ th {
   aspect-ratio: 40 / 9;
 }
 
-.login :is(form, .command) {
+.login :is(form, .command, .pending) {
   width: 100%;
 }
 
