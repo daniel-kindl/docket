@@ -307,6 +307,8 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await page.keyboard.press('Shift+Tab');
   await expect(main(page).getByRole('link', { name: 'Dump' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
+  await expect(main(page).getByRole('button', { name: 'Back to Dump' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(sidebar(page).getByRole('link', { name: 'More' })).toBeFocused();
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump?state=archived`);

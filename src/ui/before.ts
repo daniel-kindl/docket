@@ -48,7 +48,9 @@ for (const move of MOVES) {
       }
       if (before !== undefined) {
         // Not through the router, which would take it for another move.
-        History.prototype.replaceState.call(history, { [KEY]: before }, '');
+        // A list keeps its length there too.
+        const kept = history.state as object | null;
+        History.prototype.replaceState.call(history, { ...kept, [KEY]: before }, '');
       }
     },
     { capture: true },
