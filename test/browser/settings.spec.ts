@@ -431,7 +431,7 @@ test('a login that hangs says so', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Docket does not answer.', { timeout: 20_000 });
   docket.wake();
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 });
 

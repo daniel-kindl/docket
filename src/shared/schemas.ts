@@ -2097,6 +2097,8 @@ export interface LoginState {
   password_set: boolean;
   /** Whether this browser has a session. */
   logged_in: boolean;
+  /** The seconds until the next try, after too many wrong passwords. */
+  wait: number;
 }
 
 export interface Board {

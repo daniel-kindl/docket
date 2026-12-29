@@ -413,6 +413,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const state: LoginState = {
       password_set: access.hasPassword(),
       logged_in: !login || (token !== undefined && access.hasSession(token, origin.origin)),
+      wait: access.readWait(),
     };
     return c.json(state);
   });

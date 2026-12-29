@@ -99,20 +99,16 @@ export class Access {
 
   private tryLogin(password: string, origin: string): { token: string } | 'wrong' | 'limited' {
     const now = this.now();
-    // The limit lasts 15 minutes from the fifth failure, and a failure counts for 15 minutes.
     this.db
       .prepare('DELETE FROM login_failures WHERE at <= ?')
       .run(new Date(now.getTime() - LOGIN_WINDOW).toISOString());
-    const failures = this.db
-      .prepare<[], number>('SELECT count(*) FROM login_failures')
-      .pluck()
-      .get();
-    if ((failures ?? 0) >= LOGIN_TRIES) {
+    const { failures } = this.failed(now);
+    if (failures >= LOGIN_TRIES) {
       return 'limited';
     }
     if (!this.isPassword(password)) {
       this.db.prepare('INSERT INTO login_failures (at) VALUES (?)').run(now.toISOString());
-      if ((failures ?? 0) + 1 >= LOGIN_TRIES) {
+      if (failures + 1 >= LOGIN_TRIES) {
         this.db.prepare('UPDATE login_failures SET at = ?').run(now.toISOString());
       }
       return 'wrong';
@@ -123,6 +119,26 @@ export class Access {
       .prepare('INSERT INTO sessions (token_hash, origin, used_at) VALUES (?, ?, ?)')
       .run(hashSecret(token), origin, now.toISOString());
     return { token };
+  }
+
+  /** The seconds until the login takes a password again. */
+  readWait(): number {
+    const now = this.now();
+    const { failures, first } = this.failed(now);
+    return failures < LOGIN_TRIES || first === null
+      ? 0
+      : Math.ceil((Date.parse(first) + LOGIN_WINDOW - now.getTime()) / 1_000);
+  }
+
+  /** The limit lasts 15 minutes from the fifth failure, and a failure counts for 15 minutes. */
+  private failed(now: Date): { failures: number; first: string | null } {
+    return (
+      this.db
+        .prepare<[string], { failures: number; first: string | null }>(
+          'SELECT count(*) AS failures, min(at) AS first FROM login_failures WHERE at > ?',
+        )
+        .get(new Date(now.getTime() - LOGIN_WINDOW).toISOString()) ?? { failures: 0, first: null }
+    );
   }
 
   private isPassword(password: string): boolean {
