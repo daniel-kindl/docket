@@ -55,6 +55,7 @@
     "check:types": "tsc && tsc -p src/ui/worker",
     "check:hints": "node scripts/hints.ts",
     "check:skills": "node scripts/skills.ts",
+    "check:release": "node scripts/release.ts",
     "check:unused": "knip --max-issues 0 --treat-config-hints-as-errors",
     "test:acceptance": "vitest run",
     "test:browser": "playwright test",
