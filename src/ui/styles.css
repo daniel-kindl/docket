@@ -603,7 +603,7 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 12px 44px 0;
 }
 
-:is(.task, .narrow-page) > .way {
+:is(.task, .narrow-page, .work-page) > .way {
   margin-top: -20px;
   padding: 0 0 12px;
 }
@@ -2977,7 +2977,7 @@ th {
     padding: 12px 16px 0;
   }
 
-  :is(.task, .narrow-page) > .way {
+  :is(.task, .narrow-page, .work-page) > .way {
     margin-top: -4px;
   }
 
