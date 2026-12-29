@@ -378,6 +378,9 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await page.getByText('Show the change').first().click();
       await check();
+      if (width === 360) {
+        await page.getByRole('button', { name: 'More actions' }).click();
+      }
       await page.getByRole('button', { name: 'Edit' }).click();
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
