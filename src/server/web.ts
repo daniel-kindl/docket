@@ -19,6 +19,7 @@ import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
 import type { Notifier } from './notifier.ts';
 import type { Doer, OnceAddress, Rules } from './rules.ts';
+import type { Versions } from './versions.ts';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 // The server ends a session after 30 days without use. The browser may keep the cookie longer.
@@ -40,7 +41,7 @@ const HEADERS = {
 };
 
 export interface Parts {
-  version: string;
+  versions: Versions;
   origins: Map<string, URL>;
   login: boolean;
   access: Access;
@@ -135,6 +136,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     ui,
     origins,
     login,
+    versions,
   } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
@@ -349,8 +351,8 @@ export function createWeb(parts: Parts): Hono<Env> {
       return c.body(null, 405);
     }
     const { origin } = c.get('origin');
-    const caller = { rules, files, ideaFiles, github, key, origin };
-    return answerMcp(c.req.raw, parts.version, caller, log);
+    const caller = { rules, files, ideaFiles, github, versions, key, origin };
+    return answerMcp(c.req.raw, caller, log);
   });
 
   // The files of the UI, which the login page needs too.
@@ -466,6 +468,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       github: github.problem,
       backup: backup.state,
       notifications: notifier.state,
+      version: versions.state,
       has_problem:
         backup.state?.failed === true ||
         (github.problem !== null && github.problem !== 'missing') ||

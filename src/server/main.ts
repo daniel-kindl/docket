@@ -20,6 +20,7 @@ import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
 import { TimeLog } from './time.ts';
 import { TitleReader } from './titles.ts';
+import { Versions } from './versions.ts';
 import { Watcher } from './watcher.ts';
 import { createWeb } from './web.ts';
 
@@ -43,6 +44,8 @@ Settings:
                    File with a GitHub token that can read your pull requests
   DOCKET_GITHUB_API
                    Address of the GitHub API. Default: https://api.github.com
+  DOCKET_UPDATE_CHECK
+                   on or off. Whether Docket looks for a new version once a day. Default: on
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -117,9 +120,10 @@ function startServer(): void {
     log,
     live.changed,
   );
+  const versions = new Versions(db, readVersion(), config, now, log, live.changed);
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
-    version: readVersion(),
+    versions,
     origins: config.origins,
     login: config.login,
     access: new Access(db, now, live.changed),
@@ -140,6 +144,7 @@ function startServer(): void {
   const stop = (): void => {
     const lastCopy = backup.stop();
     watcher.stop();
+    versions.stop();
     github.stop();
     notifier.stop();
     titles.stop();

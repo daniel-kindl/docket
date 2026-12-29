@@ -24,6 +24,16 @@ export function formatTime(at: string): string {
   return TIME.format(new Date(at));
 }
 
+const DATE = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeZone: document.documentElement.dataset['timeZone'],
+});
+
+/** The day of a moment. */
+export function formatDate(at: string): string {
+  return DATE.format(new Date(at));
+}
+
 const CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
   timeZone: document.documentElement.dataset['timeZone'],

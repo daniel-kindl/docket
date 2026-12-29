@@ -60,6 +60,32 @@
   order: 1;
 }
 
+.versions > li {
+  padding: 16px 0;
+}
+
+.versions > li:first-child {
+  padding-top: 0;
+}
+
+.versions > li:last-child {
+  padding-bottom: 0;
+}
+
+.versions > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.part > .versions > li > div {
+  display: block;
+}
+
+.versions a {
+  flex: none;
+  color: var(--mid);
+  font-weight: 600;
+}
+
 @media (max-width: 800px) {
   .connections > li:has(.test) {
     flex-wrap: wrap;

@@ -3,11 +3,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import type { Home, Key, NewKey, ProjectList } from '../../shared/schemas.ts';
+import type { Home, Key, NewKey, ProjectList, VersionState } from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
 import { MoreActions } from '../decision.tsx';
-import { formatTime, GITHUB_PROBLEMS } from '../format.ts';
-import { ActorLabel, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
+import { formatDate, formatTime, GITHUB_PROBLEMS } from '../format.ts';
+import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
 import { ArchiveButton, Deleted, Section, WorkspaceActions } from '../structure.tsx';
@@ -256,6 +256,35 @@ function Connections({ home }: { home: Home }): JSX.Element {
   );
 }
 
+function Version({ version }: { version: VersionState }): JSX.Element {
+  const { running, since, newer, check } = version;
+  return (
+    <ul className="versions" aria-label="Versions">
+      <li>
+        <div>
+          <h3>{running}</h3>
+          <p className="muted">Running since {formatDate(since)}</p>
+          <p className="danger" role="status" aria-label="Check for a new version">
+            {check?.failed === true &&
+              `The check for a new version failed${
+                check.at === null ? '' : `. Last good check ${formatTime(check.at)}`
+              }`}
+          </p>
+        </div>
+      </li>
+      {newer !== null && (
+        <li>
+          <div>
+            <h3>{newer.version}</h3>
+            <p className="muted">Released {formatDate(newer.released_at)}</p>
+          </div>
+          <OutsideLink href={newer.notes}>Release notes</OutsideLink>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 function Archive({ archived }: Pick<ProjectList, 'archived'>): JSX.Element {
   const { workspaces, projects } = archived;
   return (
@@ -310,6 +339,11 @@ export function SettingsPage(): JSX.Element {
             <Connections home={home.data} />
           )}
         </Section>
+        {home.data !== undefined && (
+          <Section title="Version" id="version">
+            <Version version={home.data.version} />
+          </Section>
+        )}
         {projects.data === undefined && projects.error !== null && (
           <Pending error={projects.error} />
         )}

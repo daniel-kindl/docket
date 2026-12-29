@@ -34,6 +34,7 @@ import type { FileStore } from './images.ts';
 import { readInput } from './input.ts';
 import type { Log } from './log.ts';
 import type { AgentRequest, NewClaim, Rules } from './rules.ts';
+import type { Versions } from './versions.ts';
 
 /** The start of each one-time address. The secret follows. */
 export const ONCE_PATH = '/once/';
@@ -141,7 +142,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   save_milestone:
     'Creates a milestone of a project with a name and either a target date or a horizon, or edits the one that milestone names. A target date replaces the horizon and a horizon the date. state reached says that the goal is met. A field that is absent stays as it is. It deletes nothing.',
   list_projects:
-    'Returns the workspaces and projects, the statuses and milestones of each project in order, the labels that each project uses and the saved views. With workspace, only the views of all projects and those of this workspace. Call it to find a project key, a workspace number, a status number or a view number.',
+    'Returns the workspaces and projects, the statuses and milestones of each project in order, the labels that each project uses and the saved views. docket has the version of Docket that runs, and a newer one that the owner can install. With workspace, only the views of all projects and those of this workspace. Call it to find a project key, a workspace number, a status number or a view number.',
   save_project:
     'Creates a project with a workspace, a name and a key, or edits the one that project names. Its key and workspace never change. Its description holds the rules of the project for the agents that work on its tasks.',
   save_workspace: 'Creates a workspace, or renames, orders, archives or restores one.',
@@ -185,6 +186,7 @@ export interface Caller {
   /** The files of the items of the Dump. */
   ideaFiles: FileStore;
   github: GitHub;
+  versions: Versions;
   key: AgentKey;
   /** The address under which the agent called Docket. */
   origin: string;
@@ -590,7 +592,7 @@ function readCursor(cursor: string, task: Task, about: About): Record<string, un
 /** The workspaces and projects, and the labels that each project uses, in parts. */
 function listProjects(
   { workspace, cursor }: ToolInput<'list_projects'>,
-  rules: Rules,
+  { rules, versions }: Caller,
 ): Record<string, unknown> {
   const { workspaces, projects, statuses, labels, milestones } = rules.projects.describe(workspace);
   const views = rules.views.list(workspace);
@@ -622,7 +624,9 @@ function listProjects(
         'Call list_projects without a cursor to read the list again.',
       ),
   );
+  const { running, newer } = versions.state;
   const answer = {
+    docket: { version: running, newer_version: newer?.version ?? null },
     workspaces: [],
     projects: [],
     statuses: [],
@@ -1052,7 +1056,7 @@ function useTool(name: ToolName, input: unknown, caller: Caller, reads?: Reads):
       };
     }
     case 'list_projects':
-      return { data: listProjects(readInput(toolInputs.list_projects, input), rules) };
+      return { data: listProjects(readInput(toolInputs.list_projects, input), caller) };
     case 'save_project': {
       const save = readInput(toolInputs.save_project, input);
       const project = rules.projects.saveProject(save, { kind: 'agent', key });
@@ -1243,12 +1247,8 @@ async function callTool(
 }
 
 /** Answers one request. Docket keeps no MCP session, so a restart does not disturb an agent. */
-export async function answerMcp(
-  request: Request,
-  version: string,
-  caller: Caller,
-  log: Log,
-): Promise<Response> {
+export async function answerMcp(request: Request, caller: Caller, log: Log): Promise<Response> {
+  const version = caller.versions.state.running;
   const server = new McpServer(
     { name: 'docket', version },
     { capabilities: { tools: {} }, instructions: explain(version) },
