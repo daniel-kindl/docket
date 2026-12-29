@@ -198,7 +198,12 @@ function Entries({
     <>
       <Brand />
       <div className="tools">
-        <button type="button" className="find" aria-keyshortcuts="Control+K" onClick={onFind}>
+        <button
+          type="button"
+          className="find"
+          aria-keyshortcuts={data?.single_keys === true ? 'Control+K /' : 'Control+K'}
+          onClick={onFind}
+        >
           Search <kbd aria-hidden="true">Ctrl K</kbd>
         </button>
         <button type="button" className="button" aria-keyshortcuts="Alt+N" onClick={onNew}>
