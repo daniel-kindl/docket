@@ -2,7 +2,7 @@ import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { use, useState, type JSX } from 'react';
 import type { Task, TimeEntry, TimeKind } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { formatWork, TIME_KINDS } from './format.ts';
+import { formatHour, formatWork, TIME_KINDS } from './format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './parts.tsx';
 import { SayContext } from './say.ts';
 
@@ -75,10 +75,20 @@ function OwnEntry({ entry }: { entry: TimeEntry }): JSX.Element {
   const name = `time of ${entry.local_from.replace('T', ' ')}`;
   return (
     <span className="own">
-      <DialogButton label="Correct" name={`Correct ${name}`} title={`Correct ${name}`}>
+      <DialogButton
+        label="Correct"
+        className="button quiet"
+        name={`Correct ${name}`}
+        title={`Correct ${name}`}
+      >
         {(close) => <CorrectForm entry={entry} close={close} />}
       </DialogButton>
-      <DialogButton label="Delete" name={`Delete ${name}`} title={`Delete ${name}`}>
+      <DialogButton
+        label="Delete"
+        className="button quiet"
+        name={`Delete ${name}`}
+        title={`Delete ${name}`}
+      >
         {(close) => (
           <SendForm
             method="DELETE"
@@ -111,7 +121,7 @@ export function TimeTotals({ task }: { task: Task }): JSX.Element | null {
 export function TimeEntries({ entries }: { entries: TimeEntry[] }): JSX.Element | null {
   return entries.length === 0 ? null : (
     <details open={entries.some(({ own }) => own)}>
-      <summary>Time entries</summary>
+      <summary>Time</summary>
       <ul className="entries" aria-label="Time entries">
         {entries.map((entry) => (
           <li key={entry.number} className="facts">
@@ -119,7 +129,14 @@ export function TimeEntries({ entries }: { entries: TimeEntry[] }): JSX.Element 
             <span>{TIME_KINDS[entry.kind]}</span>
             <span>{formatWork(entry.minutes)}</span>
             <span className="muted">
-              <Time at={entry.from} /> – {entry.to === null ? 'now' : <Time at={entry.to} />}
+              <Time at={entry.from} /> –{' '}
+              {entry.to === null ? (
+                'now'
+              ) : entry.local_from.slice(0, 10) === entry.local_to?.slice(0, 10) ? (
+                formatHour(entry.to)
+              ) : (
+                <Time at={entry.to} />
+              )}
             </span>
             {entry.own && <OwnEntry entry={entry} />}
           </li>

@@ -6,7 +6,7 @@ import type {
   Startable,
   Board,
   Calendar,
-  CurrentIdea,
+  RefusedIdea,
   CurrentText,
   FindPage,
   Home,
@@ -30,7 +30,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     /** What the task or the item has now, when an edit was refused because of it. */
-    readonly current?: CurrentText | CurrentIdea,
+    readonly current?: CurrentText | RefusedIdea,
   ) {
     super(message);
   }
@@ -143,7 +143,7 @@ async function call(path: string, request: RequestInit, onStart?: () => void): P
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const { error } = (answer ?? {}) as {
-      error?: { code?: unknown; message?: unknown; current?: CurrentText | CurrentIdea };
+      error?: { code?: unknown; message?: unknown; current?: CurrentText | RefusedIdea };
     };
     // A proxy can have a limit of its own. Docket got nothing then, but it runs.
     if (response.status === 413 && typeof error?.code !== 'string') {

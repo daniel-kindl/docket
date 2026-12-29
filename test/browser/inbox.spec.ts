@@ -444,7 +444,6 @@ test('R-044: the running timer is large enough for a finger', async ({ page, doc
   const id = await owner.task('HARB', 'Measure the depth');
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });

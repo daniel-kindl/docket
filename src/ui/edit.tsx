@@ -2,6 +2,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
+import { Clash, type ClashText } from './clash.tsx';
+import { useHold } from './hold.ts';
 import { Field, FormEnd, PriorityOptions } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
@@ -43,6 +45,26 @@ function toFields(task: Task): Fields {
       .map(({ url }) => url)
       .join(', '),
   };
+}
+
+const lines = (items: { text: string }[]): string => items.map(({ text }) => text).join('\n');
+
+/**
+ * Keeps each item that is still there. One that both sides added is the same item, with its tick.
+ * An item with a new text is a new item, so the ID of its old text is free.
+ */
+function withIds(items: ItemRow[], checklist: { id?: number; text: string }[]): ItemRow[] {
+  const has = (item: Omit<ItemRow, 'row'>, other: { id?: number; text: string }): boolean =>
+    item.id === other.id && item.text.trim() === other.text;
+  const free = checklist.filter((other) => !items.some((item) => has(item, other)));
+  return items.map(({ id, ...item }) => {
+    if (id !== undefined && checklist.some((other) => has({ id, text: item.text }, other))) {
+      return { id, ...item };
+    }
+    const same = free.findIndex(({ text }) => text === item.text.trim());
+    const [found] = same === -1 ? [] : free.splice(same, 1);
+    return found?.id === undefined ? item : { id: found.id, ...item };
+  });
 }
 
 function toItems(checklist: ChecklistItem[]): ItemRow[] {
@@ -124,55 +146,113 @@ function focusNew(row: string): (input: HTMLInputElement | null) => void {
   };
 }
 
-/** Shows what the task has now, next to what the owner wrote, and lets them take it over. */
-function Conflict({
-  message,
-  current,
-  onUse,
+/** One value of the task, without the form of all. */
+export function ValueForm({
+  task,
+  name,
+  close,
 }: {
-  message: string;
-  current: Partial<CurrentText>;
-  onUse: (name: 'title' | 'description' | 'checklist') => void;
+  task: Task;
+  name: 'priority' | 'due';
+  close: () => void;
 }): JSX.Element {
-  const areaRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    areaRef.current?.scrollIntoView({ block: 'nearest' });
-  }, []);
-  const { title, description, checklist } = current;
-  const values = [
-    { name: 'title', text: title },
-    { name: 'description', text: description },
-    { name: 'checklist', text: checklist?.map((item) => item.text).join('\n') },
-  ] as const;
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (value: unknown) =>
+      send('PATCH', `/api/tasks/${task.id}`, { changes: { [name]: value } }),
+    onSuccess: close,
+  });
+  const isHeld = useHold(isPending);
   return (
-    <div className="conflict" ref={areaRef}>
-      <p className="strong" role="alert">
-        {message}
-      </p>
-      {values.map(
-        ({ name, text }) =>
-          text !== undefined && (
-            <div key={name} className="line">
-              <div>
-                <div className="strong" id={`current-${name}`}>
-                  Current {name}
-                </div>
-                <div className="detail">{text === '' ? 'None' : text}</div>
-              </div>
-              <button
-                type="button"
-                className="button"
-                aria-describedby={`current-${name}`}
-                onClick={() => {
-                  onUse(name);
-                }}
-              >
-                Use this
-              </button>
-            </div>
-          ),
+    <form
+      inert={isHeld}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get(name);
+        mutate(value === '' ? null : value);
+      }}
+    >
+      {name === 'priority' ? (
+        <Field label="Priority" name="priority">
+          <select name="priority" defaultValue={task.priority}>
+            <PriorityOptions />
+          </select>
+        </Field>
+      ) : (
+        <Field
+          label="Due date"
+          name="due"
+          type="date"
+          required={false}
+          defaultValue={task.due ?? ''}
+        />
       )}
-    </div>
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+    </form>
+  );
+}
+
+/** The checklist of a task, as the owner changes it. */
+function ItemRows({
+  items,
+  onChange,
+}: {
+  items: ItemRow[];
+  onChange: (items: ItemRow[]) => void;
+}): JSX.Element {
+  const move = (from: number, to: number): void => {
+    const [item] = items.slice(from, from + 1);
+    if (item !== undefined) {
+      onChange(items.toSpliced(from, 1).toSpliced(to, 0, item));
+    }
+  };
+  return (
+    <RowList
+      title="Checklist"
+      add="Add item"
+      onAdd={() => {
+        onChange([...items, { row: newRow(), text: '' }]);
+      }}
+    >
+      {items.map((item, index) => (
+        <div key={item.row} className="edit-row">
+          <input
+            ref={focusNew(item.row)}
+            aria-label={`Item ${index + 1}`}
+            value={item.text}
+            maxLength={300}
+            required
+            autoComplete="off"
+            onChange={({ target }) => {
+              onChange(items.with(index, { ...item, text: target.value }));
+            }}
+          />
+          <RowButton
+            label={`Move item ${index + 1} up`}
+            sign="↑"
+            isOff={index === 0}
+            onClick={() => {
+              move(index, index - 1);
+            }}
+          />
+          <RowButton
+            label={`Move item ${index + 1} down`}
+            sign="↓"
+            isOff={index === items.length - 1}
+            onClick={() => {
+              move(index, index + 1);
+            }}
+          />
+          <RowButton
+            label={`Remove item ${index + 1}`}
+            sign="×"
+            onClick={(button) => {
+              focusAdd(button);
+              onChange(items.toSpliced(index, 1));
+            }}
+          />
+        </div>
+      ))}
+    </RowList>
   );
 }
 
@@ -234,13 +314,19 @@ export function LinkRows({
   );
 }
 
+/** `texts` has those that both sides changed. */
+interface Refusal {
+  message: string;
+  texts: ClashText[];
+}
+
 interface Draft {
   base: { version: number; fields: Fields; items: ItemRow[]; links: LinkRow[] };
   fields: Fields;
   items: ItemRow[];
   links: LinkRow[];
-  /** Why the last save was refused, and what the task has now. */
-  refusal?: { message: string; current: Partial<CurrentText> } | undefined;
+  /** Why the last save was refused, until the next one. */
+  refusal?: Refusal | undefined;
 }
 
 /** What the owner did not save. It is still there when they come back from another page. */
@@ -256,7 +342,7 @@ const isConflict = (error: Error): error is ApiError & { current: CurrentText } 
   error instanceof ApiError && error.current !== undefined && 'title' in error.current;
 
 let rows = 0;
-const newRow = (): string => `new-${++rows}`;
+export const newRow = (): string => `new-${++rows}`;
 
 function startDraft(task: Task, start: EditStart): Draft {
   const base = {
@@ -291,24 +377,26 @@ export function EditTask({
   const [items, setItems] = useState(first.items);
   const [links, setLinks] = useState(first.links);
   const [refusal, setRefusal] = useState(first.refusal);
+  /** Whether nothing is left to save. */
+  const isBase = (wanted: Fields, rowsNow: ItemRow[]): boolean =>
+    isSame(wanted, base.fields) &&
+    // An empty new row is no change, but an item that lost its text is.
+    isSame(
+      toChecklist(rowsNow.filter(({ id, text }) => id !== undefined || text !== '')),
+      toChecklist(base.items),
+    ) &&
+    isSame(
+      links.filter(({ url, label }) => url !== '' || label !== ''),
+      base.links,
+    );
+  const isUnchanged = isBase(fields, items);
   useEffect(() => {
-    if (
-      isSame(fields, base.fields) &&
-      // An empty new row is no change, but an item that lost its text is.
-      isSame(
-        toChecklist(items.filter(({ id, text }) => id !== undefined || text !== '')),
-        toChecklist(base.items),
-      ) &&
-      isSame(
-        links.filter(({ url, label }) => url !== '' || label !== ''),
-        base.links,
-      )
-    ) {
+    if (isUnchanged) {
       drafts.delete(task.id);
     } else {
       drafts.set(task.id, { base, fields, items, links, refusal });
     }
-  }, [task.id, base, fields, items, links, refusal]);
+  }, [task.id, isUnchanged, base, fields, items, links, refusal]);
   useEffect(() => {
     const field = formRef.current?.elements.namedItem(start);
     if (field instanceof HTMLElement) {
@@ -326,15 +414,30 @@ export function EditTask({
   const merge = (now: CurrentText, message: string): void => {
     const keepsTitle = fields.title !== base.fields.title;
     const keepsDescription = fields.description !== base.fields.description;
+    const { title, description, checklist, version, changed_by } = now;
+    const texts = [
+      { name: 'title', before: base.fields.title, now: title, yours: fields.title },
+      {
+        name: 'description',
+        before: base.fields.description,
+        now: description,
+        yours: fields.description,
+      },
+      {
+        name: 'checklist',
+        before: lines(base.items),
+        now: lines(checklist),
+        yours: lines(items),
+      },
+    ] as const;
     setRefusal({
       message,
-      current: {
-        ...(keepsTitle ? { title: now.title } : {}),
-        ...(keepsDescription ? { description: now.description } : {}),
-        ...(hasNewItems ? { checklist: now.checklist } : {}),
-      },
+      texts: texts.flatMap(({ yours, ...text }) =>
+        [text.before, yours].includes(text.now) || yours === text.before
+          ? []
+          : [{ ...text, by: changed_by[text.name] }],
+      ),
     });
-    const { title, description, checklist, version } = now;
     setBase({
       ...base,
       version,
@@ -346,34 +449,41 @@ export function EditTask({
       title: keepsTitle ? fields.title : title,
       description: keepsDescription ? fields.description : description,
     });
-    setItems(
-      hasNewItems
-        ? items.map(({ id, ...item }) =>
-            checklist.some((other) => other.id === id) && id !== undefined ? { id, ...item } : item,
-          )
-        : toItems(checklist),
-    );
+    setItems(hasNewItems ? withIds(items, checklist) : toItems(checklist));
   };
 
   const { mutate, isPending, error } = useMutation({
+    onMutate: () => drafts.get(task.id),
     mutationFn: async (changes: object) =>
       send('PATCH', `/api/tasks/${task.id}`, { version: base.version, changes }),
-    onSuccess: close,
+    // The owner can be back in a new form before the answer. What they write there stays.
+    onSuccess: (_answer, _changes, sent) => {
+      if (drafts.get(task.id) === sent) {
+        drafts.delete(task.id);
+      }
+    },
     onError: (refused) => {
       if (isConflict(refused)) {
         merge(refused.current, refused.message);
+      } else {
+        // The form shows what is wrong. The owner decided already which text stays.
+        setRefusal(undefined);
       }
     },
   });
 
+  const isHeld = useHold(isPending);
+
   const save = (): void => {
+    // The owner can take an item of now into theirs, by its text.
+    const checklist = toChecklist(withIds(items, base.items));
     const changes = {
       ...Object.fromEntries(
         Object.entries(fields).filter(
           ([name, value]) => value !== base.fields[name as keyof Fields],
         ),
       ),
-      ...(hasNewItems ? { checklist: toChecklist(items) } : {}),
+      ...(isSame(checklist, toChecklist(base.items)) ? {} : { checklist }),
       ...(isSame(links, base.links)
         ? {}
         : { links: links.map(({ url, label }) => ({ url, label })) }),
@@ -381,7 +491,7 @@ export function EditTask({
     if (Object.keys(changes).length === 0) {
       close();
     } else {
-      mutate(changes);
+      mutate(changes, { onSuccess: onClose });
     }
   };
 
@@ -398,94 +508,76 @@ export function EditTask({
       setFields({ ...fields, [name]: target.value });
     },
   });
-  const move = (from: number, to: number): void => {
-    const [item] = items.slice(from, from + 1);
-    if (item !== undefined) {
-      setItems(items.toSpliced(from, 1).toSpliced(to, 0, item));
+  /** Takes the text of now. What else the owner changed waits in the form. */
+  const keepNow = (name: string): void => {
+    const wanted = {
+      ...fields,
+      ...(name === 'title' ? { title: base.fields.title } : {}),
+      ...(name === 'description' ? { description: base.fields.description } : {}),
+    };
+    const rowsNow = name === 'checklist' ? base.items : items;
+    const texts = refusal?.texts.filter((text) => text.name !== name) ?? [];
+    if (texts.length === 0 && isBase(wanted, rowsNow)) {
+      close();
+      return;
     }
+    setFields(wanted);
+    setItems(rowsNow);
+    setRefusal(texts.length === 0 || refusal === undefined ? undefined : { ...refusal, texts });
   };
 
-  const takeOver = (name: 'title' | 'description' | 'checklist'): void => {
-    const { title = '', description = '', checklist = [] } = refusal?.current ?? {};
-    if (name === 'checklist') {
-      setItems(toItems(checklist));
-    } else {
-      setFields({ ...fields, [name]: name === 'title' ? title : description });
-    }
-    setRefusal((before) =>
-      before === undefined
-        ? undefined
-        : { ...before, current: { ...before.current, [name]: undefined } },
+  if (refusal !== undefined && refusal.texts.length > 0) {
+    return (
+      <div className="edit-task">
+        <h1 className="title">Edit {task.id}</h1>
+        <Clash
+          key={base.version}
+          texts={refusal.texts}
+          yours={(name) =>
+            name === 'title' ? (
+              <input aria-label="Your title" maxLength={200} required {...field('title')} />
+            ) : name === 'description' ? (
+              <textarea
+                aria-label="Your description"
+                rows={8}
+                maxLength={10_000}
+                {...field('description')}
+              />
+            ) : (
+              <ItemRows items={items} onChange={setItems} />
+            )
+          }
+          isPending={isPending}
+          error={error === null || isConflict(error) ? null : error}
+          onKeep={keepNow}
+          onSave={save}
+        />
+      </div>
     );
-    // The items have no field with the name. The button that adds one is always there.
-    formRef.current
-      ?.querySelector<HTMLElement>(name === 'checklist' ? 'fieldset .add' : `[name="${name}"]`)
-      ?.focus();
-  };
+  }
 
   return (
     <form
       ref={formRef}
       className="edit-task"
       aria-label={`Edit ${task.id}`}
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
     >
       <h1 className="title">Edit {task.id}</h1>
-      {refusal !== undefined && <Conflict key={base.version} {...refusal} onUse={takeOver} />}
+      {refusal !== undefined && (
+        <p className="danger" role="alert">
+          {refusal.message}
+        </p>
+      )}
       <Field label="Title" maxLength={200} {...field('title')} />
       <Field label="Description" name="description">
         <textarea rows={8} maxLength={10_000} {...field('description')} />
       </Field>
-      <RowList
-        title="Checklist"
-        add="Add item"
-        onAdd={() => {
-          setItems([...items, { row: newRow(), text: '' }]);
-        }}
-      >
-        {items.map((item, index) => (
-          <div key={item.row} className="edit-row">
-            <input
-              ref={focusNew(item.row)}
-              aria-label={`Item ${index + 1}`}
-              value={item.text}
-              maxLength={300}
-              required
-              autoComplete="off"
-              onChange={({ target }) => {
-                setItems(items.with(index, { ...item, text: target.value }));
-              }}
-            />
-            <RowButton
-              label={`Move item ${index + 1} up`}
-              sign="↑"
-              isOff={index === 0}
-              onClick={() => {
-                move(index, index - 1);
-              }}
-            />
-            <RowButton
-              label={`Move item ${index + 1} down`}
-              sign="↓"
-              isOff={index === items.length - 1}
-              onClick={() => {
-                move(index, index + 1);
-              }}
-            />
-            <RowButton
-              label={`Remove item ${index + 1}`}
-              sign="×"
-              onClick={(button) => {
-                focusAdd(button);
-                setItems(items.toSpliced(index, 1));
-              }}
-            />
-          </div>
-        ))}
-      </RowList>
+      <ItemRows items={items} onChange={setItems} />
       <div className="pair">
         <Field label="Priority" name="priority">
           <select {...field('priority')}>
@@ -551,6 +643,7 @@ export function Checklist({ task }: { task: Task }): JSX.Element {
         },
       }),
   });
+  const next = task.checklist.find(({ done }) => !done)?.id;
   return (
     <section>
       <h2>
@@ -562,7 +655,7 @@ export function Checklist({ task }: { task: Task }): JSX.Element {
       <ul className="checklist">
         {task.checklist.map(({ id, text, done }) => (
           <li key={id}>
-            <label>
+            <label className={done ? 'muted' : id === next ? 'strong' : undefined}>
               <input
                 type="checkbox"
                 checked={isPending && variables === id ? !done : done}

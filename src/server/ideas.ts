@@ -4,7 +4,7 @@ import {
   ideaFileId,
   type Actor,
   type FieldChange,
-  type CurrentIdea,
+  type RefusedIdea,
   type IdeaFile,
   type IdeaList,
   type IdeaPage,
@@ -321,6 +321,23 @@ export class Ideas {
       return earlier;
     });
     return { changed_by: written.by, changed_at: written.at, versions: versions.reverse() };
+  }
+
+  /** Who wrote the text of now, and who the links. */
+  private findWriters(row: Row): RefusedIdea['changed_by'] {
+    const { changed_by, versions } = this.history(row);
+    const ofNow = { text: row.text, links: readLinks(row.links), by: changed_by };
+    const find = (field: 'text' | 'links'): Actor => {
+      let { by } = ofNow;
+      for (const version of versions) {
+        if (JSON.stringify(version[field]) !== JSON.stringify(ofNow[field])) {
+          break;
+        }
+        ({ by } = version);
+      }
+      return by;
+    };
+    return { text: find('text'), links: find('links') };
   }
 
   private listTasks(number: number): IdeaPage['tasks'] {
@@ -714,10 +731,11 @@ export class Ideas {
     return this.change((at) => {
       const row = this.find(number);
       if (edit.version !== row.version) {
-        const current: CurrentIdea = {
+        const current: RefusedIdea = {
           version: row.version,
           text: row.text,
           links: readLinks(row.links),
+          changed_by: this.findWriters(row),
         };
         throw new Refusal(
           'version_conflict',

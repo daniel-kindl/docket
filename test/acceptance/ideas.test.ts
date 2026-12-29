@@ -279,7 +279,13 @@ describe('AC-071: agents add and edit items, and the owner restores a version', 
     await save({ idea: number, version: 2, links: [{ url: 'https://example.com/a' }] });
     const answer = await edit(number, { version: 2, text: 'Late' });
     expect(answer.status).toBe(409);
-    expect(answer.json()).toMatchObject({ error: { code: 'version_conflict' } });
+    // The agent changed only the links.
+    expect(answer.json()).toMatchObject({
+      error: {
+        code: 'version_conflict',
+        current: { changed_by: { text: { kind: 'owner' }, links: { name: 'Claude' } } },
+      },
+    });
     expect(await page(number)).toMatchObject({ version: 3, text: 'Theirs' });
   });
 

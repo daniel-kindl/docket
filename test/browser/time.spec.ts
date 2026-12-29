@@ -51,7 +51,6 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   const second = await owner.task('HARB', 'Second');
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${first}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.goto('about:blank');
@@ -62,11 +61,9 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   await expect(timer).toContainText(first);
   await expect(timer).toContainText('30 min');
   await page.goto(`${docket.origin}/tasks/${second}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${first}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
   const totals = page.getByRole('list', { name: 'Time' });
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('30 min');
@@ -249,6 +246,19 @@ test('tracked time of more than a day keeps its minutes', async ({ page, docket,
   await page.goto(`${docket.origin}/tasks/${id}`);
   const totals = page.getByRole('list', { name: 'Time', exact: true });
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('26 h 35 min');
+});
+
+test('an entry of another day says its day one time', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'A task');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(12);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await page.clock.setFixedTime('2027-01-09T12:00:00Z');
+  await login(page, docket);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('list', { name: 'Time entries' })).toContainText(
+    /4 Jan 2027, 10:00 – 10:12/,
+  );
 });
 
 test('the time of one project stays with it in the other periods', async ({

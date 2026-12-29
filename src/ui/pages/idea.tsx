@@ -3,12 +3,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { Link } from 'wouter';
-import type { CurrentIdea, IdeaPage as Idea } from '../../shared/schemas.ts';
+import type { CurrentIdea, IdeaPage as Idea, RefusedIdea } from '../../shared/schemas.ts';
 import { ApiError, queries, send, sendFile } from '../api.ts';
 import { useGivenFiles } from '../attach.tsx';
+import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
-import { LinkRows, type LinkRow } from '../edit.tsx';
+import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { useHold } from '../hold.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
@@ -42,25 +44,67 @@ const isSame = (one: unknown, other: unknown): boolean =>
 const linkLines = (links: CurrentIdea['links']): string =>
   links.map(({ url, label }) => (label === '' ? url : `${label}: ${url}`)).join('\n');
 
+/** Somebody else changed the item, and this is what it has now. */
+const isRefusal = (error: Error | null): error is ApiError & { current: RefusedIdea } =>
+  error instanceof ApiError && error.current !== undefined && !('title' in error.current);
+
+interface Draft {
+  base: CurrentIdea;
+  text: string;
+  links: LinkRow[];
+  /** The texts that both sides changed. */
+  clashes: ClashText[];
+}
+
+/** What the owner did not save. It is still there when they open the form again. */
+const drafts = new Map<number, Draft>();
+
 /** An edit sends what the owner changed. A refused one keeps it and shows what is there now. */
-function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Element {
+function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): JSX.Element {
+  const { number } = idea;
   // The page can load the item again while the owner writes. The form stays as it is.
-  const [base, setBase] = useState<CurrentIdea>(() => idea);
-  const [text, setText] = useState(idea.text);
-  const [links, setLinks] = useState(() => toRows(idea));
-  const [current, setCurrent] = useState<Partial<CurrentIdea>>({});
-  const rowRef = useRef(0);
-  const newRow = (): string => `new-${++rowRef.current}`;
+  const [first] = useState(
+    (): Draft =>
+      drafts.get(number) ?? { base: idea, text: idea.text, links: toRows(idea), clashes: [] },
+  );
+  const [base, setBase] = useState(first.base);
+  const [text, setText] = useState(first.text);
+  const [links, setLinks] = useState(first.links);
+  const [clashes, setClashes] = useState(first.clashes);
 
   const hasText = text !== base.text;
   const hasLinks = !isSame(toLinks(links), toLinks(base.links));
+  const isUnchanged = !hasText && !hasLinks;
+  useEffect(() => {
+    if (isUnchanged) {
+      drafts.delete(number);
+    } else {
+      drafts.set(number, { base, text, links, clashes });
+    }
+  }, [number, isUnchanged, base, text, links, clashes]);
+  const close = (): void => {
+    drafts.delete(number);
+    onClose();
+  };
 
   /** Takes over what the owner did not change, and shows the rest next to it. */
-  const merge = (now: CurrentIdea): void => {
-    setCurrent({
-      ...(hasText ? { text: now.text } : {}),
-      ...(hasLinks ? { links: now.links } : {}),
-    });
+  const merge = (now: RefusedIdea): void => {
+    const both = [
+      { name: 'text', before: base.text, now: now.text, yours: text },
+      {
+        name: 'links',
+        before: linkLines(base.links),
+        now: linkLines(now.links),
+        yours: linkLines(toLinks(links)),
+      },
+    ] as const;
+    setClashes(
+      both.flatMap(({ yours, ...one }) =>
+        [one.before, yours].includes(one.now) || yours === one.before
+          ? []
+          : [{ ...one, by: now.changed_by[one.name] }],
+      ),
+    );
     setBase(now);
     if (!hasText) {
       setText(now.text);
@@ -71,29 +115,87 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
   };
 
   const { mutate, isPending, error } = useMutation({
+    onMutate: () => drafts.get(number),
     mutationFn: async (changes: object) =>
       send('PATCH', `/api/ideas/${idea.number}`, { version: base.version, ...changes }),
-    onSuccess: close,
+    // The owner can be back in a new form before the answer. What they write there stays.
+    onSuccess: (_answer, _changes, sent) => {
+      if (drafts.get(number) === sent) {
+        drafts.delete(number);
+      }
+    },
     onError: (refused) => {
-      if (
-        refused instanceof ApiError &&
-        refused.current !== undefined &&
-        !('title' in refused.current)
-      ) {
+      if (isRefusal(refused)) {
         merge(refused.current);
+      } else {
+        // The form shows what is wrong.
+        setClashes([]);
       }
     },
   });
 
+  const isHeld = useHold(isPending);
+
+  const save = (): void => {
+    if (hasText || hasLinks) {
+      const changes = {
+        ...(hasText ? { text } : {}),
+        ...(hasLinks ? { links: toLinks(links) } : {}),
+      };
+      mutate(changes, { onSuccess: onClose });
+    } else {
+      close();
+    }
+  };
+
+  /** Takes the text or the links of now. What else the owner changed waits in the form. */
+  const keepNow = (name: string): void => {
+    const rest = clashes.filter((clash) => clash.name !== name);
+    if (rest.length === 0 && !(name === 'text' ? hasLinks : hasText)) {
+      close();
+      return;
+    }
+    if (name === 'text') {
+      setText(base.text);
+    } else {
+      setLinks(toRows(base));
+    }
+    setClashes(rest);
+  };
+
+  if (clashes.length > 0) {
+    return (
+      <Clash
+        key={base.version}
+        texts={clashes}
+        yours={(name) =>
+          name === 'text' ? (
+            <textarea
+              aria-label="Your text"
+              rows={8}
+              value={text}
+              onChange={({ target }) => {
+                setText(target.value);
+              }}
+            />
+          ) : (
+            <LinkRows links={links} onChange={setLinks} newRow={newRow} />
+          )
+        }
+        isPending={isPending}
+        error={isRefusal(error) ? null : error}
+        onKeep={keepNow}
+        onSave={save}
+      />
+    );
+  }
+
   return (
     <form
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
-        if (hasText || hasLinks) {
-          mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
-        } else {
-          close();
-        }
+        save();
       }}
     >
       <Field label="Text" name="text">
@@ -107,22 +209,7 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
         />
       </Field>
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close}>
-        <dl className="values">
-          {current.text !== undefined && (
-            <>
-              <dt>Current text</dt>
-              <dd>{current.text}</dd>
-            </>
-          )}
-          {current.links !== undefined && (
-            <>
-              <dt>Current links</dt>
-              <dd>{linkLines(current.links)}</dd>
-            </>
-          )}
-        </dl>
-      </FormEnd>
+      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
     </form>
   );
 }

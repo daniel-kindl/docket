@@ -18,6 +18,7 @@ import {
   type Category,
   type ChecklistItem,
   type Comment,
+  type CurrentText,
   type FieldChange,
   type Filter,
   type FindKind,
@@ -70,6 +71,7 @@ import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } fr
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
+  isRewritten,
   editChecklist,
   findCycle,
   linksText,
@@ -826,7 +828,12 @@ export class Rules {
             title: row.title,
             description: row.description,
             checklist: JSON.parse(row.checklist) as ChecklistItem[],
-          },
+            changed_by: {
+              title: this.findWriter(row, 'title'),
+              description: this.findWriter(row, 'description'),
+              checklist: this.findWriter(row, 'checklist'),
+            },
+          } satisfies CurrentText,
         );
       }
       const current = this.saveChanges(row, changes, doer, claim ?? null, at);
@@ -1299,6 +1306,19 @@ export class Rules {
       return null;
     }
     return isAfter === 1 ? 'after_handover' : 'before_handover';
+  }
+
+  /** Who wrote a text last, or else who created the task. A tick writes no text. */
+  private findWriter(row: TaskColumns, field: 'title' | 'description' | 'checklist'): Actor {
+    const last = this.db
+      .prepare<[string, string], ActorColumns & { old: string; new: string }>(
+        `SELECT old, new, actor, claim, name AS key_name
+         FROM changes LEFT JOIN keys ON keys.number = changes.key
+         WHERE task = ? AND field = ? ORDER BY row DESC`,
+      )
+      .all(row.id, field)
+      .find((change) => field !== 'checklist' || isRewritten(change));
+    return toActor(last ?? { ...row, claim: null });
   }
 
   private listComments(id: string): Comment[] {

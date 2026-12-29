@@ -121,7 +121,6 @@ test('AC-085: a start on another task names the one that stops', async ({
   const second = await owner.task('SITE', 'Write a page');
   await owner.post(`/api/tasks/${first}/start-timer`);
   await page.goto(`${docket.origin}/tasks/${second}`);
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   const said = menu(page).getByRole('status').getByRole('link');
   await expect(said).toHaveText(`Timer of ${first} stopped`);
