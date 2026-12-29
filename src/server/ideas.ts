@@ -260,6 +260,7 @@ export class Ideas {
       files: row.files,
       tasks,
       more_tasks: Math.max(0, tasks.length - 1),
+      projects: this.listProjects(row.number).map(({ name }) => name),
     };
   }
 
@@ -414,6 +415,17 @@ export class Ideas {
     return { number: other, title: titleOf(row), state: row.state, ...toAdded(added) };
   }
 
+  /** Where the list of its state has an item. */
+  private placeOf({ number, state }: Row): IdeaPage['place'] {
+    const place = this.db
+      .prepare<[number], IdeaPage['place']>(
+        `SELECT count(*) FILTER (WHERE number >= ?) AS at, count(*) AS of
+         FROM ideas WHERE ${SHOWN[state]}`,
+      )
+      .get(number);
+    return place ?? { at: 1, of: 1 };
+  }
+
   page(number: number): IdeaPage {
     const row = this.find(number);
     const title = titleOf(row);
@@ -436,6 +448,7 @@ export class Ideas {
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
       suggested_title: title,
       body: bodyOf(row.text, title),
+      place: this.placeOf(row),
     };
   }
 

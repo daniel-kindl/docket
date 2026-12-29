@@ -1089,7 +1089,10 @@ export const webInputs = {
           .refine(({ text, links }) => text !== '' || links.length > 0, 'must not be empty'),
       ),
     request: browserRequest,
+    /** What the owner says it belongs to. */
+    project: projectKey.optional(),
   }),
+  ideaProject: z.strictObject({ project: projectKey }),
   ideaEdit: z
     .strictObject({ version, text: ideaText.optional(), links: links.optional() })
     .refine(({ text, links }) => text !== undefined || links !== undefined, {
@@ -1264,7 +1267,12 @@ export const webInputs = {
   sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
-  ideaFile: z.strictObject({ name: fileName, request: browserRequest }),
+  /** The project is for the item that starts with this file. */
+  ideaFile: z.strictObject({
+    name: fileName,
+    request: browserRequest,
+    project: projectKey.optional(),
+  }),
   ideaTag: z.strictObject({ tag: label }),
   // Local times, as the form has them. A field that is absent stays as it is.
   time: z
@@ -1671,6 +1679,8 @@ export interface IdeaRow {
   tasks: { id: string; title: string }[];
   /** How many tasks come after the first one. */
   more_tasks: number;
+  /** The names of the projects that it belongs to. */
+  projects: string[];
 }
 
 export interface IdeaList {
@@ -1733,6 +1743,8 @@ export interface IdeaPage extends CurrentIdea {
   suggested_title: string;
   /** The text without the line that is the title. */
   body: string;
+  /** Its place in the list of its state, and how many are there. */
+  place: { at: number; of: number };
 }
 
 /** An item as a task that is linked with it has it. */
