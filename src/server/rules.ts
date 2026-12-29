@@ -2790,10 +2790,11 @@ export class Rules {
 
   // Time
 
-  startTimer(id: string): void {
-    this.change((at) => {
+  /** Returns the other task whose timer this ends. */
+  startTimer(id: string): string | null {
+    return this.change((at) => {
       this.findRow(id);
-      this.time.startTimer(id, at);
+      return this.time.startTimer(id, at);
     });
   }
 

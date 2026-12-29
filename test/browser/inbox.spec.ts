@@ -349,7 +349,7 @@ test('the menu is inside the page of a phone, and is not there without an action
   await expect(ended.getByRole('button', { name: 'More actions' })).toHaveCount(0);
 });
 
-for (const width of [1440, 1100, 390]) {
+for (const width of [1440, 1110, 840, 390]) {
   test(`who is at work and with what is on the page at ${width} px`, async ({
     page,
     docket,
@@ -367,8 +367,13 @@ for (const width of [1440, 1100, 390]) {
     }
     await expect(working.getByRole('link')).toHaveAttribute('href', `/tasks/${id}`);
     await expect(working.getByRole('link')).toBeInViewport();
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    expect(over).toBeLessThanOrEqual(0);
+    const over = await page.evaluate(() =>
+      [...document.querySelectorAll('html, main')].map(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    );
+    expect(over).toEqual([0, 0]);
+    expect((await working.boundingBox())?.width).toBeGreaterThan(180);
   });
 }
 
@@ -381,6 +386,6 @@ test('R-044: the running timer is large enough for a finger', async ({ page, doc
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(docket.origin);
-  const box = await page.getByRole('link', { name: `Timer ${id}` }).boundingBox();
+  const box = await page.getByRole('group', { name: 'Timer' }).getByRole('link').boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });

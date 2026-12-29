@@ -355,7 +355,7 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   for (const name of ['Plan', 'Dump', 'Time', 'Settings']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole('button', { name: 'New task' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'New' })).toBeVisible();
   await openProjects(page);
 });
 

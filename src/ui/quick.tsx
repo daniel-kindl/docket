@@ -3,7 +3,7 @@ import { createContext, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { Dialog, Field, Pending, PriorityOptions, SendForm } from './parts.tsx';
+import { Field, Pending, PriorityOptions, SendForm, useWhileShown } from './parts.tsx';
 
 /** Opens the dialog for a new task, which the frame has. */
 export const WriteTaskContext = createContext<() => void>(() => undefined);
@@ -70,7 +70,7 @@ export function QuickTaskForm({
         onDone((answer as { id: string }).id);
       }}
     >
-      <Field label="Title" name="title" maxLength={200} defaultValue={title} autoFocus />
+      <Field label="Title" name="title" maxLength={200} defaultValue={title} autoFocus data-first />
       {text}
       <div className="task-facts">
         <Field label="Project" name="project">
@@ -90,45 +90,40 @@ export function QuickTaskForm({
 
 /** Creates a task from each page (SPEC.md, R-041). */
 export function QuickTask({
-  isOpen,
-  onChange,
+  close,
   onDone,
 }: {
-  isOpen: boolean;
-  onChange: (isOpen: boolean) => void;
+  close: () => void;
   onDone: (id: string) => void;
 }): JSX.Element {
-  // The projects load with the page, so the form knows the last one when it opens.
+  // The projects load with the sidebar, so the form knows the last one when it opens.
   const { data, error } = useQuery(queries.projects);
+  const end = useWhileShown(close);
   return (
-    <Dialog title="New task" isOpen={isOpen} onChange={onChange}>
-      {(close) => (
-        <QuickTaskForm
-          data={data}
-          error={error}
-          close={close}
-          draft="new task"
-          onDone={(id) => {
-            onDone(id);
-            close();
-          }}
-          text={
-            <Field label="Description" name="description">
-              <textarea name="description" rows={4} maxLength={10_000} />
-            </Field>
-          }
-          facts={
-            <>
-              <Field label="Priority" name="priority">
-                <select name="priority" defaultValue="normal">
-                  <PriorityOptions />
-                </select>
-              </Field>
-              <Field label="Due date" name="due" type="date" required={false} />
-            </>
-          }
-        />
-      )}
-    </Dialog>
+    <QuickTaskForm
+      data={data}
+      error={error}
+      close={close}
+      draft="new task"
+      onDone={(id) => {
+        onDone(id);
+        end();
+      }}
+      text={
+        <Field label="Description" name="description">
+          <textarea name="description" rows={4} maxLength={10_000} />
+        </Field>
+      }
+      facts={
+        <>
+          <Field label="Priority" name="priority">
+            <select name="priority" defaultValue="normal">
+              <PriorityOptions />
+            </select>
+          </Field>
+          <Field label="Due date" name="due" type="date" required={false} />
+        </>
+      }
+    />
   );
 }

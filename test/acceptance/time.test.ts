@@ -205,6 +205,17 @@ describe('AC-032: the timer of the owner', () => {
     expect(docket.log).toContain(`"action":"start_timer","id":"${first}","result":"ok"`);
   });
 
+  it('names the other task that a start stops', async () => {
+    const first = await owner.task('HARB', 'First');
+    const second = await owner.task('HARB', 'Second');
+    const startOf = async (id: string): Promise<unknown> =>
+      (await owner.post(`/api/tasks/${id}/start-timer`)).json();
+    expect(await startOf(first)).toEqual({ stopped: null });
+    expect(await startOf(first)).toEqual({ stopped: null });
+    docket.advance(5);
+    expect(await startOf(second)).toEqual({ stopped: first });
+  });
+
   it('is corrected and deleted by the owner, which changes the totals', async () => {
     const id = await owner.task('HARB', 'A task');
     await timer(id, 'start');

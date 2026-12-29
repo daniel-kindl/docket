@@ -25,7 +25,7 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/settings'];
   for (const [index, path] of paths.entries()) {
     await page.goto(docket.origin + path);
-    const add = page.getByRole('navigation').getByRole('button', { name: 'New task' });
+    const add = page.getByRole('navigation').getByRole('button', { name: 'New' });
     await expect(add).toBeVisible();
     await expect(page.locator('main h1').first()).toBeVisible();
     await page.keyboard.press('Alt+n');
@@ -83,7 +83,7 @@ test('the quick form remembers another project, and leads to the first one', asy
 
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
   await expect(dialog.getByLabel('Project')).toHaveValue('ANCH');
   await dialog.getByLabel('Title').fill('In Harbor');
   await dialog.getByLabel('Project').selectOption('HARB');
@@ -119,16 +119,17 @@ test('the quick form fits on a phone, in both themes', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.reload();
-    const button = page.getByRole('button', { name: 'Add', exact: true });
+    const button = page.getByRole('navigation').getByRole('button', { name: 'New' });
     await expect(button).toBeInViewport({ ratio: 1 });
     await page.getByRole('navigation').getByRole('link', { name: 'More' }).click();
-    await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('main').getByRole('link', { name: 'Settings' })).toBeInViewport({
+      ratio: 1,
+    });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
     await button.click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Task' }).click();
     await page.getByRole('dialog').getByLabel('Title').fill(`In ${colorScheme}`);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.keyboard.press('Enter');

@@ -1,10 +1,9 @@
-// What waits for the owner. The sidebar has it on each page, and on the phone the Inbox has it.
+// What waits for the owner. The Inbox has it, and the sidebar has the number.
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Home, Task } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { formatMinutes } from './format.ts';
 
 export interface Inbox {
   data: Home | undefined;
@@ -70,7 +69,7 @@ function Queue({
   );
 }
 
-/** The questions and the Done tasks, and the timer that runs. */
+/** The questions and the Done tasks. */
 export function Waiting({
   inbox: { data, task },
   hasCurrent,
@@ -86,23 +85,11 @@ export function Waiting({
     hasCurrent ? tasks : tasks.filter(({ id }) => id !== task?.id);
   const questions = inList(data.questions);
   const done = inList(data.done);
-  const { timer } = data;
-  return (
-    <>
-      {questions.length + done.length > 0 && (
-        <section className="waiting">
-          <h2>Waiting for you</h2>
-          <Queue name="Questions" kind="Question" tasks={questions} current={task?.id} />
-          <Queue name="Done" kind="Done" tasks={done} current={task?.id} />
-        </section>
-      )}
-      {timer !== null && (
-        <Link href={`/tasks/${timer.task}`} className="running">
-          <span>
-            Timer <span className="unbroken">{timer.task}</span> {formatMinutes(timer.minutes)}
-          </span>
-        </Link>
-      )}
-    </>
+  return questions.length + done.length === 0 ? null : (
+    <section className="waiting">
+      <h2>Waiting for you</h2>
+      <Queue name="Questions" kind="Question" tasks={questions} current={task?.id} />
+      <Queue name="Done" kind="Done" tasks={done} current={task?.id} />
+    </section>
   );
 }

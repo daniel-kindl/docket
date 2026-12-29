@@ -1,6 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -334,6 +334,12 @@ export function FormEnd({
   );
 }
 
+/** What a form sends, and what it does with its draft after a good answer. */
+interface Sending {
+  body: unknown;
+  onSent: () => void;
+}
+
 /** Sends the fields as they are. The server checks them and says what is wrong. */
 export function SendForm({
   method = 'POST',
@@ -358,12 +364,11 @@ export function SendForm({
   children?: ReactNode;
 }): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
-  const { keep, forget } = useDraft(formRef, draft);
+  const { keep, forget, sending } = useDraft(formRef, draft);
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async (body: unknown) => send(method, path, body),
-    onSuccess: (answer) => {
-      forget();
-      formRef.current?.reset();
+    mutationFn: async ({ body }: Sending) => send(method, path, body),
+    onSuccess: (answer, { onSent }) => {
+      onSent();
       onDone?.(answer);
     },
   });
@@ -373,7 +378,10 @@ export function SendForm({
       onChange={keep}
       onSubmit={(event) => {
         event.preventDefault();
-        mutate(Object.fromEntries(new FormData(event.currentTarget)));
+        mutate({
+          body: Object.fromEntries(new FormData(event.currentTarget)),
+          onSent: sending(),
+        });
       }}
     >
       {children}
@@ -400,14 +408,44 @@ export function SendForm({
 }
 
 /** A dialog that is open while the page says so. The browser keeps the focus inside. */
+/** Runs an action only while its part of the page is there. A late answer must not do it. */
+export function useWhileShown(action: () => void): () => void {
+  const isShownRef = useRef(false);
+  useLayoutEffect(() => {
+    isShownRef.current = true;
+    return () => {
+      isShownRef.current = false;
+    };
+  }, []);
+  return () => {
+    if (isShownRef.current) {
+      action();
+    }
+  };
+}
+
+/** One opening of a dialog. It cannot close the next one. */
+function Opening({
+  close,
+  children,
+}: {
+  close: () => void;
+  children: (close: () => void) => ReactNode;
+}): ReactNode {
+  return children(useWhileShown(close));
+}
+
 export function Dialog({
   title,
+  isTitleHidden = false,
   className,
   isOpen,
   onChange,
   children,
 }: {
   title: string;
+  /** When the content says the same. */
+  isTitleHidden?: boolean;
   className?: string;
   isOpen: boolean;
   /** Also when the browser closes it, for example with Escape. */
@@ -419,6 +457,8 @@ export function Dialog({
     const dialog = dialogRef.current;
     if (isOpen && dialog?.open === false) {
       dialog.showModal();
+      // The browser takes the first control, which can be a choice above the form.
+      dialog.querySelector<HTMLElement>('[data-first]')?.focus();
     } else if (!isOpen) {
       dialog?.close();
     }
@@ -442,10 +482,14 @@ export function Dialog({
     >
       {isOpen && (
         <>
-          <h2>{title}</h2>
-          {children(() => {
-            onChange(false);
-          })}
+          <h2 className={isTitleHidden ? 'hidden-text' : undefined}>{title}</h2>
+          <Opening
+            close={() => {
+              onChange(false);
+            }}
+          >
+            {children}
+          </Opening>
         </>
       )}
     </dialog>
