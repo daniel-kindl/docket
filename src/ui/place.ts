@@ -137,11 +137,12 @@ export function useAreaPlace(
     if (current === null) {
       return undefined;
     }
-    if (isReturn && !isReady) {
-      awaitedRef.current = name;
-      return undefined;
-    }
     if (openedRef.current !== name) {
+      if (isReturn && !isReady) {
+        awaitedRef.current = name;
+        openedRef.current = '';
+        return undefined;
+      }
       openedRef.current = name;
       const start = { top: 0, left: 0 };
       // The owner who scrolls while the page waits for its data has the position already.

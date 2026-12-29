@@ -762,6 +762,44 @@ test('the owner can scroll a board that Back still loads', async ({ page, docket
   expect(await cards.evaluate((area) => area.scrollTop)).toBeGreaterThan(100);
 });
 
+test('Forward finds the place of a board before Back has loaded another', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`, '', { priority: 'low' });
+  }
+  await owner.task('HARB', 'Close the gate', '', { priority: 'urgent' });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket, '/board?priorities=low');
+  const cards = column(page, 'Ready').getByRole('list');
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+  // The page forgets the first board.
+  await page.reload();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+  await cards.evaluate((area) => {
+    area.scrollTo({ top: 600 });
+  });
+
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/api/board?*', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/priorities=low/);
+  await cards.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => cards.evaluate((area) => area.scrollTop)).toBe(300);
+  await page.goForward();
+  await expect(page).toHaveURL(/board$/);
+  await expect.poll(async () => cards.evaluate((area) => area.scrollTop)).toBe(600);
+  answer.resolve(undefined);
+});
+
 test('on a phone, the columns are one below the other with Needs you first', async ({
   page,
   docket,
