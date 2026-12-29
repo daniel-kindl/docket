@@ -7,7 +7,7 @@ test('AC-072: with the login off, the pages open at once and offer no logout', a
   try {
     await page.goto(`${docket.origin}/login`);
     await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
-    await expect(page.getByText('Write your first task')).toBeVisible();
+    await expect(page.getByText('Create your first project')).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible();

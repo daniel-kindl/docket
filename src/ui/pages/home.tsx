@@ -5,6 +5,7 @@ import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
 import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
+import { First } from '../first.tsx';
 import { actorName, formatDay, formatMinutes } from '../format.ts';
 import { Week } from '../week.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
@@ -21,7 +22,6 @@ import {
   PullRequests,
 } from '../parts.tsx';
 import { focusInPlace } from '../place.ts';
-import { WriteTaskContext } from '../quick.tsx';
 import { splitSteps, StepList } from '../steps.tsx';
 import { InboxContext, Waiting, type Inbox } from '../waiting.tsx';
 import { ProjectWay } from '../way.tsx';
@@ -249,19 +249,11 @@ function Connect(): JSX.Element {
 }
 
 function Clear({ data, headingRef }: { data: Home; headingRef?: Heading }): JSX.Element {
-  const writeTask = use(WriteTaskContext);
   return (
     <section className="clear">
       <h2 className="title" ref={headingRef} tabIndex={-1}>
-        {data.has_tasks ? 'Nothing waits for you' : 'Write your first task'}
+        Nothing waits for you
       </h2>
-      {!data.has_tasks && (
-        <div className="actions">
-          <button type="button" className="button main" onClick={writeTask}>
-            New task
-          </button>
-        </div>
-      )}
       <Week days={data.week} />
       {data.working.length > 0 && (
         <section>
@@ -325,8 +317,14 @@ export function HomePage(): JSX.Element {
       <div className="inbox is-clear" onFocus={onFocus}>
         <title>Inbox · Docket</title>
         {title}
-        <Clear data={data} {...(!isNarrow && { headingRef })} />
-        {!data.has_keys && <Connect />}
+        {data.has_tasks ? (
+          <>
+            <Clear data={data} {...(!isNarrow && { headingRef })} />
+            {!data.has_keys && <Connect />}
+          </>
+        ) : (
+          <First home={data} {...(!isNarrow && { headingRef })} />
+        )}
         <ByAgents data={data} current={undefined} />
       </div>
     );

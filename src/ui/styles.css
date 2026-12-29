@@ -1177,9 +1177,90 @@ select:has(> option[value='high']:checked) {
   gap: 24px;
 }
 
-/* The first step of an empty Inbox. */
-.clear > .title + .actions {
-  margin-top: 20px;
+.copy {
+  display: flex;
+  gap: 8px;
+}
+
+.copy > input {
+  min-width: 0;
+}
+
+.copy > .button {
+  flex: none;
+}
+
+/* The Inbox before the first task */
+.first {
+  max-width: 1130px;
+}
+
+.first h2:not(.title) {
+  margin-bottom: 8px;
+  font-size: var(--body);
+  font-weight: var(--bold);
+}
+
+.first form {
+  margin: 20px 0 36px;
+}
+
+.first-task form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.first-task form > input {
+  flex: 1 1 300px;
+}
+
+.first-task form > select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.first-task form > .danger {
+  flex: 1 0 100%;
+  order: 1;
+}
+
+.first .copy {
+  align-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--side);
+}
+
+.first .copy > input {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+  font: inherit;
+}
+
+.first-connections > li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.first-connections > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.first-connections h3 {
+  flex: 1;
+}
+
+@media (min-width: 1300px) {
+  .first {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+    gap: 64px;
+    align-items: start;
+  }
 }
 
 /* An Inbox in which nothing waits, and the page At work */

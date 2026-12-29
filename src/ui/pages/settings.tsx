@@ -5,6 +5,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { Home, Key, NewKey, ProjectList } from '../../shared/schemas.ts';
 import { openLogin, queries, send } from '../api.ts';
+import { CopyField } from '../copy.tsx';
 import { MoreActions } from '../decision.tsx';
 import { formatDate, formatTime, GITHUB_PROBLEMS, UPDATE_FAILURES } from '../format.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
@@ -37,48 +38,6 @@ function LogOut(): JSX.Element {
         )}
       </div>
     </Section>
-  );
-}
-
-/** A text to take along. Without a secure address, the browser has no button for it. */
-function CopyField({ label, value }: { label: string; value: string }): JSX.Element {
-  const [isCopied, setIsCopied] = useState(false);
-  // The types do not know that an address without HTTPS has none.
-  const clipboard = window.isSecureContext ? navigator.clipboard : undefined;
-  return (
-    <div className="copy">
-      <input
-        readOnly
-        className="code"
-        aria-label={label}
-        value={value}
-        onFocus={({ currentTarget }) => {
-          currentTarget.select();
-        }}
-      />
-      {clipboard !== undefined && (
-        <button
-          type="button"
-          className="button"
-          aria-label={`${isCopied ? 'Copied' : 'Copy'} ${label.toLowerCase()}`}
-          onClick={() => {
-            clipboard.writeText(value).then(
-              () => {
-                setIsCopied(true);
-              },
-              () => {
-                setIsCopied(false);
-              },
-            );
-          }}
-        >
-          {isCopied ? 'Copied' : 'Copy'}
-        </button>
-      )}
-      <span className="hidden-text" role="status">
-        {isCopied && `Copied ${label.toLowerCase()}`}
-      </span>
-    </div>
   );
 }
 

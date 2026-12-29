@@ -217,6 +217,44 @@ export function WorkspaceActions({ workspace }: { workspace: Workspace }): JSX.E
   );
 }
 
+export function ProjectForm({
+  workspaces,
+  onDone,
+  onCancel,
+}: {
+  workspaces: Workspace[];
+  onDone?: (key: string) => void;
+  onCancel?: () => void;
+}): JSX.Element {
+  return (
+    <SendForm
+      path="/api/projects"
+      label="Create project"
+      {...(onCancel !== undefined && { onCancel })}
+      onDone={(answer) => {
+        onDone?.((answer as { key: string }).key);
+      }}
+    >
+      {workspaces.length === 1 && (
+        <input type="hidden" name="workspace" value={workspaces[0]?.workspace} />
+      )}
+      {workspaces.length > 1 && (
+        <Field label="Workspace" name="workspace">
+          <select name="workspace">
+            {workspaces.map(({ workspace, name }) => (
+              <option key={workspace} value={workspace}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Name" name="name" maxLength={100} />
+      <Field label="Key" name="key" maxLength={10} placeholder="HARB" />
+    </SendForm>
+  );
+}
+
 /** Creates a project and opens it. */
 export function NewProject({
   workspaces,
@@ -231,33 +269,15 @@ export function NewProject({
   return (
     <DialogButton label="New project" title="New project" className={className}>
       {(close) => (
-        <SendForm
-          path="/api/projects"
-          label="Create project"
+        <ProjectForm
+          workspaces={workspaces}
           onCancel={close}
-          onDone={(answer) => {
+          onDone={(key) => {
             close();
             onDone?.();
-            navigate(`/projects/${(answer as { key: string }).key}`);
+            navigate(`/projects/${key}`);
           }}
-        >
-          {workspaces.length === 1 && (
-            <input type="hidden" name="workspace" value={workspaces[0]?.workspace} />
-          )}
-          {workspaces.length > 1 && (
-            <Field label="Workspace" name="workspace">
-              <select name="workspace">
-                {workspaces.map(({ workspace, name }) => (
-                  <option key={workspace} value={workspace}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          <Field label="Name" name="name" maxLength={100} />
-          <Field label="Key" name="key" maxLength={10} placeholder="HARB" />
-        </SendForm>
+        />
       )}
     </DialogButton>
   );

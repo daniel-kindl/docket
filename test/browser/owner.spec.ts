@@ -83,7 +83,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   docket,
 }) => {
   await login(page, docket);
-  await expect(page.getByText('Write your first task')).toBeVisible();
+  await expect(page.getByText('Create your first project')).toBeVisible();
 
   await page.getByRole('link', { name: 'Connect an agent' }).click();
   await page.getByRole('button', { name: 'New key' }).click();

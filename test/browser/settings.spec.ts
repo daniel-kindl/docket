@@ -35,7 +35,7 @@ async function checkPage(page: Page, name: string): Promise<void> {
 
 test('the first pages lead to a project, a task and a key', async ({ page }) => {
   await login(page);
-  await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
   await (await openPlaces(page)).getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await dialog.getByLabel('Name').fill('Harbor');
@@ -47,16 +47,46 @@ test('the first pages lead to a project, a task and a key', async ({ page }) => 
   await expect(places.getByRole('button', { name: 'New project' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Inbox' }).click();
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
-  await page.getByRole('dialog').getByLabel('Title').fill('Show tide times');
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'What should the agents do first?' }),
+  ).toBeVisible();
+  await main.getByLabel('Title').fill('Show tide times');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'HARB-1 created', includeHidden: true })).toHaveCount(
+    1,
+  );
 
   await page.getByRole('link', { name: 'Connect an agent' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings`);
   await owner.key('Claude');
   await page.getByRole('link', { name: 'Inbox' }).click();
   await expect(page.getByRole('link', { name: 'Connect an agent' })).toHaveCount(0);
+});
+
+test('the Inbox before the first task creates a project and has a text for an agent', async ({
+  page,
+}) => {
+  await login(page);
+  const main = page.getByRole('main');
+  await checkPage(page, 'without a project');
+  await main.getByLabel('Name').fill('Harbor');
+  await main.getByLabel('Key').fill('HARB');
+  await main.getByRole('button', { name: 'Create project' }).click();
+  await expect(main.getByLabel('Project', { exact: true })).toHaveValue('HARB');
+  await owner.project('Anchor', 'ANCH');
+  await main.getByLabel('Project', { exact: true }).selectOption('ANCH');
+  await expect(main.getByLabel('Text for an agent', { exact: true })).toHaveValue(
+    'Use docket-plan: plan the next milestone of Anchor.',
+  );
+  const connections = main.getByRole('list', { name: 'Connections' });
+  await expect(connections.getByRole('listitem').filter({ hasText: 'Projects' })).toContainText(
+    '2',
+  );
+  await owner.key('Claude');
+  await expect(connections).toContainText('1 key');
+  await checkPage(page, 'with two projects');
 });
 
 test('a key is shown once, with the address for agents, and says when it was used', async ({
@@ -160,7 +190,7 @@ for (const [name, answer] of [
   test(`the error of a proxy with ${name} is no answer of Docket`, async ({ page }) => {
     await login(page);
     // Without its first answer, the page shows the same words a second time, in its content.
-    await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
     const banner = page.getByText(/^Docket does not answer\./);
     await page.route('**/api/home', async (route) => route.fulfill({ status: 502, ...answer }));
     await owner.project('Harbor', 'HARB');
@@ -298,7 +328,7 @@ test('a slow answer is an answer', async ({ page }) => {
 test('a browser without a network says so, until it is back', async ({ page, context }) => {
   await login(page);
   // The heading of the page comes before its data, and without data there is no time to show.
-  await expect(page.getByRole('heading', { name: 'Write your first task' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await context.setOffline(true);
   await expect(banner).toBeVisible({ timeout: 15_000 });
