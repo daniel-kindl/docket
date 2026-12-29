@@ -93,10 +93,10 @@ export const WAITS = `(category = 'done' OR ${HAS_QUESTION})`;
 const isFinished = `category IN ('completed', 'cancelled')`;
 
 /**
- * By priority and due date (SPEC.md, R-035). Of two that are else equal, the newest finished one
- * comes first, or the longest in the step, or the oldest.
+ * By priority and due date (SPEC.md, R-035). Of those that are else equal, the finished ones come
+ * last with the newest first, before them the longest in the step, or the oldest.
  */
-const SAME_PRIORITY_ORDER = `due IS NULL, due,
+const SAME_PRIORITY_ORDER = `due IS NULL, due, ${isFinished},
   CASE WHEN ${isFinished} THEN since END DESC,
   CASE WHEN ${isFinished} THEN tasks.row END DESC,
   CASE WHEN ${WAITS} OR category IN ('active', 'review') THEN since END,
