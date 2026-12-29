@@ -526,6 +526,22 @@ describe('start and log', () => {
   });
 });
 
+it('quotes an address that a shell reads as a pattern', async () => {
+  const address = 'http://[::1]:8420/mcp';
+  const other = await Docket.start({ origin: new URL(address).origin });
+  try {
+    const owner = await other.login();
+    for (const client of ['claude', 'codex']) {
+      const body = { name: client, client, address };
+      const { setup } = (await owner.post('/api/keys', body)).json() as NewKey;
+      const command = setup.find(({ name }) => name === 'Run once')?.text;
+      expect(command).toContain(` '${address}' --`);
+    }
+  } finally {
+    await other.stop();
+  }
+});
+
 it('shows the last use of a key to about a minute, and where agents reach Docket', async () => {
   const read = async (): Promise<KeyList> => (await owner.get('/api/keys')).json() as KeyList;
   const { number, key } = await owner.key('Lantern');
