@@ -59,7 +59,7 @@ To update them, run the same command with the new version.
 | `cancel_task`       | Cancels a task with a reason. You can reopen it                                         |
 | `comment`           | Comments on a task                                                                      |
 | `prepare_upload`    | Returns a one-time address for one image of a task, or one file of the Dump             |
-| `list_projects`     | Returns workspaces, projects, statuses, milestones with progress, labels and views      |
+| `list_projects`     | Returns workspaces, projects, statuses, milestones, labels, views, and Docket's version |
 | `save_project`      | Creates or edits a project: name, repository, rules for agents, place, archive          |
 | `save_workspace`    | Creates or edits a workspace                                                            |
 | `save_status`       | Adds, renames or orders a status of a project. Only you remove one                      |

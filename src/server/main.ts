@@ -73,7 +73,15 @@ async function readPassword(): Promise<string> {
   return line;
 }
 
-function readVersion(): string {
+/** The version of this Docket, or one that a test pretends. */
+function readVersion(env: NodeJS.ProcessEnv): string {
+  const pretended = env['DOCKET_TEST_VERSION'];
+  if (pretended !== undefined) {
+    if (env['NODE_ENV'] === 'production') {
+      throw new Error('DOCKET_TEST_VERSION is for tests only. Remove it in production.');
+    }
+    return pretended;
+  }
   const file = join(import.meta.dirname, '../../package.json');
   return z.object({ version: z.string() }).parse(JSON.parse(readFileSync(file, 'utf8'))).version;
 }
@@ -120,7 +128,7 @@ function startServer(): void {
     log,
     live.changed,
   );
-  const versions = new Versions(db, readVersion(), config, now, log, live.changed);
+  const versions = new Versions(db, readVersion(process.env), config, now, log, live.changed);
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
     versions,

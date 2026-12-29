@@ -91,6 +91,29 @@ it('asks again after a day, and compares numbers', async () => {
   expect(github.releaseReads).toHaveLength(2);
 });
 
+it.each([
+  ['99.9.0', '99.10.0', true],
+  ['99.10.0', '99.9.0', false],
+  ['9.0.0', '10.0.0', true],
+  ['10.0.0', '9.9.9', false],
+  ['1.2.9', '1.2.10', true],
+  ['1.2.10', '1.2.10', false],
+])('compares numbers: with %s, %s is new: %s', async (running, latest, isNew) => {
+  github.latest = releaseOf(latest);
+  await open({ DOCKET_TEST_VERSION: running });
+  await expect.poll(async () => (await state()).check?.at).toBe(docket.now.toISOString());
+  expect((await state()).running).toBe(running);
+  expect((await state()).newer?.version ?? null).toBe(isNew ? latest : null);
+});
+
+it('looks for a new version without the setting', async () => {
+  github.latest = releaseOf('99.0.0');
+  docket = await Docket.start({ env: github.env, defaultCheck: true });
+  owner = await docket.login();
+  await expect.poll(async () => (await state()).newer?.version).toBe('99.0.0');
+  expect(github.releaseReads).toHaveLength(1);
+});
+
 it('says nothing about the owner to GitHub', async () => {
   await open();
   await checked(1);
@@ -138,6 +161,19 @@ it('works while GitHub does not answer, and shows that', async () => {
   await expect
     .poll(async () => (await state()).check, { timeout: 15_000 })
     .toEqual({ at: null, failed: true });
+});
+
+it('keeps what it knows when GitHub stops to answer', async () => {
+  github.latest = releaseOf('99.0.0');
+  await open();
+  await expect.poll(async () => (await state()).newer?.version).toBe('99.0.0');
+  const good = docket.now.toISOString();
+  github.latest = 'silent';
+  docket.advance(DAY);
+  await expect
+    .poll(async () => (await state()).check, { timeout: 15_000 })
+    .toEqual({ at: good, failed: true });
+  expect(await state()).toMatchObject({ newer: { version: '99.0.0' } });
 });
 
 it('does not ask GitHub when the check is off', async () => {
