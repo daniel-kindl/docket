@@ -31,6 +31,7 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await owner.project('Anchor', 'ANCH');
   const id = await owner.task('HARB', 'Paint the pier');
   await owner.task('HARB', `Move the sign of ${id}`);
+  await owner.post('/api/workspaces', { name: 'Coast' });
   await owner.post('/api/views', { name: 'Late work', scope: 'all', layout: 'list' });
   await page.goto(`${docket.origin}/dump`);
   await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeVisible();
@@ -38,6 +39,7 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
     ['search', 'Search Page', '/search'],
     ['road', 'Roadmap Page', '/plan'],
     ['late', 'Late work View', '/views/1'],
+    ['coast', 'Coast Workspace', '/projects?workspace=2'],
     ['calen', 'Calendar Page', '/plan/calendar'],
     ['an', 'Anchor Project', '/projects/ANCH/board'],
     ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],
@@ -50,6 +52,12 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
     await expect(page).toHaveURL(docket.origin + path);
     await expect(field(page)).toHaveCount(0);
   }
+  // The page of a project comes after its board.
+  await page.keyboard.press('Control+k');
+  await field(page).fill('anch');
+  await expect(marked(page)).toHaveAccessibleName('Anchor Project');
+  await option(page, 'Anchor Project page').click();
+  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH`);
   // An ID opens its task, also before the list has it.
   await page.goto(`${docket.origin}/board`);
   await page.keyboard.press('Control+k');
