@@ -6,6 +6,7 @@ import type { Period, TimeMinutes, TimePage as Report } from '../../shared/schem
 import { queries } from '../api.ts';
 import { dayFormat, formatDay, formatHours } from '../format.ts';
 import '../head.css';
+import { Form } from '../form.tsx';
 import { ActorLabel, DialogButton, Field, Pending } from '../parts.tsx';
 import '../time.css';
 

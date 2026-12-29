@@ -4,6 +4,7 @@ import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
+import { Form } from './form.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
 import { Section, useNamed } from './structure.tsx';
 

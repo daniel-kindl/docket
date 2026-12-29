@@ -9,20 +9,22 @@ import { draftOf, useDraft } from './draft.ts';
 import { useKeyName, useSingleKey } from './keys.ts';
 import { useIsPhone } from './media.ts';
 import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
+import { FieldArea, Form } from './form.tsx';
 import {
   ActorLabel,
   Dialog,
   DialogButton,
   Field,
   findDefinitions,
+  FormProblem,
   Inline,
   KeyCap,
   Markdown,
-  type MarkdownNode,
   Reason,
   SendForm,
   TextChange,
   Time,
+  type MarkdownNode,
   withoutBlock,
   withoutHidden,
 } from './parts.tsx';
@@ -261,16 +263,16 @@ function AnswerForm({
   });
   const label = option === undefined ? 'Your own answer' : 'Add a note';
   return (
-    <form
+    <Form
       ref={formRef}
       id={formOf(task)}
       className="answers"
       onChange={keep}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!isPending) {
-          mutate(wordsRef.current?.value ?? '');
-        }
+      error={error}
+      isPending={isPending}
+      names={{ text: 'words', note: 'words' }}
+      onSend={() => {
+        mutate(wordsRef.current?.value ?? '');
       }}
     >
       {options.length > 0 && (
@@ -290,29 +292,27 @@ function AnswerForm({
           ))}
         </div>
       )}
-      <textarea
-        ref={wordsRef}
-        name="words"
-        rows={1}
-        aria-label={label}
-        placeholder={label}
-        required={option === undefined}
-        onKeyDown={(event) => {
-          // The keyboard of a phone has no Shift and Enter for a new line.
-          const isSend = event.key === 'Enter' && !event.shiftKey && !isPhone;
-          if (isSend && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-      />
-      {error !== null && (
-        <p className="danger" role="alert">
-          {error.message}
-        </p>
-      )}
+      <FieldArea name="words">
+        <textarea
+          ref={wordsRef}
+          name="words"
+          rows={1}
+          aria-label={label}
+          placeholder={label}
+          required={option === undefined}
+          onKeyDown={(event) => {
+            // The keyboard of a phone has no Shift and Enter for a new line.
+            const isSend = event.key === 'Enter' && !event.shiftKey && !isPhone;
+            if (isSend && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+      </FieldArea>
+      <FormProblem error={error} />
       {children}
-    </form>
+    </Form>
   );
 }
 

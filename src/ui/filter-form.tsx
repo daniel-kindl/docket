@@ -12,6 +12,7 @@ import {
   SORT_NAMES,
   STATUS_NAMES,
 } from './format.ts';
+import { Form } from './form.tsx';
 import { DialogButton, Field, FormEnd } from './parts.tsx';
 
 // What the filter offers. Another value is there when the address has it.

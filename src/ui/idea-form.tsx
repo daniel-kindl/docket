@@ -5,6 +5,7 @@ import { createContext, useRef, useState, type JSX } from 'react';
 import { ApiError, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
+import { Form } from './form.tsx';
 import { Field, FormEnd } from './parts.tsx';
 import {
   changeShare,

@@ -7,6 +7,7 @@ import { send } from './api.ts';
 import { useDraft } from './draft.ts';
 import { StatusCircle } from './icons.tsx';
 import { useSingleKey } from './keys.ts';
+import { Form } from './form.tsx';
 import { Field, FormEnd } from './parts.tsx';
 
 /** Moves a task. The answer can offer to take it back. */

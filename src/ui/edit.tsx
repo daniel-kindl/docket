@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
-import { useHold } from './hold.ts';
-import { Field, FormEnd, PriorityOptions } from './parts.tsx';
+import { Form } from './form.tsx';
+import { Field, FormEnd, FormProblem, PriorityOptions, sendLabel } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
 interface Fields {
@@ -337,7 +337,7 @@ export const hasDraft = (task: string): boolean => drafts.has(task);
 export type EditStart = keyof Fields | 'links' | 'checklist';
 
 /** Somebody else changed the task, and this is what it has now. */
-const isConflict = (error: Error): error is ApiError & { current: CurrentText } =>
+const isConflict = (error: Error | null): error is ApiError & { current: CurrentText } =>
   error instanceof ApiError && error.current !== undefined && 'title' in error.current;
 
 let rows = 0;
@@ -471,8 +471,6 @@ export function EditTask({
     },
   });
 
-  const isHeld = useHold(isPending);
-
   const save = (): void => {
     // The owner can take an item of now into theirs, by its text.
     const checklist = toChecklist(withIds(items, base.items));
@@ -547,7 +545,7 @@ export function EditTask({
             )
           }
           isPending={isPending}
-          error={error === null || isConflict(error) ? null : error}
+          error={isConflict(error) ? null : error}
           onKeep={keepNow}
           onSave={save}
         />
@@ -556,15 +554,14 @@ export function EditTask({
   }
 
   return (
-    <form
+    <Form
       ref={formRef}
       className="edit-task"
       aria-label={`Edit ${task.id}`}
-      inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
+      error={isConflict(error) ? null : error}
+      isPending={isPending}
+      inert={isPending}
+      onSend={save}
     >
       <h1 className="title">Edit {task.id}</h1>
       {refusal !== undefined && (
@@ -613,18 +610,14 @@ export function EditTask({
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
       <div className="actions">
         <button type="submit" className="button main" disabled={isPending}>
-          Save
+          {sendLabel('Save', isConflict(error) ? null : error)}
         </button>
         <button type="button" className="button" onClick={close}>
           Cancel
         </button>
-        {error !== null && !isConflict(error) && (
-          <span className="danger" role="alert">
-            {error.message}
-          </span>
-        )}
+        <FormProblem error={isConflict(error) ? null : error} />
       </div>
-    </form>
+    </Form>
   );
 }
 

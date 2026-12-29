@@ -8,6 +8,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -55,13 +56,21 @@ function findHalf(form: HTMLFormElement): Problems | undefined {
       );
 }
 
+const fieldsOf = (error: Error | null, names: Problems): Problems =>
+  Object.fromEntries(
+    Object.entries((error instanceof ApiError ? error.fields : undefined) ?? NONE).map(
+      ([name, problem]) => [names[name] ?? name, problem],
+    ),
+  );
+
 const hasField = (form: HTMLFormElement | null, name: string): boolean =>
-  form?.querySelector(`.field [name="${CSS.escape(name)}"]`) != null;
+  Boolean(form?.querySelector(`.field [name="${CSS.escape(name)}"]`));
 
 export function Form({
   error,
   isPending = false,
   onSend,
+  names = NONE,
   onInput,
   ref,
   children,
@@ -70,7 +79,9 @@ export function Form({
   error: Error | null;
   isPending?: boolean;
   onSend: (form: HTMLFormElement) => void;
-  ref?: Ref<HTMLFormElement>;
+  /** The field of the form for a field of the request, when their names differ. */
+  names?: Readonly<Record<string, string>>;
+  ref?: Ref<HTMLFormElement | null>;
   children: ReactNode;
 } & Omit<JSX.IntrinsicElements['form'], 'onSubmit' | 'ref'>): JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
@@ -78,12 +89,23 @@ export function Form({
   const [half, setHalf] = useState<Problems>();
   /** The fields that the owner changed after this error. */
   const [changed, setChanged] = useState<{ error: Error | null; names: string[] }>();
-  const refused = error instanceof ApiError ? error.fields : undefined;
-  const past = changed?.error === error ? changed.names : [];
-  const problems = Object.fromEntries(
-    Object.entries({ ...refused, ...half }).filter(([name]) => !past.includes(name)),
+  const state = useMemo<FormState>(() => {
+    const past = changed?.error === error ? changed.names : [];
+    const found = Object.entries({ ...fieldsOf(error, names), ...half });
+    return {
+      problems: Object.fromEntries(found.filter(([name]) => !past.includes(name))),
+      isPending,
+      isAtFields: (problem) => {
+        const fields = Object.keys(fieldsOf(problem, names));
+        return fields.length > 0 && fields.every((name) => hasField(form, name));
+      },
+    };
+  }, [error, names, half, changed, isPending, form]);
+  useImperativeHandle<HTMLFormElement | null, HTMLFormElement | null>(
+    ref,
+    () => formRef.current,
+    [],
   );
-  useImperativeHandle(ref, () => formRef.current as HTMLFormElement, []);
   const keep = useCallback((element: HTMLFormElement | null) => {
     formRef.current = element;
     setForm(element);
@@ -101,7 +123,8 @@ export function Form({
       noValidate
       onInput={(event) => {
         const name = nameOf(event.target);
-        if (problems[name] !== undefined) {
+        if (state.problems[name] !== undefined) {
+          const past = changed?.error === error ? changed.names : [];
           setChanged({ error, names: [...past, name] });
         }
         onInput?.(event);
@@ -116,18 +139,7 @@ export function Form({
         }
       }}
     >
-      <FormContext
-        value={{
-          problems,
-          isPending,
-          isAtFields: (problem) => {
-            const names = problem instanceof ApiError ? Object.keys(problem.fields ?? {}) : [];
-            return names.length > 0 && names.every((name) => hasField(form, name));
-          },
-        }}
-      >
-        {children}
-      </FormContext>
+      <FormContext value={state}>{children}</FormContext>
     </form>
   );
 }
@@ -138,16 +150,17 @@ export function FieldArea({
   name,
   children,
 }: {
-  label: string;
+  /** Without it, the field has a name of its own, such as `aria-label`. */
+  label?: string;
   name: string;
   children: ReactNode;
 }): JSX.Element {
   const { problems, isPending } = useForm();
   const problem = problems[name];
   const id = useId();
-  const labelRef = useRef<HTMLLabelElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const field = labelRef.current?.control;
+    const field = areaRef.current?.querySelector('input, select, textarea');
     if (field === null || field === undefined || problem === undefined) {
       return undefined;
     }
@@ -159,11 +172,15 @@ export function FieldArea({
     };
   }, [problem, id]);
   return (
-    <div className="field" inert={isPending}>
-      <label ref={labelRef}>
-        {label}
-        {children}
-      </label>
+    <div ref={areaRef} className="field" inert={isPending}>
+      {label === undefined ? (
+        children
+      ) : (
+        <label>
+          {label}
+          {children}
+        </label>
+      )}
       {problem !== undefined && (
         <p id={id} className="danger">
           {problem}

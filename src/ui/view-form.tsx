@@ -22,6 +22,7 @@ import {
   SORT_NAMES,
   STATUS_NAMES,
 } from './format.ts';
+import { Form } from './form.tsx';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;

@@ -40,9 +40,12 @@ export class WrongFields extends Refusal {
   constructor(
     problems: { field: string; problem: string }[],
     next: string,
-    message = problems.map(({ field, problem }) => `${field}: ${problem}`).join('; '),
+    {
+      code = 'invalid_input',
+      message = problems.map(({ field, problem }) => `${field}: ${problem}`).join('; '),
+    }: { code?: 'invalid_input' | 'conflict'; message?: string } = {},
   ) {
-    super('invalid_input', message, next);
+    super(code, message, next);
     this.fields = Object.fromEntries(
       problems.map(({ field, problem }) => [
         field,

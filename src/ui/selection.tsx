@@ -6,7 +6,8 @@ import type { BoardMove, ChangedTasks } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { PRIORITY_NAMES } from './format.ts';
 import { MoveForm, sendMove, useMoveKey } from './move-to.tsx';
-import { Dialog, DialogButton, Field, Pending } from './parts.tsx';
+import { Form } from './form.tsx';
+import { Dialog, DialogButton, Field, FormProblem, Pending, sendLabel } from './parts.tsx';
 
 interface Changing {
   tasks: string[];
@@ -134,10 +135,10 @@ function DueForm(props: Changing): JSX.Element {
       }}
     >
       <Field label="Due date" name="due" type="date" />
-      <Problem error={error} />
+      <FormProblem error={error} />
       <div className="buttons">
         <button type="submit" className="button main" disabled={isPending}>
-          Set date
+          {sendLabel('Set date', error)}
         </button>
         <button
           type="button"

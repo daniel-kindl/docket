@@ -302,6 +302,33 @@ export function PriorityOptions(): JSX.Element {
   );
 }
 
+/** What went wrong with a form, when it is not at a field. */
+export function FormProblem({
+  error,
+  children,
+}: {
+  error: Error | null;
+  /** More about the error. */
+  children?: ReactNode;
+}): ReactNode {
+  const { isAtFields } = useForm();
+  return (
+    error !== null &&
+    !isAtFields(error) && (
+      <>
+        <p className="danger" role="alert">
+          {error.message}
+        </p>
+        {children}
+      </>
+    )
+  );
+}
+
+/** What a form says on its button. After a failure of the server, the same text goes again. */
+export const sendLabel = (label: string, error: Error | null): string =>
+  isFailure(error) ? 'Try again' : label;
+
 /** What went wrong and is not at a field, and the buttons of a form. */
 export function FormEnd({
   label,
@@ -324,20 +351,12 @@ export function FormEnd({
   /** More about the error. */
   children?: ReactNode;
 }): JSX.Element {
-  const { isAtFields } = useForm();
   return (
     <>
-      {error !== null && !isAtFields(error) && (
-        <>
-          <p className="danger" role="alert">
-            {error.message}
-          </p>
-          {children}
-        </>
-      )}
+      <FormProblem error={error}>{children}</FormProblem>
       <div className="buttons">
         <button type="submit" className={`button ${tone}`} disabled={isPending}>
-          {isFailure(error) ? 'Try again' : label}
+          {sendLabel(label, error)}
         </button>
         {onCancel !== undefined && (
           <button type="button" className="button" onClick={onCancel}>

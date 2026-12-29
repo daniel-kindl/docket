@@ -11,7 +11,7 @@ import type {
 } from '../shared/schemas.ts';
 import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields } from './errors.ts';
 import type { Doer } from './rules.ts';
 import { Milestones, type DescribedMilestone } from './milestones.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
@@ -385,7 +385,10 @@ export class Projects {
       // Table 4 has no `conflict` for a tool.
       throw doer.kind === 'agent'
         ? new Refusal('invalid_input', `key: ${problem}`, 'Use another key.')
-        : new Refusal('conflict', problem, 'Use another key.');
+        : new WrongFields([{ field: 'key', problem }], 'Use another key.', {
+            code: 'conflict',
+            message: problem,
+          });
     }
   }
 

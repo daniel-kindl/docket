@@ -8,6 +8,29 @@ const LONGEST_PROBLEM = 300;
 const cut = (text: string): string =>
   text.length <= LONGEST_PROBLEM ? text : `${text.slice(0, LONGEST_PROBLEM).toWellFormed()}…`;
 
+/** What the schemas do not say in words of their own. The owner reads it at the field. */
+const inWords: z.core.$ZodErrorMap = (issue) => {
+  if (issue.code === 'invalid_type' && issue.input === undefined) {
+    return 'is required';
+  }
+  if (issue.code === 'invalid_type' && ['number', 'int'].includes(issue.expected)) {
+    return 'must be a whole number';
+  }
+  if (issue.code === 'invalid_format' && issue.format === 'date') {
+    return 'must be a day such as 2027-01-31';
+  }
+  if (issue.code === 'too_small' && issue.origin === 'string' && issue.minimum === 1) {
+    return 'must not be empty';
+  }
+  if (issue.code === 'too_small' && issue.origin !== 'string' && issue.minimum === 0) {
+    return 'must be more than 0';
+  }
+  if (issue.code === 'too_big' && issue.origin === 'string') {
+    return `must have at most ${issue.maximum} characters`;
+  }
+  return undefined;
+};
+
 /** The field and its problem. A field that can have several forms gives the problem of each. */
 function describe(issue: z.core.$ZodIssue): string {
   const text = problemOf(issue);
@@ -34,7 +57,7 @@ export function readInput<Schema extends z.ZodType>(
   schema: Schema,
   input: unknown,
 ): z.output<Schema> {
-  const result = schema.safeParse(input);
+  const result = schema.safeParse(input, { error: inWords });
   if (result.success) {
     return result.data;
   }
@@ -49,6 +72,6 @@ export function readInput<Schema extends z.ZodType>(
       .map((issue) => ({ field: fieldOf(issue), problem: cut(problemOf(issue)) }))
       .reverse(),
     'Correct these fields and send the request again.',
-    problems.join('; '),
+    { message: problems.join('; ') },
   );
 }
