@@ -61,9 +61,10 @@ export async function send(method: string, path: string, body?: unknown): Promis
     return callInTime(path, request);
   }
   const answer = await call(path, request);
-  const { undo } = answer as { undo?: Undo | null };
-  if (typeof undo === 'object' && undo !== null) {
-    setUndo(undo);
+  const { undo } = (answer ?? {}) as { undo?: Undo | null };
+  if (undo !== undefined) {
+    // Null is a change that nobody can take back. An offer from before it is over then.
+    setUndo(undo ?? undefined);
   }
   return answer;
 }

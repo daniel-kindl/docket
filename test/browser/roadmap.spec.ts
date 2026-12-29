@@ -873,3 +873,12 @@ test('"Move" does not cover a long name on a phone', async ({ page, docket, agen
   expect(move).not.toBeNull();
   expect(right).toBeLessThanOrEqual(move?.x ?? 0);
 });
+
+test('AC-078: a drag of a milestone to another group has Undo', async ({ page, docket, agent }) => {
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
+  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
+});

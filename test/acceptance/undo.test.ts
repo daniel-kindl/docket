@@ -135,6 +135,8 @@ describe('AC-078: Undo of a move out of Done', () => {
     expect(waits).toMatchObject([{ minutes: 120, to: null }]);
     const page = (await owner.get('/api/time')).json() as TimePage;
     expect(page.minutes.waiting).toBe(120);
+    const { data } = await claude.use('report_time', { from: '2020-01-01', to: '2040-01-01' });
+    expect(data).toMatchObject({ minutes: { waiting: 120 } });
   });
 
   it('brings back a wait of no length', async () => {
@@ -312,6 +314,15 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 });
 
 describe('AC-078: there is no Undo', () => {
+  it('after an edit of the value, and an edit of another one says nothing about it', async () => {
+    const id = await owner.task('HARB', 'A task');
+    const edit = async (changes: object): Promise<unknown> =>
+      (await owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes })).json();
+    expect(await edit({ due: '2027-01-06' })).toHaveProperty('undo', null);
+    expect(await edit({ title: 'Another' })).not.toHaveProperty('undo');
+    expect((await owner.send('DELETE', `/api/tasks/${id}`)).json()).toEqual({ undo: null });
+  });
+
   it('after a move from Done to Ready', async () => {
     const id = await done();
     expect(await change(`/api/tasks/${id}/send-back`, { comment: 'Again' })).toBeNull();
@@ -340,7 +351,7 @@ describe('AC-078: there is no Undo', () => {
       question: 1,
       text: 'That',
     });
-    expect(answered.json()).toEqual({});
+    expect(answered.json()).toEqual({ undo: null });
     expect(await change(`/api/tasks/${await ask()}/complete`)).toBeNull();
   });
 
@@ -350,7 +361,7 @@ describe('AC-078: there is no Undo', () => {
       tasks: ids,
       changes: { column: 'backlog' },
     });
-    expect(answer.text).not.toContain('undo');
+    expect(answer.json()).toMatchObject({ undo: null });
     const same = { group: 'priority', to: 'normal' };
     expect(await change(`/api/tasks/${ids[0]}/group`, same)).toBeNull();
   });

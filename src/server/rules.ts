@@ -1538,7 +1538,7 @@ export class Rules {
 
   /** Runs a move or a change of the status, and offers to take it back when this is possible. */
   private offerPlace(id: string, at: string, work: () => void): Undo | null {
-    const before = this.findRow(id);
+    const { project, category: from, status: oldStatus, holder, question } = this.findRow(id);
     const valid = this.db
       .prepare<[string], number>('SELECT number FROM submissions WHERE task = ? AND valid = 1')
       .pluck()
@@ -1551,13 +1551,9 @@ export class Rules {
       .get(id);
     work();
     const { category, status, status_name } = this.findRow(id);
-    const isSame = category === before.category && status === before.status;
-    const hasEnded = before.holder !== null || before.question !== null;
-    if (
-      isSame ||
-      (category !== before.category && hasEnded) ||
-      needsComment(before.category, category)
-    ) {
+    const isSame = category === from && status === oldStatus;
+    const hasEnded = holder !== null || question !== null;
+    if (isSame || (category !== from && hasEnded) || needsComment(from, category)) {
       return null;
     }
     const mark = this.placeMark(id);
@@ -1569,11 +1565,11 @@ export class Rules {
         throw cannotUndo(`${id} changed again.`, id);
       }
       const row = this.findRow(id);
-      if (!this.projects.statuses.has(before.project, before.status, before.category)) {
+      if (!this.projects.statuses.has(project, oldStatus, from)) {
         throw cannotUndo('The status from before does not exist any more.', id);
       }
-      if (before.category === category) {
-        this.setStatus(row, before.status, { kind: 'owner' }, null, now);
+      if (from === category) {
+        this.setStatus(row, oldStatus, { kind: 'owner' }, null, now);
         return;
       }
       if (row.holder !== null) {
@@ -1585,7 +1581,7 @@ export class Rules {
              returned = :returned, failed_reviews = :failed_reviews WHERE id = :id`,
         )
         .run({ ...place, id });
-      if (before.category === 'done') {
+      if (from === 'done') {
         const restore = 'UPDATE submissions SET valid = 1 WHERE task = ? AND number = ?';
         for (const number of valid) {
           this.db.prepare(restore).run(id, number);
@@ -1599,9 +1595,9 @@ export class Rules {
           'UPDATE moves SET undone = 1 WHERE row = (SELECT max(row) FROM moves WHERE task = ?)',
         )
         .run(id);
-      this.recordMove(id, before.category, { kind: 'owner' }, null, now, { isUndo: true });
+      this.recordMove(id, from, { kind: 'owner' }, null, now, { isUndo: true });
     };
-    return this.undos.add(at, { id, text, run });
+    return this.undos.add(at, text, { id, run });
   }
 
   /** Runs a change of one field, and offers to take it back. */
@@ -1630,11 +1626,8 @@ export class Rules {
       }
       this.saveChanges(this.findRow(id), { [field]: before }, { kind: 'owner' }, null, now);
     };
-    return this.undos.add(at, {
-      id,
-      text: `${id} has another ${field === 'due' ? 'due date' : field}`,
-      run,
-    });
+    const text = `${id} has another ${field === 'due' ? 'due date' : field}`;
+    return this.undos.add(at, text, { id, run });
   }
 
   /** The owner edits a milestone. Only its date or its horizon can be taken back. */
@@ -1654,7 +1647,7 @@ export class Rules {
         }
         milestones.edit(number, target === null ? { horizon } : { target });
       };
-      return this.undos.add(at, { id: project, text: `${before.name} moved`, run });
+      return this.undos.add(at, `${before.name} moved`, { id: project, run });
     });
   }
 

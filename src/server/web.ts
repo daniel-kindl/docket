@@ -146,9 +146,9 @@ export function createWeb(parts: Parts): Hono<Env> {
     log({ actor: 'owner', action, id, result: 'ok', item });
   };
   /** The answer to a deletion. Another program can still keep the old text for a while. */
-  const gone = (c: Context, isGone: boolean): Response =>
+  const gone = (c: Context, isGone: boolean, answer = {}): Response =>
     isGone
-      ? c.json({})
+      ? c.json(answer)
       : refuse(
           c,
           409,
@@ -552,7 +552,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const number = pathNumber(c);
     const isGone = rules.deleteMilestone(key, number);
     ok('delete_milestone', key, `milestone-${number}`);
-    return gone(c, isGone);
+    return gone(c, isGone, { undo: null });
   });
   app.get('/api/find', (c) => {
     const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
@@ -760,7 +760,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       }
     }
     const changed = done.filter(({ isMoved, isEdited }) => isMoved || isEdited);
-    return c.json({ changed: changed.map(({ id }) => id) });
+    return c.json({ changed: changed.map(({ id }) => id), undo: null });
   });
   app.get('/api/tasks/:id', (c) => c.json(rules.getTask(c.req.param('id'))));
   app.patch('/api/tasks/:id', async (c) => {
@@ -770,13 +770,15 @@ export function createWeb(parts: Parts): Hono<Env> {
     const reads = await readPulls(parts, rules.listPullsToLink({ task, ...edit }, doer));
     const { version } = rules.updateTask({ task, ...edit }, doer, reads);
     ok('update_task', task);
-    return c.json({ version });
+    const { status, priority, due, pull_requests: pulls } = edit.changes;
+    const hasValue = [status, priority, due, pulls].some((value) => value !== undefined);
+    return c.json({ version, ...(hasValue ? { undo: null } : {}) });
   });
   app.delete('/api/tasks/:id', (c) => {
     const task = c.req.param('id');
     const isGone = rules.deleteTask(task);
     ok('delete_task', task);
-    return gone(c, isGone);
+    return gone(c, isGone, { undo: null });
   });
   app.post('/api/tasks/:id/group', async (c) => {
     const task = c.req.param('id');
@@ -825,7 +827,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { question, text } = await readBody(c, webInputs.answer);
     rules.answer(c.req.param('id'), question, text);
     ok('answer_question', c.req.param('id'));
-    return c.json({});
+    return c.json({ undo: null });
   });
   app.post('/api/tasks/:id/send-back', async (c) => {
     const { comment } = await readBody(c, webInputs.sendBack);

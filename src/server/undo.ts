@@ -5,11 +5,10 @@ import type { Undo } from '../shared/schemas.ts';
 
 const TIME = 30_000;
 
+/** It keeps no text of a task or a milestone, which the owner can delete in the meantime. */
 interface Offer {
   /** What the log calls the thing. */
   id: string;
-  /** The change, in words. */
-  text: string;
   /** Refuses when the value changed again or cannot be set. */
   run: (at: string) => void;
 }
@@ -17,7 +16,8 @@ interface Offer {
 export class Undos {
   private readonly offers = new Map<string, Offer & { until: number }>();
 
-  add(at: string, offer: Offer): Undo {
+  /** `text` is the change, in words. */
+  add(at: string, text: string, offer: Offer): Undo {
     const now = Date.parse(at);
     for (const [word, { until }] of this.offers) {
       if (until < now) {
@@ -26,7 +26,7 @@ export class Undos {
     }
     const word = randomUUID();
     this.offers.set(word, { ...offer, until: now + TIME });
-    return { word, text: offer.text };
+    return { word, text };
   }
 
   find(word: string, at: string): Offer | undefined {

@@ -384,3 +384,13 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('AC-078: a drag of a priority has Undo', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Show tide times');
+  await addView(owner, 'priority');
+  await open(page, docket);
+  await drag(page, card(page, 'Normal', 'Show tide times'), column(page, 'Urgent'));
+  await expect(card(page, 'Urgent', 'Show tide times')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(card(page, 'Normal', 'Show tide times')).toBeVisible();
+});

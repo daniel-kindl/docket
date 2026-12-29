@@ -18,9 +18,9 @@ const test = base.extend<{ docket: Docket; owner: Owner }>({
   },
 });
 
-async function handOver(docket: Docket, owner: Owner): Promise<string> {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const id = await owner.task('HARB', 'Read the sensor');
+async function handOver(docket: Docket, owner: Owner, title = 'Read the sensor'): Promise<string> {
+  const agent = await Agent.connect(docket, (await owner.key(`Claude ${title}`)).key);
+  const id = await owner.task('HARB', title);
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
   await submit(agent, claim);
   await approve(agent, id);
@@ -78,9 +78,17 @@ test('AC-078: the offer is above the bar of the phone', async ({ page, docket, o
   expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
 });
 
-test('AC-078: a send-back has no Undo', async ({ page, docket, owner }) => {
+test('AC-078: a send-back has no Undo, and ends the offer from before', async ({
+  page,
+  docket,
+  owner,
+}) => {
   await handOver(docket, owner);
-  await page.goto(docket.origin);
+  await handOver(docket, owner, 'Show tide times');
+  await page.goto(`${docket.origin}/waiting/HARB-1`);
+  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(offer(page)).toContainText('HARB-1 completed');
+  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
   await page.getByRole('button', { name: 'Send back' }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('Again');
   await page.getByRole('dialog').getByRole('button', { name: 'Send back' }).click();

@@ -9,8 +9,9 @@ export function UndoOffer(): JSX.Element {
   const offer = useUndo();
   const { mutate, reset, error, isPending } = useMutation({
     mutationFn: async (undo: string) => send('POST', '/api/undo', { undo }),
-    onSuccess: () => {
-      setUndo(undefined);
+    onSuccess: (_, undo) => {
+      // Another change can have its own offer by now.
+      setUndo(undefined, undo);
     },
   });
   const word = offer?.word;
