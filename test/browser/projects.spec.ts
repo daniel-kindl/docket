@@ -363,10 +363,9 @@ test('the form keeps what the owner writes while an agent changes the project', 
     }
     await route.continue();
   });
-  await expect(dialog.getByLabel('Description')).toBeEditable();
+  await expect(dialog.locator('.field[inert]')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByLabel('Description')).not.toBeEditable();
-  await expect(dialog.getByLabel('Name')).not.toBeEditable();
+  await expect(dialog.locator('.field[inert]')).toHaveCount(4);
   late.resolve(undefined);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('main h1')).toHaveText('Harbour');
@@ -447,7 +446,7 @@ test('a refused change of a project says why and keeps the text', async ({ page 
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Repository').fill('not an address');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByLabel('Repository')).toHaveAccessibleDescription(/address/);
   await expect(dialog.getByLabel('Repository')).toHaveValue('not an address');
 });
 

@@ -153,7 +153,7 @@ test('AC-027 in part: the task page answers, sends back and cancels', async ({
   await page.getByRole('button', { name: 'Send back' }).click();
   await dialog.getByLabel('Comment').fill(' ');
   await dialog.getByRole('button', { name: 'Send back' }).click();
-  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByLabel('Comment')).toHaveAccessibleDescription(/empty/);
   await dialog.getByLabel('Comment').fill('Once more');
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Inbox' }).first().click();
