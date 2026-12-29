@@ -1,7 +1,10 @@
 // Slice 6: images on a task, with one-time addresses for agents.
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { setTimeout } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
@@ -221,6 +224,48 @@ describe('AC-058 in part: a one-time address', () => {
     expect(files()).toEqual([]);
     expect(await read()).toMatchObject({ images: [], activity: [{}] });
     expect(docket.log).toMatch(/"action":"upload","id":"HARB-1","result":"too_large"/);
+  });
+
+  it('gets an answer after a slow upload when the server cannot create the file', async () => {
+    const folder = join(docket.folder, 'data', 'files');
+    const { host, pathname } = new URL(await prepare(1_000));
+    // Like many clients, this one reads the answer when it has sent everything.
+    const client = connect(docket.port, '127.0.0.1');
+    // `text` then says that the connection is closed.
+    client.on('error', () => undefined);
+    chmodSync(folder, 0o500);
+    try {
+      client.write(
+        `PUT ${pathname} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nContent-Length: 1000\r\n\r\n`,
+      );
+      for (let part = 0; part < 10; part++) {
+        client.write(Buffer.alloc(100, 1));
+        await setTimeout(150);
+      }
+      expect((await text(client)).split('\r\n')[0]).toBe('HTTP/1.1 500 Internal Server Error');
+    } finally {
+      client.destroy();
+      chmodSync(folder, 0o700);
+    }
+    expect(files()).toEqual([]);
+    expect(await upload(await picture(10, 10))).toBeGreaterThan(0);
+  });
+
+  it('says in the log why there is no file, also when the client goes away', async () => {
+    const folder = join(docket.folder, 'data', 'files');
+    const { host, pathname } = new URL(await prepare(1_000));
+    const client = connect(docket.port, '127.0.0.1');
+    // The server cannot remove anything there either.
+    chmodSync(folder, 0o000);
+    try {
+      client.write(`PUT ${pathname} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 1000\r\n\r\n1`);
+      await setTimeout(300);
+      client.destroy();
+      await expect.poll(() => docket.log).toMatch(/"action":"error at [^"]*\bopen\b/);
+    } finally {
+      client.destroy();
+      chmodSync(folder, 0o700);
+    }
   });
 
   it('refuses an upload for a deleted task', async () => {
