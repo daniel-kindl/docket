@@ -936,7 +936,7 @@ describe('what a view names can be deleted', () => {
     const last = await save({ scope: { projects: ['ZZGONE'] } });
     const board = await save({ scope: { projects: ['ZZGONE'] }, layout: 'board' });
     expect(docket.storedBytes()).toContain('ZZGONE');
-    await remove('/api/projects/ZZGONE');
+    await remove('/api/projects/ZZGONE', { key: 'ZZGONE' });
     expectGone(['ZZGONE']);
     expect((await page(both)).scope).toEqual({ projects: ['HARB'] });
     expect(await shown(both)).toEqual([here]);

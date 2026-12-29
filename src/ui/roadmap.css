@@ -133,7 +133,7 @@
 }
 
 /* What has the focus scrolls out from under the axis, the names and the groups. */
-.road :is(li, a, button) {
+:is(.road, .without) :is(li, a, button) {
   scroll-margin-block: 64px 8px;
 }
 
@@ -234,6 +234,20 @@
   z-index: 1;
 }
 
+.dated > .goal-card.dragged {
+  background: var(--card);
+}
+
+/* A group shows the milestone that comes from the time line. */
+.horizon[data-coming]::after {
+  overflow: hidden;
+  padding: 0 8px;
+  content: attr(data-coming);
+  font-weight: var(--medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .goal-card.dragged > .move {
   display: none;
 }
@@ -263,6 +277,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.without li,
+.without .button {
+  max-width: 100%;
+}
+
+.without .button {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .goal-name {

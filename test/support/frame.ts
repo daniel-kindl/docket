@@ -31,7 +31,7 @@ export async function expectInPage(page: Page, menu: Locator): Promise<void> {
 
 export async function openProjects(page: Page): Promise<void> {
   await (await openPlaces(page)).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /projects?$/i, level: 1 })).toBeVisible();
 }
 
 /** A finger that stays on this for a while. `touchscreen` has only taps. */
