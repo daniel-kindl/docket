@@ -497,6 +497,22 @@ test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent 
   await expect(page).toHaveURL(`${docket.origin}/views/1?scale=quarter`);
 });
 
+test('a milestone from the time line shows in the group where it would go', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await open(page, docket);
+  const group = part(page, 'Harbor', 'Next');
+  await hold(page, 'Pier', await middle(group));
+  await expect(group).toHaveAttribute('data-coming', 'Pier');
+  await expect(card(page, 'Pier').getByRole('status', { name: 'New group' })).toHaveText('Next');
+  await page.mouse.up();
+  await expect(group.getByRole('listitem')).toContainText('Pier');
+  await expect(group).not.toHaveAttribute('data-coming');
+});
+
 test('a name from an agent is text, not markup', async ({ page, docket, agent }) => {
   const hostile = '<img src=x onerror=alert(1)> "quoted" </li>';
   await save(agent, 'HARB', hostile, { target: '2027-02-15' });
@@ -512,7 +528,8 @@ for (const [width, scheme] of [
   [1280, 'light'],
   [1280, 'dark'],
 ] as const) {
-  test(`the roadmap fits at ${width} px, ${scheme}`, async ({ page, docket, agent }) => {
+  test(`the roadmap fits at ${width} px, ${scheme}`, async ({ page, docket, owner, agent }) => {
+    await owner.project('z'.repeat(100), 'LONG');
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width, height: 800 });
     await save(agent, 'HARB', 'x'.repeat(100), { target: '2027-02-15' });
