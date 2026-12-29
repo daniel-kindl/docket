@@ -313,6 +313,33 @@ test('an item that both sides added keeps the tick of the agent', async ({
   expect(data.checklist).toMatchObject([{ id: 1, text: 'Same', done: true }]);
 });
 
+test('an item of now that the owner had rewritten comes back with its tick', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task');
+  const old = { checklist: [{ text: 'Old', done: true }] };
+  await agent.use('update_task', { task: id, version: 1, changes: old });
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Item 1', { exact: true }).fill('Mine');
+  const changes = { checklist: [{ id: 1, text: 'Old' }, { text: 'Extra' }] };
+  await agent.use('update_task', { task: id, version: 2, changes });
+  await page.getByRole('button', { name: 'Save' }).click();
+  const checklist = page.getByRole('region', { name: 'checklist' });
+  await checklist.getByRole('button', { name: 'Add item' }).click();
+  await checklist.getByLabel('Item 2', { exact: true }).fill('Old');
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(checklist).toHaveCount(0);
+  const { data } = await agent.use('get_task', { task: id });
+  expect(data.checklist).toMatchObject([
+    { text: 'Mine', done: false },
+    { id: 1, text: 'Old', done: true },
+  ]);
+});
+
 test('nothing changes in the form while it is on the way', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'A task', 'First');
   await openTask(page, docket, id);
