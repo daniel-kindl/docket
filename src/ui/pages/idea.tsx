@@ -179,7 +179,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
               }}
             />
           ) : (
-            <div className="now">{linkLines(toLinks(links))}</div>
+            <LinkRows links={links} onChange={setLinks} newRow={newRow} />
           )
         }
         isPending={isPending}
