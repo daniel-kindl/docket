@@ -140,7 +140,7 @@ test('a shared page becomes an item with its link', async ({ page, docket, owner
     links: [{ url: 'https://example.com/clock' }],
   });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });
 
@@ -218,7 +218,7 @@ test('shares that are not saved stay, also what the owner writes, and come one b
   await button(page, 'Cancel').click();
   await expect(dialogOf(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({
     total: 1,
@@ -301,7 +301,7 @@ test('two pages save a share once', async ({ page, docket, owner }) => {
   await button(other, 'Save').click();
   await expect(dialogOf(other).getByRole('alert')).toContainText('changed in another window');
   await other.reload();
-  await expect(other.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(other.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(dialogOf(other)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
@@ -490,7 +490,7 @@ test('the form says when the browser does not remove a share', async ({ page, do
   await button(page, 'Cancel').click();
   await expect(dialogOf(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(dialogOf(page)).toBeHidden();
 });
 

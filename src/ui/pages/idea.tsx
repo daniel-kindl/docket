@@ -526,9 +526,9 @@ function Files({
 }
 
 /** The owner says that an item belongs to a project (SPEC.md, R-045). */
-function AddProject({ number }: { number: number }): JSX.Element {
+function AddProject({ number }: { number: number }): JSX.Element | null {
   const { data } = useQuery(queries.projects);
-  return (
+  return data === undefined || data.projects.length === 0 ? null : (
     <DialogButton label="Add project" title="Add project">
       {(close) => (
         <SendForm
@@ -539,7 +539,7 @@ function AddProject({ number }: { number: number }): JSX.Element {
         >
           <Field label="Project" name="project">
             <select name="project" autoFocus data-first>
-              {data?.projects.map(({ key, name }) => (
+              {data.projects.map(({ key, name }) => (
                 <option key={key} value={key}>
                   {name}
                 </option>
