@@ -121,12 +121,7 @@ export function TimeTotals({ task }: { task: Task }): JSX.Element | null {
 export function TimeEntries({ entries }: { entries: TimeEntry[] }): JSX.Element | null {
   return entries.length === 0 ? null : (
     <details open={entries.some(({ own }) => own)}>
-      <summary>
-        Time{' '}
-        <span className="muted">
-          {formatWork(entries.reduce((sum, { minutes }) => sum + minutes, 0))}
-        </span>
-      </summary>
+      <summary>Time</summary>
       <ul className="entries" aria-label="Time entries">
         {entries.map((entry) => (
           <li key={entry.number} className="facts">
