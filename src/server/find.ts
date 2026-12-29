@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   isTaskId,
   PRIORITIES,
+  WAITING,
   type Category,
   type DayWord,
   type Filter,
@@ -30,6 +31,12 @@ export const isStale = (activeAt: string | null, now: string): boolean =>
   activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
 
 const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
+
+const HAS_QUESTION = `EXISTS (
+  SELECT 1 FROM questions WHERE questions.task = tasks.id AND questions.ended_at IS NULL)`;
+
+/** The tasks that wait for the owner, as in the column "Needs you". */
+export const WAITS = `(tasks.category = 'done' OR ${HAS_QUESTION})`;
 
 /** A part of a WHERE clause about the table `tasks`, and the values of its placeholders. */
 export interface Condition {
@@ -352,7 +359,9 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
     conditions.push(searchCondition(text));
   }
   if (categories !== undefined) {
-    conditions.push(inList('tasks.category', categories));
+    const own = inList('tasks.category', categories);
+    const waiting = { where: WAITS, values: [] };
+    conditions.push(categories.includes(WAITING) ? join([own, waiting], 'OR') : own);
   }
   if (priorities !== undefined) {
     conditions.push(inList('tasks.priority', priorities));

@@ -389,6 +389,8 @@ describe('AC-034 in part: the filter', () => {
     expect(await by({ text: '"' })).toEqual([]);
     expect(await by({ categories: ['ready'] })).toEqual(['HARB-1', 'ANCH-1']);
     expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-4', 'HARB-3']);
+    // It is in Done.
+    expect(await by({ categories: ['waiting'] })).toEqual(['ANCH-2']);
     expect(await by({ statuses: [playtest] })).toEqual(['ANCH-1']);
     expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-1', 'HARB-3']);
     expect(await by({ labels: ['LIGHT'] })).toEqual(['HARB-1', 'HARB-2']);

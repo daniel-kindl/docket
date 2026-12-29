@@ -453,6 +453,7 @@ export function Dialog({
   title,
   isTitleHidden = false,
   className,
+  isLight = false,
   isOpen,
   onChange,
   children,
@@ -461,6 +462,8 @@ export function Dialog({
   /** When the content says the same. */
   isTitleHidden?: boolean;
   className?: string;
+  /** Whether a click beside it closes it, when the page is still visible there. */
+  isLight?: boolean;
   isOpen: boolean;
   /** Also when the browser closes it, for example with Escape. */
   onChange: (isOpen: boolean) => void;
@@ -482,6 +485,7 @@ export function Dialog({
       ref={dialogRef}
       className={className}
       aria-label={title}
+      closedby={isLight ? 'any' : 'closerequest'}
       onCancel={({ target, currentTarget }) => {
         // The page must know of Escape at once, or a shortcut right after it does nothing.
         // A field for a file sends this event too.
@@ -556,6 +560,7 @@ export function DialogButton({
   className = 'button',
   isCurrent = false,
   shortcut,
+  panel,
   children,
 }: {
   label: ReactNode;
@@ -567,6 +572,8 @@ export function DialogButton({
   isCurrent?: boolean;
   /** The single key that opens the dialog too. */
   shortcut?: string | undefined;
+  /** The class of a dialog that leaves the page visible beside it. */
+  panel?: string;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -588,7 +595,12 @@ export function DialogButton({
         {label}
         {shortcut !== undefined && <KeyCap name={shortcut} />}
       </button>
-      <Dialog title={title} isOpen={isOpen} onChange={setIsOpen}>
+      <Dialog
+        title={title}
+        {...(panel === undefined ? {} : { className: panel, isLight: true })}
+        isOpen={isOpen}
+        onChange={setIsOpen}
+      >
         {children}
       </Dialog>
     </>

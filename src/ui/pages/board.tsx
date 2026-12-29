@@ -31,7 +31,7 @@ import { BoardList } from '../board-list.tsx';
 import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
 import { useKeyName } from '../keys.ts';
 import { useLongPress } from '../press.ts';
-import { FilterForm } from '../filter-form.tsx';
+import { FilterChips, FilterForm, partsOf } from '../filter-form.tsx';
 import { useIsPhone, useIsTouch } from '../media.ts';
 import { formatMinutes } from '../format.ts';
 import {
@@ -341,7 +341,7 @@ export function BoardView({
   onMore,
   newTask,
 }: {
-  query: UseQueryResult<Columns>;
+  query: Pick<UseQueryResult<Columns>, 'data' | 'error' | 'isPlaceholderData' | 'dataUpdatedAt'>;
   head: ReactNode;
   /** Asks for more of the finished tasks. */
   onMore: () => void;
@@ -585,22 +585,28 @@ function BoardHead({
   board,
   filter,
   isList,
+  total,
+  error,
 }: {
   board: Board;
   filter: string;
   isList: boolean;
+  /** How many tasks the filter of the address has, once the server has said it. */
+  total: number | undefined;
+  /** Why the page still shows the tasks of the filter before. */
+  error: Error | null;
 }): JSX.Element {
   const [path, navigate] = useLocation();
   const { project } = board;
-  const params = new URLSearchParams(filter);
-  params.delete('descending');
-  const fields = params.size;
   const isPhone = useIsPhone();
-  const clear = fields > 0 && (
-    <Link href={addressOf(path, '', isList)} className="button bare">
-      Clear
-    </Link>
-  );
+  const fields = partsOf(filter).length;
+  const place = { address: filter, project: project?.key, isList };
+  const show = (next: string, isReplaced = false): void => {
+    navigate(addressOf(path, next, isList), { replace: isReplaced });
+  };
+  const onSaved = (view: number): void => {
+    navigate(`/views/${view}`);
+  };
   const places = (
     <>
       <ProjectMenu
@@ -627,25 +633,20 @@ function BoardHead({
           List
         </Link>
       </div>
-      {!isPhone && clear}
       <DialogButton
-        label={<>Filter {fields > 0 && <span className="fields">{fields}</span>}</>}
+        label={<>Filter {fields > 0 && <span>{fields}</span>}</>}
         title="Filter"
+        className="button filter-button"
+        panel="filter-panel"
       >
         {(close) => (
           <FilterForm
-            address={filter}
-            project={project?.key}
-            isList={isList}
+            {...place}
+            total={total}
+            error={error}
             close={close}
-            onShow={(next) => {
-              close();
-              navigate(addressOf(path, next, isList));
-            }}
-            onSaved={(view) => {
-              close();
-              navigate(`/views/${view}`);
-            }}
+            onShow={show}
+            onSaved={onSaved}
           />
         )}
       </DialogButton>
@@ -666,8 +667,13 @@ function BoardHead({
         <h1>{toHeadline(board)}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
         {isPhone && places}
-        {isPhone && clear}
       </header>
+      <FilterChips {...place} clear={addressOf(path, '', isList)} onShow={show} onSaved={onSaved} />
+      {error !== null && (
+        <p className="board-problem danger" role="alert">
+          {error.message}
+        </p>
+      )}
     </>
   );
 }
@@ -686,9 +692,28 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   });
   const isList = new URLSearchParams(search).get('layout') === 'list';
   const writeTask = use(WriteTaskContext);
-  const { data, error } = query;
+  // It stays also when the server fails, so that the owner can choose again.
+  const [last, setLast] = useState(query.data);
+  if (query.data !== undefined && query.data !== last) {
+    setLast(query.data);
+  }
+  const { error } = query;
+  const isGone = error instanceof ApiError && error.status === 404;
+  const isKept = query.data === undefined && !isGone && last?.project?.key === projectKey;
+  const data = isKept ? last : query.data;
+  // The tasks can be of before the failure. The page says it when the server does not answer at all.
+  const isOld = isKept || (error instanceof ApiError && error.status !== 0);
+  const isKnown = query.isSuccess && !query.isPlaceholderData && query.fetchStatus === 'idle';
   const head =
-    data === undefined ? null : <BoardHead board={data} filter={filter} isList={isList} />;
+    data === undefined ? null : (
+      <BoardHead
+        board={data}
+        filter={filter}
+        isList={isList}
+        total={isKnown ? data.total : undefined}
+        error={isOld ? error : null}
+      />
+    );
   const newTask =
     projectKey === undefined ? (
       <button type="button" className="end-task" onClick={writeTask}>
@@ -698,9 +723,9 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
       <NewTask project={projectKey} className="end-task" />
     );
   if (!isList) {
-    return <BoardView query={query} head={head} onMore={onMore} newTask={newTask} />;
+    return <BoardView query={{ ...query, data }} head={head} onMore={onMore} newTask={newTask} />;
   }
-  if (data === undefined || (error instanceof ApiError && error.status === 404)) {
+  if (data === undefined || isGone) {
     return <Pending error={error} />;
   }
   return (

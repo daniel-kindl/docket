@@ -106,6 +106,9 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   cancelled: 'Cancelled',
 };
 
+/** What the filter "Status" has: the categories and what waits for the owner. */
+export const STATUS_NAMES = { waiting: 'Needs you', ...CATEGORY_NAMES };
+
 export const HORIZON_NAMES: Record<Horizon, string> = {
   now: 'Now',
   next: 'Next',

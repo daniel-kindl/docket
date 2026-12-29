@@ -3,7 +3,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
 import type {
-  Category,
   Key,
   Priority,
   ProjectList,
@@ -15,13 +14,13 @@ import type {
 import { queries, send } from './api.ts';
 import {
   actorName,
-  CATEGORY_NAMES,
   CLAIM_NAMES,
   DAYS,
   DUE_WORDS,
   GROUP_NAMES,
   PRIORITY_NAMES,
   SORT_NAMES,
+  STATUS_NAMES,
 } from './format.ts';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
@@ -43,7 +42,7 @@ interface State {
   workspaces: number[];
   projects: string[];
   text: string;
-  categories: Category[];
+  categories: (keyof typeof STATUS_NAMES)[];
   priorities: Priority[];
   statuses: number[];
   /** The filter names statuses that are all deleted, so it selects nothing. */
@@ -455,7 +454,7 @@ function FilterFields({
       />
       <Checks
         title="Category"
-        options={Object.entries(CATEGORY_NAMES) as [Category, string][]}
+        options={Object.entries(STATUS_NAMES) as [keyof typeof STATUS_NAMES, string][]}
         chosen={state.categories}
         onChange={(categories) => {
           set({ categories });
