@@ -70,7 +70,7 @@ async function axe(page: Page): Promise<void> {
   expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
 }
 
-test('AC-043: the found items are below the tasks, with their state', async ({
+test('AC-043: the found items are beside the tasks, with their state', async ({
   page,
   docket,
   owner,
@@ -86,7 +86,7 @@ test('AC-043: the found items are below the tasks, with their state', async ({
   await expect(ideas(page)).toContainText('New');
   const taskBox = await tasks(page).boundingBox();
   const ideaBox = await ideas(page).boundingBox();
-  expect(ideaBox?.y).toBeGreaterThan(taskBox?.y ?? 0);
+  expect(ideaBox?.x).toBeGreaterThan(taskBox?.x ?? 0);
   // A change shows without a reload.
   await add(owner, 'needle later');
   await expect(ideas(page)).toHaveCount(2);
