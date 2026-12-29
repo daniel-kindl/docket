@@ -111,7 +111,9 @@ export class Updates {
     try {
       const isRead = await this.versions.lookNow();
       const at = this.now();
-      const next = { number: at.getTime(), version, at: at.toISOString() };
+      // The helper starts each number once.
+      const number = Math.max(at.getTime(), (this.last?.number ?? 0) + 1);
+      const next = { number, version, at: at.toISOString() };
       if (!isRead) {
         this.save({ ...next, failure: 'no_github' });
         return false;

@@ -49,31 +49,34 @@ async function update(page: Page, version: Locator, button = 'Update'): Promise<
   await expect(page.getByRole('heading', { name: `Updating to ${NEW}` })).toBeVisible();
 }
 
-/** Both themes, on the desk and on the phone. */
-async function checkPage(page: Page, name: string): Promise<void> {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    for (const width of [1280, 360]) {
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`AC-077: the pages are accessible in ${colorScheme} at ${width} px`, async ({ page }) => {
+      const check = async (name: string): Promise<void> => {
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        expect(violations, name).toEqual([]);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        expect(wide, name).toBeLessThanOrEqual(0);
+      };
+      const version = await openSettings(page);
+      await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height: 800 });
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect(violations, `${name}, ${colorScheme}, ${width}`).toEqual([]);
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      expect(wide, `${name}, ${colorScheme}, ${width}`).toBeLessThanOrEqual(0);
-    }
+      await version.getByRole('button', { name: 'Update' }).click();
+      await check('dialog');
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+      await update(page, version);
+      await check('updating');
+      helper.report(docket, { state: 'failed', reason: 'not_started' });
+      await expect(version.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await check('failed');
+    });
   }
-  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 test('AC-077: the open page goes through an update to the new version', async ({ page }) => {
   const version = await openSettings(page);
-  await version.getByRole('button', { name: 'Update' }).click();
-  await checkPage(page, 'dialog');
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-
   await update(page, version);
   helper.report(docket);
-  await checkPage(page, 'updating');
   await expect(page.getByRole('navigation')).toHaveCount(0);
 
   await docket.crash();
@@ -99,7 +102,6 @@ test('AC-077: the open page comes back with the reason of a failure', async ({ p
   const entry = version.getByRole('listitem').filter({ hasText: NEW });
   await expect(entry).toContainText(/Failed .+\. The new version did not start/);
   await expect(version.getByRole('heading', { name: OLD })).toBeVisible();
-  await checkPage(page, 'failed');
   await page.reload();
   await expect(entry).toContainText('The new version did not start');
 
@@ -139,7 +141,7 @@ test('AC-074: a higher version since the last check comes first', async ({ page 
   github.latest = releaseOf('99.2.0');
   await version.getByRole('button', { name: 'Update' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click();
-  await expect(version.getByRole('heading', { name: '99.2.0' })).toBeVisible();
+  await expect(version.getByRole('heading', { name: '99.2.0', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await version.getByRole('button', { name: 'Update' }).click();
   await expect(page.getByRole('dialog', { name: 'Update to 99.2.0?' })).toBeVisible();
