@@ -365,7 +365,13 @@ const KEYS = [
   ['New idea', 'Alt I'],
 ] as const;
 
-const SINGLE_KEYS = [['Search', '/']] as const;
+const SINGLE_KEYS = [
+  ['Search', '/'],
+  ['Next in the Inbox', 'J'],
+  ['Previous in the Inbox', 'K'],
+  ['Complete', 'C'],
+  ['Send back', 'S'],
+] as const;
 
 function Keyboard({ isOn }: { isOn: boolean }): JSX.Element {
   const { mutate, isPending, error } = useMutation({

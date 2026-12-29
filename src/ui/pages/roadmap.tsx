@@ -24,7 +24,7 @@ import { followEdge } from '../drag.ts';
 import { formatDay, HORIZON_NAMES } from '../format.ts';
 import { NewMilestone } from '../milestones.tsx';
 import { MoveDialog, useMoveFocus, useMoves } from '../move.tsx';
-import { useIsNarrow } from '../nav.tsx';
+import { useIsNarrow } from '../media.ts';
 import { Field, Pending } from '../parts.tsx';
 import { PlanHead } from '../plan-head.tsx';
 import '../roadmap.css';

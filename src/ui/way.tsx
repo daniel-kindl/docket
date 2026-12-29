@@ -1,6 +1,6 @@
 // The way above the headline of a page below another one: Back, and the path (SPEC.md, R-085).
 import { useQuery } from '@tanstack/react-query';
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { queries } from './api.ts';
 import { useBefore } from './before.ts';
@@ -37,10 +37,22 @@ function Back({ above }: { above: Step }): JSX.Element {
   );
 }
 
-export function Way({ steps, here }: { steps: [Step, ...Step[]]; here: string }): JSX.Element {
+export function Way({
+  steps,
+  here,
+  above,
+  children,
+}: {
+  steps: [Step, ...Step[]];
+  here: string;
+  /** The page above this one, when the path does not have it. */
+  above?: Step | undefined;
+  /** What the line has after the path. */
+  children?: ReactNode;
+}): JSX.Element {
   return (
     <div className="way">
-      <Back above={steps.at(-1) ?? steps[0]} />
+      <Back above={above ?? steps.at(-1) ?? steps[0]} />
       <ol aria-label="Path">
         {steps.map(({ name, href }) => (
           <li key={href}>
@@ -53,6 +65,7 @@ export function Way({ steps, here }: { steps: [Step, ...Step[]]; here: string })
           <span className="cut">{here}</span>
         </li>
       </ol>
+      {children}
     </div>
   );
 }
@@ -61,10 +74,14 @@ export function Way({ steps, here }: { steps: [Step, ...Step[]]; here: string })
 export function ProjectWay({
   project,
   here,
+  above,
+  children,
 }: {
   project: { key: string; name: string };
   /** What is below the project. Without it, the page is the project. */
   here?: string;
+  above?: Step;
+  children?: ReactNode;
 }): JSX.Element {
   const { data } = useQuery(queries.projects);
   const { workspace } = data?.projects.find(({ key }) => key === project.key) ?? {};
@@ -78,6 +95,8 @@ export function ProjectWay({
   return here === undefined ? (
     <Way steps={[first]} here={project.name} />
   ) : (
-    <Way steps={[first, own]} here={here} />
+    <Way steps={[first, own]} here={here} above={above}>
+      {children}
+    </Way>
   );
 }

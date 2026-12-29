@@ -4,7 +4,7 @@ import { useRef, type JSX, type MouseEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { ListGroup, TaskRow, ViewSort } from '../shared/schemas.ts';
 import { formatDay } from './format.ts';
-import { useIsPhone } from './nav.tsx';
+import { useIsPhone } from './media.ts';
 import { ActorIcon, PriorityMark, TaskMarks, TaskRowContent } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';

@@ -5,7 +5,8 @@ import { useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { formatDay, NOTIFICATION_NAMES } from './format.ts';
+import { useSingleKey } from './keys.ts';
+import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
 import {
   ActorLabel,
   Dialog,
@@ -13,9 +14,9 @@ import {
   Field,
   findDefinitions,
   Inline,
+  KeyCap,
   Markdown,
   type MarkdownNode,
-  PriorityMark,
   Reason,
   SendForm,
   TextChange,
@@ -63,6 +64,16 @@ function headlineSize({ length }: string): string {
   return length > 300 ? 'long' : '';
 }
 
+/** The question or the title in a list. */
+export function Headline({ task }: { task: Task }): JSX.Element {
+  const { headline, definitions } = splitQuestion(task.question?.text ?? '');
+  return headline === '' ? (
+    <>{task.title}</>
+  ) : (
+    <Inline text={headline} definitions={definitions} isPlain />
+  );
+}
+
 /** The question or the title, with what the owner must know first. */
 export function TaskHead({
   task,
@@ -73,10 +84,10 @@ export function TaskHead({
   task: Task;
   level: 'h1' | 'h2';
   headingRef?: Ref<HTMLHeadingElement>;
-  /** Where the task is. The page with it has the path, and the priority and the due date as facts. */
+  /** Where the task is, on its own page. The Inbox shows the wait and the work in its place. */
   state?: ReactNode;
 }): JSX.Element {
-  const { project, question, priority, due, blocked, stale } = task;
+  const { question, handover, minutes, time, blocked, stale } = task;
   const { headline, definitions } = splitQuestion(question?.text ?? '');
   const isAsked = question !== null && headline !== '';
   return (
@@ -92,21 +103,19 @@ export function TaskHead({
         {state}
         {question !== null && (
           <span>
-            <ActorLabel actor={question.by} /> asks
+            <ActorLabel actor={question.by} />{' '}
+            {state === undefined ? `asked ${formatMinutes(minutes)} ago` : 'asks'}
           </span>
         )}
-        {state === undefined && question === null && priority !== 'normal' && (
-          <PriorityMark priority={priority} />
+        {isAsked && <span>{task.title}</span>}
+        {state === undefined && task.category === 'done' && handover !== null && (
+          <>
+            <span>
+              <ActorLabel actor={handover.by} /> finished
+            </span>
+            {time.working > 0 && <span>{formatWork(time.working)} of work</span>}
+          </>
         )}
-        {state !== undefined && isAsked && <span>{task.title}</span>}
-        {state === undefined && (
-          <span>
-            {isAsked && `${task.title}, `}
-            <Link href={`/projects/${project.key}`}>{project.name}</Link>,{' '}
-            <span className="unbroken">{task.id}</span>
-          </span>
-        )}
-        {state === undefined && due !== null && <span>Due {formatDay(due)}</span>}
         {blocked && <span className="strong">Blocked</span>}
         {stale && <span className="danger">Stale</span>}
         {question !== null && NOTIFICATION_NAMES[question.notification] !== '' && (
@@ -402,15 +411,44 @@ function isNext(task: Task, name: OwnerAction | OwnerForm): boolean {
   return name === 'release' || name === 'reopen' || (task.category === 'done' && name !== 'cancel');
 }
 
+function ActionButton({
+  label,
+  shortcut,
+  isPending,
+  onPress,
+}: {
+  label: string;
+  shortcut: string | undefined;
+  isPending: boolean;
+  onPress: () => void;
+}): JSX.Element {
+  useSingleKey(shortcut ?? '', shortcut === undefined || isPending ? undefined : onPress);
+  return (
+    <button
+      type="button"
+      className="button main"
+      aria-keyshortcuts={shortcut?.toUpperCase()}
+      disabled={isPending}
+      onClick={onPress}
+    >
+      {label}
+      {shortcut !== undefined && <KeyCap name={shortcut} />}
+    </button>
+  );
+}
+
 /** What the owner can do with a task. The menu has the rest. */
 export function TaskActions({
   task,
   onDone,
   items,
+  shortcuts,
   children,
 }: {
   task: Task;
   onDone?: () => void;
+  /** The single keys of the next steps. */
+  shortcuts?: Partial<Record<OwnerAction | OwnerForm, string>>;
   /** More for the menu. */
   items: MenuItem[];
   /** What comes between the next steps and the menu. */
@@ -444,17 +482,15 @@ export function TaskActions({
       {task.actions
         .filter((action) => isNext(task, action))
         .map((action) => (
-          <button
+          <ActionButton
             key={action}
-            type="button"
-            className="button main"
-            disabled={isPending}
-            onClick={() => {
+            label={ACTIONS[action]}
+            shortcut={shortcuts?.[action]}
+            isPending={isPending}
+            onPress={() => {
               mutate(action);
             }}
-          >
-            {ACTIONS[action]}
-          </button>
+          />
         ))}
       {task.forms
         .filter((form) => isNext(task, form))
@@ -463,6 +499,7 @@ export function TaskActions({
             key={form}
             label={FORMS[form].label}
             title={`${FORMS[form].label}: ${task.id}`}
+            shortcut={shortcuts?.[form]}
           >
             {(close) => <TextForm task={task.id} form={form} close={close} onDone={onDone} />}
           </DialogButton>

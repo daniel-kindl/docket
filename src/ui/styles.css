@@ -46,6 +46,7 @@
   --urgent: light-dark(#b3261e, #ff8a80);
   --high: light-dark(#a34700, #ffb066);
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --pressed: color-mix(in srgb, var(--ink) 9%, transparent);
   --small-shadow: 0 1px 2px light-dark(rgb(20 22 26 / 12%), rgb(0 0 0 / 40%));
   --big-shadow: 0 16px 40px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --control-height: 32px;
@@ -471,30 +472,30 @@ nav > :is(section, .foot) > a[aria-current] {
   background: var(--ink);
 }
 
-/* What waits for the owner */
-
-.waiting > h2 {
-  color: var(--mid);
-  font-size: var(--small);
-  font-weight: var(--medium);
-}
-
-.waiting > h2 {
-  padding: 0 12px 8px;
-}
+/* What waits for the owner, and what agents do */
 
 .waiting-list a {
   display: grid;
-  padding: 9px 12px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 10px;
   border-radius: 10px;
-  line-height: 1.3;
+  line-height: 1.4;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.waiting-list a > :last-child {
-  color: var(--mid);
+.waiting-list .icon {
+  margin-top: 3px;
+}
+
+.waiting-list a > :is(.muted, .marks) {
   font-size: var(--small);
+}
+
+.waiting-list a > :is(.marks, .excerpt) {
+  grid-column: 2 / -1;
+  color: var(--mid);
 }
 
 @media (hover: hover) {
@@ -503,13 +504,8 @@ nav > :is(section, .foot) > a[aria-current] {
   }
 }
 
-.waiting-list [aria-current] {
-  background: var(--selected);
-  color: var(--on-selected);
-}
-
-.waiting-list [aria-current] > :last-child {
-  color: inherit;
+.waiting-list a[aria-current] {
+  background: var(--pressed);
 }
 
 .waiting-list a:focus-visible {
@@ -1204,26 +1200,6 @@ select:has(> option[value='high']:checked) {
   color: var(--mid);
 }
 
-.beside {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
-  gap: 44px;
-  align-items: start;
-  max-width: 1200px;
-}
-
-.beside.tall {
-  grid-template-columns: 330px minmax(0, 520px);
-}
-
-.beside > .images {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.beside > .images img {
-  max-height: 560px;
-}
-
 .stack > section > h3 {
   margin-bottom: 4px;
   font-size: var(--body);
@@ -1264,7 +1240,6 @@ select:has(> option[value='high']:checked) {
   margin-left: -12px;
 }
 
-.small-facts,
 .task aside {
   display: grid;
   gap: 4px;
@@ -1282,7 +1257,7 @@ select:has(> option[value='high']:checked) {
   gap: 24px;
 }
 
-:is(.small-facts, .task dl) > div,
+.task dl > div,
 [aria-label='Time'] > li {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
@@ -1297,12 +1272,12 @@ select:has(> option[value='high']:checked) {
   white-space: nowrap;
 }
 
-:is(.small-facts, .task aside) dt,
+.task aside dt,
 [aria-label='Time'] > li > span {
   color: var(--mid);
 }
 
-:is(.small-facts, .task aside) dd {
+.task aside dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -1334,31 +1309,122 @@ select:has(> option[value='high']:checked) {
   border-top: 1px solid var(--line);
 }
 
+/* The list and the entry. Each one scrolls alone, and the actions stay at the bottom. */
+.queue > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 12px;
+}
+
+.queue > header > h1 {
+  font-size: var(--body);
+  font-weight: var(--bold);
+  letter-spacing: 0;
+}
+
+.queue > section {
+  margin-top: 28px;
+}
+
+.queue > section > h2 {
+  padding: 0 10px 6px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+.queue > section > .button {
+  margin: 0 10px;
+}
+
 @media (min-width: 1101px) {
-  .inbox:has(> .waiting) {
+  .inbox {
     display: grid;
-    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    grid-template-columns: 336px minmax(0, 1fr);
     align-items: start;
     padding: 0;
   }
 
-  .inbox:has(> .waiting) > :last-child {
-    min-height: 100dvh;
-    padding: 32px 44px 64px;
-    border-left: 1px solid var(--line);
-  }
-
-  .inbox > .waiting {
+  .queue {
     position: sticky;
     top: 0;
     max-height: 100dvh;
     overflow: auto;
     padding: 20px 8px;
   }
+
+  .inbox > :not(.queue) {
+    min-height: 100dvh;
+    padding: 28px 40px 0;
+    border-left: 1px solid var(--line);
+  }
+
+  /* The Inbox itself is the page above, and it is beside the entry. */
+  .entry-open .back {
+    display: none;
+  }
 }
 
-.inbox .entry-open {
-  margin-bottom: 44px;
+.entry-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.entry-open > .way {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: var(--small);
+}
+
+.entry-open > .way > .muted {
+  margin-left: auto;
+}
+
+.entry-open > .stack {
+  flex: 1;
+  max-width: 760px;
+}
+
+.entry-open > .stack + .actions {
+  position: sticky;
+  bottom: 0;
+  margin: 32px -40px 0;
+  padding: 12px 40px;
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+
+.actions > [role='status'] {
+  margin-left: auto;
+  font-size: var(--small);
+}
+
+.steps {
+  display: grid;
+  gap: 4px;
+}
+
+.steps > li > label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 5px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.steps > li > label > span {
+  min-width: 0;
+}
+
+.steps input {
+  margin-top: 3px;
+}
+
+.steps > li > .prose {
+  margin-left: 26px;
 }
 
 .part > h2 {
@@ -2156,15 +2222,6 @@ th {
 }
 
 @media (min-width: 801px) and (max-width: 1240px) {
-  .beside {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-
-  .beside.tall {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-
   .task-parts {
     grid-template-columns: minmax(0, 1fr) 220px;
     gap: 32px;
@@ -2222,13 +2279,6 @@ th {
   .running > .button {
     min-height: 28px;
     padding: 0 10px;
-  }
-}
-
-/* Beside the sidebar, the list and the item have no room next to each other. */
-@media (max-width: 1100px) {
-  .inbox .waiting {
-    margin-bottom: 24px;
   }
 }
 
@@ -2334,7 +2384,6 @@ th {
     min-height: 44px;
   }
 
-  .inbox,
   .task,
   .more-page {
     padding: 16px 16px 32px;
@@ -2344,8 +2393,6 @@ th {
     margin-top: 24px;
   }
 
-  .beside,
-  .beside.tall,
   .part {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
@@ -2361,10 +2408,6 @@ th {
 
   .actions .button.quiet {
     padding-inline: 9px;
-  }
-
-  .beside.tall > .images {
-    max-width: 260px;
   }
 
   .part {
@@ -2391,21 +2434,23 @@ th {
     min-height: 44px;
   }
 
-  .inbox .waiting > h2 {
-    padding: 0 0 12px;
-    color: var(--ink);
-    font-size: var(--body);
-    font-weight: var(--bold);
+  .inbox {
+    padding: 16px 6px;
   }
 
-  .inbox .waiting-list a {
-    padding: 13px 0;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
+  .entry-open > .stack + .actions {
+    margin: 24px -10px 0;
+    padding: 10px;
   }
 
-  .inbox .waiting-list .strong {
-    font-size: var(--body);
+  .inbox > .entry-open,
+  .queue > .entry-open {
+    padding: 0 10px;
+  }
+
+  .steps > li > label {
+    min-height: 44px;
+    align-items: center;
   }
 
   .popup > .button,

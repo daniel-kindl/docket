@@ -1840,6 +1840,8 @@ export interface Home {
   questions: Task[];
   /** The oldest first. */
   done: Task[];
+  /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
+  order: string[];
   /** What agents work on or review, the oldest first. */
   working: Task[];
   /** What agents cancelled in the last seven days, the oldest first. */
