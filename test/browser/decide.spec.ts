@@ -210,7 +210,7 @@ test('AC-042: two open pages follow a change and a restart', async ({
     .getByRole('main')
     .getByRole('link', { name: /Harbor/ })
     .click();
-  await expect(project.getByRole('heading', { name: 'Harbor' })).toBeVisible();
+  await expect(project).toHaveURL(`${docket.origin}/projects/HARB/board`);
   await project.goto(`${docket.origin}/projects/HARB/board?layout=list`);
   await expect(project.getByRole('heading', { name: 'No tasks yet', level: 1 })).toBeVisible();
 

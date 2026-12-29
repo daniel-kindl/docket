@@ -23,7 +23,7 @@ const inWords: z.core.$ZodErrorMap = (issue) => {
     return 'must not be empty';
   }
   if (issue.code === 'too_small' && issue.origin !== 'string' && issue.minimum === 0) {
-    return 'must be more than 0';
+    return 'must be a number more than 0';
   }
   if (issue.code === 'too_big' && issue.origin === 'string') {
     return `must have at most ${issue.maximum} characters`;
