@@ -3,10 +3,10 @@
 - Related area/domain: agent tooling / task management
 - Complexity: High (two interfaces with one rule set, concurrent claims, four layouts, untrusted content)
 - Specification version: 0.16
-- Status: DRAFT. Version 0.15 is approved, and stays in force until the owner approves this one
+- Status: APPROVED
 - Author: Claude Opus 5.6 (Claude Code), for Daniel Kindl
 - Revision date: 2026-12-29
-- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet; in the session of 2026-12-26, for the one change of version 0.11; in the session of 2026-12-27, for the two changes of version 0.12, the three of version 0.13 and the one of version 0.14; and in the session of 2026-12-28, for the two of version 0.15
+- Approval reference: Daniel Kindl, in the Claude Code session of 2026-12-25, for version 0.8, commit `1248535`, for the one change of version 0.9, and for the login of version 0.10, whose wording they have not read yet; in the session of 2026-12-26, for the one change of version 0.11; in the session of 2026-12-27, for the two changes of version 0.12, the three of version 0.13 and the one of version 0.14; in the session of 2026-12-28, for the two of version 0.15; and in the session of 2026-12-29, for the updates of version 0.16, commit `b1f4939`
 - Independent review: Codex (GPT-6.3 Astra), 2026-12-25, three rounds, the last on commit `a8fe9f7`. Its one finding, in the plan, is fixed in `1248535`
 - Approved snapshot: commit `1248535`
 - Supersedes: version 0.8
@@ -82,7 +82,7 @@ Owner decisions (session of 2026-12-24 and 2026-12-25):
 - D-021 (2026-12-25): The UI, the logs and each other record show whether the owner or an agent did something.
 - D-022 (2026-12-25): Agents get more control. They move tasks from Backlog to Ready, complete tasks where the owner allows it for the project, change and reopen finished tasks, set up workspaces, statuses and saved views, and manage the Dump. Only the owner deletes, manages keys, and decides where agents may complete tasks.
 - D-023 (2026-12-25): The owner uses no password on the home LAN. Docket has a setting that turns the login off. It is on by default.
-- D-024 (proposed, 2026-12-29): The owner updates Docket with a button in the UI. A helper on the server, outside the container, does it. Docket itself never controls the container engine, because that is the same as full control of the server.
+- D-024 (2026-12-29): The owner updates Docket with a button in the UI. A helper on the server, outside the container, does it. Docket itself never controls the container engine, because that is the same as full control of the server.
 
 Assumptions. The approval of this specification confirms them.
 
@@ -404,4 +404,4 @@ After V1, the update comes in two steps, each usable alone: the notice of a new 
 | 0.13 | APPROVED | Claude Opus 5.6, 2026-12-27 | The redesign: R-040, the home page is the "Inbox"; R-037 and R-039, the calendar and the roadmap are one page, "Plan". R-054: the files that a browser needs to install the app are public, as they were already | the commit that adds this row | with the redesign | Daniel Kindl, 2026-12-27, in the Claude Code session |
 | 0.14 | APPROVED | Claude Opus 5.6, 2026-12-27 | R-035: in the place of the Done columns, a board of statuses or categories has the column "Needs you", with the Done tasks and those with an open question | the commit that adds this row | with the redesign | Daniel Kindl, 2026-12-27, in the Claude Code session |
 | 0.15 | APPROVED | Claude Opus 5.6, 2026-12-28 | The quiet design: R-035, "Needs you" is the first column of a board; R-039, the milestones without a date are in one column, in the order Now, Next and Later | the commit that adds this row | with the change | Daniel Kindl, 2026-12-28, in the Claude Code session |
-| 0.16 | DRAFT | Claude Opus 5.6, 2026-12-29 | The owner updates Docket in the UI: UC-11, D-024, A-019, A-020, R-073 to R-077, C-013 to C-015. Changed: C-007, Table 3, the scope, sections 6 to 8. New: Table 5 | the last commit of its pull request | Antigravity (Gemini 4 Neon), 2026-12-29, REQUEST CHANGES on `294b38d`; Codex (GPT-6.3 Astra), 2026-12-29, REQUEST CHANGES on `c6d4306`; Antigravity, 2026-12-29, REQUEST CHANGES on `19dc369`; all findings are fixed | none |
+| 0.16 | APPROVED | Claude Opus 5.6, 2026-12-29 | The owner updates Docket in the UI: UC-11, D-024, A-019, A-020, R-073 to R-077, C-013 to C-015. Changed: C-007, Table 3, the scope, sections 6 to 8. New: Table 5 | commit `b1f4939` | Antigravity (Gemini 4 Neon), 2026-12-29, REQUEST CHANGES on `294b38d`; Codex (GPT-6.3 Astra), 2026-12-29, REQUEST CHANGES on `c6d4306`; Antigravity, 2026-12-29, REQUEST CHANGES on `19dc369`; Codex, 2026-12-29, no open finding on `b1f4939` | Daniel Kindl, 2026-12-29, in the Claude Code session |
