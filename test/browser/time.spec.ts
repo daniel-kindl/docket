@@ -296,6 +296,35 @@ test('the time of one project stays with it in the other periods', async ({
   await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-10&project=HARB$/);
 });
 
+test('a period that Docket refuses says it, and the keyboard goes to the title', async ({
+  page,
+  docket,
+}) => {
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time?from=2000-01-01&to=2000-01-07`);
+  await page.getByRole('link', { name: 'Previous' }).press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Time', level: 1 })).toBeFocused();
+  await page.getByRole('link', { name: 'This week' }).click();
+  await expect(page.getByRole('heading', { name: 'No work', level: 1 })).toBeVisible();
+});
+
+test('the longest name of an agent fits on a phone', async ({ page, docket, owner }) => {
+  const agent = await Agent.connect(docket, (await owner.key('Longname'.repeat(5))).key);
+  const task = await owner.task('HARB', 'A task');
+  const { data } = await agent.use('start_task', { task });
+  docket.advance(95);
+  await agent.use('release_task', { claim_id: data.claim_id, note: 'Stop' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await login(page, docket);
+  await page.goto(`${docket.origin}/time`);
+  await expect(page.locator('.times .actor')).toBeVisible();
+  const outside = await page
+    .getByRole('main')
+    .evaluate((main) => main.scrollWidth - main.clientWidth);
+  expect(outside).toBe(0);
+});
+
 for (const width of [360, 820, 1440]) {
   test(`the names and the values of the bars do not touch at ${width} px`, async ({
     page,
