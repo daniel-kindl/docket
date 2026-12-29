@@ -360,8 +360,8 @@ function ConnectionsList({
   ];
   return (
     <ul className="connections" aria-label="Connections">
-      {rows.filter(([, isBad]) => isBad).map(([, , row]) => row)}
-      {rows.filter(([, isBad]) => !isBad).map(([, , row]) => row)}
+      {/* One list, so that a connection keeps its answer when it moves to the front. */}
+      {rows.toSorted((a, b) => Number(b[1]) - Number(a[1])).map(([, , row]) => row)}
     </ul>
   );
 }

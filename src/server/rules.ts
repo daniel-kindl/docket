@@ -3155,7 +3155,6 @@ export class Rules {
     });
   }
 
-  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
   /** How many pull requests are open, of the tasks that Docket still reads them for. */
   countOpenPulls(): number {
     return (
@@ -3171,6 +3170,7 @@ export class Rules {
     );
   }
 
+  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
   listWatched(): { addresses: string[]; handovers: WatchedHandover[] } {
     const handovers = this.db
       .prepare<[], WatchedHandover>(
