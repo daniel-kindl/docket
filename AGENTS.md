@@ -15,7 +15,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
 - An agent has a key and uses MCP. The owner has a session and uses the web API. With `DOCKET_LOGIN=off`, the owner needs no session. Neither works in the place of the other. Agents and the owner move tasks to Ready. The owner completes them, and so does a merge (R-028). An agent completes one only in a project where the owner allows it (R-069).
 - The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name, a linked address or its title, the ntfy address or the GitHub token.
-- **One version.** `package.json`, `compose.yaml` and each skill have the same one. The check fails when they do not. Only the owner pushes the tag `v<version>`, which publishes the image.
+- **One version.** `package.json`, `compose.yaml` and each skill have the same one. The check fails when they do not. Only the release workflow makes the tag `v<version>`.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.
 
 ## Layout
@@ -78,4 +78,9 @@ Node 24 or later. Run `npm ci` once, and `npx playwright install chromium` for t
 
 ## Release
 
-The owner decides on each release. Set the version in `package.json`, `compose.yaml` and each skill, and merge that. Start the workflow `release.yml` by hand on `main` to try it without publishing. Then push the tag `v<version>`, which publishes the image. Last, create the GitHub release with `compose.yaml` as a file, because the website links to it there.
+The owner decides on each release.
+
+1. Set the version in `package.json`, `compose.yaml` and each skill, write its notes in `CHANGELOG.md`, and merge that.
+2. When the checks of `main` are green, start the workflow: `gh workflow run --repo daniel-kindl/docket release.yml --ref main`. It runs all tests, publishes the image that they used, and makes the tag and the GitHub release with `compose.yaml`. It takes about 25 minutes. An agent starts it only when its own rules allow that.
+
+When only the job `publish` fails, run that job again. Never push a tag by hand: the workflow then refuses the version.
