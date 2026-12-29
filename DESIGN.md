@@ -82,7 +82,7 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 
 - Most of a page is `ink` and `mid` on `page`. `side` is the sidebar and a card. A gray surface marks the open entry of a list.
 - `go` is the one main action of a page. A page has at most one. A switch is `ink`. `ok` is for passed checks.
-- `sun` is what waits for the owner: only the number of the Inbox, and the circle of the owner in the picture of the week.
+- `sun` is the color of the owner: only the number of the Inbox, the circle of the owner in the picture of the week, and the dot of the running timer.
 - `waiting` is only the surface of what waits for the owner on the board, and of a match in a search.
 - `alarm` marks what is late, stale, urgent or failed, or cannot be undone. It always comes with a word.
 - Only the priorities Urgent and High have a color. The word is always there. A card does not name the priority Normal.
@@ -98,8 +98,8 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 
 ## Pages
 
-- **Frame:** a gray sidebar. Search with Ctrl+K and New are at the top. Then Inbox with its number, At work with the stale claims, Board, Plan, Dump and Time, the projects by workspace with the number that waits and the logos of the agents at work, and the views. The running timer, Settings and About are at the bottom. On the phone, the bar has Inbox, Board, New as a plus, Dump and More, and At work, Plan, Time, the projects, the views, Settings and About are in More.
-- **Way:** Workspace / Project / Task, above the headline, each step a link. Back is a button of its own beside it.
+- **Frame:** a gray sidebar. Search with Ctrl+K and New are at the top. Then Inbox with its number, At work with the stale claims, Board, Plan, Dump and Time, the projects by workspace with the number that waits and the logos of the agents at work, and the views. The running timer, Settings and About are at the bottom. Settings has the number of the problems, or the word for an update. On the phone, the bar has Inbox, Board, New as a plus, Dump and More, which has the same mark as Settings. The running timer is a bar above it. All other pages, the projects and the views are in More.
+- **Way:** Workspace / Project / Task, or Dump / Idea, above the headline. Each step above the current one is a link. Back is a button of its own beside it. It names the page before, or is an arrow on the phone and when it goes to the page above.
 - **Inbox:** the list and the open entry side by side, with the actions in a bar that stays at the bottom. The proof comes before the decision: the summary, the pictures, how to check it, what was not tested, the pull request with its checks, and the reviewer. An answer is selected in its place, then sent. On the phone, the list is first, then the entry.
 - **Empty Inbox:** the picture of the week, then who is at work. Each finished task is a circle, its area is the time, and the circles are in groups by day.
 - **At work:** the claims with their last note, last entries, progress and sign of life. A stale one is first, on the surface `alarm-page`. The tasks in Ready are beside them.
@@ -109,10 +109,10 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 - **Plan:** the roadmap with a mark on each date and one line for the projects without a milestone, and the calendar.
 - **Dump:** the field for a new idea, then the ideas. An idea has its content at the left, and its notes, relations and tags at the right.
 - **Time:** the projects, the days and the agents, and the typical wait.
-- **Search:** a field over the page. It finds pages, projects and tasks, and marks the match.
+- **Search:** Ctrl+K opens a field over the page. It finds pages, projects and tasks, creates a task, and leads to the page Search, which has one large field, finds all text and marks the match.
 - **Settings and About:** sections in two columns on a wide window. A connection with a problem, and a version that is there or failed, come first.
 - **Forms:** an error is under its field. An error of the server is a block above the buttons, the text stays, and the button says "Try again". A conflict shows the two texts side by side.
-- **States:** an empty page says so in its headline, and has the first step as a button. A page that loads keeps its frame and has bars in place of its lines, after a short pause. When the server does not answer, a red band says so and gives the time of what is shown.
+- **States:** an empty page says so in its headline, and has the first step where there is one. Before the first task, the Inbox has the form for it, a text to copy for an agent, and the connections. A page that loads keeps its frame and has bars in place of its lines, after a short pause. When the server does not answer, a red band says so and gives the time of what is shown.
 
 ## Decision log
 

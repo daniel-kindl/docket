@@ -1,6 +1,6 @@
 # Plan: Docket V1
 
-Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.16, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
+Issue: none. Specification: [SPEC.md](../SPEC.md) version 0.17, APPROVED. Slice 1 was built against version 0.7, commit `eabafd1`, and fits 0.8.
 
 This plan does not authorize implementation. The owner starts each slice, or a range of slices.
 
@@ -10,7 +10,7 @@ An agent takes a task and brings it to Done through an interface made for agents
 
 ## Acceptance criteria
 
-All 77 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
+All 86 criteria of SPEC.md section 5. A slice adds the tests for its own part of a criterion. This table names the slice in which each criterion is complete, which is the slice of the last feature that the criterion names. Slices 2 and 3 therefore complete none alone.
 
 | Slice | Completes |
 | --- | --- |
@@ -32,6 +32,10 @@ All 77 criteria of SPEC.md section 5. A slice adds the tests for its own part of
 | 18 | AC-006, AC-009, AC-013, AC-015, AC-044, AC-054, AC-057, AC-059, AC-062, AC-063, AC-065, AC-066, AC-067 |
 | 33 | AC-073 |
 | 34 | AC-074, AC-075, AC-076, AC-077 |
+| 35 | AC-078 |
+| 39 | AC-079, AC-080 |
+| 41 | AC-081, AC-082, AC-084 |
+| 42 | AC-083, AC-085, AC-086 |
 
 Slice 18 completes the criteria that speak about all tools, all pages or all text fields. Their tests start in the slice that first needs them and grow with each slice.
 
@@ -208,31 +212,31 @@ Depends on 33. R-074 to R-077: the request, the helper with its installation, th
 
 ## The second quiet design
 
-The owner approved the design and SPEC.md 0.17 on 2026-12-29. [DESIGN.md](../DESIGN.md) describes the end state. A test changes only where a name or a place changed, or where SPEC.md 0.17 asks for another behavior. Each slice covers its part of R-044 and R-084 to R-086. Needs OK: each merge, a release and an update of the home server.
+The owner approved the design and SPEC.md 0.17 on 2026-12-29. [DESIGN.md](../DESIGN.md) describes the end state. A test changes only where a name or a place changed, or where SPEC.md 0.17 asks for another behavior. Each slice covers its part of R-044 and R-084 to R-086. A criterion of an earlier slice that SPEC.md 0.17 changed is complete again after the slice that names its requirement. Needs OK: each merge, a release and an update of the home server.
 
 ### 35. The owner takes a wrong Complete back
-R-078: the server saves what an Undo needs and refuses each case of R-078. The UI offers Undo after Complete and a move. First, because it changes stored data and an exception to Table 2.
+R-078: the server saves what an Undo needs and refuses each case of R-078. The UI offers Undo after Complete, a move, and the drags of a priority, a date and a milestone. The new pages keep it. First, because it changes stored data and an exception to Table 2.
 
 ### 36. The owner moves through Docket in the new frame
-Depends on 35. The colors and the type, the sidebar with workspaces, projects and views, the way with Back, the running timer, Ctrl+K and the keys with their switch (R-080, R-085), and the bar of the phone.
+Depends on 35. The colors and the type, the actors without claim numbers (R-007, R-067), the sidebar with workspaces, projects and views, the way with Back, the page Projects for one workspace, the running timer (R-085), Ctrl+K and Alt+N, the switch of the single keys (R-080), New with a task or an idea and its project (R-045), and the bar of the phone. A page of a later slice comes into the menus with that slice.
 
 ### 37. The owner decides with the proof in front of them
-Depends on 36. The Inbox with its new order and fields (R-040), an answer with a note or in own words, what was not tested and the results of answers (R-022, R-025), the size of a pull request (R-028), and the picture of the week. The tools and the skills change here too.
+Depends on 36. The Inbox with its new order and fields (R-040), an answer with a note or in own words, what was not tested and the results of answers (R-022, R-025, R-064), the single keys of the Inbox, the size of a pull request (R-028), and the picture of the week. The tools and the skills change here too.
 
 ### 38. The owner reads a task and never loses a text
-Depends on 36. The task page, the time entries, and both texts at a conflict (R-083).
+Depends on 36. The task page, the correction of a time entry (R-032), and both texts at a conflict (R-083).
 
 ### 39. The owner sees who is at work and what is late
-Depends on 36. "At work" (R-079), then the board, the list, Move, the drag of a priority and the filter (R-035, R-036).
+Depends on 36. "At work" (R-079), then the board, the list, Move, with the key M, the drag of a priority and the filter (R-035, R-036).
 
 ### 40. The owner plans and sees their time
 Depends on 36. The roadmap, the calendar and the page Time (R-033, R-037, R-039).
 
 ### 41. The owner finds each fact about their Docket
-Depends on 36. Settings with the setup of an agent, the connections and the access (R-053, R-082), "About" with its report (R-081), and the login.
+Depends on 36. Settings with the setup of an agent, the connections and the access (R-053, R-077, R-082), "About" with its report (R-081), and the login.
 
 ### 42. The owner uses the other pages in the same look
-Depends on 36. The Dump, an idea, the projects, a project with its deletion (R-006), the search and the states.
+Depends on 36. The Dump and an idea with its project (R-045, R-050) and a conflict of its text (R-083), the projects, a project with its deletion (R-006), the search and the states.
 
 ### 43. An agent proves the design on the phone
 Depends on 35 to 42. The run on a real phone, with a long press, in [runs.md](runs.md).
