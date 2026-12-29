@@ -1,5 +1,6 @@
 // The one set of schemas for MCP, the web API and the UI (SPEC.md, C-004).
 import { z } from 'zod';
+import type { Failure } from './update.ts';
 
 /** In the order of the flow. */
 /** The name of a column in the web API. No category has it. */
@@ -1071,6 +1072,7 @@ const IDEA_STATES = ['new', 'used', 'archived'] as const;
 const browserRequest = z.uuid().optional();
 
 export const webInputs = {
+  update: z.strictObject({ version: z.string().max(40) }),
   idea: z.strictObject({
     content: z
       .string()
@@ -1812,6 +1814,15 @@ export interface VersionState {
   check: { at: string | null; failed: boolean } | null;
 }
 
+export interface UpdateView {
+  /** Whether the owner can update with the button. */
+  can: boolean;
+  /** The version that the helper installs now. */
+  running: string | null;
+  /** The last try, when it did not work. */
+  failed: { version: string; reason: Failure; at: string } | null;
+}
+
 export interface Home {
   /** How many decisions wait for the owner. */
   waiting: number;
@@ -1836,6 +1847,7 @@ export interface Home {
   /** Whether one of these three needs the owner. */
   has_problem: boolean;
   version: VersionState;
+  update: UpdateView;
   timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;

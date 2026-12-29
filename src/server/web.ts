@@ -19,6 +19,7 @@ import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
 import type { Notifier } from './notifier.ts';
 import type { Doer, OnceAddress, Rules } from './rules.ts';
+import type { Updates } from './updates.ts';
 import type { Versions } from './versions.ts';
 
 const BODY_LIMIT = 4 * 1024 * 1024;
@@ -42,6 +43,7 @@ const HEADERS = {
 
 export interface Parts {
   versions: Versions;
+  updates: Updates;
   origins: Map<string, URL>;
   login: boolean;
   access: Access;
@@ -137,6 +139,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     origins,
     login,
     versions,
+    updates,
   } = parts;
   const app = new Hono<Env>();
   const ok = (action: string, id?: string, item?: string): void => {
@@ -469,12 +472,17 @@ export function createWeb(parts: Parts): Hono<Env> {
       backup: backup.state,
       notifications: notifier.state,
       version: versions.state,
+      update: updates.state,
       has_problem:
         backup.state?.failed === true ||
         (github.problem !== null && github.problem !== 'missing') ||
         notifier.state === 'failed',
     }),
   );
+  app.post('/api/update', async (c) => {
+    const { version } = await readBody(c, webInputs.update);
+    return c.json({ began: await updates.ask(version) });
+  });
   app.post('/api/notifications/test', async (c) => {
     await notifier.test();
     ok('test_notifications');

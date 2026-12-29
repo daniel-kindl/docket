@@ -22,7 +22,7 @@ export class Versions {
   private lastGood: number | undefined;
   private lastTry = -Infinity;
   private hasFailed = false;
-  private isRunning = false;
+  private current: Promise<void> | undefined;
 
   constructor(
     db: Db,
@@ -74,15 +74,24 @@ export class Versions {
     return since;
   }
 
+  /** Asks GitHub now, and returns whether it answered. */
+  async lookNow(): Promise<boolean> {
+    this.lastTry = this.now().getTime();
+    this.current ??= this.check().finally(() => {
+      this.current = undefined;
+    });
+    await this.current;
+    return !this.hasFailed;
+  }
+
   private look(): void {
     const time = this.now().getTime();
     // A clock that was set back must not stop the checks.
-    if (!this.isRunning && Math.abs(time - this.lastTry) >= (this.hasFailed ? HOUR : DAY)) {
-      this.lastTry = time;
-      this.isRunning = true;
-      void this.check().finally(() => {
-        this.isRunning = false;
-      });
+    if (
+      this.current === undefined &&
+      Math.abs(time - this.lastTry) >= (this.hasFailed ? HOUR : DAY)
+    ) {
+      void this.lookNow();
     }
   }
 

@@ -1319,7 +1319,7 @@ export class Rules {
 
   getHome(): Omit<
     Home,
-    'login' | 'github' | 'backup' | 'notifications' | 'has_problem' | 'version'
+    'login' | 'github' | 'backup' | 'notifications' | 'has_problem' | 'version' | 'update'
   > {
     const now = this.now();
     const recent = new Date(now.getTime() - RECENT).toISOString();

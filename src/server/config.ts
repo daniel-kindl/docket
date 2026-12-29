@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { Days } from './days.ts';
 
@@ -23,6 +23,8 @@ export interface Config {
   backup: { folder: string; time: string } | undefined;
   /** Whether Docket looks for a new version of itself. */
   updateCheck: boolean;
+  /** Where Docket and the helper that updates it write for each other. */
+  updateFolder: string | undefined;
 }
 
 function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
@@ -46,6 +48,19 @@ function readSwitch(env: NodeJS.ProcessEnv, name: string): boolean {
     throw new Error(`${name} must be on or off, not "${text}".`);
   }
   return text === 'on';
+}
+
+function readUpdateFolder(env: NodeJS.ProcessEnv): string | undefined {
+  const folder = env['DOCKET_UPDATE_DIR'];
+  const isFolder = (path: string): boolean =>
+    statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+  if (
+    folder !== undefined &&
+    !(isFolder(join(folder, 'request')) && isFolder(join(folder, 'status')))
+  ) {
+    throw new Error('DOCKET_UPDATE_DIR must be a folder with the folders request and status.');
+  }
+  return folder;
 }
 
 function readDays(env: NodeJS.ProcessEnv): Days {
@@ -137,5 +152,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     days: readDays(env),
     backup: readBackup(env, data),
     updateCheck: readSwitch(env, 'DOCKET_UPDATE_CHECK'),
+    updateFolder: readUpdateFolder(env),
   };
 }
