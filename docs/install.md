@@ -51,6 +51,8 @@ You need the HTTPS address. On Android, open it in Chrome, select **Install and 
 
 ## Update
 
+Settings shows when a new version is there. You update by hand, or [with a button](#update-with-a-button).
+
 1. Stop Docket, and keep its data as it is now:
 
    ```sh
@@ -68,6 +70,49 @@ You need the HTTPS address. On Android, open it in Chrome, select **Install and 
 3. Install the skills in the same version, as [in the guide for agents](agents.md#install-the-skills). When all works, delete `data-before`.
 
 Docket updates its database at the start, or stops without a change to it. An older version cannot open the updated database. To go back, put `data-before` in the place of `data` and set the old version again.
+
+## Update with a button
+
+`docket-helper` is a small program next to Docket. Under **Settings**, the button **Update** then installs the new version. The helper downloads it, stops Docket, copies the data folder and starts the new version. If that does not start within 2 minutes, the helper puts the old version and its data back. What you or an agent saved in these minutes is lost then.
+
+The helper needs Linux on x86-64 with systemd, Docker with Compose, and an image with a version in `compose.yaml`. That version must be 0.2.0 or higher: [update by hand](#update) first when it is lower. The helper can control Docker, as you can. Docket itself cannot: it only leaves a note for the helper, which installs nothing but the latest release. Without a login, each device in your network can press the button.
+
+1. Install the program, and its service:
+
+   ```sh
+   curl -LO https://github.com/daniel-kindl/docket/releases/latest/download/docket-helper.gz
+   curl -LO https://github.com/daniel-kindl/docket/releases/latest/download/docket-helper.service
+   gunzip docket-helper.gz
+   sudo install -m 755 docket-helper /usr/local/bin/
+   sudo install -m 644 docket-helper.service /etc/systemd/system/
+   ```
+
+2. In `/etc/systemd/system/docket-helper.service`, set `User` and `Group` to the two numbers of `user` in `compose.yaml`, and the path of your `compose.yaml` in `ExecStart`.
+
+3. In the folder of `compose.yaml`, make the two folders that Docket and the helper share:
+
+   ```sh
+   mkdir -p update/request update/status
+   ```
+
+4. In `compose.yaml`, add these lines to `environment` and to `volumes`, or remove the `#` before them:
+
+   ```yaml
+   environment:
+     DOCKET_UPDATE_DIR: /update
+   volumes:
+     - ./update/request:/update/request
+     - ./update/status:/update/status:ro
+   ```
+
+5. Start both:
+
+   ```sh
+   docker compose up -d
+   sudo systemctl enable --now docket-helper
+   ```
+
+If the button does not come with a new version, `journalctl -u docket-helper` says why. The copy of the data from before the last update is in `/var/lib/docket-helper/data-before`. The helper changes the version in `compose.yaml` and nothing else there. It does not update itself or the [skills of your agents](agents.md#install-the-skills).
 
 ## Run it from the source
 

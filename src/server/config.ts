@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { Days } from './days.ts';
 
@@ -21,6 +21,10 @@ export interface Config {
   days: Days;
   /** Where the daily copy goes, and its local time, such as 03:00. */
   backup: { folder: string; time: string } | undefined;
+  /** Whether Docket looks for a new version of itself. */
+  updateCheck: boolean;
+  /** Where Docket and the helper that updates it write for each other. */
+  updateFolder: string | undefined;
 }
 
 function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
@@ -38,12 +42,25 @@ function readBackup(env: NodeJS.ProcessEnv, data: string): Config['backup'] {
   return { folder, time };
 }
 
-function readLogin(env: NodeJS.ProcessEnv): boolean {
-  const text = env['DOCKET_LOGIN'] ?? 'on';
+function readSwitch(env: NodeJS.ProcessEnv, name: string): boolean {
+  const text = env[name] ?? 'on';
   if (text !== 'on' && text !== 'off') {
-    throw new Error(`DOCKET_LOGIN must be on or off, not "${text}".`);
+    throw new Error(`${name} must be on or off, not "${text}".`);
   }
   return text === 'on';
+}
+
+function readUpdateFolder(env: NodeJS.ProcessEnv): string | undefined {
+  const folder = env['DOCKET_UPDATE_DIR'];
+  const isFolder = (path: string): boolean =>
+    statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+  if (
+    folder !== undefined &&
+    !(isFolder(join(folder, 'request')) && isFolder(join(folder, 'status')))
+  ) {
+    throw new Error('DOCKET_UPDATE_DIR must be a folder with the folders request and status.');
+  }
+  return folder;
 }
 
 function readDays(env: NodeJS.ProcessEnv): Days {
@@ -129,10 +146,12 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     host,
     port,
     origins,
-    login: readLogin(env),
+    login: readSwitch(env, 'DOCKET_LOGIN'),
     ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
     days: readDays(env),
     backup: readBackup(env, data),
+    updateCheck: readSwitch(env, 'DOCKET_UPDATE_CHECK'),
+    updateFolder: readUpdateFolder(env),
   };
 }

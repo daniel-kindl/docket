@@ -116,6 +116,7 @@ export class Docket {
     readonly port: number,
     private readonly extra: Record<string, string>,
     private readonly containerArgs: string[],
+    private readonly hasDefaultCheck: boolean,
   ) {}
 
   static async start(
@@ -129,12 +130,19 @@ export class Docket {
       /** The time of the server at the start. */
       time?: Date;
       containerArgs?: string[];
+      /** With the default of the check for a new version, which is on. Only with a fake GitHub. */
+      defaultCheck?: boolean;
       /** With a folder for the daily copies. */
       backup?: boolean;
       net?: Net;
     } = {},
   ): Promise<Docket> {
-    const docket = new Docket(await takePort(), { ...options.env }, options.containerArgs ?? []);
+    const docket = new Docket(
+      await takePort(),
+      { ...options.env },
+      options.containerArgs ?? [],
+      options.defaultCheck === true,
+    );
     if (options.backup === true) {
       mkdirSync(docket.backup);
       docket.extra['DOCKET_BACKUP'] = docket.backup;
@@ -204,15 +212,21 @@ export class Docket {
   }
 
   private get env(): Record<string, string> {
-    return {
+    const env: Record<string, string> = {
       DOCKET_DATA: this.data,
       DOCKET_LISTEN: `127.0.0.1:${this.port}`,
       DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
       DOCKET_TIME_ZONE: 'Europe/Prague',
+      // No test asks the real GitHub. Those of the check turn it on, with a fake one.
+      DOCKET_UPDATE_CHECK: 'off',
       DOCKET_TEST_CLOCK: join(this.folder, 'clock'),
       DOCKET_TEST_NET: join(this.folder, 'net'),
       ...this.extra,
     };
+    if (this.hasDefaultCheck) {
+      delete env['DOCKET_UPDATE_CHECK'];
+    }
+    return env;
   }
 
   /** In one step. A server that reads an empty clock can stop. */
@@ -363,6 +377,18 @@ export class Docket {
   async restart(): Promise<void> {
     await this.halt('SIGTERM');
     await this.run();
+  }
+
+  /** Starts the server after `crash`, as another version. */
+  async becomes(version: string): Promise<void> {
+    this.extra['DOCKET_TEST_VERSION'] = version;
+    await this.run();
+  }
+
+  /** Ends the server like a crash as soon as a file exists. Another process is fast enough for it. */
+  crashAt(file: string): void {
+    const kill = `until [ -e "$0" ]; do :; done; kill -9 ${this.child?.pid ?? 0}`;
+    spawn('sh', ['-c', kill, file], { stdio: 'ignore' });
   }
 
   /** Ends the server like a crash, at any moment, and leaves its data. */

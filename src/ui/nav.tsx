@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link, useLocation } from 'wouter';
+import type { Home } from '../shared/schemas.ts';
 import { followChanges, useLostAt } from './api.ts';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
@@ -16,6 +17,7 @@ import { Brand, Dialog, DialogButton, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
+import { Updating } from './updating.tsx';
 import { InboxContext, useInbox, Waiting, type Inbox } from './waiting.tsx';
 
 /** The same widths as in the styles. */
@@ -62,7 +64,7 @@ function NavLink({
   );
 }
 
-export function ConnectionProblem(): JSX.Element {
+function ConnectionProblem(): JSX.Element {
   return (
     <span className="problem">
       <Icon name="warning" />
@@ -71,9 +73,45 @@ export function ConnectionProblem(): JSX.Element {
   );
 }
 
-/** With a problem, the settings open where it is. */
-export const settingsPath = (hasProblem: boolean): string =>
-  hasProblem ? '/settings#connections' : '/settings';
+type Marks = Pick<Home, 'has_problem' | 'version'>;
+
+const hasNewVersion = (home: Marks | undefined): boolean => (home?.version.newer ?? null) !== null;
+
+/** What the settings have to say. Beside More on the phone, a dot is enough for a new version. */
+export function SettingsMarks({
+  home,
+  isShort = false,
+}: {
+  home: Marks | undefined;
+  isShort?: boolean;
+}): JSX.Element | null {
+  const isNew = hasNewVersion(home);
+  const hasProblem = home?.has_problem === true;
+  if (!isNew && !hasProblem) {
+    return null;
+  }
+  return (
+    <span className="nav-marks">
+      {isNew &&
+        (isShort ? (
+          <span className="dot">
+            <span className="hidden-text">A new version is there</span>
+          </span>
+        ) : (
+          <span className="mark">Update</span>
+        ))}
+      {hasProblem && <ConnectionProblem />}
+    </span>
+  );
+}
+
+/** The settings open where that is. A problem comes first. */
+export function settingsPath(home: Marks | undefined): string {
+  if (home?.has_problem === true) {
+    return '/settings#connections';
+  }
+  return hasNewVersion(home) ? '/settings#version' : '/settings';
+}
 
 /** The pages under each entry. The rest of the entries have only their own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -92,7 +130,6 @@ function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean 
   const [path] = useLocation();
   const entry = entryOf(path, isPhone);
   const waiting = data?.waiting ?? 0;
-  const problem = data?.has_problem === true && <ConnectionProblem />;
   return (
     <>
       <NavLink href="/" isCurrent={entry === 'inbox'}>
@@ -118,15 +155,17 @@ function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean 
       </NavLink>
       {isPhone ? (
         <NavLink href="/more" isCurrent={entry === 'more'}>
-          More{problem}
+          More
+          <SettingsMarks home={data} isShort />
         </NavLink>
       ) : (
         <>
           <NavLink href="/search" isCurrent={entry === 'search'} shortcut="/">
             Search
           </NavLink>
-          <NavLink href={settingsPath(problem !== false)} isCurrent={entry === 'settings'}>
-            Settings{problem}
+          <NavLink href={settingsPath(data)} isCurrent={entry === 'settings'}>
+            Settings
+            <SettingsMarks home={data} />
           </NavLink>
         </>
       )}
@@ -221,6 +260,14 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
       navigate('/dump', { replace: true });
     }
   }, [showShare, navigate]);
+  // From here on, only the new page of a version ends the update.
+  const [isUpdating, setIsUpdating] = useState(false);
+  if (!isUpdating && typeof inbox.data?.update.running === 'string') {
+    setIsUpdating(true);
+  }
+  if (isUpdating) {
+    return <Updating />;
+  }
   return (
     <div className="shell">
       <Lost />

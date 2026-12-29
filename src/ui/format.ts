@@ -12,6 +12,7 @@ import type {
   PullWarning,
   TimeKind,
 } from '../shared/schemas.ts';
+import type { Failure } from '../shared/update.ts';
 
 const TIME = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
@@ -22,6 +23,16 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
 
 export function formatTime(at: string): string {
   return TIME.format(new Date(at));
+}
+
+const DATE = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeZone: document.documentElement.dataset['timeZone'],
+});
+
+/** The day of a moment. */
+export function formatDate(at: string): string {
+  return DATE.format(new Date(at));
 }
 
 const CLOCK = new Intl.DateTimeFormat('en-GB', {
@@ -145,6 +156,18 @@ export const GITHUB_PROBLEMS: Record<GitHubProblem, string> = {
   invalid: 'The GitHub token is not valid',
   quota: 'The GitHub quota is used up',
   unreachable: 'GitHub does not answer',
+};
+
+/** SPEC.md, Table 5. */
+export const UPDATE_FAILURES: Record<Failure, string> = {
+  no_helper: 'The helper did not answer',
+  no_github: 'GitHub did not answer',
+  refused: 'This version cannot be installed',
+  download: 'The download failed',
+  disk_full: 'The disk is full',
+  copy: 'The data could not be copied',
+  not_started: 'The new version did not start',
+  interrupted: 'The update was interrupted',
 };
 
 export const TIME_KINDS: Record<TimeKind, string> = {

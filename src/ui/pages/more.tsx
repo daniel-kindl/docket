@@ -3,14 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link } from 'wouter';
 import { queries } from '../api.ts';
-import { ConnectionProblem, settingsPath } from '../nav.tsx';
+import { SettingsMarks, settingsPath } from '../nav.tsx';
 import { Pending } from '../parts.tsx';
 import { Views } from '../project-menu.tsx';
 
 export function MorePage(): JSX.Element {
   const { data: home } = useQuery(queries.home);
   const { data, error } = useQuery(queries.projects);
-  const hasProblem = home?.has_problem === true;
   return (
     <div className="places more-page">
       <title>More · Docket</title>
@@ -18,9 +17,9 @@ export function MorePage(): JSX.Element {
       <div>
         <Link href="/search">Search</Link>
         <Link href="/projects">Projects</Link>
-        <Link href={settingsPath(hasProblem)}>
+        <Link href={settingsPath(home)}>
           Settings
-          {hasProblem && <ConnectionProblem />}
+          <SettingsMarks home={home} />
         </Link>
       </div>
       {data === undefined ? <Pending error={error} /> : <Views views={data.views} />}

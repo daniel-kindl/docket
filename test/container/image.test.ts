@@ -102,11 +102,14 @@ it('AC-060: runs without root and keeps its data in the one folder', async () =>
   expect((await call(next, 'POST', '/api/login', { password: PASSWORD })).status).toBe(200);
 });
 
-it('C-005: refuses a movable clock', () => {
-  const { status, out } = cli(['run', '--rm', '--env=DOCKET_TEST_CLOCK=/tmp/clock', IMAGE]);
-  expect(status).toBe(1);
-  expect(out).toContain('DOCKET_TEST_CLOCK');
-});
+it.each(['DOCKET_TEST_CLOCK=/tmp/clock', 'DOCKET_TEST_VERSION=1.0.0'])(
+  'C-005: refuses the setting %s of the tests',
+  (setting) => {
+    const { status, out } = cli(['run', '--rm', `--env=${setting}`, IMAGE]);
+    expect(status).toBe(1);
+    expect(out).toContain(`${setting.split('=', 1).join()} is for tests only`);
+  },
+);
 
 it('has only what the server needs', () => {
   const script = `

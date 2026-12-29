@@ -20,6 +20,8 @@ import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
 import { TimeLog } from './time.ts';
 import { TitleReader } from './titles.ts';
+import { Updates } from './updates.ts';
+import { Versions } from './versions.ts';
 import { Watcher } from './watcher.ts';
 import { createWeb } from './web.ts';
 
@@ -43,6 +45,10 @@ Settings:
                    File with a GitHub token that can read your pull requests
   DOCKET_GITHUB_API
                    Address of the GitHub API. Default: https://api.github.com
+  DOCKET_UPDATE_CHECK
+                   on or off. Whether Docket looks for a new version once a day. Default: on
+  DOCKET_UPDATE_DIR
+                   Folder that Docket shares with docket-helper, which installs new versions
 `;
 
 /** Reads one line. On a terminal, it does not show what is typed. */
@@ -70,7 +76,15 @@ async function readPassword(): Promise<string> {
   return line;
 }
 
-function readVersion(): string {
+/** The version of this Docket, or one that a test pretends. */
+function readVersion(env: NodeJS.ProcessEnv): string {
+  const pretended = env['DOCKET_TEST_VERSION'];
+  if (pretended !== undefined) {
+    if (env['NODE_ENV'] === 'production') {
+      throw new Error('DOCKET_TEST_VERSION is for tests only. Remove it in production.');
+    }
+    return pretended;
+  }
   const file = join(import.meta.dirname, '../../package.json');
   return z.object({ version: z.string() }).parse(JSON.parse(readFileSync(file, 'utf8'))).version;
 }
@@ -117,9 +131,13 @@ function startServer(): void {
     log,
     live.changed,
   );
+  const version = readVersion(process.env);
+  const versions = new Versions(db, version, config, now, log, live.changed);
+  const updates = new Updates(db, version, config.updateFolder, versions, now, log, live.changed);
   const watcher = new Watcher(rules, github, now, log);
   const app = createWeb({
-    version: readVersion(),
+    versions,
+    updates,
     origins: config.origins,
     login: config.login,
     access: new Access(db, now, live.changed),
@@ -135,11 +153,16 @@ function startServer(): void {
   });
   const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
     log({ actor: 'system', action: 'start', result: 'ok' });
+    updates.ready().catch(() => {
+      log({ actor: 'system', action: 'update_docket', result: 'no_sign' });
+    });
     titles.wake();
   });
   const stop = (): void => {
     const lastCopy = backup.stop();
     watcher.stop();
+    versions.stop();
+    updates.stop();
     github.stop();
     notifier.stop();
     titles.stop();

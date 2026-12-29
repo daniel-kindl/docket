@@ -9,6 +9,8 @@
 | `DOCKET_NTFY_FILE`         | none                     | File with one [ntfy](https://ntfy.sh) address, such as `https://ntfy.sh/<topic>`. Docket then sends a message when an agent asks you a question |
 | `DOCKET_GITHUB_TOKEN_FILE` | none                     | File with a GitHub token that can read your pull requests                                                                                       |
 | `DOCKET_GITHUB_API`        | `https://api.github.com` | Address of the GitHub API                                                                                                                       |
+| `DOCKET_UPDATE_CHECK`      | `on`                     | `off` stops the daily [check for a new version](#what-docket-connects-to)                                                                       |
+| `DOCKET_UPDATE_DIR`        | none                     | Folder that Docket shares with the helper that [updates it with a button](install.md#update-with-a-button)                                      |
 | `DOCKET_TIME_ZONE`         | the one of the system    | Time zone of all days and times, such as `Europe/Prague`                                                                                        |
 | `DOCKET_BACKUP`            | none                     | Folder for the daily copy. It must exist                                                                                                        |
 | `DOCKET_BACKUP_TIME`       | `03:00`                  | Time of the daily copy                                                                                                                          |
@@ -31,5 +33,7 @@ Docket reads this file for each query, so you can replace the token without a re
 ## What Docket connects to
 
 Docket makes outgoing connections to GitHub, to the ntfy address and to the pages that you link in the Dump. It reads each linked page once, to show its title.
+
+At the start and once a day, Docket asks GitHub for its latest release, and Settings shows a newer one. The request has no token and nothing about you, but GitHub sees the public address of your server. `DOCKET_UPDATE_CHECK=off` stops it. The check uses `DOCKET_GITHUB_API`, so turn it off when that is another server than the one of GitHub.
 
 The reading of a page is limited, because the address can lead anywhere. Docket connects only to public addresses, over `http` or `https` on the standard ports, follows at most 3 redirects and stops after 5 seconds or 1 MB. It sends no cookies and nothing about you, and it uses no proxy. So a link to a computer in your home or Tailscale network gets no title. A device that has a public IPv6 address counts as public. The site of the page sees the public address of your server.
