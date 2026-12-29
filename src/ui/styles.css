@@ -1210,6 +1210,7 @@ select:has(> option[value='high']:checked) {
 
 .answers {
   display: grid;
+  justify-items: stretch;
   gap: 8px;
   max-width: 760px;
 }
