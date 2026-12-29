@@ -255,7 +255,8 @@ describe('AC-058 in part: a one-time address', () => {
     const folder = join(docket.folder, 'data', 'files');
     const { host, pathname } = new URL(await prepare(1_000));
     const client = connect(docket.port, '127.0.0.1');
-    chmodSync(folder, 0o500);
+    // The server cannot remove anything there either.
+    chmodSync(folder, 0o000);
     try {
       client.write(`PUT ${pathname} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 1000\r\n\r\n1`);
       await setTimeout(300);

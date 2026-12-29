@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { copyFile, open, readFile, rm } from 'node:fs/promises';
+import { copyFile, open, readFile, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
@@ -156,8 +156,13 @@ export class FileStore {
     use: (path: string, size: number, start: Buffer) => Promise<Result>,
   ): Promise<Result> {
     const path = join(this.folder, `new-${randomUUID()}`);
+    const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
+      // A client that goes away must not hide why there is no file.
+      await skip(body, limit + FILE_LIMIT).catch(() => undefined);
+      throw error;
+    });
     try {
-      const { size, start } = await this.write(path, body, limit);
+      const { size, start } = await this.write(file, body, limit);
       return await use(path, size, start);
     } finally {
       await rm(path, { force: true });
@@ -179,16 +184,12 @@ export class FileStore {
     }
   }
 
+  /** Writes and closes the file. */
   private async write(
-    path: string,
+    file: FileHandle,
     body: ReadableStream<Uint8Array> | null,
     limit: number,
   ): Promise<{ size: number; start: Buffer }> {
-    const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
-      // A client that goes away must not hide why there is no file.
-      await skip(body, limit + FILE_LIMIT).catch(() => undefined);
-      throw error;
-    });
     let size = 0;
     let start = Buffer.alloc(0);
     let fullDisk: Error | undefined;
