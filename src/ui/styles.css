@@ -882,6 +882,76 @@ dialog > .segments {
   margin-bottom: 16px;
 }
 
+/* A new task or idea. What the owner writes has no borders, and the choices are below it. */
+.compose[open] {
+  width: min(600px, calc(100vw - 32px));
+  margin: min(14vh, 124px) auto auto;
+  padding: 0;
+  border-radius: 16px;
+}
+
+.compose > .segments {
+  margin: 12px 14px 4px;
+}
+
+.compose form {
+  gap: 0;
+}
+
+.compose .field > label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.compose form > .field > label > :is(input, textarea) {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  resize: none;
+}
+
+.compose :is(.danger, form > p) {
+  padding: 0 18px 10px;
+}
+
+.compose .to-send {
+  width: 100%;
+  padding: 0 18px 10px;
+}
+
+.compose .task-facts,
+.compose form > .field:has(> label > select) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.compose .task-facts > .field {
+  width: auto;
+}
+
+.compose .task-facts > .field > .danger {
+  padding: 0;
+}
+
+.compose .drop {
+  width: calc(100% - 24px);
+  margin: 0 12px 10px;
+}
+
+.compose .buttons {
+  padding: 0 12px 12px;
+}
+
 /* The field that finds a page, a project or a task. It stays at its place while its list changes. */
 .palette[open] {
   display: flex;
@@ -3029,6 +3099,11 @@ th {
 
   .palette [role='option'] {
     min-height: 44px;
+  }
+
+  /* The keyboard has the lower half. */
+  .compose[open] {
+    margin-top: 16px;
   }
 
   dialog {

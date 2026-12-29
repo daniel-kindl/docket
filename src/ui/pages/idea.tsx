@@ -215,12 +215,14 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
 export function MakeTask({
   number,
   title,
+  project,
   className,
   name,
 }: {
   number: number;
   /** What the form suggests. */
   title: string;
+  project: string | null;
   className: string;
   /** What the button is called in a list. */
   name?: string;
@@ -237,6 +239,7 @@ export function MakeTask({
         <QuickTaskForm
           path={`/api/ideas/${number}/task`}
           title={title}
+          project={project}
           data={data}
           error={error}
           close={close}
@@ -332,7 +335,12 @@ function Actions({
   return (
     <div className="actions">
       {actions.includes('make_task') && (
-        <MakeTask number={number} title={idea.suggested_title} className="button main" />
+        <MakeTask
+          number={number}
+          title={idea.suggested_title}
+          project={idea.suggested_project}
+          className="button main"
+        />
       )}
       {(['archive', 'restore'] as const)
         .filter((action) => actions.includes(action))

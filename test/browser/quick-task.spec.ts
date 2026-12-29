@@ -103,6 +103,8 @@ test('the quick form takes a description, a priority and a due date', async ({ p
   await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
   await dialog.getByLabel('Priority').selectOption('high');
   await dialog.getByLabel('Due date').fill('2027-02-03');
+  await expect(dialog.getByLabel('Starts in')).toHaveValue('ready');
+  await dialog.getByLabel('Starts in').selectOption('Backlog');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(dialog).toBeHidden();
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
@@ -110,6 +112,7 @@ test('the quick form takes a description, a priority and a due date', async ({ p
     description: 'For one *week*.',
     priority: 'high',
     due: '2027-02-03',
+    category: 'backlog',
   });
 });
 

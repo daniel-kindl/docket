@@ -422,6 +422,20 @@ describe('AC-048 for save_idea: archive and restore', () => {
     expect(await total()).toBe(1);
   });
 
+  it('starts a task in Backlog when the owner says so', async () => {
+    await open();
+    await owner.project('Harbor', 'HARB');
+    const start = async (path: string, column: string): Promise<unknown> =>
+      (await owner.post(path, { title: 'A task', project: 'HARB', column })).json();
+    const path = `/api/ideas/${await add('Later')}/task`;
+    expect(await start(path, 'backlog')).toMatchObject({ category: 'backlog' });
+    expect(await start('/api/tasks', 'backlog')).toMatchObject({ category: 'backlog' });
+    expect(await start('/api/tasks', 'ready')).toMatchObject({ category: 'ready' });
+    expect(await start('/api/tasks', 'completed')).toMatchObject({
+      error: { code: 'invalid_input' },
+    });
+  });
+
   it('edits and archives together, or does neither', async () => {
     await open();
     const number = await add('Base');

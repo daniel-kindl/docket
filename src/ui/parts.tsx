@@ -483,7 +483,7 @@ export function Dialog({
   title: string;
   /** When the content says the same. */
   isTitleHidden?: boolean;
-  className?: string;
+  className?: string | undefined;
   /** Whether a click beside it closes it, when the page is still visible there. */
   isLight?: boolean;
   isOpen: boolean;

@@ -586,8 +586,8 @@ export class Rules {
   createTasks(
     input: ToolInput<'create_tasks'>,
     doer: Doer,
+    category: Category = doer.kind === 'owner' ? 'ready' : 'backlog',
   ): { id: string; ref?: string; category: Category }[] {
-    const category: Category = doer.kind === 'owner' ? 'ready' : 'backlog';
     return this.change((at) => {
       const created = input.tasks.map((task) => {
         this.projects.find(task.project);
@@ -688,7 +688,7 @@ export class Rules {
    */
   createTaskFromIdea(
     number: number,
-    { title, project }: { title: string; project: string },
+    { title, project, column }: { title: string; project: string; column?: Category | undefined },
   ): { id: string; category: Category } {
     return this.change(() => {
       this.requireInUse(project);
@@ -696,6 +696,7 @@ export class Rules {
       const [task] = this.createTasks(
         { tasks: [{ project, title, idea: number }] },
         { kind: 'owner' },
+        column,
       );
       if (task === undefined) {
         throw new Error('No task was created.');

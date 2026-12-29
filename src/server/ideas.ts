@@ -247,6 +247,7 @@ export class Ideas {
   private toListed(row: Row): IdeaRow {
     const line = titleOf(row);
     const tasks = this.listTasks(row.number).map(({ id, title }) => ({ id, title }));
+    const projects = this.listProjects(row.number);
     return {
       number: row.number,
       line,
@@ -260,7 +261,8 @@ export class Ideas {
       files: row.files,
       tasks,
       more_tasks: Math.max(0, tasks.length - 1),
-      projects: this.listProjects(row.number).map(({ name }) => name),
+      projects: projects.map(({ name }) => name),
+      suggested_project: projects[0]?.key ?? null,
     };
   }
 
@@ -447,6 +449,7 @@ export class Ideas {
       ideas: this.listIdeas(number),
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
       suggested_title: title,
+      suggested_project: this.listProjects(number)[0]?.key ?? null,
       body: bodyOf(row.text, title),
       place: this.placeOf(row),
     };

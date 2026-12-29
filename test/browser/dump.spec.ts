@@ -496,12 +496,12 @@ test('AC-049: the owner makes a task and follows the link both ways', async ({
   docket,
   owner,
 }) => {
-  await add(owner, '# Paint the sign\nIt is grey.');
+  await owner.post('/api/ideas', { content: '# Paint the sign\nIt is grey.', project: 'HARB' });
   await open(page, docket, '/dump/1');
   await main(page).getByRole('button', { name: 'Make a task' }).click();
   const dialog = dialogOf(page, 'Make a task');
   await expect(dialog.getByLabel('Title')).toHaveValue('Paint the sign');
-  await dialog.getByLabel('Project').selectOption('HARB');
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(dialog).toBeHidden();
   await expect(main(page)).toContainText('Used');

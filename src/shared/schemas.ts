@@ -1088,6 +1088,9 @@ const IDEA_STATES = ['new', 'used', 'archived'] as const;
 /** A new ID for each new thing that the browser sends. The same one makes it only once. */
 const browserRequest = z.uuid().optional();
 
+/** Where a new task of the owner starts. Without it, in Ready. */
+const startColumn = z.enum(['ready', 'backlog']);
+
 export const webInputs = {
   update: z.strictObject({ version: z.string().max(40) }),
   settings: z.strictObject({ single_keys: z.boolean() }),
@@ -1117,7 +1120,11 @@ export const webInputs = {
   ideaRestore: z.strictObject({ version }),
   /** Without a state, the new and the used items. */
   ideas: z.strictObject({ state: z.enum(IDEA_STATES).optional(), limit: pageLimit }),
-  ideaTask: z.strictObject({ title: name(200), project: projectKey }),
+  ideaTask: z.strictObject({
+    title: name(200),
+    project: projectKey,
+    column: startColumn.optional(),
+  }),
   find: z
     .strictObject({
       query: query.optional(),
@@ -1253,6 +1260,7 @@ export const webInputs = {
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
     milestone: z.preprocess(fromForm, milestoneNumber.optional()),
+    column: startColumn.optional(),
   }),
   edit: z
     .strictObject({
@@ -1719,6 +1727,8 @@ export interface IdeaRow {
   minutes: number;
   /** How many files the item has. */
   files: number;
+  /** The project of a task that starts from it, when the item belongs to one. */
+  suggested_project: string | null;
   /** The tasks that use it. */
   tasks: { id: string; title: string }[];
   /** How many tasks come after the first one. */
@@ -1785,6 +1795,8 @@ export interface IdeaPage extends CurrentIdea {
   actions: IdeaAction[];
   /** The title of the page, and of a task from this item. */
   suggested_title: string;
+  /** The first project that the item belongs to. */
+  suggested_project: string | null;
   /** The text without the line that is the title. */
   body: string;
   /** Its place in the list of its state, and how many are there. */

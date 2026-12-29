@@ -178,7 +178,7 @@ export function FieldArea({
         children
       ) : (
         <label>
-          {label}
+          <span>{label}</span>
           {children}
         </label>
       )}
