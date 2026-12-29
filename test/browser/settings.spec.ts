@@ -500,7 +500,7 @@ test('hidden pages leave the connections to the page that the owner sees', async
     await show(pages.at(-1) ?? page, true);
     const next = await context.newPage();
     await next.goto(`${docket.origin}/projects`);
-    await expect(next.getByRole('heading', { level: 1 })).toHaveText('Projects');
+    await expect(next.getByRole('heading', { level: 1 })).toHaveText('No projects');
     pages.push(next);
   }
   await openProjects(page);
