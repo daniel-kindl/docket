@@ -749,6 +749,41 @@ test('AC-035: a late task and a silent agent say so on the board and in the list
   await expect(row('Oil the crane')).toContainText('Stale, 3 h');
 });
 
+test('AC-035: the Inbox says which task is late, and one that is due today is not', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Paint the pier');
+  await handOver(owner, agent, 'Count the boats');
+  await owner.send('PATCH', '/api/tasks/HARB-1', { changes: { due: '2027-01-02' } });
+  await owner.send('PATCH', '/api/tasks/HARB-2', { changes: { due: '2027-01-04' } });
+  await open(page, docket);
+  await expect(card(page, 'Needs you', 'Paint the pier')).toContainText('2 days late');
+  await expect(card(page, 'Needs you', 'Count the boats')).toContainText('4 Jan 2027');
+  await page.goto(docket.origin);
+  const entry = (title: string): Locator =>
+    page.getByRole('main').getByRole('listitem').filter({ hasText: title });
+  await expect(entry('Paint the pier')).toContainText('2 days late');
+  await expect(entry('Count the boats')).toContainText('Due 4 Jan 2027');
+});
+
+test('the path to a project does not lie under the controls of its board', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Lighthouse of the north', 'LGHT');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page, docket, '/projects/LGHT/board');
+  const name = page.locator('.way li').last();
+  await expect(name).toHaveText('Lighthouse of the north');
+  const path = await name.boundingBox();
+  const layout = await page.getByRole('group', { name: 'Layout' }).boundingBox();
+  expect((path?.y ?? 0) + (path?.height ?? 0)).toBeLessThanOrEqual(layout?.y ?? 0);
+});
+
 test('a card shows how much of its checklist is done', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Show tide times');
   const checklist = [{ text: 'Read' }, { text: 'Draw', done: true }, { text: 'Test' }];

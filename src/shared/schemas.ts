@@ -1642,7 +1642,10 @@ interface IdeaContent {
 export type CurrentIdea = IdeaContent & { version: number };
 
 /** What a refused edit of an item answers. */
-export type RefusedIdea = CurrentIdea & { changed_by: Actor };
+export type RefusedIdea = CurrentIdea & {
+  /** Who wrote each of them last. */
+  changed_by: Record<'text' | 'links', Actor>;
+};
 
 /** A link of an item with the title of its page, which comes from anywhere. */
 export type IdeaLink = TaskLink & { title: string | null };
@@ -2053,7 +2056,7 @@ export interface BoardCard {
   checked: { done: number; total: number } | null;
   /** The agent with the claim. */
   holder: Actor | null;
-  /** Of a Done task, the agent who handed it over. */
+  /** The agent who handed a Done task over, or who asked the open question. */
   handed_by: Actor | null;
   /** The time in the step, while somebody works on it or it waits for the owner. */
   minutes: number | null;

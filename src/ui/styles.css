@@ -608,6 +608,12 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 0 0 12px;
 }
 
+/* The controls of a board go below the path when it has no room beside them. */
+.way:has(> .segments) {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
 .way + .top {
   padding-top: 12px;
 }
@@ -2175,6 +2181,15 @@ mark {
   outline: none;
 }
 
+/* Room for the two texts beside each other */
+dialog:has(.both) {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.clash h2 .actor {
+  font-weight: inherit;
+}
+
 .clash h3 {
   font-size: var(--body);
   font-weight: var(--medium);
@@ -2201,7 +2216,7 @@ mark {
   background: var(--side);
   font-size: var(--body);
   overflow-wrap: anywhere;
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 
 .now > mark {
