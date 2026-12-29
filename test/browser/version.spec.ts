@@ -50,19 +50,27 @@ test('a new version appears in the menu and in the settings', async ({ page }) =
   await expect(version.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', NOTES);
   await expect(version.getByRole('button')).toHaveCount(0);
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await checkPage(page, `${colorScheme}, desk`);
-    await page.setViewportSize({ width: 360, height: 800 });
-    await checkPage(page, `${colorScheme}, phone`);
-  }
-
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.getByRole('link', { name: 'More A new version is there' }).click();
   await checkPage(page, 'more');
   await page.getByRole('link', { name: 'Settings Update' }).click();
   await expect(version).toBeInViewport();
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [360, 1280]) {
+    test(`a new version is accessible in ${colorScheme} at ${width} px`, async ({ page }) => {
+      github.latest = releaseOf('99.1.0');
+      docket.advance(24 * 60);
+      await login(page);
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${docket.origin}/settings#version`);
+      await expect(page.getByRole('heading', { name: '99.1.0' })).toBeVisible();
+      await checkPage(page, 'settings');
+    });
+  }
+}
 
 test('a failed check shows the time of the last good one', async ({ page }) => {
   await login(page);
