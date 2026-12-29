@@ -201,6 +201,10 @@ export function Palette({
   }, [markedId]);
 
   const open = ({ href }: Entry): void => {
+    // The dialog closes with the first Enter, and a second one can still come.
+    if (isDoneRef.current) {
+      return;
+    }
     isDoneRef.current = true;
     close();
     if (href === undefined) {
@@ -211,10 +215,6 @@ export function Palette({
   };
   /** Opens the selected entry. An ID can lead to a task that the server did not name yet. */
   const enter = async (): Promise<void> => {
-    // The dialog is closed after the first Enter, and a second one can still come.
-    if (isDoneRef.current) {
-      return;
-    }
     const isAnswered = asked === wanted && !found.isPending;
     if (selected !== undefined || wanted === '' || isAnswered) {
       if (marked !== undefined) {
