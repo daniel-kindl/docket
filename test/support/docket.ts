@@ -209,6 +209,8 @@ export class Docket {
       DOCKET_LISTEN: `127.0.0.1:${this.port}`,
       DOCKET_ORIGINS: `${this.origin},${SECURE_ORIGIN}`,
       DOCKET_TIME_ZONE: 'Europe/Prague',
+      // No test asks the real GitHub. Those of the check turn it on, with a fake one.
+      DOCKET_UPDATE_CHECK: 'off',
       DOCKET_TEST_CLOCK: join(this.folder, 'clock'),
       DOCKET_TEST_NET: join(this.folder, 'net'),
       ...this.extra,
