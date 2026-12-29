@@ -410,6 +410,7 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await page.getByRole('button', { name: 'Edit Claude desktop' }).click();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByRole('heading', { name: 'Agents' })).toBeFocused();
   await page.getByText('Revoked 1').click();
   await expect(page.getByRole('list', { name: 'Revoked keys' })).toContainText('Claude desktop');
   await page.goto(`${docket.origin}/tasks/HARB-1`);
