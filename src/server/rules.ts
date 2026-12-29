@@ -2105,7 +2105,7 @@ export class Rules {
   freeClaim(id: string, claim: number): void {
     this.change((at) => {
       const row = this.findRow(id);
-      if (row.holder_claim !== claim || !isStale(row, at)) {
+      if (row.holder_claim !== claim || !isStale(row.active_at, at)) {
         const problem = `${id} did not move, because its agent is not silent any more.`;
         throw new Refusal('conflict', problem, '', id);
       }
