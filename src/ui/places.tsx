@@ -1,6 +1,6 @@
 // The projects by workspace and the saved views, in the sidebar and on the page More of the phone.
 import { useQuery } from '@tanstack/react-query';
-import type { JSX, ReactNode } from 'react';
+import { useId, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Project } from '../shared/schemas.ts';
 import { queries } from './api.ts';
@@ -27,6 +27,7 @@ function ProjectLink({
   isCurrent: boolean;
 }): JSX.Element {
   const { key, name, waiting, agents } = project;
+  const id = useId();
   const facts = [
     ...(waiting > 0 ? [needsYou(waiting)] : []),
     ...agents.map((agent) => `${actorName(agent)} at work`),
@@ -35,7 +36,7 @@ function ProjectLink({
     <Link
       href={`/projects/${key}/board`}
       aria-current={isCurrent ? 'true' : undefined}
-      aria-describedby={facts.length === 0 ? undefined : `facts-${key}`}
+      aria-describedby={facts.length === 0 ? undefined : id}
     >
       <span className="cut">{name}</span>
       {facts.length > 0 && (
@@ -46,7 +47,7 @@ function ProjectLink({
             ))}
             {waiting > 0 && waiting}
           </span>
-          <span id={`facts-${key}`} hidden>
+          <span id={id} hidden>
             {facts.join(', ')}
           </span>
         </>
