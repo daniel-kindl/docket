@@ -194,6 +194,12 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
   await rows.last().getByRole('heading').click();
   await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
   await checkPage(page, 'two problems');
+
+  // What works again gives its place to what does not, also with its answer open.
+  await rows.first().getByRole('button', { name: 'Send a test' }).click();
+  await expect(rows.locator('h3')).toHaveText(['Backup', 'Notifications', 'GitHub']);
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send a test' })).toBeFocused();
 });
 
 test('AC-082: the phone counts the problems beside More', async ({ page }) => {
@@ -221,6 +227,9 @@ test('AC-082: a test that works ends the problem, and its answer stays', async (
   const summary = connectionState(page, 'Notifications').locator('..');
   await expect(summary).toHaveText('Notificationsntfy did not take the last message');
   await expect(page.locator('summary [aria-label]')).toHaveCount(0);
+  const connections = await page.getByRole('region', { name: 'Connections' }).boundingBox();
+  const access = await page.getByRole('region', { name: 'Access' }).boundingBox();
+  expect(access?.x).toBeGreaterThan((connections?.x ?? 0) + (connections?.width ?? Infinity));
   await checkPage(page, 'a problem');
   const button = page.getByRole('button', { name: 'Send a test' });
   await button.click();
