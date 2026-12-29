@@ -79,7 +79,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('a short task has a small circle in a target of 24 px on a phone', async ({ page }) => {
+test('a short task has a small circle in a large target on a phone', async ({ page }) => {
   for (const [title, minutes] of [
     ['One minute', 1],
     ['Four minutes', 4],
@@ -96,7 +96,9 @@ test('a short task has a small circle in a target of 24 px on a phone', async ({
   const one = week.getByRole('link', { name: 'One minute' });
   const four = week.getByRole('link', { name: 'Four minutes' });
   expect((await circle(four)) / (await circle(one))).toBeCloseTo(2, 1);
-  expect((await one.boundingBox())?.width).toBeGreaterThanOrEqual(24);
+  const target = await one.boundingBox();
+  expect(target?.width).toBeGreaterThanOrEqual(24);
+  expect(target?.height).toBeGreaterThanOrEqual(44);
   await check(page);
 });
 

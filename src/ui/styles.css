@@ -2806,6 +2806,10 @@ th {
     --unit: 1.9cqw;
   }
 
+  .week a {
+    min-height: 44px;
+  }
+
   .claim {
     grid-template-columns: minmax(0, 1fr);
   }
