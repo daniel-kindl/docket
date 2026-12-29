@@ -151,6 +151,10 @@ for (const width of [1920, 1440, 390]) {
     await page.goto(`${docket.origin}/work`);
     const steps = page.getByRole('list', { name: 'Last steps' });
     await expect(steps.getByText('The first part works')).toBeVisible();
+    if (width === 390) {
+      const title = page.getByRole('main').getByRole('link', { name: 'Fresh' });
+      expect((await title.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
     await check(page);
   });
 }

@@ -25,9 +25,9 @@ function Trail({ activity }: { activity: Task['activity'] }): JSX.Element {
 }
 
 /** Another agent can start the task then. */
-function Release({ task }: { task: string }): JSX.Element {
+function Release({ task, claim }: { task: string; claim: number | undefined }): JSX.Element {
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => send('POST', `/api/tasks/${task}/column`, { column: 'ready' }),
+    mutationFn: async () => send('POST', `/api/tasks/${task}/free`, { claim }),
   });
   return (
     <div className="actions">
@@ -67,7 +67,7 @@ function Claim({ task, level: Heading }: { task: Task; level: Level }): JSX.Elem
           {priority !== 'normal' && <PriorityMark priority={priority} />}
         </div>
         {note !== undefined && <PlainText text={note} />}
-        {stale && <Release task={id} />}
+        {stale && <Release task={id} claim={holder?.claim} />}
       </div>
       <Trail activity={activity} />
       <div className="sign">
