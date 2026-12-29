@@ -226,7 +226,7 @@ test('an edit that is not saved is still there after another page', async ({
   const yours = page.getByLabel('Your description');
   await expect(yours).toHaveValue('Mine');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
   await page.goBack();
   await expect(yours).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
@@ -236,7 +236,7 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -385,7 +385,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-      await expect(page.getByText('Blocked', { exact: true })).toBeVisible();
+      await expect(page.getByText('Blocked by HARB-1')).toBeVisible();
       await check();
     });
   }

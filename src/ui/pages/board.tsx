@@ -709,6 +709,11 @@ function BoardHead({
   params.delete('descending');
   const fields = params.size;
   const isPhone = useIsPhone();
+  const clear = fields > 0 && (
+    <Link href={addressOf(path, '', isList)} className="button bare">
+      Clear
+    </Link>
+  );
   const places = (
     <>
       <ProjectMenu
@@ -735,11 +740,7 @@ function BoardHead({
           List
         </Link>
       </div>
-      {fields > 0 && (
-        <Link href={addressOf(path, '', isList)} className="button bare">
-          Clear
-        </Link>
-      )}
+      {!isPhone && clear}
       <DialogButton
         label={<>Filter {fields > 0 && <span className="fields">{fields}</span>}</>}
         title="Filter"
@@ -778,6 +779,7 @@ function BoardHead({
         <h1>{toHeadline(board)}</h1>
         {project?.archived === true && <span className="muted">Archived</span>}
         {isPhone && places}
+        {isPhone && clear}
       </header>
     </>
   );

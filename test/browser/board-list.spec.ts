@@ -95,12 +95,11 @@ test('the board and the list are one page, for all projects and for one', async 
   await open(page, docket, '/board');
   await layout(page, 'List').click();
   await expect(page).toHaveURL(`${docket.origin}/board?layout=list`);
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
   await expect(layout(page, 'List')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page)).toHaveText([/Show tide times/, /Light the lamp/]);
   await (await project(page, 'Lantern')).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/LANT/board?layout=list`);
-  await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
   await expect(await project(page, 'Lantern')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page)).toHaveText([/Light the lamp/]);
   await page.reload();
@@ -131,10 +130,11 @@ test('the tasks are in the order of the work, and some are folded', async ({
     'Project',
     'Status',
     'Priority',
+    'Agent',
     'Due',
   ]);
   await expect(rows(page)).toHaveText([
-    /Pick a map.*Harbor.*Question.*Normal/,
+    /Pick a map.*Harbor.*Question/,
     /Light the lamp.*Harbor.*Ready.*Low.*1 Feb/,
   ]);
   await expect(main(page).locator('[data-fold]')).toHaveText([

@@ -212,7 +212,7 @@ test('AC-042: two open pages follow a change and a restart', async ({
     .click();
   await expect(project.getByRole('heading', { name: 'Harbor' })).toBeVisible();
   await project.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-  await expect(project.getByRole('heading', { name: 'Harbor', level: 1 })).toBeVisible();
+  await expect(project.getByRole('heading', { name: 'No tasks yet', level: 1 })).toBeVisible();
 
   const asked = await ask(owner, agent, 'Pick a map');
   await Promise.all([

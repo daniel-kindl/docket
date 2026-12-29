@@ -86,7 +86,7 @@ async function handOver(owner: Owner, agent: Agent, title: string): Promise<stri
 test('AC-035: a drag moves a card, and it survives a reload', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket);
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
   await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Review'));
   await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
   await expect(announced(page, `${id} moved to Review`)).toBeVisible();
@@ -108,7 +108,6 @@ test('a drag on the board of a project puts a card into a status', async ({
   await owner.post('/api/projects/HARB/statuses', { category: 'review', name: 'Playtest' });
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/projects/HARB/board');
-  await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
   await dragFar(page, card(page, 'Ready', 'Show tide times'), column(page, 'Playtest'));
   await expect(card(page, 'Playtest', 'Show tide times')).toBeVisible();
   await page.reload();
@@ -554,10 +553,10 @@ test('on a phone, the lines of a card are below each other', async ({
   owner,
   agent,
 }) => {
-  await handOver(owner, agent, 'Show tide times');
+  await agent.use('start_task', { task: await owner.task('HARB', 'Show tide times') });
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket);
-  const lines = card(page, 'Needs you', 'Show tide times').locator('.card-title, .meta');
+  const lines = card(page, 'Active', 'Show tide times').locator('.card-title, .meta');
   await expect(lines).toHaveText(['Show tide times', 'Harbor', /Claude/]);
   const [title, facts, agentLine] = await Promise.all(
     [0, 1, 2].map(async (index) => lines.nth(index).boundingBox()),
@@ -604,9 +603,8 @@ test('the column Needs you has the questions and the Done tasks', async ({
   await open(page, docket);
   await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 2');
   const cards = column(page, 'Needs you').getByRole('listitem');
-  await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times/]);
+  await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times.*Done/]);
   await expect(cards.nth(1)).not.toContainText('Question');
-  await expect(cards.nth(1).locator('.actor .cut')).toHaveText(['Claude']);
   await expect(column(page, 'Done')).toHaveCount(0);
 
   await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Needs you'));
@@ -621,6 +619,50 @@ test('the column Needs you has the questions and the Done tasks', async ({
   await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'The new one' });
   await expect(card(page, 'Ready', 'Pick a map')).toBeVisible();
   await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 1');
+});
+
+test('AC-084: the headline of the board says who waits for the owner and what is late', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const headline = page.getByRole('heading', { level: 1 });
+  await open(page, docket);
+  await expect(headline).toHaveText('No tasks yet');
+  await owner.task('HARB', 'Paint the pier', '', { due: '2027-01-04' });
+  await expect(headline).toHaveText('Nothing needs you');
+  await handOver(owner, agent, 'Show tide times');
+  await expect(headline).toHaveText('1 needs you');
+  docket.advance(4 * 24 * 60);
+  await page.reload();
+  await expect(headline).toHaveText('1 needs you, 1 task is late');
+  await owner.task('HARB', 'Oil the crane', '', { due: '2027-01-05', priority: 'high' });
+  await handOver(owner, agent, 'Count the boats');
+  await expect(headline).toHaveText('2 need you, 2 tasks are late');
+  await page.goto(`${docket.origin}/board?priorities=high`);
+  await expect(headline).toHaveText('1 of 4 tasks');
+  await page.goto(`${docket.origin}/board?priorities=urgent`);
+  await expect(headline).toHaveText('No task matches');
+});
+
+test('AC-035: a late task and a silent agent say so on the board and in the list', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await owner.task('HARB', 'Paint the pier', '', { due: '2027-01-04' });
+  docket.advance(4 * 24 * 60);
+  await agent.use('start_task', { task: await owner.task('HARB', 'Oil the crane') });
+  docket.advance(180);
+  await open(page, docket);
+  await expect(card(page, 'Ready', 'Paint the pier')).toContainText('4 days late');
+  await expect(card(page, 'Active', 'Oil the crane')).toContainText('Stale, silent for 3 h');
+  await page.getByRole('link', { name: 'List', exact: true }).click();
+  const row = (title: string): Locator => page.getByRole('row').filter({ hasText: title });
+  await expect(row('Paint the pier')).toContainText('4 days late');
+  await expect(row('Oil the crane')).toContainText('Stale, 3 h');
 });
 
 test('a card shows how much of its checklist is done', async ({ page, docket, owner }) => {

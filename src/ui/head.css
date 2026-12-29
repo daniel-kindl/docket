@@ -55,7 +55,7 @@
     flex-basis: 100%;
   }
 
-  .top > .segments {
+  :is(.top, .way) > .segments {
     order: 0;
     flex: 0 1 auto;
   }
