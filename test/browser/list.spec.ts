@@ -465,3 +465,19 @@ test('a click beside a checkbox does not open the task', async ({ page, docket, 
   await expect(page).toHaveURL(`${docket.origin}/views/1`);
   await expect(bar(page)).toContainText('1 selected');
 });
+
+test('the words for a task stay when it leaves the list', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await owner.task('HARB', 'Oil the crane');
+  await handOver(owner, docket, 'HARB-1');
+  await open(page, docket, '/board?layout=list');
+  await page.getByRole('link', { name: 'Paint the pier' }).focus();
+  await page.keyboard.press('m');
+  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
+  await dialog.getByRole('button', { name: 'Ready' }).click();
+  await dialog.getByLabel('What is wrong').fill('The paint is wet.');
+  // Another page completes it, and Completed is folded.
+  expect((await owner.post('/api/tasks/HARB-1/complete', {})).status).toBe(200);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(dialog.getByLabel('What is wrong')).toHaveValue('The paint is wet.');
+});
