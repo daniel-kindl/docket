@@ -192,7 +192,7 @@ function Milestone({
         {goesTo === undefined ? (
           <span>{nameOf(whenOf(milestone))}</span>
         ) : (
-          <output className="strong" aria-label="New date">
+          <output className="strong" aria-label={'target' in goesTo ? 'New date' : 'New group'}>
             {nameOf(goesTo)}
           </output>
         )}
@@ -224,11 +224,14 @@ function Target({
   horizon,
   className,
   label,
+  coming,
   children,
 }: {
   project: string;
   /** Without it, the time line. */
   horizon?: Horizon;
+  /** The name of a milestone that a drop would put here. */
+  coming?: string | undefined;
   className: string;
   label: string;
   children: ReactNode;
@@ -256,7 +259,12 @@ function Target({
     });
   }, [project, horizon]);
   return (
-    <ul ref={ref} className={`${className}${isOver ? ' over' : ''}`} aria-label={label}>
+    <ul
+      ref={ref}
+      className={`${className}${isOver ? ' over' : ''}`}
+      aria-label={label}
+      data-coming={coming}
+    >
       {children}
     </ul>
   );
@@ -704,6 +712,13 @@ export function RoadmapView({
                             horizon={horizon}
                             className="horizon"
                             label={HORIZON_NAMES[horizon]}
+                            coming={
+                              drop !== undefined &&
+                              'horizon' in drop.when &&
+                              drop.when.horizon === horizon
+                                ? dated.find(({ milestone }) => milestone === drop.milestone)?.name
+                                : undefined
+                            }
                           >
                             {milestones
                               .filter((milestone) => milestone.horizon === horizon)
