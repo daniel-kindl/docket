@@ -376,8 +376,14 @@ test('an item that both sides rewrote is open again', async ({ page, docket, own
   await page.getByRole('button', { name: 'Edit' }).click();
   const form = page.getByRole('form', { name: /^Edit/ });
   await form.getByLabel('Item 1', { exact: true }).fill('Mine');
-  const changes = { checklist: [{ id: 1, text: 'Theirs' }] };
+  const changes = {
+    checklist: [
+      { id: 1, text: 'Theirs' },
+      { text: 'Theirs too', done: true },
+    ],
+  };
   await agent.use('update_task', { task: id, version: 2, changes });
+  const theirs = (await agent.use('get_task', { task: id })).data.checklist[1]?.id;
   await form.getByRole('button', { name: 'Save' }).click();
   // The owner can still take from both.
   const checklist = page.getByRole('region', { name: 'checklist' });
@@ -388,7 +394,10 @@ test('an item that both sides rewrote is open again', async ({ page, docket, own
   await expect(page.getByRole('region', { name: 'checklist' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
   const { data } = await agent.use('get_task', { task: id });
-  expect(data.checklist).toMatchObject([{ text: 'Mine', done: false }, { text: 'Theirs too' }]);
+  expect(data.checklist).toMatchObject([
+    { text: 'Mine', done: false },
+    { id: theirs, text: 'Theirs too', done: true },
+  ]);
 });
 
 test('a page shows that another one deleted the task', async ({ page, docket, owner }) => {
