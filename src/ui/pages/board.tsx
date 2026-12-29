@@ -329,7 +329,7 @@ function MoveDialog({
   const [isPending, setIsPending] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // The same text as in "Send back" on the page of the task.
-  const { keep, forget } = useDraft(
+  const { keep, forget, sending } = useDraft(
     formRef,
     chosen === undefined ? undefined : `send-back ${card.id}`,
   );
@@ -377,12 +377,13 @@ function MoveDialog({
             event.preventDefault();
             const comment = new FormData(event.currentTarget).get('comment');
             setIsPending(true);
+            const onSent = sending();
             void (async () => {
               const problem = await onDropped(chosen, typeof comment === 'string' ? comment : '');
               setError(problem);
               setIsPending(false);
               if (problem === null) {
-                forget();
+                onSent();
                 close();
               }
             })();

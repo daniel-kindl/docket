@@ -185,6 +185,55 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   await expect(page.getByRole('dialog').getByLabel('Title')).toBeFocused();
 });
 
+for (const isWritten of [true, false]) {
+  const state = isWritten ? 'with its new text' : 'and empties what it sent';
+  test(`a late answer to a closed form keeps the next one open, ${state}`, async ({
+    page,
+    docket,
+    owner,
+  }) => {
+    await owner.project('Anchor', 'ANCH');
+    await page.goto(`${docket.origin}/board`);
+    const open = page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('button', { name: 'New' });
+    await open.click();
+    const dialog = page.getByRole('dialog');
+    const title = dialog.getByLabel('Title');
+    await title.fill('Paint the pier');
+    let answer = (): void => undefined;
+    const isAsked = new Promise<void>((resolve) => {
+      void page.route('**/api/tasks', async (route) => {
+        resolve();
+        await new Promise<void>((go) => {
+          answer = go;
+        });
+        await route.continue();
+      });
+    });
+    await dialog.getByRole('button', { name: 'Create task' }).click();
+    await isAsked;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await open.click();
+    // Until the answer comes, the text is not lost.
+    await expect(title).toHaveValue('Paint the pier');
+    if (isWritten) {
+      await title.fill('Oil the winch');
+    }
+    answer();
+    await expect(page.getByRole('link', { name: /-1 created$/, includeHidden: true })).toHaveCount(
+      1,
+    );
+    const kept = isWritten ? 'Oil the winch' : '';
+    await expect(title).toHaveValue(kept);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await open.click();
+    await expect(title).toHaveValue(kept);
+  });
+}
+
 test('a late answer to one form keeps the other one open, with its files', async ({
   page,
   docket,
