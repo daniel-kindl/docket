@@ -23,7 +23,9 @@ const LINKS = [
 function Report({ text }: { text: string }): JSX.Element {
   // The types do not know that an address without HTTPS has none.
   const clipboard = window.isSecureContext ? navigator.clipboard : undefined;
-  const [state, setState] = useState<'copied' | 'failed'>();
+  // The facts can change after the copy.
+  const [copied, setCopied] = useState<string>();
+  const [hasFailed, setHasFailed] = useState(false);
   return (
     <>
       {clipboard !== undefined && (
@@ -34,20 +36,22 @@ function Report({ text }: { text: string }): JSX.Element {
             onClick={() => {
               clipboard.writeText(text).then(
                 () => {
-                  setState('copied');
+                  setCopied(text);
+                  setHasFailed(false);
                 },
                 () => {
-                  setState('failed');
+                  setCopied(undefined);
+                  setHasFailed(true);
                 },
               );
             }}
           >
             Copy for a report
           </button>
-          <span role="status">{state === 'copied' && 'Copied'}</span>
+          <span role="status">{copied === text && 'Copied'}</span>
         </div>
       )}
-      {(clipboard === undefined || state === 'failed') && (
+      {(clipboard === undefined || hasFailed) && (
         <textarea
           readOnly
           className="code"

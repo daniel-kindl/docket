@@ -36,6 +36,10 @@ test('AC-081 in part: the owner copies the facts for a report', async ({ page, c
   expect(report).toContain('\nTasks: 1\n');
   expect(report).not.toContain('Harbor');
   await expect(page.getByRole('textbox', { name: 'Report' })).toHaveCount(0);
+  // The copy does not have what is new.
+  await owner.task('HARB', 'Draw the map');
+  await expect(page.getByRole('region', { name: 'This Docket' })).toContainText('Tasks2');
+  await expect(page.getByText('Copied')).toHaveCount(0);
 });
 
 test('AC-081 in part: without a clipboard, the report can be selected', async ({ page }) => {

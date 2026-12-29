@@ -23,11 +23,14 @@
 }
 
 .about .part li > a {
-  flex: 1;
+  flex: 1 0 auto;
   font-weight: var(--bold);
 }
 
 .about .part li > span {
+  flex: 0 1 auto;
+  max-width: none;
+  text-align: end;
   font-size: var(--small);
 }
 
