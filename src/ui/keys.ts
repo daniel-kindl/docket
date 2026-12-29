@@ -7,6 +7,11 @@ const TEXT = 'input:not([type=checkbox], [type=radio]), textarea, select, [conte
 /** Whether the single keys work. Until the server said so, they do not. */
 export const SingleKeysContext = createContext(false);
 
+/** What a control says about its key. With the setting off, the key does nothing. */
+export function useKeyName(key: string | undefined): string | undefined {
+  return use(SingleKeysContext) ? key?.toUpperCase() : undefined;
+}
+
 /** This key does something on the page that is open. Without `onPress`, it does nothing now. */
 export function useSingleKey(key: string, onPress: (() => void) | undefined): void {
   const isOn = use(SingleKeysContext);
