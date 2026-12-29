@@ -124,6 +124,22 @@ it('AC-079 in part: a started task that nobody holds is not at work', async () =
   expect(await home()).toMatchObject({ working: [{ id: moved }], claims: { total: 1, stale: 0 } });
 });
 
+it('AC-079 in part: only the silent claim that the owner saw can be freed', async () => {
+  const { id, claim } = await start(claude, 'Silent');
+  const free = async (number: number): Promise<number> =>
+    (await owner.post(`/api/tasks/${id}/free`, { claim: number })).status;
+  expect(await free(1)).toBe(409);
+  docket.advance(2 * HOUR);
+  await codex.use('start_task', { task: id, take_over: true });
+  expect(await free(1)).toBe(409);
+  expect(await home()).toMatchObject({ working: [{ id, holder: { name: 'Codex', claim: 2 } }] });
+  docket.advance(2 * HOUR);
+  expect(await free(1)).toBe(409);
+  expect(await free(2)).toBe(200);
+  expect(await startable()).toEqual([id]);
+  expect((await claude.use('log_progress', { claim_id: claim, note: 'Late' })).ok).toBe(false);
+});
+
 it('AC-079 in part: the startable tasks have the order of next_task', async () => {
   const add = async (title: string, more = {}): Promise<string> =>
     owner.task('HARB', title, '', more);
