@@ -193,7 +193,8 @@ export function Palette({
   };
   /** Opens the selected entry. An ID can lead to a task that the server did not name yet. */
   const enter = async (): Promise<void> => {
-    if (selected !== undefined || wanted === '') {
+    const isAnswered = asked === wanted && !found.isPending;
+    if (selected !== undefined || wanted === '' || isAnswered) {
       if (marked !== undefined) {
         open(marked);
       }

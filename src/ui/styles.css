@@ -947,6 +947,18 @@ dialog > .segments {
     var(--ink);
 }
 
+@media (forced-colors: active) {
+  .switch::after {
+    border-color: ButtonText;
+    background: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .switch[aria-checked='true']::after {
+    background: Highlight;
+  }
+}
+
 .keys {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
