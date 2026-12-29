@@ -3,7 +3,10 @@ import type { Client, SetupStep } from '../shared/schemas.ts';
 
 const SKILLS = ['docket-work', 'docket-plan', 'docket-ideas'];
 
-/** The address is an origin and a path, so it has no character that a shell reads. */
+/** For a shell, such as the brackets of an IPv6 address. Most addresses need no quotes. */
+const quoted = (text: string): string =>
+  /^[\w.:/-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
+
 export function toSetup(
   client: Client,
   address: string,
@@ -15,14 +18,14 @@ export function toSetup(
     claude: [
       {
         name: 'Run once',
-        text: `claude mcp add --scope user --transport http docket ${address} --header "Authorization: ${bearer}"`,
+        text: `claude mcp add --scope user --transport http docket ${quoted(address)} --header "Authorization: ${bearer}"`,
       },
     ],
     codex: [
       { name: 'Set before each start', text: `export DOCKET_KEY=${key}` },
       {
         name: 'Run once',
-        text: `codex mcp add docket --url ${address} --bearer-token-env-var DOCKET_KEY`,
+        text: `codex mcp add docket --url ${quoted(address)} --bearer-token-env-var DOCKET_KEY`,
       },
     ],
     antigravity: [
