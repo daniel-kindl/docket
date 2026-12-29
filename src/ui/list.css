@@ -378,6 +378,11 @@ h2.group {
   }
 }
 
+.board-list .actor {
+  color: inherit;
+  font-weight: inherit;
+}
+
 @media (min-width: 801px) {
   .board-list .state > .danger {
     white-space: nowrap;
