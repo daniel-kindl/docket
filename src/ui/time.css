@@ -207,13 +207,10 @@
     padding-inline: 12px;
   }
 
-  .chart .value {
-    font-size: var(--small);
-  }
-
-  /* So wide that the longest one, such as 13 Sept, does not touch the next. */
+  /* Breaks after each word. The longest one, such as 13 Sept, would else touch the next. */
   .chart .name {
-    font-size: var(--small);
+    height: 40px;
+    word-spacing: 100vw;
   }
 
   .chart:not(.few) > li:first-child > .name {

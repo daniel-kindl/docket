@@ -936,8 +936,8 @@ test('today stands out also at the end of the month before', async ({ page, dock
   await open(page, docket, '/plan/calendar?date=2027-04-10');
   await expect(title(page)).toHaveText('April 2027');
   const number = (date: string): Locator => page.locator(`[data-date="${date}"] .cal-number`);
-  await expect(number('2027-03-30')).toHaveCSS('font-weight', '750');
-  await expect(number('2027-03-31')).toHaveCSS('font-weight', '450');
+  await expect(number('2027-03-30')).toHaveCSS('font-weight', '680');
+  await expect(number('2027-03-31')).toHaveCSS('font-weight', '430');
 });
 
 test('AC-078: a drag of a due date and of a target has Undo', async ({

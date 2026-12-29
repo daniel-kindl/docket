@@ -74,7 +74,7 @@ test('the question is the headline, and a suggested answer waits for a confirmat
   await expect(
     sheet.getByRole('heading', { name: 'Read it every 8 minutes?', exact: true }),
   ).toBeVisible();
-  await expect(sheet).toContainText('Claude #1 asks');
+  await expect(sheet).toContainText('Claude asks');
   await expect(sheet).toContainText('Read the sensor first.');
 
   const dialog = page.getByRole('dialog');

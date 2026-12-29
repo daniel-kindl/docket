@@ -146,7 +146,7 @@
 
   .idea-title {
     /* Room for a finger. In a padding, the line after the last one would show. */
-    border-block: 12px solid transparent;
+    border-block: 13px solid transparent;
   }
 
   .idea > .button {
