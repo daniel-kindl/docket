@@ -409,6 +409,14 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   await expect(edit.getByRole('heading', { name: 'You changed the text' })).toBeVisible();
   await expect(edit).toContainText('Theirs');
   await expect(edit.getByLabel('Your text')).toHaveValue('Mine');
+  // The choice still waits after another page.
+  await page.keyboard.press('Escape');
+  await sidebar(page).getByRole('link', { name: 'Board', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
+  await page.goBack();
+  await choose(page, 'Edit');
+  await expect(edit).toContainText('Theirs');
+  await expect(edit.getByLabel('Your text')).toHaveValue('Mine');
   await edit.getByRole('button', { name: 'Save yours' }).click();
   await expect(edit).toBeHidden();
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ version: 3, text: 'Mine' });

@@ -48,6 +48,19 @@ function toFields(task: Task): Fields {
 
 const lines = (items: { text: string }[]): string => items.map(({ text }) => text).join('\n');
 
+/** Keeps each item that is still there. One that both sides added is the same item, with its tick. */
+function withIds(items: ItemRow[], checklist: ChecklistItem[]): ItemRow[] {
+  const free = checklist.filter(({ id }) => !items.some((item) => item.id === id));
+  return items.map(({ id, ...item }) => {
+    if (id !== undefined && checklist.some((other) => other.id === id)) {
+      return { id, ...item };
+    }
+    const same = free.findIndex(({ text }) => text === item.text.trim());
+    const [found] = same === -1 ? [] : free.splice(same, 1);
+    return found === undefined ? item : { id: found.id, ...item };
+  });
+}
+
 function toItems(checklist: ChecklistItem[]): ItemRow[] {
   return checklist.map(({ id, text }) => ({ id, text, row: `item-${id}` }));
 }
@@ -213,7 +226,7 @@ const isConflict = (error: Error): error is ApiError & { current: CurrentText } 
   error instanceof ApiError && error.current !== undefined && 'title' in error.current;
 
 let rows = 0;
-const newRow = (): string => `new-${++rows}`;
+export const newRow = (): string => `new-${++rows}`;
 
 function startDraft(task: Task, start: EditStart): Draft {
   const base = {
@@ -320,13 +333,7 @@ export function EditTask({
       title: keepsTitle ? fields.title : title,
       description: keepsDescription ? fields.description : description,
     });
-    setItems(
-      hasNewItems
-        ? items.map(({ id, ...item }) =>
-            checklist.some((other) => other.id === id) && id !== undefined ? { id, ...item } : item,
-          )
-        : toItems(checklist),
-    );
+    setItems(hasNewItems ? withIds(items, checklist) : toItems(checklist));
   };
 
   const { mutate, isPending, error } = useMutation({

@@ -8,7 +8,7 @@ import { ApiError, queries, send, sendFile } from '../api.ts';
 import { useGivenFiles } from '../attach.tsx';
 import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
-import { LinkRows, type LinkRow } from '../edit.tsx';
+import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
@@ -47,19 +47,44 @@ const linkLines = (links: CurrentIdea['links']): string =>
 const isRefusal = (error: Error | null): error is ApiError & { current: RefusedIdea } =>
   error instanceof ApiError && error.current !== undefined && !('title' in error.current);
 
-/** An edit sends what the owner changed. A refused one keeps it and shows what is there now. */
-function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Element {
-  // The page can load the item again while the owner writes. The form stays as it is.
-  const [base, setBase] = useState<CurrentIdea>(() => idea);
-  const [text, setText] = useState(idea.text);
-  const [links, setLinks] = useState(() => toRows(idea));
+interface Draft {
+  base: CurrentIdea;
+  text: string;
+  links: LinkRow[];
   /** The texts that both sides changed. */
-  const [clashes, setClashes] = useState<ClashText[]>([]);
-  const rowRef = useRef(0);
-  const newRow = (): string => `new-${++rowRef.current}`;
+  clashes: ClashText[];
+}
+
+/** What the owner did not save. It is still there when they open the form again. */
+const drafts = new Map<number, Draft>();
+
+/** An edit sends what the owner changed. A refused one keeps it and shows what is there now. */
+function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): JSX.Element {
+  const { number } = idea;
+  // The page can load the item again while the owner writes. The form stays as it is.
+  const [first] = useState(
+    (): Draft =>
+      drafts.get(number) ?? { base: idea, text: idea.text, links: toRows(idea), clashes: [] },
+  );
+  const [base, setBase] = useState(first.base);
+  const [text, setText] = useState(first.text);
+  const [links, setLinks] = useState(first.links);
+  const [clashes, setClashes] = useState(first.clashes);
 
   const hasText = text !== base.text;
   const hasLinks = !isSame(toLinks(links), toLinks(base.links));
+  const isUnchanged = !hasText && !hasLinks;
+  useEffect(() => {
+    if (isUnchanged) {
+      drafts.delete(number);
+    } else {
+      drafts.set(number, { base, text, links, clashes });
+    }
+  }, [number, isUnchanged, base, text, links, clashes]);
+  const close = (): void => {
+    drafts.delete(number);
+    onClose();
+  };
 
   /** Takes over what the owner did not change, and shows the rest next to it. */
   const merge = (now: RefusedIdea): void => {
@@ -71,12 +96,12 @@ function EditForm({ idea, close }: { idea: Idea; close: () => void }): JSX.Eleme
         now: linkLines(now.links),
         yours: linkLines(toLinks(links)),
       },
-    ];
+    ] as const;
     setClashes(
       both.flatMap(({ yours, ...one }) =>
         [one.before, yours].includes(one.now) || yours === one.before
           ? []
-          : [{ ...one, by: now.changed_by }],
+          : [{ ...one, by: now.changed_by[one.name] }],
       ),
     );
     setBase(now);
