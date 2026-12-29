@@ -10,6 +10,7 @@ import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { useHold } from '../hold.ts';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
@@ -114,9 +115,15 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
   };
 
   const { mutate, isPending, error } = useMutation({
+    onMutate: () => drafts.get(number),
     mutationFn: async (changes: object) =>
       send('PATCH', `/api/ideas/${idea.number}`, { version: base.version, ...changes }),
-    onSuccess: close,
+    // The owner can be back in a new form before the answer. What they write there stays.
+    onSuccess: (_answer, _changes, sent) => {
+      if (drafts.get(number) === sent) {
+        drafts.delete(number);
+      }
+    },
     onError: (refused) => {
       if (isRefusal(refused)) {
         merge(refused.current);
@@ -127,9 +134,15 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
     },
   });
 
+  const isHeld = useHold(isPending);
+
   const save = (): void => {
     if (hasText || hasLinks) {
-      mutate({ ...(hasText ? { text } : {}), ...(hasLinks ? { links: toLinks(links) } : {}) });
+      const changes = {
+        ...(hasText ? { text } : {}),
+        ...(hasLinks ? { links: toLinks(links) } : {}),
+      };
+      mutate(changes, { onSuccess: onClose });
     } else {
       close();
     }
@@ -166,7 +179,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
               }}
             />
           ) : (
-            <div className="now">{linkLines(toLinks(links))}</div>
+            <LinkRows links={links} onChange={setLinks} newRow={newRow} />
           )
         }
         isPending={isPending}
@@ -179,6 +192,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
 
   return (
     <form
+      inert={isHeld}
       onSubmit={(event) => {
         event.preventDefault();
         save();

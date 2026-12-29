@@ -29,7 +29,7 @@ import {
 import { ApiError, boardIn, queries } from '../api.ts';
 import { BoardList } from '../board-list.tsx';
 import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
-import { useHold } from '../hold.ts';
+import { useLongPress } from '../press.ts';
 import { FilterForm } from '../filter-form.tsx';
 import { useIsPhone, useIsTouch } from '../media.ts';
 import { formatMinutes } from '../format.ts';
@@ -155,7 +155,7 @@ function Card({
           },
         });
   }, [id, column, canDrag]);
-  const hold = useHold(
+  const hold = useLongPress(
     moves.length === 0
       ? undefined
       : () => {
