@@ -70,7 +70,7 @@ test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
 test('AC-078: the offer is above the bar of the phone', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await handOver(docket, owner);
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/waiting/HARB-1`);
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
   const button = await offer(page).getByRole('button', { name: 'Undo' }).boundingBox();
   const bar = await page.getByRole('link', { name: 'Inbox' }).first().boundingBox();

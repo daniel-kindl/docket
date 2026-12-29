@@ -302,14 +302,12 @@ export function HomePage(): JSX.Element {
       {hasList ? (
         <div className="queue">
           <header>
-            <h1 ref={isNarrow && waiting.length > 0 ? headingRef : undefined} tabIndex={-1}>
+            <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
               Inbox
             </h1>
             {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
           </header>
-          {isNarrow && data !== undefined && waiting.length === 0 && (
-            <Clear data={data} headingRef={headingRef} />
-          )}
+          {isNarrow && data !== undefined && waiting.length === 0 && <Clear data={data} />}
           <Waiting inbox={inbox} />
           {data !== undefined && data.working.length > 0 && <AtWork tasks={data.working} />}
           {data?.has_keys === false && (

@@ -299,7 +299,8 @@ for (const width of [1280, 390]) {
     await open('Paint the buoy');
     await complete.focus();
     await page.keyboard.press('Enter');
-    await expect(heading('Nothing waits for you')).toBeFocused();
+    await expect(heading('Nothing waits for you')).toBeVisible();
+    await expect(heading(width === 390 ? 'Inbox' : 'Nothing waits for you')).toBeFocused();
   });
 }
 
