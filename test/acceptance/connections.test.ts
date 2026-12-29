@@ -128,12 +128,15 @@ describe('AC-082: the backup', () => {
     // The next try finds a folder that Docket cannot change, and the one after it works.
     renameSync(`${docket.backup}-away`, docket.backup);
     chmodSync(docket.backup, 0o500);
-    docket.advance(60);
-    await expect
-      .poll(async () => (await connections()).backup?.reason, { timeout: 10_000 })
-      .toBe('not_allowed');
-    expect(await problems()).toBe(1);
-    chmodSync(docket.backup, 0o700);
+    try {
+      docket.advance(60);
+      await expect
+        .poll(async () => (await connections()).backup?.reason, { timeout: 10_000 })
+        .toBe('not_allowed');
+      expect(await problems()).toBe(1);
+    } finally {
+      chmodSync(docket.backup, 0o700);
+    }
     docket.advance(60);
     await expect
       .poll(async () => (await connections()).backup, { timeout: 10_000 })
