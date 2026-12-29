@@ -1380,7 +1380,7 @@ export interface Excerpt extends Matches {
 }
 
 /** A comment that has all words of the query. */
-export interface FoundComment extends Excerpt {
+interface FoundComment extends Excerpt {
   number: number;
   task: string;
   by: Actor;
