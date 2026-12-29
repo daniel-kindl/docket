@@ -608,6 +608,12 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 0 0 12px;
 }
 
+/* The controls of a board go below the path when it has no room beside them. */
+.way:has(> .segments) {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
 .way + .top {
   padding-top: 12px;
 }
