@@ -79,6 +79,7 @@ function EditKey({ entry, close }: { entry: Key; close: () => void }): JSX.Eleme
   const path = `/api/keys/${entry.number}`;
   return isRevoking ? (
     <SendForm
+      key="revoke"
       path={`${path}/revoke`}
       label="Revoke key"
       tone="danger"
@@ -89,6 +90,7 @@ function EditKey({ entry, close }: { entry: Key; close: () => void }): JSX.Eleme
     </SendForm>
   ) : (
     <SendForm
+      key="rename"
       method="PATCH"
       path={path}
       label="Save"
@@ -199,10 +201,13 @@ function ConnectForm({
 /** The key and its commands. The server does not have them any more. */
 function Created({
   made,
+  name,
   isUsed,
   onClose,
 }: {
   made: NewKey;
+  /** Its name now, also after a new one. */
+  name: string;
   isUsed: boolean;
   onClose: () => void;
 }): JSX.Element {
@@ -210,7 +215,7 @@ function Created({
     <section className="new-key" aria-label="New key">
       <header>
         <h3>
-          <ActorLabel actor={{ kind: 'agent', name: made.name }} />
+          <ActorLabel actor={{ kind: 'agent', name }} />
         </h3>
         <span className="muted">Shown once</span>
       </header>
@@ -244,14 +249,17 @@ function Agents(): JSX.Element {
     );
   }
   const { keys, revoked, addresses } = data;
-  const isUsed = keys.some(({ number, idle }) => number === made?.number && idle !== null);
+  // The list can be older than the new key.
+  const entry = keys.find(({ number }) => number === made?.number);
   return (
     <Section title="Agents" headingRef={headingRef}>
       <div className="stack" onFocus={onFocus}>
-        {made !== undefined && (
+        {made !== undefined && (entry?.revoked_at ?? null) === null && (
           <Created
+            key={made.number}
             made={made}
-            isUsed={isUsed}
+            name={entry?.name ?? made.name}
+            isUsed={(entry?.idle ?? null) !== null}
             onClose={() => {
               setMade(undefined);
             }}

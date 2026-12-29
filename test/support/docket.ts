@@ -134,6 +134,8 @@ export class Docket {
       defaultCheck?: boolean;
       /** With a folder for the daily copies. */
       backup?: boolean;
+      /** One more address of this Docket. */
+      origin?: string;
       net?: Net;
     } = {},
   ): Promise<Docket> {
@@ -146,6 +148,9 @@ export class Docket {
     if (options.backup === true) {
       mkdirSync(docket.backup);
       docket.extra['DOCKET_BACKUP'] = docket.backup;
+    }
+    if (options.origin !== undefined) {
+      docket.extra['DOCKET_ORIGINS'] = `${docket.origin},${options.origin}`;
     }
     docket.time = options.time?.getTime() ?? START;
     docket.writeClock();
