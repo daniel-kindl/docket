@@ -1,22 +1,33 @@
-# Only the owner pushes a tag. It publishes the image that the tests of this run used. A run by hand
-# does the same without the publication.
+# Publishes one release: the image that the tests of this run used, the tag, and the GitHub release
+# with compose.yaml. Started by hand on main. The version and its notes are on main before that.
+#
+# The tests run packages of others, so their job can only read. The job that publishes builds nothing.
+# In a pull request that changes the release, only the first job runs.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/release.ts'
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# With this, a failed command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,18 +35,68 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - name: The tag has the version of the app
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - name: The version is new
+        # A pull request can have the version of the last release.
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' > "$RUNNER_TEMP/tags"
+          node scripts/release.ts --tags "$RUNNER_TEMP/tags"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run container
-      - name: Publish the image
-        # A run by hand can name a tag too.
-        if: github.event_name == 'push'
+      - run: podman save localhost/docket-test | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - name: Read the version and its notes
+        id: release
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        # This job can run again days later, so it reads the tags again.
         run: |
-          echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          podman push localhost/docket-test "${IMAGE/:v/:}"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' > "$RUNNER_TEMP/tags"
+          version="$(node scripts/release.ts --tags "$RUNNER_TEMP/tags" --notes "$RUNNER_TEMP/notes.md")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # The image comes first, because compose.yaml of the release names it.
+      - name: Publish the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          podman load --input "$RUNNER_TEMP/image.tar.gz"
+          echo "$GH_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          podman push localhost/docket-test "ghcr.io/$GITHUB_REPOSITORY:$VERSION"
+      - name: Publish the release with its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          gh release create "v$VERSION" compose.yaml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Docket $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
