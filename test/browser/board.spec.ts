@@ -784,6 +784,30 @@ test('the path to a project does not lie under the controls of its board', async
   expect((path?.y ?? 0) + (path?.height ?? 0)).toBeLessThanOrEqual(layout?.y ?? 0);
 });
 
+test('the counts of a board come from the server, also while a move is on its way', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Paint the pier');
+  await open(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/tasks/HARB-1/column', async (route) => {
+    await promise;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Unfold Completed 0' }).click();
+  await card(page, 'Needs you', 'Paint the pier').dragTo(column(page, 'Completed'));
+  await expect(card(page, 'Completed', 'Paint the pier')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 needs you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs you 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Show more/ })).toHaveCount(0);
+  resolve(undefined);
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs you 0' })).toBeVisible();
+});
+
 test('a card shows how much of its checklist is done', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Show tide times');
   const checklist = [{ text: 'Read' }, { text: 'Draw', done: true }, { text: 'Test' }];
