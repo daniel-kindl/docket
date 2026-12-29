@@ -87,3 +87,15 @@ test('AC-078: a send-back has no Undo', async ({ page, docket, owner }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 });
+
+test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => {
+  await owner.task('HARB', 'Show tide times');
+  await page.goto(`${docket.origin}/board`);
+  const column = (name: string): Locator => page.getByRole('region', { name, exact: true });
+  const card = page.getByRole('link', { name: 'Show tide times' });
+  await column('Ready').locator(card).dragTo(column('Review'));
+  await expect(offer(page)).toContainText('HARB-1 moved to Review');
+  await expect(column('Review').locator(card)).toBeVisible();
+  await offer(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(column('Ready').locator(card)).toBeVisible();
+});
