@@ -276,6 +276,16 @@ describe('update_task', () => {
 });
 
 describe('AC-017: two edits of the same version', () => {
+  it('R-083: names who wrote the checklist, and not who ticked it', async () => {
+    const id = await owner.task('HARB', 'A task');
+    await edit(id, { checklist: [{ text: 'One' }, { text: 'Two' }] }, 1);
+    const claim = (await claude.use('start_task', { task: id })).data.claim_id;
+    await claude.use('log_progress', { claim_id: claim, tick: [2] });
+    expect((await edit(id, { title: 'Late' }, 1)).json()).toMatchObject({
+      error: { current: { version: 3, changed_by: { checklist: { kind: 'owner' } } } },
+    });
+  });
+
   it('end with one saved and one refused, which gets the current text', async () => {
     const id = await owner.task('HARB', 'A task', 'First');
     expect((await edit(id, { description: 'By the owner' }, 1)).status).toBe(200);

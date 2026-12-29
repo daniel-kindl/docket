@@ -1,7 +1,7 @@
 // Another one changed a text while the owner wrote theirs (SPEC.md, R-083).
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { Actor } from '../shared/schemas.ts';
-import { actorName } from './format.ts';
+import { ActorLabel } from './parts.tsx';
 
 export interface ClashText {
   name: string;
@@ -72,6 +72,8 @@ export function Clash({
   return (
     <form
       className="clash"
+      // The answer closes the form, so nothing can change on the way.
+      inert={isPending}
       onSubmit={(event) => {
         event.preventDefault();
         onSave();
@@ -80,7 +82,7 @@ export function Clash({
       {texts.map((text) => (
         <section key={text.name} aria-label={text.name}>
           <h2 ref={text.name === first ? headingRef : undefined} tabIndex={-1}>
-            {actorName(text.by)} changed the {text.name}
+            <ActorLabel actor={text.by} /> changed the {text.name}
           </h2>
           <div className="both">
             <div>

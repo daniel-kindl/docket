@@ -112,7 +112,8 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Status', exact: true })).toHaveCount(0);
 });
 

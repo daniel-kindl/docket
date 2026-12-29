@@ -288,6 +288,59 @@ for (const [name, field] of [
   });
 }
 
+test('an item that both sides added keeps the tick of the agent', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByRole('form', { name: /^Edit/ });
+  await form.getByLabel('Description').fill('Mine');
+  await form.getByRole('button', { name: 'Add item' }).click();
+  await form.getByLabel('Item 1', { exact: true }).fill('Same');
+  const changes = { checklist: [{ text: 'Same', done: true }] };
+  await agent.use('update_task', { task: id, version: 1, changes });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('changed');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  const { data } = await agent.use('get_task', { task: id });
+  expect(data.task).toMatchObject({ description: 'Mine' });
+  expect(data.checklist).toMatchObject([{ id: 1, text: 'Same', done: true }]);
+});
+
+test('nothing changes in a conflict while it is on the way', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'A task', 'First');
+  await openTask(page, docket, id);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('form', { name: /^Edit/ }).getByLabel('Description').fill('Mine');
+  await agent.use('update_task', { task: id, version: 1, changes: { description: 'Theirs' } });
+  await page.getByRole('button', { name: 'Save' }).click();
+  const yours = page.locator('textarea[name="description"]');
+  await expect(page.getByRole('heading', { name: 'Claude changed the description' })).toBeVisible();
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route(`**/api/tasks/${id}`, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  await yours.press('ControlOrMeta+End');
+  await page.getByRole('button', { name: 'Save yours' }).click();
+  await expect(page.locator('.clash')).toHaveAttribute('inert');
+  await page.keyboard.type(' and more');
+  await expect(yours).toHaveValue('Mine');
+  resolve(undefined);
+  await expect(yours).toHaveCount(0);
+  expect((await agent.use('get_task', { task: id })).data.task?.description).toBe('Mine');
+});
+
 test('an item that both sides rewrote is open again', async ({ page, docket, owner, agent }) => {
   const id = await owner.task('HARB', 'A task');
   const start = { checklist: [{ text: 'Old', done: true }] };

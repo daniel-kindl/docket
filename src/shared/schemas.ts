@@ -1636,7 +1636,10 @@ interface IdeaContent {
 export type CurrentIdea = IdeaContent & { version: number };
 
 /** What a refused edit of an item answers. */
-export type RefusedIdea = CurrentIdea & { changed_by: Actor };
+export type RefusedIdea = CurrentIdea & {
+  /** Who wrote each of them last. */
+  changed_by: Record<'text' | 'links', Actor>;
+};
 
 /** A link of an item with the title of its page, which comes from anywhere. */
 export type IdeaLink = TaskLink & { title: string | null };
