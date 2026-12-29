@@ -166,7 +166,7 @@ export function WorkLink({
   data: Home | undefined;
   isCurrent?: boolean;
 }): JSX.Element {
-  const stale = data?.working.filter((task) => task.stale).length ?? 0;
+  const stale = data?.claims.stale ?? 0;
   return (
     <NavLink href="/work" isCurrent={isCurrent}>
       At work

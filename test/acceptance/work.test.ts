@@ -27,6 +27,7 @@ afterEach(async () => {
 interface Home {
   week: FinishedDay[];
   working: { id: string; stale: boolean; silent: number }[];
+  claims: { total: number; stale: number };
 }
 
 async function home(): Promise<Home> {
@@ -80,6 +81,18 @@ it('AC-040 in part: the week has each completed task at its day, with its time',
   expect((await home()).week).toEqual([]);
 });
 
+it('AC-040 in part: the first page has the number of keys and projects that are in use', async () => {
+  const counts = async (): Promise<unknown> =>
+    ((await owner.get('/api/home')).json() as { counts: unknown }).counts;
+  expect(await counts()).toEqual({ keys: 2, projects: 1 });
+  const { number } = await owner.key('Antigravity');
+  await owner.project('Anchor', 'ANCH');
+  expect(await counts()).toEqual({ keys: 3, projects: 2 });
+  await owner.post(`/api/keys/${number}/revoke`);
+  await owner.send('PATCH', '/api/projects/ANCH', { archived: true });
+  expect(await counts()).toEqual({ keys: 2, projects: 1 });
+});
+
 it('AC-079 in part: a stale claim is first, and says for how long it is silent', async () => {
   const fresh = await start(claude, 'Fresh');
   docket.advance(5);
@@ -91,6 +104,14 @@ it('AC-079 in part: a stale claim is first, and says for how long it is silent',
     { id: silent.id, stale: true, silent: 3 * HOUR + 4 },
     { id: fresh.id, stale: false, silent: 4 },
   ]);
+});
+
+it('AC-079 in part: a started task that nobody holds is not at work', async () => {
+  const moved = await owner.task('HARB', 'Moved by the owner');
+  await owner.post(`/api/tasks/${moved}/move`, { to: 'active' });
+  expect(await home()).toMatchObject({ working: [], claims: { total: 0, stale: 0 } });
+  await claude.use('start_task', { task: moved });
+  expect(await home()).toMatchObject({ working: [{ id: moved }], claims: { total: 1, stale: 0 } });
 });
 
 it('AC-079 in part: the startable tasks have the order of next_task', async () => {
