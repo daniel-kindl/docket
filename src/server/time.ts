@@ -153,8 +153,7 @@ export class TimeLog {
     this.begin(task, 'waiting', since);
   }
 
-  /** One timer runs at most, so this stops the other one. */
-  /** Returns the other task whose timer this ends. */
+  /** One timer runs at most, so this stops the one of another task, and returns that task. */
   startTimer(task: string, at: string): string | null {
     const before = this.findOpen('timer')?.task ?? null;
     if (before === task) {
