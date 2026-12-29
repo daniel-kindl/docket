@@ -7,7 +7,17 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['.data/', 'dist/', 'node_modules/', 'test-results/', 'playwright-report/'] },
+  // The website has its own checks.
+  {
+    ignores: [
+      'website/',
+      '.data/',
+      'dist/',
+      'node_modules/',
+      'test-results/',
+      'playwright-report/',
+    ],
+  },
   { linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' } },
   {
     files: ['**/*.{js,ts,tsx}'],

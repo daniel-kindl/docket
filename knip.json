@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["src/server/main.ts"],
+  "project": ["**/*.{js,ts,tsx}", "!website/**"],
   "ignoreBinaries": ["openssl"]
 }

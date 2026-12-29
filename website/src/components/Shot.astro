@@ -1,0 +1,49 @@
+---
+import type { ImageMetadata } from 'astro';
+import { getImage } from 'astro:assets';
+
+interface Props {
+  light: ImageMetadata;
+  dark: ImageMetadata;
+  alt: string;
+  widths: number[];
+  sizes: string;
+  /** Other pictures for a screen on which the main ones are too small to read. */
+  phone?: { light: ImageMetadata; dark: ImageMetadata };
+  isFirst?: boolean;
+}
+
+const { light, dark, alt, widths, sizes, phone, isFirst = false } = Astro.props;
+const PHONE = '(max-width: 800px)';
+const DARK = '(prefers-color-scheme: dark)';
+
+const set = async (src: ImageMetadata, sourceWidths: number[]): Promise<string> =>
+  (await getImage({ src, widths: sourceWidths, format: 'webp', quality: 86 })).srcSet.attribute;
+
+const sources = [
+  ...(phone === undefined
+    ? []
+    : [
+        { media: `${PHONE} and ${DARK}`, srcset: await set(phone.dark, [390, 780]), ...phone.dark },
+        { media: PHONE, srcset: await set(phone.light, [390, 780]), ...phone.light },
+      ]),
+  { media: DARK, srcset: await set(dark, widths), ...dark },
+];
+const image = await getImage({ src: light, widths, format: 'webp', quality: 86 });
+---
+
+<picture>
+  {sources.map(({ media, srcset, width, height }) => (
+    <source media={media} srcset={srcset} sizes={sizes} width={width} height={height} />
+  ))}
+  <img
+    src={image.src}
+    srcset={image.srcSet.attribute}
+    sizes={sizes}
+    width={light.width}
+    height={light.height}
+    alt={alt}
+    loading={isFirst ? 'eager' : 'lazy'}
+    fetchpriority={isFirst ? 'high' : 'auto'}
+  />
+</picture>
