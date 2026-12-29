@@ -23,8 +23,11 @@ const PAGES = [
   ['Search', '/search'],
   ['Settings', '/settings'],
   ['Connections', '/settings/connections'],
-  ['Archive', '/settings/archive'],
+  ['More', '/more'],
 ] as const;
+
+/** Settings has it only when something is in it. */
+const ARCHIVE = ['Archive', '/settings/archive'] as const;
 
 const NEW_TASK = 'New task';
 
@@ -124,17 +127,18 @@ export function Palette({
       href: `/tasks/${id}`,
       isNamed: id === answer?.opens,
     }));
+    const archived = projects?.archived;
+    const hasArchive =
+      archived !== undefined && archived.projects.length + archived.workspaces.length > 0;
     return [
       // The task that the text names by its ID comes before all else.
       { name: wanted.toUpperCase(), entries: tasks.filter(({ isNamed }) => isNamed) },
       {
         name: 'Go to',
         entries: [
-          ...PAGES.filter(([name]) => has(name)).map(([name, href]) => ({
-            name,
-            detail: 'Page',
-            href,
-          })),
+          ...[...PAGES, ...(hasArchive ? [ARCHIVE] : [])]
+            .filter(([name]) => has(name))
+            .map(([name, href]) => ({ name, detail: 'Page', href })),
           ...(projects?.projects ?? [])
             .filter(({ name, key }) => has(name) || has(key))
             .map(({ name, key }) => ({
@@ -146,6 +150,13 @@ export function Palette({
             .filter(({ name }) => has(name))
             .map(({ view, name }) => ({ name, detail: 'View', href: `/views/${view}` })),
           ...tasks.filter(({ isNamed }) => !isNamed),
+          ...(archived?.projects ?? [])
+            .filter(({ name, key }) => has(name) || has(key))
+            .map(({ name, key }) => ({
+              name,
+              detail: 'Archived project',
+              href: `/projects/${key}/board`,
+            })),
         ],
       },
       {
