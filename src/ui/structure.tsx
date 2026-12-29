@@ -39,6 +39,31 @@ export function useNamed(partRef: RefObject<HTMLElement | null>, id: string | un
   }, [partRef, id]);
 }
 
+/** A setting that is on or off. */
+export function Switch({
+  name,
+  isOn,
+  onChange,
+}: {
+  name: string;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="switch"
+      role="switch"
+      aria-checked={isOn}
+      onClick={() => {
+        onChange(!isOn);
+      }}
+    >
+      {name}
+    </button>
+  );
+}
+
 /** A part of a page, with its name at the side. */
 export function Section({
   title,
