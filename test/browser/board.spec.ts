@@ -643,6 +643,163 @@ test('a new task starts below the cards of Ready', async ({ page, docket, owner 
   await expect(card(page, 'Ready', 'Paint the pier')).toContainText('Lantern');
 });
 
+test('Back opens a board where the owner left it, and a link opens it at its start', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket);
+  const cards = column(page, 'Ready').getByRole('list');
+  const board = page.locator('.board');
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  const places = async (): Promise<number[]> => [
+    await cards.evaluate((area) => area.scrollTop),
+    await board.evaluate((area) => area.scrollLeft),
+  ];
+  await cards.evaluate((area) => {
+    area.scrollTo({ top: 600 });
+  });
+  await board.evaluate((area) => {
+    area.scrollTo({ left: 60 });
+  });
+  expect(await places()).toEqual([600, 60]);
+
+  // A click by Playwright could scroll first.
+  await card(page, 'Ready', 'Task 12')
+    .getByRole('link')
+    .evaluate((link: HTMLElement) => {
+      link.click();
+    });
+  await expect(page.getByRole('heading', { name: 'Task 12', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  expect(await places()).toEqual([600, 60]);
+
+  const sidebar = page.getByRole('navigation');
+  await sidebar.getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await sidebar.getByRole('link', { name: 'Board', exact: true }).click();
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  expect(await places()).toEqual([0, 0]);
+});
+
+test('Back finds the place of a board with groups, also after another filter', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`);
+  }
+  for (const label of ['ash', 'birch', 'cedar', 'elm']) {
+    const id = await owner.task('HARB', `Plant the ${label}`);
+    await owner.send('PATCH', `/api/tasks/${id}`, { changes: { labels: [label] } });
+  }
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket, '/board?group=label');
+  const board = page.locator('.board');
+  const list = (name: string): Locator => column(page, name).getByRole('list');
+  const placeOf = async (area: Locator): Promise<[number, number]> =>
+    area.evaluate((element) => [element.scrollTop, element.scrollLeft]);
+  const loose = list('No label');
+  await expect(loose.getByRole('listitem')).toHaveCount(25);
+  await loose.evaluate((area) => {
+    area.scrollTo({ top: 500 });
+  });
+  await board.evaluate((area) => {
+    area.scrollTo({ left: 80 });
+  });
+
+  await page.getByRole('link', { name: 'Clear' }).click();
+  const ready = list('Ready');
+  await expect(ready.getByRole('listitem')).toHaveCount(29);
+  expect(await placeOf(ready)).toEqual([0, 0]);
+  expect(await placeOf(board)).toEqual([0, 0]);
+  await ready.evaluate((area) => {
+    area.scrollTo({ top: 400 });
+  });
+
+  await page.goBack();
+  await expect(loose.getByRole('listitem')).toHaveCount(25);
+  expect(await placeOf(loose)).toEqual([500, 0]);
+  expect(await placeOf(board)).toEqual([0, 80]);
+  await page.goForward();
+  await expect(ready.getByRole('listitem')).toHaveCount(29);
+  expect(await placeOf(ready)).toEqual([400, 0]);
+});
+
+test('the owner can scroll a board that Back still loads', async ({ page, docket, owner }) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`, '', { priority: 'low' });
+  }
+  await owner.task('HARB', 'Close the gate', '', { priority: 'urgent' });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket, '/board?priorities=low');
+  const cards = column(page, 'Ready').getByRole('list');
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+  // The page forgets the first board.
+  await page.reload();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/api/board?*', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/priorities=low/);
+  await cards.hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => cards.evaluate((area) => area.scrollTop)).toBe(300);
+  answer.resolve(undefined);
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  expect(await cards.evaluate((area) => area.scrollTop)).toBeGreaterThan(100);
+});
+
+test('Forward finds the place of a board before Back has loaded another', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  for (let count = 1; count <= 25; count++) {
+    await owner.task('HARB', `Task ${count}`, '', { priority: 'low' });
+  }
+  await owner.task('HARB', 'Close the gate', '', { priority: 'urgent' });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, docket, '/board?priorities=low');
+  const cards = column(page, 'Ready').getByRole('list');
+  await expect(cards.getByRole('listitem')).toHaveCount(25);
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+  // The page forgets the first board.
+  await page.reload();
+  await expect(cards.getByRole('listitem')).toHaveCount(26);
+  await cards.evaluate((area) => {
+    area.scrollTo({ top: 600 });
+  });
+
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/api/board?*', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/priorities=low/);
+  await cards.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => cards.evaluate((area) => area.scrollTop)).toBe(300);
+  await page.goForward();
+  await expect(page).toHaveURL(/board$/);
+  await expect.poll(async () => cards.evaluate((area) => area.scrollTop)).toBe(600);
+  answer.resolve(undefined);
+});
+
 test('on a phone, the columns are one below the other with Needs you first', async ({
   page,
   docket,
