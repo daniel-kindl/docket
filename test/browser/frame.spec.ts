@@ -155,7 +155,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   await page.setViewportSize(PHONE);
   await page.goto(docket.origin);
   for (const [entry, heading] of [
-    ['Board', 'Board'],
+    ['Board', 'No tasks yet'],
     ['Dump', 'Dump'],
     ['More', 'More'],
   ] as const) {

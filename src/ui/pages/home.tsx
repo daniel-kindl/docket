@@ -207,7 +207,7 @@ function Entry({
           </>
         ) : (
           <>
-            <QuestionPart task={id} question={question} onDone={onDone} />
+            <QuestionPart task={id} question={question} hasKeys onDone={onDone} />
             <Evidence task={{ ...task, handover: null }}>{null}</Evidence>
           </>
         )}
