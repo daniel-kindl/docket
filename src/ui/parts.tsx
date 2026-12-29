@@ -234,7 +234,7 @@ export function PlainText({ text }: { text: string }): JSX.Element | null {
 function Skeleton(): JSX.Element {
   return (
     <div className="skeleton" aria-hidden="true">
-      {[1, 2, 3, 4].map((entry) => (
+      {[1, 2, 3, 4, 5, 6].map((entry) => (
         <div key={entry}>
           <span />
           <span />

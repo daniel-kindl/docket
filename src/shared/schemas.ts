@@ -1360,9 +1360,26 @@ export interface Matches {
   matches: [start: number, end: number][];
 }
 
+/** The part of a longer text around its first match. */
+export interface Excerpt extends Matches {
+  text: string;
+}
+
+/** A comment that has all words of the query. */
+export interface FoundComment extends Excerpt {
+  number: number;
+  task: string;
+  by: Actor;
+}
+
 /** The tasks that the search shows. */
 export interface FindPage {
-  tasks: (TaskRow & Matches & { project_name: string })[];
+  tasks: (TaskRow &
+    Matches & {
+      project_name: string;
+      /** From the description, when the title has no match. */
+      excerpt: Excerpt | null;
+    })[];
   /** All found tasks, also the ones that are not in this answer. */
   total: number;
   /** The task that the query names by its ID. */
@@ -1379,6 +1396,9 @@ export interface FindPage {
   archived_ideas_total: number;
   /** Both together. */
   all_ideas_total: number;
+  /** The comments with all words, the newest first, at most as many as the limit, and all of them. */
+  comments: FoundComment[];
+  comments_total: number;
 }
 
 /** What an agent left for the next one. */

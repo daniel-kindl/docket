@@ -13,6 +13,7 @@ import {
   type ViewFilter,
   type ViewSort,
 } from '../shared/schemas.ts';
+import type { Excerpt } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
@@ -91,6 +92,9 @@ const MILESTONES_WITH_WORD = `milestones.number IN (
 const wordsOf = (text: string): string[] =>
   text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
 
+/** A word for the index, also as the start of a longer word. */
+const prefixOf = (word: string): string => `"${word.replaceAll('"', '""')}"*`;
+
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   const words = wordsOf(text);
@@ -100,7 +104,7 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   return join(
     [...new Set(words)].map((word) => ({
       where,
-      values: [`"${word.replaceAll('"', '""')}"*`],
+      values: [prefixOf(word)],
     })),
     'AND',
   );
@@ -164,6 +168,30 @@ export function matchesIn(title: string, query = ''): [number, number][] {
     }
   }
   return words.filter(({ end }) => end > 0).map(({ index, end }) => [index, index + end]);
+}
+
+/** So much of a text is before its first match, and so much is shown in all. */
+const EXCERPT = { before: 40, length: 160 };
+
+/** The start of a word at this place or after it, so that an excerpt does not cut one. */
+function wordAt(text: string, place: number): number {
+  const space = text.indexOf(' ', Math.max(place - 1, 0));
+  return place <= 0 ? 0 : space < 0 ? place : space + 1;
+}
+
+/** The part of a text around its first match, or null without one. */
+export function excerptOf(text: string, query = ''): Excerpt | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const [first] = matchesIn(flat, query);
+  if (first === undefined) {
+    return null;
+  }
+  const start = Math.min(wordAt(flat, first[0] - EXCERPT.before), first[0]);
+  const whole = flat.slice(start, start + EXCERPT.length);
+  const isCut = start + EXCERPT.length < flat.length;
+  const end = isCut ? Math.max(whole.lastIndexOf(' '), first[1] - start) : whole.length;
+  const shown = `${start > 0 ? '… ' : ''}${whole.slice(0, end)}${isCut ? ' …' : ''}`;
+  return { text: shown, matches: matchesIn(shown, query) };
 }
 
 /** The task that a text names by its ID, if it is one. */
@@ -528,6 +556,24 @@ export function findMilestones(
     )
     .pluck()
     .all(...values);
+}
+
+/** The numbers of the comments that have each word, the newest first, of projects in use. */
+export function findComments(db: Db, query: string | undefined): number[] {
+  const words = wordsOf(query ?? '');
+  return words.length === 0
+    ? []
+    : db
+        .prepare<[string], number>(
+          `SELECT comments.number FROM search
+             JOIN comments ON comments.number = search.rowid / 8
+             JOIN tasks ON tasks.id = comments.task
+           WHERE search MATCH ? AND search.rowid % 8 = 1
+             AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+           ORDER BY comments.number DESC`,
+        )
+        .pluck()
+        .all(words.map(prefixOf).join(' '));
 }
 
 export interface FoundIdeas {

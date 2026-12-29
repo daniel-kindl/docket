@@ -5,7 +5,8 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { FindPage, Matches } from '../../shared/schemas.ts';
 import { client, queries } from '../api.ts';
 import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
-import { ActorLabel, Pending } from '../parts.tsx';
+import { StatusCircle } from '../icons.tsx';
+import { ActorIcon, ActorLabel, Pending } from '../parts.tsx';
 import { FIRST_TASKS, useMore } from '../more.ts';
 import { focusInPlace } from '../place.ts';
 
@@ -25,8 +26,13 @@ function pathOf(query: string, isArchived: boolean): string {
 }
 
 interface Result {
+  key: string;
   href: string;
+  /** What it is, as a sign before it. */
+  sign?: ReactNode;
   title: ReactNode;
+  /** Where the words are, when the title does not have them. */
+  excerpt?: ReactNode;
   detail: ReactNode;
 }
 
@@ -60,16 +66,24 @@ function marked(title: string, matches: Matches['matches']): ReactNode {
 }
 
 function groupsOf(data: FindPage): Group[] {
-  const { tasks, total, milestones, milestones_total, ideas } = data;
+  const { tasks, total, milestones, milestones_total, ideas, comments, comments_total } = data;
   const groups: Group[] = [
     {
       name: 'Tasks',
       total,
       words: ['task', 'tasks'],
-      results: tasks.map(({ id, title, project_name, status, matches }) => ({
+      results: tasks.map(({ id, title, project_name, category, status, matches, excerpt }) => ({
+        key: id,
         href: `/tasks/${id}`,
+        sign: (
+          <>
+            <StatusCircle of={category} />
+            <span className="hidden-text">{status.name}</span>
+          </>
+        ),
         title: marked(title, matches),
-        detail: `${project_name}, ${status.name}`,
+        excerpt: excerpt !== null && marked(excerpt.text, excerpt.matches),
+        detail: project_name,
       })),
     },
     {
@@ -77,9 +91,22 @@ function groupsOf(data: FindPage): Group[] {
       total: milestones_total,
       words: ['milestone', 'milestones'],
       results: milestones.map(({ milestone, project, project_name, name, matches, ...when }) => ({
+        key: String(milestone),
         href: `/projects/${project}#milestone-${milestone}`,
         title: marked(name, matches),
         detail: `${project_name}, ${when.state === 'reached' ? 'Reached' : milestoneWhen(when)}`,
+      })),
+    },
+    {
+      name: 'Comments',
+      total: comments_total,
+      words: ['comment', 'comments'],
+      results: comments.map(({ number, task, by, text, matches }) => ({
+        key: String(number),
+        href: `/tasks/${task}`,
+        sign: <ActorIcon actor={by} />,
+        title: marked(text, matches),
+        detail: task,
       })),
     },
     {
@@ -87,6 +114,7 @@ function groupsOf(data: FindPage): Group[] {
       total: data.all_ideas_total,
       words: ['idea', 'ideas'],
       results: ideas.map(({ number, line, state, created_by, minutes, matches }) => ({
+        key: String(number),
         href: `/dump/${number}`,
         title: line === '' ? `Idea ${number}` : marked(line, matches),
         detail: (
@@ -100,6 +128,38 @@ function groupsOf(data: FindPage): Group[] {
   return groups.filter(({ results }) => results.length > 0);
 }
 
+function GroupList({ group, onMore }: { group: Group; onMore: () => void }): JSX.Element {
+  const { name, total, results } = group;
+  return (
+    <section aria-label={name}>
+      <h2>
+        {name} <span className="muted">{total}</span>
+      </h2>
+      <ul>
+        {results.map(({ key, href, sign, title, excerpt, detail }) => (
+          <li key={key}>
+            <Link href={href} className="hit">
+              {sign}
+              <span className="hit-text">
+                <span className="hit-title">{title}</span>
+                {excerpt !== undefined && excerpt !== false && (
+                  <span className="muted">{excerpt}</span>
+                )}
+              </span>
+              <span className="muted">{detail}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {results.length < total && (
+        <button type="button" className="button" onClick={onMore}>
+          Show more
+        </button>
+      )}
+    </section>
+  );
+}
+
 function Results({ groups, onMore }: { groups: Group[]; onMore: () => void }): JSX.Element {
   return (
     <>
@@ -108,28 +168,20 @@ function Results({ groups, onMore }: { groups: Group[]; onMore: () => void }): J
           .map(({ total, words: [one, more] }) => `${total} ${total === 1 ? one : more}`)
           .join(', ')}
       </p>
-      {groups.map(({ name, total, results }) => (
-        <section key={name} aria-label={name}>
-          <h2>
-            {name} <span className="muted">{total}</span>
-          </h2>
-          <ul>
-            {results.map(({ href, title, detail }) => (
-              <li key={href}>
-                <Link href={href} className="hit">
-                  <span className="strong">{title}</span>
-                  <span className="muted">{detail}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {results.length < total && (
-            <button type="button" className="button" onClick={onMore}>
-              Show more
-            </button>
-          )}
-        </section>
-      ))}
+      <div className="found">
+        {[
+          ['Tasks', 'Milestones'],
+          ['Comments', 'Ideas'],
+        ].map((names) => (
+          <div key={names[0]}>
+            {groups
+              .filter(({ name }) => names.includes(name))
+              .map((group) => (
+                <GroupList key={group.name} group={group} onMore={onMore} />
+              ))}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -264,7 +316,7 @@ export function SearchPage(): JSX.Element {
 
   return (
     <div
-      className="narrow-page search-page"
+      className="work-page search-page"
       ref={pageRef}
       onKeyDown={step}
       onFocus={({ target }) => {
@@ -273,6 +325,21 @@ export function SearchPage(): JSX.Element {
     >
       <title>Search · Docket</title>
       <h1 className="hidden-text">Search</h1>
+      <div className="way">
+        <span className="here">Search</span>
+        <span className="space" />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={isArchived}
+            onChange={({ target }) => {
+              setWritten(text.trim() === '' ? '' : text);
+              navigate(pathOf(text, target.checked), { replace: true });
+            }}
+          />
+          Archived ideas
+        </label>
+      </div>
       <form
         role="search"
         onSubmit={(event) => {
@@ -292,17 +359,6 @@ export function SearchPage(): JSX.Element {
             setText(event.target.value);
           }}
         />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={isArchived}
-            onChange={({ target }) => {
-              setWritten(text.trim() === '' ? '' : text);
-              navigate(pathOf(text, target.checked), { replace: true });
-            }}
-          />
-          Archived ideas
-        </label>
       </form>
       {asked !== '' && (data === undefined || error !== null) && <Pending error={error} />}
       {asked !== '' && data !== undefined && error === null && groups.length === 0 && (

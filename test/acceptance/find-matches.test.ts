@@ -7,9 +7,15 @@ interface Marked {
 }
 
 interface Found {
-  tasks: (Marked & { title: string; project_name: string })[];
+  tasks: (Marked & {
+    title: string;
+    project_name: string;
+    excerpt: (Marked & { text: string }) | null;
+  })[];
   milestones: (Marked & { name: string; project_name: string })[];
   ideas: (Marked & { line: string })[];
+  comments: (Marked & { task: string; text: string; by: { name: string } })[];
+  comments_total: number;
 }
 
 let docket: Docket;
@@ -81,10 +87,54 @@ it('marks milestones and ideas too, and names their projects', async () => {
   expect(tasks.map(({ project_name }) => project_name)).toEqual(['Harbor', 'Tides']);
 });
 
+it.each([
+  ['a short text', 'The needle  is\nhere.', 'The needle is here.'],
+  [
+    'the words around the match',
+    `${'before '.repeat(40)}needle ${'after '.repeat(40)}`,
+    `… ${'before '.repeat(5)}needle ${'after '.repeat(19)}…`,
+  ],
+  ['a match at the end of a long address', `https://${'a/'.repeat(200)}needle`, /^… [a/]+needle$/],
+  ['a word with accents', 'Tady je nèedle.', 'Tady je nèedle.'],
+])('shows %s of a description', async (_, description, text) => {
+  await owner.task('HARB', 'Plain', description);
+  const [task] = (await find('needle')).tasks;
+  const excerpt = task?.excerpt;
+  expect(excerpt?.text).toEqual(
+    typeof text === 'string' ? text : (expect.stringMatching(text) as string),
+  );
+  expect(excerpt?.matches.map(([from, to]) => excerpt.text.slice(from, to))).toHaveLength(1);
+});
+
+it('shows no part of the description when the title has the word', async () => {
+  await owner.task('HARB', 'A needle', 'The needle is here.');
+  expect((await find('needle')).tasks).toMatchObject([{ excerpt: null }]);
+});
+
+it('finds comments, the newest first, but none of an archived project', async () => {
+  await owner.project('Tides', 'TIDE');
+  const [first, other] = [await owner.task('HARB', 'Plain'), await owner.task('TIDE', 'Plain')];
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await agent.use('comment', { task: first, text: 'One needle' });
+  await owner.post(`/api/tasks/${other}/comments`, { text: 'Two needles' });
+  await owner.post(`/api/tasks/${first}/comments`, { text: 'Nothing' });
+  const found = await find('needle');
+  expect(found.comments_total).toBe(2);
+  expect(found.comments).toMatchObject([
+    { task: other, text: 'Two needles', matches: [[4, 10]] },
+    { task: first, text: 'One needle', by: { name: 'Claude' } },
+  ]);
+  const limited = (await owner.get('/api/find?query=needle&limit=1')).json() as Found;
+  expect(limited.comments).toHaveLength(1);
+  expect(limited.comments_total).toBe(2);
+  expect((await owner.send('PATCH', '/api/projects/TIDE', { archived: true })).status).toBe(200);
+  expect((await find('needle')).comments).toMatchObject([{ task: first }]);
+});
+
 it('keeps the answer of the tool as it was', async () => {
   await owner.task('HARB', 'needle');
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   const text = JSON.stringify((await agent.use('find', { query: 'needle' })).data);
   expect(text).toContain('needle');
-  expect(text).not.toMatch(/"(?:matches|project_name)"/);
+  expect(text).not.toMatch(/"(?:matches|project_name|excerpt|comments)"/);
 });

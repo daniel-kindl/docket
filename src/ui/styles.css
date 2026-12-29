@@ -289,6 +289,7 @@ code,
 .skeleton {
   display: grid;
   gap: 24px;
+  max-width: 892px;
   animation: appear 0.2s 0.3s both;
 }
 
@@ -603,7 +604,7 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 12px 44px 0;
 }
 
-:is(.task, .narrow-page, .work-page) > .way {
+:is(.task, .work-page) > .way {
   margin-top: -20px;
   padding: 0 0 12px;
 }
@@ -3029,7 +3030,7 @@ th {
     padding: 12px 16px 0;
   }
 
-  :is(.task, .narrow-page, .work-page) > .way {
+  :is(.task, .work-page) > .way {
     margin-top: -4px;
   }
 
@@ -3138,24 +3139,19 @@ th {
 
 /* A page that is only a list or a text. */
 
-.narrow-page {
-  max-width: 908px;
-  padding: 32px 44px 64px;
-}
-
 /* Search */
 
 .search-page input[type='search'] {
-  height: 60px;
-  padding: 0 18px;
-  border-radius: 12px;
-  font-size: var(--body);
-  font-weight: var(--medium);
-  letter-spacing: -0.02em;
+  height: 64px;
+  padding: 0 14px;
+  border-color: var(--mid);
+  border-radius: 10px;
+  font-size: var(--heading);
+  font-weight: var(--bold);
+  letter-spacing: -0.035em;
 }
 
 .search-page .check {
-  margin-top: 8px;
   color: var(--mid);
 }
 
@@ -3163,32 +3159,69 @@ th {
   margin-top: 24px;
 }
 
-.search-page section {
-  margin-top: 32px;
+.found {
+  margin-top: 24px;
 }
 
-.search-page h2 {
-  margin-bottom: 12px;
+.found section + section,
+.found > div + div > section {
+  margin-top: 28px;
+}
+
+.found h2 {
+  margin-bottom: 4px;
   font-size: var(--body);
   font-weight: var(--bold);
 }
 
-.search-page section > .button {
+.found section > .button {
   margin-top: 12px;
+}
+
+@media (min-width: 1200px) {
+  .found {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 64px;
+    align-items: start;
+  }
+
+  .found > div + div > section:first-child {
+    margin-top: 0;
+  }
+}
+
+.found li + li {
+  border-top: 1px solid var(--line);
 }
 
 .hit {
   display: flex;
-  justify-content: space-between;
-  gap: 2px 24px;
-  padding: 13px 0;
-  border-top: 1px solid var(--line);
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 0;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.hit > .strong {
-  font-size: var(--body);
+.hit-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.hit-title {
+  font-weight: var(--medium);
+}
+
+/* The words of a comment are a text, not a title. */
+.hit:has(> .icon) .hit-title {
+  font-weight: var(--regular);
+}
+
+.hit .muted {
+  font-size: var(--small);
 }
 
 .hit > .muted {
@@ -3202,21 +3235,13 @@ th {
 }
 
 @media (hover: hover) {
-  .hit:hover > .strong {
+  .hit:hover .hit-title {
     text-decoration: underline;
   }
 }
 
 @media (max-width: 800px) {
-  .narrow-page {
-    padding: 16px 16px 32px;
-  }
-
   /* The cross stays as it is, in the middle of a part that a finger hits. */
-  .search-page input[type='search'] {
-    font-size: 16px;
-  }
-
   .search-page input::-webkit-search-cancel-button {
     width: 44px;
     height: 44px;
@@ -3230,11 +3255,7 @@ th {
   }
 
   .hit {
-    display: grid;
-  }
-
-  .hit > .muted {
-    max-width: none;
+    min-height: 44px;
   }
 }
 

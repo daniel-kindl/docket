@@ -17,7 +17,7 @@ import type { Watcher } from './watcher.ts';
 import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
-import { matchesIn } from './find.ts';
+import { excerptOf, matchesIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
@@ -608,15 +608,21 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.get('/api/find', (c) => {
     const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
-    const { ids, opens, milestones, ideas, archived } = rules.find({ query, kinds, filter, sort });
+    const found = rules.find({ query, kinds, filter, sort });
+    const { ids, opens, milestones, ideas, archived, comments } = found;
     const tasks = rules.listRows(ids.slice(0, limit));
+    const descriptions = rules.listDescriptions(ids.slice(0, limit));
     const names = rules.projects.names();
     return c.json({
-      tasks: tasks.map((task) => ({
-        ...task,
-        project_name: names.get(task.id.replace(/-\d+$/, '')) ?? '',
-        matches: matchesIn(task.title, query),
-      })),
+      tasks: tasks.map((task) => {
+        const matches = matchesIn(task.title, query);
+        return {
+          ...task,
+          project_name: names.get(task.id.replace(/-\d+$/, '')) ?? '',
+          matches,
+          excerpt: matches.length > 0 ? null : excerptOf(descriptions.get(task.id) ?? '', query),
+        };
+      }),
       total: ids.length,
       opens,
       sort: sort ?? null,
@@ -632,6 +638,13 @@ export function createWeb(parts: Parts): Hono<Env> {
       ideas_total: ideas.length - archived,
       archived_ideas_total: archived,
       all_ideas_total: ideas.length,
+      comments: rules.listFoundComments(comments.slice(0, limit)).map((comment) => ({
+        number: comment.number,
+        task: comment.task,
+        by: comment.by,
+        ...(excerptOf(comment.text, query) ?? { text: '', matches: [] }),
+      })),
+      comments_total: comments.length,
     });
   });
   app.get('/api/board', (c) =>
