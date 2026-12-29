@@ -22,6 +22,7 @@ import {
   GITHUB_PROBLEMS,
   UPDATE_FAILURES,
 } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, OutsideLink, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
@@ -234,6 +235,7 @@ function Created({
 function Agents(): JSX.Element {
   const { data, error } = useQuery(queries.keys);
   const [made, setMade] = useState<NewKey>();
+  const { headingRef, onFocus } = useKeptFocus();
   if (data === undefined) {
     return (
       <Section title="Agents">
@@ -244,8 +246,8 @@ function Agents(): JSX.Element {
   const { keys, revoked, addresses } = data;
   const isUsed = keys.some(({ number, idle }) => number === made?.number && idle !== null);
   return (
-    <Section title="Agents">
-      <div className="stack">
+    <Section title="Agents" headingRef={headingRef}>
+      <div className="stack" onFocus={onFocus}>
         {made !== undefined && (
           <Created
             made={made}
@@ -496,22 +498,28 @@ function ConnectionsList({
 }: {
   of: ConnectionFacts;
 }): JSX.Element {
-  const isGitHubFirst = useOnce(github.problem !== null && github.problem !== 'missing');
-  const isNotificationFirst = useOnce(notifications === 'failed');
-  const isBackupFirst = useOnce(backup?.failed === true);
-  const rows: [string, boolean, JSX.Element][] = [
-    ['github', isGitHubFirst, <GitHubConnection key="github" of={github} />],
-    [
-      'notifications',
-      isNotificationFirst,
-      <NotificationConnection key="notifications" state={notifications} />,
-    ],
-    ['backup', isBackupFirst, <BackupConnection key="backup" of={backup} />],
-  ];
+  const isBad = {
+    github: github.problem !== null && github.problem !== 'missing',
+    notifications: notifications === 'failed',
+    backup: backup?.failed === true,
+  };
+  const wasBad = {
+    github: useOnce(isBad.github),
+    notifications: useOnce(isBad.notifications),
+    backup: useOnce(isBad.backup),
+  };
+  const rows = {
+    github: <GitHubConnection key="github" of={github} />,
+    notifications: <NotificationConnection key="notifications" state={notifications} />,
+    backup: <BackupConnection key="backup" of={backup} />,
+  };
+  /** A problem is first, and then what had one while the page was open. */
+  const rank = (name: keyof typeof rows): number => (isBad[name] ? 0 : wasBad[name] ? 1 : 2);
+  const names = ['github', 'notifications', 'backup'] as const;
   return (
     <ul className="connections" aria-label="Connections">
-      {/* One list, so that a connection keeps its answer when it moves to the front. */}
-      {rows.toSorted((a, b) => Number(b[1]) - Number(a[1])).map(([, , row]) => row)}
+      {/* One list, so that a connection keeps its answer when it moves. */}
+      {names.toSorted((a, b) => rank(a) - rank(b)).map((name) => rows[name])}
     </ul>
   );
 }
