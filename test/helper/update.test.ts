@@ -172,7 +172,8 @@ it.concurrent.each(
 )('AC-076: goes on after a kill %s docker %s', async (when, call) => {
   await on({}, async (site) => {
     const before = site.content();
-    killAt(site, when, call, 1);
+    // The first look at the container is before the update.
+    killAt(site, when, call, call === 'ps' ? 2 : 1);
     await site.update();
     await goesOn(site, before);
   });
@@ -217,6 +218,7 @@ it.concurrent(
       await site.runs(NEW);
       await site.addTask('After the sign');
       await wait(3_000);
+      site.removeHook();
       chmodSync(site.state, 0o700);
       await poll(() => site.status.update?.state).toBe('done');
       expect(site.usedVersion).toBe(NEW);
@@ -227,6 +229,47 @@ it.concurrent(
     });
   },
 );
+
+it.concurrent(
+  'AC-076: a version that gave its sign in its last moment keeps its data',
+  async () => {
+    await on({ variant: 'silent' }, async (site) => {
+      const status = join(site.folder, 'status/status.json');
+      const once = join(site.folder, 'once');
+      const ready = join(site.folder, 'request/ready.json');
+      // Between the look for the sign and the one at the container.
+      site.setHook(`
+case "$when $* " in "before "*" ps "*)
+  start=$(sed -n 's/.*"start":"\\([^"]*\\)".*/\\1/p' ${status})
+  if [ -n "$start" ] && [ ! -e ${once} ]; then
+    touch ${once} ${join(site.data, 'late')}
+    printf '{"version":"${NEW}","start":"%s"}' "$start" > ${ready}
+    /usr/local/bin/docker ${site.compose.join(' ')} kill docket
+  fi;;
+esac`);
+      await site.update();
+      await poll(() => site.status.update?.state, { timeout: 100_000 }).toBe('done');
+      expect(existsSync(once)).toBe(true);
+      expect(existsSync(join(site.data, 'late'))).toBe(true);
+      expect(site.usedVersion).toBe(NEW);
+      expect(docker(...site.compose, 'ps', '--status', 'running', '--quiet').trim()).not.toBe('');
+    });
+  },
+);
+
+it.concurrent('AC-075: refuses when another version runs than the file names', async () => {
+  await on({}, async (site) => {
+    const { startedAt } = site;
+    await poll(async () => (await site.view())?.can).toBe(true);
+    await site.killHelper();
+    site.writeCompose((text) => text.replace(`:${OLD}`, ':0.9.0'));
+    site.startHelper();
+    await site.update();
+    await poll(async () => (await site.view())?.failed?.reason).toBe('refused');
+    expect(site.usedVersion).toBe('0.9.0');
+    expect(site.startedAt).toBe(startedAt);
+  });
+});
 
 /** The helper copies this for some time. */
 function addLargeFile(site: Site): void {
@@ -386,8 +429,13 @@ it.concurrent('AC-075, AC-076: works with a full disk', async () => {
   });
   await on({ disk: '/small', state: '/small', variant: 'fills' }, async (site) => {
     const before = site.content();
+    // The helper starts again on the full disk.
+    killAt(site, 'before', 'stop', 2);
     await site.update();
-    await failed(site, 'not_started', before);
+    await poll(() => site.hasHelper, { timeout: 100_000 }).toBe(false);
+    site.removeHook();
+    site.startHelper();
+    await failed(site, 'interrupted', before);
     expect(site.isHarmed).toBe(true);
   });
 });

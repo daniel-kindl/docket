@@ -19,6 +19,7 @@ import { type Answer, Docket, type Owner } from '../support/docket.ts';
 import { FakeGitHub, releaseOf } from '../support/github.ts';
 import { FakeHelper } from '../support/helper.ts';
 
+const OLD = '99.0.0';
 const NEW = '99.1.0';
 const IDLE: UpdateView = { can: true, running: null, failed: null };
 
@@ -210,6 +211,16 @@ it('AC-077: the new version runs, so the update did not fail, also without the h
   await shows({ ...IDLE, can: false });
   helper.write(docket);
   await shows(IDLE);
+});
+
+it('AC-074: knows of a request that the helper can see, also after a crash', async () => {
+  await openWithHelper();
+  docket.crashAt(join(helper.folder, 'request/request.json'));
+  await ask().catch(() => undefined);
+  await docket.crash();
+  await docket.becomes(OLD);
+  await shows({ can: false, running: NEW, failed: null });
+  expect(helper.asked.version).toBe(NEW);
 });
 
 it('AC-074: a request that cannot be written does not begin', async () => {

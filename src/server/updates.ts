@@ -1,5 +1,6 @@
 // Asks the helper on the server for a new version of Docket, and shows what came out of it
 // (SPEC.md, R-074, R-077). Docket never controls the container engine itself.
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { readSmall, writeWhole } from '../shared/exchange.ts';
@@ -115,8 +116,7 @@ export class Updates {
       if (!this.shows(version)) {
         return false;
       }
-      await writeWhole(join(this.folder, 'request', REQUEST_FILE), JSON.stringify(next));
-      this.save({ ...next, state: 'asked', reason: null });
+      await this.send(join(this.folder, 'request', REQUEST_FILE), next);
       return true;
     } finally {
       this.isAsking = false;
@@ -138,6 +138,19 @@ export class Updates {
         this.goOn();
       });
     }, LOOK);
+  }
+
+  /** Docket knows of the request before the helper can see it, also after a crash. */
+  private async send(file: string, next: Pick<Try, 'number' | 'version' | 'at'>): Promise<void> {
+    const before = this.last;
+    this.save({ ...next, state: 'asked', reason: null });
+    try {
+      await writeWhole(file, JSON.stringify(next));
+    } catch (error) {
+      await rm(file, { force: true }).catch(() => undefined);
+      this.save({ ...(before ?? { ...next, state: 'done', reason: null }) });
+      throw error;
+    }
   }
 
   private shows(version: string): boolean {

@@ -180,6 +180,10 @@ export class Helper {
   /** Docket runs during this. */
   private async prepare(setup: Setup): Promise<void> {
     const { to, from } = this.current;
+    // Somebody can have changed the file, and not started that version.
+    if (!(await or('refused', this.compose.runs(setup, from)))) {
+      throw new UpdateError('refused', `${from} is in the compose file, but does not run.`);
+    }
     const latest = await or('no_github', readLatest(this.github));
     if (latest?.version !== to || !isHigher(to, from)) {
       throw new UpdateError('refused', `${to} is not the latest version, or not a higher one.`);
@@ -242,21 +246,37 @@ export class Helper {
   private async finish(setup: Setup): Promise<void> {
     const { step, start, reason } = this.current;
     if (this.isInstalled || (step === 'try' && (await this.isReady(setup, start)))) {
-      this.isInstalled = true;
-      await this.end('done', null);
+      await this.keep();
       return;
     }
     await this.takeBack(setup, reason ?? 'interrupted');
   }
 
+  /** The new version gave its sign, but it can stand still. */
+  private async keep(): Promise<void> {
+    this.isInstalled = true;
+    await this.compose.start();
+    await this.end('done', null);
+  }
+
   /** The old version runs again after this. When it fails, the same is tried again later. */
   private async takeBack(setup: Setup, reason: Failure): Promise<void> {
-    const { step, from } = this.current;
+    const { step, from, start } = this.current;
+    if (step === 'try') {
+      await this.compose.stop();
+    }
+    // Not before the stop, because the new version could take this room too.
     await rm(this.reserve, { force: true });
     if (step === 'copy') {
       await this.removeCopy();
     }
-    // A sign that comes after this does not count.
+    if (step === 'try') {
+      // Its last moment was enough for the sign. None can come after this.
+      if (await this.isReady(setup, start)) {
+        await this.keep();
+        return;
+      }
+    }
     await this.step(step === 'try' ? 'back' : step, reason);
     if (step === 'try' || step === 'back') {
       await this.compose.stop();
@@ -300,17 +320,18 @@ export class Helper {
 
   /** Gives the sign of life during a long step, and at its end what came out. */
   private async withBeat(setup: Setup, work: () => Promise<void>): Promise<void> {
-    await this.beat(setup);
-    const timer = setInterval(() => {
+    // A disk that is full must not stop the way back, which makes room.
+    const beat = async (): Promise<void> =>
       this.beat(setup).catch((error: unknown) => {
         say(String(error));
       });
-    }, BEAT);
+    await beat();
+    const timer = setInterval(() => void beat(), BEAT);
     try {
       await work();
     } finally {
       clearInterval(timer);
-      await this.beat(setup);
+      await beat();
     }
   }
 

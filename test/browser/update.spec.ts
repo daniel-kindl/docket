@@ -45,7 +45,10 @@ async function openSettings(page: Page): Promise<Locator> {
 async function update(page: Page, version: Locator, button = 'Update'): Promise<void> {
   await version.getByRole('button', { name: button }).click();
   const dialog = page.getByRole('dialog', { name: `Update to ${NEW}?` });
+  // The page can show the update before the helper has the file.
+  const answer = page.waitForResponse('**/api/update');
   await dialog.getByRole('button', { name: 'Update' }).click();
+  await answer;
   await expect(page.getByRole('heading', { name: `Updating to ${NEW}` })).toBeVisible();
 }
 
@@ -76,6 +79,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('AC-077: the open page goes through an update to the new version', async ({ page }) => {
   const version = await openSettings(page);
   await update(page, version);
+  // As large as the title of each page.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '34px');
   helper.report(docket);
   await expect(page.getByRole('navigation')).toHaveCount(0);
 

@@ -75,7 +75,7 @@ Docket updates its database at the start, or stops without a change to it. An ol
 
 `docket-helper` is a small program next to Docket. Under **Settings**, the button **Update** then installs the new version. The helper downloads it, stops Docket, copies the data folder and starts the new version. If that does not start within 2 minutes, the helper puts the old version and its data back. What you or an agent saved in these minutes is lost then.
 
-The helper needs Linux on x86-64 with systemd, Docker with Compose, and an image with a version in `compose.yaml`. It can control Docker, as you can. Docket itself cannot: it only leaves a note for the helper, which installs nothing but the latest release. Without a login, each device in your network can press the button.
+The helper needs Linux on x86-64 with systemd, Docker with Compose, and an image with a version in `compose.yaml`. That version must be 0.2.0 or higher: [update by hand](#update) first when it is lower. The helper can control Docker, as you can. Docket itself cannot: it only leaves a note for the helper, which installs nothing but the latest release. Without a login, each device in your network can press the button.
 
 1. Install the program, and its service:
 
