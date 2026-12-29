@@ -81,6 +81,16 @@ it('AC-040 in part: the week has each completed task at its day, with its time',
   expect((await home()).week).toEqual([]);
 });
 
+it('AC-040 in part: the week names an agent that was silent for so long that it has no time', async () => {
+  const { id, claim } = await start(claude, 'Silent work');
+  docket.advance(2 * HOUR);
+  await claude.use('submit_for_review', { claim_id: claim, revision: 'a'.repeat(40) });
+  await owner.post(`/api/tasks/${id}/complete`);
+  expect((await home()).week).toMatchObject([
+    { tasks: [{ id, agents: ['Claude'], minutes: { agents: 0, owner: 0 } }] },
+  ]);
+});
+
 it('AC-040 in part: the first page has the number of keys and projects that are in use', async () => {
   const counts = async (): Promise<unknown> =>
     ((await owner.get('/api/home')).json() as { counts: unknown }).counts;
