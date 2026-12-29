@@ -198,10 +198,10 @@ Depends on 28 to 31. The run on the Galaxy A14, in [runs.md](runs.md).
 
 ## Updates
 
-The owner approved it on 2026-12-29 (SPEC.md 0.16). The agent merges these slices after an independent review. [DESIGN.md](../DESIGN.md) has the look.
+The owner approved it on 2026-12-29 (SPEC.md 0.16). On the same day, the owner said that the agent merges both slices after an independent review and green checks. [DESIGN.md](../DESIGN.md) has the look.
 
 ### 33. The owner sees that a new version is there
 R-073: the daily check of GitHub, the section "Version" in Settings, the mark at Settings, and both versions in `list_projects`.
 
 ### 34. The owner updates Docket with a button
-Depends on 33. R-074 to R-077: the request, the helper with its installation, the way back, and the page during the update. First prove the helper with real containers, because it can lose data. Needs OK: the installation of the helper on the home server.
+Depends on 33. R-074 to R-077: the request, the helper with its installation, the way back, and the page during the update. First prove the helper with real containers, because it can lose data. Needs OK: the installation of the helper on the home server, and the recorded update there (AC-077).
