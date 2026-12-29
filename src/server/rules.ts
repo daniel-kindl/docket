@@ -1426,12 +1426,19 @@ export class Rules {
          ORDER BY since, row`,
       )
       .all(new Date(this.days.startOf(first)).toISOString());
+    // An agent that was silent for too long has a claim, but no time (R-031).
+    const holders = this.db
+      .prepare<[string], string>(
+        `SELECT keys.name FROM claims JOIN keys ON keys.number = claims.key
+         WHERE claims.task = ? ORDER BY claims.number`,
+      )
+      .pluck();
     const byDay = Map.groupBy(finished, ({ since }) => this.days.toLocal(since).slice(0, 10));
     return [...byDay].map(([day, tasks]) => ({
       day,
       tasks: tasks.map(({ id, title }) => {
         const { time, time_entries } = this.time.ofTask(id, at);
-        const agents = time_entries.flatMap(({ by }) => by.name ?? []);
+        const agents = [...holders.all(id), ...time_entries.flatMap(({ by }) => by.name ?? [])];
         return {
           id,
           title,
