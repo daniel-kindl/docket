@@ -27,7 +27,7 @@ function Trail({ activity }: { activity: Task['activity'] }): JSX.Element {
 /** Another agent can start the task then. */
 function Release({ task }: { task: string }): JSX.Element {
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => send('POST', `/api/tasks/${task}/release`),
+    mutationFn: async () => send('POST', `/api/tasks/${task}/column`, { column: 'ready' }),
   });
   return (
     <div className="actions">
