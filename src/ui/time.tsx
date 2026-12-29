@@ -2,7 +2,7 @@ import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { use, useState, type JSX } from 'react';
 import type { Task, TimeEntry, TimeKind } from '../shared/schemas.ts';
 import { send } from './api.ts';
-import { formatClock, formatWork, TIME_KINDS } from './format.ts';
+import { formatHour, formatWork, TIME_KINDS } from './format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './parts.tsx';
 import { SayContext } from './say.ts';
 
@@ -133,7 +133,7 @@ export function TimeEntries({ entries }: { entries: TimeEntry[] }): JSX.Element 
               {entry.to === null ? (
                 'now'
               ) : entry.local_from.slice(0, 10) === entry.local_to?.slice(0, 10) ? (
-                formatClock(Date.parse(entry.to))
+                formatHour(entry.to)
               ) : (
                 <Time at={entry.to} />
               )}
