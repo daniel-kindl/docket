@@ -28,7 +28,7 @@ export function UndoOffer(): JSX.Element {
     };
   }, [word, reset]);
   return (
-    <div role="status">
+    <div role="status" className="undo-place">
       {offer !== undefined && (
         <div className="undo">
           <span>{error?.message ?? offer.text}</span>
