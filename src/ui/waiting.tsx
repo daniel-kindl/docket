@@ -5,9 +5,9 @@ import { Link, useLocation } from 'wouter';
 import type { Home, Task } from '../shared/schemas.ts';
 import { queries } from './api.ts';
 import { Headline } from './decision.tsx';
-import { formatDay, formatMinutes } from './format.ts';
+import { formatMinutes } from './format.ts';
 import { useIsNarrow } from './media.ts';
-import { ActorIcon, PriorityMark } from './parts.tsx';
+import { ActorIcon, DueMark, PriorityMark } from './parts.tsx';
 
 export interface Inbox {
   data: Home | undefined;
@@ -56,7 +56,7 @@ export function useInbox(): Inbox {
 }
 
 function Entry({ task, isCurrent }: { task: Task; isCurrent: boolean }): JSX.Element {
-  const { id, project, question, handover, priority, due, minutes } = task;
+  const { id, project, question, handover, priority, minutes } = task;
   const by = question?.by ?? handover?.by;
   return (
     <li>
@@ -70,7 +70,7 @@ function Entry({ task, isCurrent }: { task: Task; isCurrent: boolean }): JSX.Ele
           <span>{question === null ? 'Done' : 'Question'}</span>
           <span>{project.name}</span>
           <PriorityMark priority={priority} />
-          {due !== null && <span>Due {formatDay(due)}</span>}
+          <DueMark task={task} />
         </span>
       </Link>
     </li>

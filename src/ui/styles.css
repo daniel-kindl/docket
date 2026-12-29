@@ -320,6 +320,29 @@ code,
   overflow: auto;
 }
 
+.circle {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+
+.circle .full {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.circle .sign {
+  stroke: var(--page);
+  stroke-width: 1.5;
+}
+
+.circle:is(.completed, .cancelled) {
+  color: var(--mid);
+}
+
 .glyph {
   flex: none;
   width: 18px;
@@ -580,9 +603,15 @@ nav > :is(section, .foot) > a[aria-current] {
   padding: 12px 44px 0;
 }
 
-:is(.task, .narrow-page) > .way {
+:is(.task, .narrow-page, .work-page) > .way {
   margin-top: -20px;
   padding: 0 0 12px;
+}
+
+/* The controls of a board go below the path when it has no room beside them. */
+.way:has(> .segments) {
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .way + .top {
@@ -602,6 +631,12 @@ nav > :is(section, .foot) > a[aria-current] {
 
 .way > .back.above > .cut {
   display: none;
+}
+
+.way > .here {
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .way ol {
@@ -2957,7 +2992,7 @@ th {
     padding: 12px 16px 0;
   }
 
-  :is(.task, .narrow-page) > .way {
+  :is(.task, .narrow-page, .work-page) > .way {
     margin-top: -4px;
   }
 

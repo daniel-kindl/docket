@@ -3,8 +3,8 @@ import { useRef, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { BoardCard, BoardColumn } from '../shared/schemas.ts';
 import { canFold, FoldButton, inOrder, useFolding } from './columns.tsx';
-import { formatDay } from './format.ts';
-import { PriorityMark } from './parts.tsx';
+import { StatusCircle } from './icons.tsx';
+import { ActorLabel, DueMark, PriorityMark, StaleMark } from './parts.tsx';
 import { Pick, useSelection, type Picking } from './selection.tsx';
 import './list.css';
 
@@ -14,7 +14,9 @@ function Row({
   ...picking
 }: Picking & { card: BoardCard; hasProject: boolean }): JSX.Element {
   const [, navigate] = useLocation();
-  const { id, title, project, needs_you, state, status, blocked, priority, due } = card;
+  const { id, title, project, needs_you, waiting, state, status, category } = card;
+  const { silent, blocked_by, priority } = card;
+  const actor = card.holder ?? card.handed_by;
   return (
     <tr
       data-task={id}
@@ -30,20 +32,26 @@ function Row({
         <Pick id={id} {...picking} />
       </td>
       <td className="subject">
-        <Link href={`/tasks/${id}`} className="card-title">
-          {title}
-        </Link>
+        <span className="with-circle">
+          <StatusCircle of={waiting ? 'waiting' : category} />
+          <Link href={`/tasks/${id}`} className="card-title">
+            {title}
+          </Link>
+        </span>
       </td>
       {hasProject && <td className="muted">{project}</td>}
-      <td className="muted">
-        {state}
+      <td className="muted state">
+        {silent === null ? state : <StaleMark silent={silent} isShort />}
         {needs_you && status !== null && `, ${status.name}`}
-        {blocked && <span className="strong"> Blocked</span>}
+        {blocked_by.length > 0 && (
+          <span className="strong"> Blocked by {blocked_by.join(', ')}</span>
+        )}
       </td>
-      <td>
-        <PriorityMark priority={priority ?? 'normal'} />
+      <td>{priority !== null && <PriorityMark priority={priority} />}</td>
+      <td className="muted">{actor !== null && <ActorLabel actor={actor} />}</td>
+      <td className="muted short">
+        <DueMark task={card} isNamed />
       </td>
-      <td className="muted short">{due !== null && formatDay(due)}</td>
     </tr>
   );
 }
@@ -92,13 +100,18 @@ export function BoardList({
           <thead>
             <tr>
               <td />
-              {['Task', ...(hasProject ? ['Project'] : []), 'Status', 'Priority', 'Due'].map(
-                (name) => (
-                  <th key={name} scope="col">
-                    {name}
-                  </th>
-                ),
-              )}
+              {[
+                'Task',
+                ...(hasProject ? ['Project'] : []),
+                'Status',
+                'Priority',
+                'Agent',
+                'Due',
+              ].map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -108,7 +121,7 @@ export function BoardList({
           </tbody>
         </table>
       )}
-      {open.some((column) => column.cards.length < column.total) && (
+      {open.some((column) => column.more) && (
         <button type="button" className="end-task" onClick={onMore}>
           Show more
         </button>

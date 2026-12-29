@@ -1337,6 +1337,10 @@ export interface TaskRow {
   blocked: boolean;
   /** The claim had no activity for two hours, so another agent may take it over. */
   stale: boolean;
+  /** The whole minutes since the last sign of life of the claim. */
+  silent: number | null;
+  /** How many days a task that is not finished is past its due date. */
+  late: number | null;
   /** When the task came into its category. */
   since: string;
   /** The whole minutes since then. */
@@ -1816,8 +1820,6 @@ export interface Task extends TaskRow {
   /** The newest first. */
   time_entries: TimeEntry[];
   timer_runs: boolean;
-  /** The whole minutes since the last sign of life of the claim. */
-  silent: number | null;
   steps: Step[];
 
   /** The newest first. */
@@ -2009,22 +2011,30 @@ export interface BoardCard {
   checked: { done: number; total: number } | null;
   /** The agent with the claim. */
   holder: Actor | null;
-  /** Of a Done task, the agent who handed it over. */
+  /** The agent who handed a Done task over, or who asked the open question. */
   handed_by: Actor | null;
-  /** The time in the step, while somebody works on it. */
+  /** The time in the step, while somebody works on it or it waits for the owner. */
   minutes: number | null;
   /** Null for Normal. */
   priority: Priority | null;
   due: string | null;
-  blocked: boolean;
+  /** As in a row of a task. */
+  late: number | null;
+  /** The minutes since the last activity of a stale claim. */
+  silent: number | null;
+  /** The unfinished tasks that must be finished first. */
+  blocked_by: string[];
   needs_you: boolean;
   /** Whether the task waits for the owner: for an answer or for the completion. */
   waiting: boolean;
+  category: Category;
   /** What a list says about the card: that it has a question, or its status. */
   state: string;
   /** Of a card whose column does not say it. */
   status: { name: string; category: Category } | null;
   moves: BoardMove[];
+  /** The cards of a column are in this order. It also says where a card belongs in another one. */
+  rank: number;
 }
 
 export interface BoardColumn {
@@ -2036,6 +2046,8 @@ export interface BoardColumn {
   waits: boolean;
   /** All tasks of the column, also those without a card. */
   total: number;
+  /** Whether it has tasks without a card. */
+  more: boolean;
   cards: BoardCard[];
 }
 
@@ -2053,6 +2065,14 @@ export interface Board {
   columns: BoardColumn[];
   /** How many tasks it has. One can be in several columns. */
   total: number;
+  /** How many tasks it has without the filter. */
+  all: number;
+  /** Whether it has a filter. */
+  filtered: boolean;
+  /** How many of its tasks wait for the owner. */
+  waiting: number;
+  /** How many of its tasks are late. */
+  late: number;
 }
 
 /** A milestone that several tasks can all get. The number null takes it away. */

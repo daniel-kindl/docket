@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   isTaskId,
   PRIORITIES,
+  type Category,
   type DayWord,
   type Filter,
   type FindKind,
@@ -19,10 +20,14 @@ import { WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
 /** A claim without activity for this long is stale (SPEC.md, R-021). */
-export const STALE_AFTER = 2 * 60 * 60 * 1000;
+const STALE_AFTER = 2 * 60 * 60 * 1000;
 
 /** Labels that differ in small and capital letters only are one. SQLite folds only A to Z. */
 export const fold = (label: string): string => label.toLowerCase();
+
+/** Whether a claim with this last activity is stale. */
+export const isStale = (activeAt: string | null, now: string): boolean =>
+  activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
 
 const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
 
@@ -42,6 +47,21 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
   where: `${column} IN (SELECT value FROM json_each(?))`,
   values: [JSON.stringify(list)],
 });
+
+export const todayOf = ({ now, days }: Moment): string => days.toLocal(now).slice(0, 10);
+
+/** The live tasks (SPEC.md, section 5) with a due date before this day. */
+export const LATE = `(tasks.due < ? AND tasks.category NOT IN ('completed', 'cancelled'))`;
+
+/** How many days a live task is past its due date, or null when it is not. */
+export function daysLate(
+  { due, category }: { due: string | null; category: Category },
+  today: string,
+): number | null {
+  return due === null || due >= today || category === 'completed' || category === 'cancelled'
+    ? null
+    : Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
+}
 
 export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
   where:
@@ -149,8 +169,9 @@ function searchCondition(text: string): Condition {
   return id === undefined ? words : join([{ where: 'tasks.id = ?', values: [id] }, words], 'OR');
 }
 
-function periodOf(word: DayWord, { now, days }: Moment): Period {
-  const today = days.toLocal(now).slice(0, 10);
+function periodOf(word: DayWord, moment: Moment): Period {
+  const { now, days } = moment;
+  const today = todayOf(moment);
   const day = (shift: number): Period => {
     const at = days.add(today, shift);
     return { from: at, to: at };
@@ -186,8 +207,7 @@ function dueCondition(due: NonNullable<Filter['due']>, moment: Moment): Conditio
     return { where: 'tasks.due IS NULL', values: [] };
   }
   if (due === 'overdue') {
-    const today = moment.days.toLocal(moment.now).slice(0, 10);
-    return { where: `(tasks.due < ? AND NOT ${FINISHED})`, values: [today] };
+    return { where: LATE, values: [todayOf(moment)] };
   }
   const { from, to } = typeof due === 'string' ? periodOf(due, moment) : due;
   return join(

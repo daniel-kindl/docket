@@ -13,13 +13,7 @@ import {
   type MenuItem,
 } from '../decision.tsx';
 import { Checklist, EditTask, hasDraft, ValueForm, type EditStart } from '../edit.tsx';
-import {
-  CATEGORY_NAMES,
-  formatDay,
-  formatMinutes,
-  IDEA_STATE_NAMES,
-  milestoneWhen,
-} from '../format.ts';
+import { CATEGORY_NAMES, formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useIsPhone } from '../media.ts';
@@ -37,6 +31,7 @@ import {
   PullRequests,
   SendForm,
   Time,
+  DueMark,
 } from '../parts.tsx';
 import { StatusForm } from '../statuses.tsx';
 import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
@@ -174,7 +169,11 @@ function Facts({
         <Fact name="Priority">
           <PriorityMark priority={task.priority} />
         </Fact>
-        {task.due !== null && <Fact name="Due">{formatDay(task.due)}</Fact>}
+        {task.due !== null && (
+          <Fact name="Due">
+            <DueMark task={task} isNamed />
+          </Fact>
+        )}
         {milestone !== null && (
           <Fact name="Milestone">
             <Link

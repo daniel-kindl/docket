@@ -6,7 +6,7 @@ import { leave } from '../api.ts';
 import { chunk } from '../chunk.tsx';
 import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
-import { actorName, formatDay, formatMinutes } from '../format.ts';
+import { actorName, formatMinutes } from '../format.ts';
 import { Week } from '../week.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useSingleKey } from '../keys.ts';
@@ -20,6 +20,7 @@ import {
   PlainText,
   PriorityMark,
   PullRequests,
+  DueMark,
 } from '../parts.tsx';
 import { focusInPlace } from '../place.ts';
 import { splitSteps, StepList } from '../steps.tsx';
@@ -157,7 +158,7 @@ function Entry({
       focusInPlace(headingRef.current);
     }
   }, [isOpened, task.id, headingRef]);
-  const { id, project, question, handover, description, priority, due, milestone } = task;
+  const { id, project, question, handover, description, priority, milestone } = task;
   const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set());
   const steps = splitSteps(handover?.how_to_check ?? '');
   const place = waiting.indexOf(task);
@@ -169,7 +170,7 @@ function Entry({
       <ProjectWay project={project} here={id} above={{ name: 'Inbox', href: '/' }}>
         <span className="marks">
           <PriorityMark priority={priority} />
-          {due !== null && <span>Due {formatDay(due)}</span>}
+          <DueMark task={task} />
           {milestone !== null && <span>{milestone.name}</span>}
         </span>
         {place !== -1 && (

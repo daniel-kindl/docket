@@ -29,7 +29,7 @@ interface Card {
   minutes: number | null;
   priority: string | null;
   due: string | null;
-  blocked: boolean;
+  blocked_by: string[];
   needs_you: boolean;
   waiting: boolean;
   project: string;
@@ -257,14 +257,14 @@ describe('what a card has', () => {
       minutes: null,
       priority: null,
       due: null,
-      blocked: false,
+      blocked_by: [],
       needs_you: false,
       waiting: false,
     });
     expect(await cardOf(urgent)).toMatchObject({
       priority: 'urgent',
       due: '2027-02-01',
-      blocked: true,
+      blocked_by: [blocker],
     });
 
     await claimed(plain);
@@ -291,7 +291,7 @@ describe('what a card has', () => {
       state: 'Done',
       holder: null,
       handed_by: { kind: 'agent', name: 'Claude', claim: 1 },
-      minutes: null,
+      minutes: 0,
     });
     expect(await cardOf(asked.id, 'HARB')).toMatchObject({
       needs_you: true,
@@ -453,7 +453,7 @@ describe('the column Needs you', () => {
 });
 
 describe('the order of the cards', () => {
-  it('is the work order in Backlog and Ready, with returned tasks first', async () => {
+  it('is by priority and due date in Backlog and Ready, also for a returned task', async () => {
     const low = await owner.task('HARB', 'Low', '', { priority: 'low' });
     const normal = await owner.task('HARB', 'Normal');
     const dated = await owner.task('HARB', 'Dated', '', { due: '2027-03-01' });
@@ -462,10 +462,11 @@ describe('the order of the cards', () => {
     const claim = await claimed(returned);
     await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
     await ok(`/api/tasks/${returned}/answer`, { question: 1, text: 'That' });
-    const expected = [returned, high, dated, normal, low];
+    const expected = [high, dated, normal, low, returned];
     expect(await ids('Ready')).toEqual(expected);
     expect(await ids('Ready', 'HARB')).toEqual(expected);
-    for (const id of expected) {
+    // An agent gets the returned task first.
+    for (const id of [returned, high, dated, normal, low]) {
       const next = await claude.use('next_task');
       expect(next.data.task?.id).toBe(id);
     }

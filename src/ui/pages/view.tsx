@@ -53,7 +53,7 @@ function Head({ view }: { view: ViewData }): JSX.Element {
   );
 }
 
-const toBoard = (view: ViewData): Omit<Board, 'total'> => ({
+const toBoard = (view: ViewData): Pick<Board, 'project' | 'by' | 'columns'> => ({
   project: null,
   ...(view.layout === 'board'
     ? { by: view.by, columns: view.columns }
@@ -74,7 +74,7 @@ function ViewBoard({
     placeholderData: keepPreviousData,
     select: toBoard,
   });
-  return <BoardView query={query} head={() => <Head view={view} />} onMore={onMore} />;
+  return <BoardView query={query} head={<Head view={view} />} onMore={onMore} />;
 }
 
 export function ViewPage({ number }: { number: string }): JSX.Element {

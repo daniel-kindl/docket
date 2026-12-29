@@ -5,9 +5,9 @@ import { Link } from 'wouter';
 import type { Home } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { Claims } from '../claims.tsx';
-import { actorName, formatDay, formatMinutes } from '../format.ts';
+import { actorName, formatMinutes } from '../format.ts';
 import { useKeptFocus } from '../kept-focus.ts';
-import { Pending, PriorityMark } from '../parts.tsx';
+import { DueMark, Pending, PriorityMark } from '../parts.tsx';
 
 function toHeadline({ claims: { total, stale }, working: [first] }: Home): string {
   if (stale === 0) {
@@ -25,14 +25,14 @@ function Next(): JSX.Element | null {
     <section>
       <h2>Next in Ready</h2>
       <ol className="next" aria-label="Next in Ready">
-        {data.tasks.map(({ id, title, priority, due, project_name }) => (
-          <li key={id}>
-            <Link href={`/tasks/${id}`}>
-              <span className="strong">{title}</span>
+        {data.tasks.map((task) => (
+          <li key={task.id}>
+            <Link href={`/tasks/${task.id}`}>
+              <span className="strong">{task.title}</span>
               <span className="marks">
-                {due !== null && <span>Due {formatDay(due)}</span>}
-                {priority !== 'normal' && <PriorityMark priority={priority} />}
-                <span>{project_name}</span>
+                <DueMark task={task} />
+                {task.priority !== 'normal' && <PriorityMark priority={task.priority} />}
+                <span>{task.project_name}</span>
               </span>
             </Link>
           </li>
@@ -52,6 +52,9 @@ export function WorkPage(): JSX.Element {
         <Pending error={error} />
       ) : (
         <>
+          <div className="way">
+            <span className="here">At work</span>
+          </div>
           <h1 className="title" ref={headingRef} tabIndex={-1}>
             {toHeadline(data)}
           </h1>

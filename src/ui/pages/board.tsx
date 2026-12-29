@@ -37,8 +37,18 @@ import { useDraft } from '../draft.ts';
 import { followEdge } from '../drag.ts';
 import { FilterForm } from '../filter-form.tsx';
 import { useIsPhone } from '../media.ts';
-import { formatDay, formatMinutes } from '../format.ts';
-import { ActorLabel, DialogButton, Field, FormEnd, Pending, PriorityMark } from '../parts.tsx';
+import { formatMinutes } from '../format.ts';
+import {
+  ActorLabel,
+  DialogButton,
+  DueMark,
+  Field,
+  FormEnd,
+  Pending,
+  PriorityMark,
+  StaleMark,
+} from '../parts.tsx';
+import { StatusCircle } from '../icons.tsx';
 import { MORE_CARDS, useMore } from '../more.ts';
 import { useAreaPlace } from '../place.ts';
 import { ProjectMenu } from '../project-menu.tsx';
@@ -69,7 +79,7 @@ const placeOf = (id: string, from: ColumnId): string => `${from}\u0000${id}`;
 const cardAt = (columns: BoardColumn[], column: ColumnId, id: string): BoardCard | undefined =>
   columns.find((other) => other.column === column)?.cards.find((card) => card.id === id);
 
-/** The board with the cards where the owner put them. */
+/** The board with the cards where the owner put them. The counts wait for the server. */
 function place(board: Columns, moves: Placed[]): Columns {
   let { columns } = board;
   for (const { id, from, to } of moves) {
@@ -84,12 +94,11 @@ function place(board: Columns, moves: Placed[]): Columns {
       column === from || (board.by === 'label' && to === '');
     columns = columns.map((column) => {
       if (column.column === to) {
-        return { ...column, total: column.total + 1, cards: [...column.cards, card] };
+        const cards = [...column.cards, card].toSorted((a, b) => a.rank - b.rank);
+        return { ...column, cards };
       }
       const cards = column.cards.filter((other) => other.id !== id || !isLeft(column.column));
-      return cards.length === column.cards.length
-        ? column
-        : { ...column, total: column.total - 1, cards };
+      return cards.length === column.cards.length ? column : { ...column, cards };
     });
   }
   return { ...board, columns };
@@ -97,16 +106,18 @@ function place(board: Columns, moves: Placed[]): Columns {
 
 /** What is known about a task, in one line. */
 function CardFacts({ card, hasProject }: { card: BoardCard; hasProject: boolean }): JSX.Element {
-  const { project, status, needs_you, state, blocked, priority, due, checked } = card;
+  const { project, status, needs_you, state, blocked_by, priority, checked, waiting, minutes } =
+    card;
   return (
     <span className="meta">
       {hasProject && <span>{project}</span>}
-      {(needs_you || status !== null) && <span>{state}</span>}
+      {(waiting || status !== null) && <span>{state}</span>}
       {needs_you && status !== null && <span>{status.name}</span>}
-      {blocked && <span className="strong">Blocked</span>}
+      {blocked_by.length > 0 && <span className="strong">Blocked by {blocked_by.join(', ')}</span>}
       {priority !== null && <PriorityMark priority={priority} />}
-      {due !== null && <span>{formatDay(due)}</span>}
-      {checked !== null && (
+      <DueMark task={card} isNamed />
+      {waiting && minutes !== null && <span>{formatMinutes(minutes)}</span>}
+      {!waiting && checked !== null && (
         <span>
           {checked.done} of {checked.total}
         </span>
@@ -131,7 +142,7 @@ function Card({
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { id, title, holder, handed_by, waiting, minutes, moves } = card;
+  const { id, title, holder, waiting, minutes, silent, moves } = card;
   useEffect(() => {
     const element = ref.current;
     return element === null || !canDrag
@@ -147,7 +158,6 @@ function Card({
           },
         });
   }, [id, column, canDrag]);
-  const actor = holder ?? handed_by;
   return (
     <li
       ref={ref}
@@ -164,10 +174,14 @@ function Card({
         {title}
       </Link>
       <CardFacts card={card} hasProject={hasProject} />
-      {(actor !== null || minutes !== null) && (
+      {!waiting && (holder !== null || minutes !== null) && (
         <span className="meta">
-          {actor !== null && <ActorLabel actor={actor} />}
-          {minutes !== null && <span>{formatMinutes(minutes)}</span>}
+          {holder !== null && <ActorLabel actor={holder} />}
+          {silent === null ? (
+            minutes !== null && <span>{formatMinutes(minutes)}</span>
+          ) : (
+            <StaleMark silent={silent} />
+          )}
         </span>
       )}
       {moves.length > 0 && (
@@ -233,7 +247,7 @@ function Column({
   end: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLElement>(null);
-  const { name, total, cards } = column;
+  const { name, total, more, cards } = column;
   const isOver = useCardTarget(ref, column.column);
   const cardsRef = useRef<HTMLUListElement>(null);
   useAreaPlace(cardsRef, `column ${column.column}`, isReady);
@@ -245,6 +259,9 @@ function Column({
       data-column={column.column}
     >
       <h2>
+        {(column.waits || column.category !== null) && (
+          <StatusCircle of={column.category ?? 'waiting'} />
+        )}
         {name} <span className="muted">{total}</span>
       </h2>
       <ul ref={cardsRef}>
@@ -260,7 +277,7 @@ function Column({
           />
         ))}
       </ul>
-      {cards.length < total && (
+      {more && (
         <button
           type="button"
           className="end-task"
@@ -417,7 +434,7 @@ interface Move {
 }
 
 /** A board of a page or of a saved view. */
-type Columns = Omit<Board, 'total'>;
+type Columns = Pick<Board, 'project' | 'by' | 'columns'>;
 
 /** The columns of a board with their dragging, below the head of its page. */
 export function BoardView({
@@ -427,7 +444,7 @@ export function BoardView({
   newTask,
 }: {
   query: UseQueryResult<Columns>;
-  head: (board: Columns) => ReactNode;
+  head: ReactNode;
   /** Asks for more of the finished tasks. */
   onMore: () => void;
   /** The button below the cards of Ready. */
@@ -588,7 +605,7 @@ export function BoardView({
   const ready = columns.find(({ category }) => category === 'ready');
   return (
     <>
-      {head(board)}
+      {head}
       {problem !== '' && (
         <p className="board-problem danger" role="alert">
           {problem}
@@ -659,73 +676,108 @@ function addressOf(path: string, filter: string, isList: boolean): string {
   return params.size === 0 ? path : `${path}?${params.toString()}`;
 }
 
+const tasks = (count: number): string => `${count} ${count === 1 ? 'task' : 'tasks'}`;
+
+/** What the owner needs to know first (SPEC.md, R-084). */
+function toHeadline({ filtered, total, all, waiting, late }: Board): string {
+  if (filtered) {
+    return total === 0 ? 'No task matches' : `${total} of ${tasks(all)}`;
+  }
+  if (all === 0) {
+    return 'No tasks yet';
+  }
+  const first =
+    waiting === 0 ? 'Nothing needs you' : `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`;
+  return late === 0 ? first : `${first}, ${tasks(late)} ${late === 1 ? 'is' : 'are'} late`;
+}
+
 /** The same tasks as columns or as rows, the boards of the projects, and the filter. */
 function BoardHead({
-  project,
+  board,
   filter,
   isList,
 }: {
-  project: Board['project'];
+  board: Board;
   filter: string;
   isList: boolean;
 }): JSX.Element {
   const [path, navigate] = useLocation();
-  const title = project?.name ?? 'Board';
+  const { project } = board;
   const params = new URLSearchParams(filter);
   params.delete('descending');
   const fields = params.size;
+  const isPhone = useIsPhone();
+  const clear = fields > 0 && (
+    <Link href={addressOf(path, '', isList)} className="button bare">
+      Clear
+    </Link>
+  );
+  const places = (
+    <>
+      <ProjectMenu
+        label={project?.name ?? 'All projects'}
+        project={project?.key}
+        addressOf={(to) => addressOf(to, filter, isList)}
+      />
+      {project !== null && (
+        <Link href={`/projects/${project.key}`} className="button">
+          Project
+        </Link>
+      )}
+    </>
+  );
+  const tools = (
+    <>
+      <span className="space" />
+      {!isPhone && places}
+      <div className="segments" role="group" aria-label="Layout">
+        <Link href={addressOf(path, filter, false)} aria-current={isList ? undefined : 'true'}>
+          Board
+        </Link>
+        <Link href={addressOf(path, filter, true)} aria-current={isList ? 'true' : undefined}>
+          List
+        </Link>
+      </div>
+      {!isPhone && clear}
+      <DialogButton
+        label={<>Filter {fields > 0 && <span className="fields">{fields}</span>}</>}
+        title="Filter"
+      >
+        {(close) => (
+          <FilterForm
+            address={filter}
+            project={project?.key}
+            isList={isList}
+            close={close}
+            onShow={(next) => {
+              close();
+              navigate(addressOf(path, next, isList));
+            }}
+            onSaved={(view) => {
+              close();
+              navigate(`/views/${view}`);
+            }}
+          />
+        )}
+      </DialogButton>
+    </>
+  );
   return (
     <>
-      <title>{`${title} · Docket`}</title>
-      {project !== null && <ProjectWay project={project} />}
-      <header className="top">
-        <h1>{title}</h1>
-        {project?.archived === true && <span className="muted">Archived</span>}
-        <span className="space" />
-        <ProjectMenu
-          label={project?.name ?? 'All projects'}
-          project={project?.key}
-          addressOf={(to) => addressOf(to, filter, isList)}
-        />
-        {project !== null && (
-          <Link href={`/projects/${project.key}`} className="button">
-            Project
-          </Link>
-        )}
-        {fields > 0 && (
-          <Link href={addressOf(path, '', isList)} className="button bare">
-            Clear
-          </Link>
-        )}
-        <DialogButton
-          label={<>Filter {fields > 0 && <span className="fields">{fields}</span>}</>}
-          title="Filter"
-        >
-          {(close) => (
-            <FilterForm
-              address={filter}
-              project={project?.key}
-              isList={isList}
-              close={close}
-              onShow={(next) => {
-                close();
-                navigate(addressOf(path, next, isList));
-              }}
-              onSaved={(view) => {
-                close();
-                navigate(`/views/${view}`);
-              }}
-            />
-          )}
-        </DialogButton>
-        <div className="segments" role="group" aria-label="Layout">
-          <Link href={addressOf(path, filter, false)} aria-current={isList ? undefined : 'true'}>
-            Board
-          </Link>
-          <Link href={addressOf(path, filter, true)} aria-current={isList ? 'true' : undefined}>
-            List
-          </Link>
+      <title>{`${project?.name ?? 'Board'} · Docket`}</title>
+      {project === null ? (
+        <div className="way">
+          <span className="here">Board</span>
+          {tools}
         </div>
+      ) : (
+        <ProjectWay project={project}>{tools}</ProjectWay>
+      )}
+      <header className="top">
+        <h1>{toHeadline(board)}</h1>
+        {project?.archived === true && <span className="muted">Archived</span>}
+        {isPhone && places}
+        {isPhone && clear}
       </header>
     </>
   );
@@ -745,9 +797,9 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   });
   const isList = new URLSearchParams(search).get('layout') === 'list';
   const writeTask = use(WriteTaskContext);
-  const head = ({ project }: Columns): JSX.Element => (
-    <BoardHead project={project} filter={filter} isList={isList} />
-  );
+  const { data, error } = query;
+  const head =
+    data === undefined ? null : <BoardHead board={data} filter={filter} isList={isList} />;
   const newTask =
     projectKey === undefined ? (
       <button type="button" className="end-task" onClick={writeTask}>
@@ -759,13 +811,12 @@ export function BoardPage({ projectKey }: { projectKey?: string }): JSX.Element 
   if (!isList) {
     return <BoardView query={query} head={head} onMore={onMore} newTask={newTask} />;
   }
-  const { data, error } = query;
   if (data === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;
   }
   return (
     <>
-      {head(data)}
+      {head}
       <BoardList
         columns={data.columns}
         hasProject={data.project === null}

@@ -49,7 +49,7 @@ test('AC-085: Back on a task goes to the page before and names it', async ({
   await expect(headline(page, 'Paint the pier')).toBeVisible();
   await expect(back(page)).toHaveText('Board');
   await back(page).click();
-  await expect(headline(page, 'Board')).toBeVisible();
+  await expect(headline(page, 'Nothing needs you')).toBeVisible();
 });
 
 test('AC-085: Back on a workspace goes to the workspace before', async ({
@@ -109,7 +109,7 @@ test('AC-085: without a page before, Back goes to the page above', async ({ page
   await expect(back(page).getByText('Harbor')).toBeHidden();
   await back(page).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
-  await expect(headline(page, 'Harbor')).toBeVisible();
+  await expect(headline(page, 'Nothing needs you')).toBeVisible();
 });
 
 test('Back passes over the filters of the page itself', async ({ page, docket, id }) => {

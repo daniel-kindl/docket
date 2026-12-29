@@ -1,5 +1,6 @@
 // What the board and its list have in common: the columns that fold, and the words for them.
 import { useState, type JSX } from 'react';
+import { StatusCircle } from './icons.tsx';
 import type { BoardColumn, Category, ColumnId } from '../shared/schemas.ts';
 
 const FOLDING: Category[] = ['backlog', 'completed', 'cancelled'];
@@ -47,7 +48,7 @@ export const inOrder = (columns: BoardColumn[]): BoardColumn[] => {
 
 /** A column that folds, as words below the others. They stay when it is unfolded. */
 export function FoldButton({
-  column: { column, name, total },
+  column: { column, name, total, category },
   isFolded,
   onFold,
 }: {
@@ -64,6 +65,7 @@ export function FoldButton({
       aria-expanded={!isFolded}
       onClick={onFold}
     >
+      {category !== null && <StatusCircle of={category} />}
       {name} {total}
     </button>
   );
