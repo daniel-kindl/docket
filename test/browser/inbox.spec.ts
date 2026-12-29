@@ -557,6 +557,50 @@ test('AC-040: the ticks of the steps count, and never prevent Complete', async (
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
 });
 
+test('AC-022 and AC-025 in part: an answer has its result, and a hand-over its gaps', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const [id, claimId] = await claim(owner, agent, 'Draw the map');
+  const options = [{ answer: 'Vector', result: 'It stays sharp' }, { answer: 'Satellite' }];
+  await agent.use('ask_owner', { claim_id: claimId, question: 'Which map?', options });
+  await login(page, docket);
+  for (const path of ['/', `/tasks/${id}`]) {
+    await page.goto(docket.origin + path);
+    const answers = page.getByRole('radiogroup', { name: 'Suggested answers' }).locator('label');
+    await expect(answers).toHaveCount(2);
+    await expect(answers.first()).toContainText('It stays sharp');
+    await expect(answers.last().locator('.result')).toHaveCount(0);
+  }
+  await page.getByRole('radio', { name: 'Vector' }).check();
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.getByRole('radiogroup')).toHaveCount(0);
+  const next = (await agent.use('next_task')).data;
+  expect(next.owner_reply).toMatchObject({ text: 'Vector' });
+
+  await submit(agent, next.claim_id);
+  await approve(agent, id);
+  await agent.use('finish_task', {
+    claim_id: next.claim_id,
+    summary: 'The map is there.',
+    how_to_check: 'Open it.',
+    not_tested: 'The *old* piers',
+    ui_change: false,
+  });
+  const other = await handOver(owner, agent, 'Without gaps');
+  for (const path of ['/waiting', '/tasks']) {
+    await page.goto(`${docket.origin}${path}/${id}`);
+    const title = page.getByRole('heading', { name: 'Not tested' });
+    await expect(title).toBeVisible();
+    await expect(page.getByRole('main').getByText('The old piers')).toBeVisible();
+    await page.goto(`${docket.origin}${path}/${other}`);
+    await expect(page.getByRole('heading', { name: 'How to check' })).toBeVisible();
+    await expect(title).toHaveCount(0);
+  }
+});
+
 test('AC-080: J and K go through the Inbox, C completes and S sends back', async ({
   page,
   docket,

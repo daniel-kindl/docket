@@ -234,6 +234,7 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
       claim_id: claim,
       summary: attack.text('finish_task.summary'),
       how_to_check: attack.text('finish_task.how_to_check'),
+      not_tested: attack.text('finish_task.not_tested'),
       ui_change: false,
     }),
   );
@@ -246,7 +247,9 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
       agent.use('ask_owner', {
         claim_id: own,
         question: attack.line('ask_owner.question'),
-        options: [attack.line('ask_owner.options')],
+        options: [
+          { answer: attack.line('ask_owner.options'), result: attack.line('ask_owner.result') },
+        ],
       }),
     );
     if (id === 'HARB-3') {

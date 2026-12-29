@@ -49,7 +49,7 @@ The flow:
 3. submit_for_review names the exact revision: the addresses of all GitHub pull requests of the task in pull_requests, or without one, a revision such as a full commit hash.
 4. Let another agent review that revision, for example a subagent with a fresh context. Do not review your own work. The reviewer reads the task with get_task and saves the result with record_review. If it has no access to Docket, give it the task and the revision, and record its result under its name, exactly as it said.
 5. After a request for changes, fix the findings and go back to step 3. An approval counts only for the submission that was reviewed.
-6. finish_task hands the task over with a summary and the steps to check it.
+6. finish_task hands the task over with a summary, the steps to check it and what you did not test.
 
 Docket reads each linked pull request from GitHub. A submission has the head commit of each one, so a new commit needs a new submission and a new review. finish_task needs each pull request open and not a draft, or merged, with that commit and without a failing or running check. On github_unavailable, try again later. When the owner merges each one after the hand-over, the task is Completed.
 
@@ -58,7 +58,7 @@ Several agents can work at the same time, each on its own task. Your claim is st
 
 ${READY_RULE}
 
-Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question. Your claim ends, and the task waits for the answer. owner_reply has the last answer of the owner with their note, or their last comment. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
+Some decisions belong to the owner, such as what they want, or a choice that the task does not make. Look for the answer in the task, its notes and the project first. If it is not there, call ask_owner with one clear question, and suggested answers with the result of each one. Your claim ends, and the task waits for the answer. owner_reply has the last answer of the owner with their note, or their last comment. Read it before you start. Three requests for changes in a row also end the claim, and Docket asks the owner.
 
 If nobody should do a task, because it is done already or makes no sense any more, call cancel_task with the reason. The owner sees it.
 
@@ -204,7 +204,11 @@ const LINK_GROUP = 8_000;
 
 /** Without what only the pages of the owner show. The review has the findings. */
 function agentQuestion({ number, by, at, text, options }: Question): object {
-  return { number, by, at, text, options };
+  const suggested = options.map(({ answer, result }) => ({
+    answer,
+    ...(result !== null && { result }),
+  }));
+  return { number, by, at, text, options: suggested };
 }
 
 /** A file name comes from outside, so it is marked (SPEC.md, R-019). */

@@ -16,6 +16,7 @@ import type {
   Review,
   Step,
   Submission,
+  Suggestion,
 } from '../shared/schemas.ts';
 
 const FLOW: Category[] = ['backlog', 'ready', 'active', 'review', 'done', 'completed'];
@@ -41,7 +42,7 @@ export interface StoredQuestion {
   by: Actor;
   at: string;
   text: string;
-  options: string[];
+  options: Suggestion[];
   ended_at: string | null;
   answer: string | null;
   /** What the owner added to the answer. */
@@ -338,7 +339,12 @@ function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
     by,
     at,
     text: `Asked you${result}`,
-    details: [text, ...options],
+    details: [
+      text,
+      ...options.map(({ answer: words, result: then }) =>
+        then === null ? words : `${words}: ${then}`,
+      ),
+    ],
     change: changeWith(question, 'ready', moves),
   };
   return ended_at === null

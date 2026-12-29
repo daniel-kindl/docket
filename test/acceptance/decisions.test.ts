@@ -262,6 +262,66 @@ describe('a cancellation', () => {
   });
 });
 
+it('AC-022 in part: a suggested answer has a result, when the agent sends one', async () => {
+  const { id, claim } = await claimNew('Import');
+  const ask = { claim_id: claim, question: 'Where to?' };
+  for (const options of [
+    [{ answer: 'A list', result: '' }],
+    [{ answer: 'A list', result: 'x'.repeat(101) }],
+    [{ result: 'You add them later' }],
+  ]) {
+    expect(code(await claude.use('ask_owner', { ...ask, options }))).toBe('invalid_input');
+  }
+  const options = [
+    { answer: 'A list', result: 'You add them later' },
+    { answer: 'Nowhere' },
+    // The form of an earlier version.
+    'A new book',
+  ];
+  expect(code(await claude.use('ask_owner', { ...ask, options }))).toBe('ok');
+  const page = { answer: 'A new book', result: null };
+  expect(await read(`/api/tasks/${id}`)).toMatchObject({
+    question: { options: [options[0], { answer: 'Nowhere', result: null }, page] },
+    activity: expect.arrayContaining([
+      expect.objectContaining({
+        details: ['Where to?', 'A list: You add them later', 'Nowhere', 'A new book'],
+      }),
+    ]) as unknown,
+  });
+  expect((await codex.use('get_task', { task: id })).data.open_question).toMatchObject({
+    options: [options[0], { answer: 'Nowhere' }, { answer: 'A new book' }],
+  });
+  const answer = { question: 1, text: 'A list', note: 'Sorted' };
+  expect((await owner.post(`/api/tasks/${id}/answer`, answer)).status).toBe(200);
+  expect((await codex.use('next_task')).data.owner_reply).toMatchObject({
+    text: 'A list',
+    note: 'Sorted',
+  });
+});
+
+it('AC-025 and AC-064 in part: a hand-over says what was not tested, also later', async () => {
+  const { id, claim } = await claimNew('Tides');
+  await submit(claude, claim);
+  await approve(codex, id);
+  const handOver = { claim_id: claim, summary: 'S', how_to_check: 'H', ui_change: false };
+  expect(code(await claude.use('finish_task', { ...handOver, not_tested: ' ' }))).toBe(
+    'invalid_input',
+  );
+  const not_tested = 'The tides of *next* year';
+  expect(code(await claude.use('finish_task', { ...handOver, not_tested }))).toBe('ok');
+  const change = { task: id, version: 1, changes: { title: 'High tides' } };
+  expect(code(await claude.use('update_task', change))).toBe('ok');
+  expect(await read(`/api/tasks/${id}`)).toMatchObject({
+    title: 'High tides',
+    handover: { not_tested },
+  });
+  const other = await claimNew('Without it');
+  await submit(claude, other.claim);
+  await approve(codex, other.id);
+  await finish(claude, other.claim);
+  expect(await read(`/api/tasks/${other.id}`)).toMatchObject({ handover: { not_tested: null } });
+});
+
 it('AC-015 in part: the longest question, answer and task fit into one answer', async () => {
   const quotes = (count: number): string => '"'.repeat(count);
   await owner.project(quotes(100), 'LONG');
@@ -280,7 +340,11 @@ it('AC-015 in part: the longest question, answer and task fit into one answer', 
     outcome: 'request_changes',
     findings: Array.from({ length: 10 }, () => quotes(200)),
   });
-  const ask = { claim_id: claim, question: quotes(400), options: Array(5).fill(quotes(100)) };
+  const ask = {
+    claim_id: claim,
+    question: quotes(400),
+    options: Array(5).fill({ answer: quotes(100), result: quotes(100) }),
+  };
   const tooLong = await claude.use('ask_owner', { ...ask, question: quotes(401) });
   expect(tooLong.data.error).toMatchObject({ code: 'invalid_input' });
   expect(code(await claude.use('ask_owner', ask))).toBe('ok');

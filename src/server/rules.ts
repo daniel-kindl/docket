@@ -44,6 +44,7 @@ import {
   type Reasoned,
   type Review,
   type Submission,
+  type Suggestion,
   type Task,
   type TaskChanges,
   type TaskLink,
@@ -1161,7 +1162,7 @@ export class Rules {
         [string],
         Omit<Handover, 'by' | 'review'> & { submission: number; key_name: string; claim: number }
       >(
-        `SELECT submission, summary, how_to_check, nullif(revision, '') AS revision, handovers.at, handovers.claim,
+        `SELECT submission, summary, how_to_check, not_tested, nullif(revision, '') AS revision, handovers.at, handovers.claim,
            keys.name AS key_name
          FROM handovers
          JOIN submissions ON submissions.task = handovers.task AND submissions.number = submission
@@ -1384,7 +1385,7 @@ export class Rules {
         by: toActor(question),
         at: question.at,
         text: question.text,
-        options: JSON.parse(question.options) as string[],
+        options: JSON.parse(question.options) as Suggestion[],
         ended_at: question.ended_at,
         answer: question.answer,
         note: question.note,
@@ -2215,7 +2216,7 @@ export class Rules {
   private addQuestion(
     id: string,
     text: string,
-    options: string[],
+    options: Suggestion[],
     doer: Doer,
     claim: number | null,
     at: string,
@@ -2254,7 +2255,12 @@ export class Rules {
     return this.change((at) => {
       const claim = this.findClaim(input.claim_id, key);
       const doer: Doer = { kind: 'agent', key };
-      this.addQuestion(claim.task, input.question, input.options ?? [], doer, claim.number, at);
+      const options = (input.options ?? []).map((option): Suggestion =>
+        typeof option === 'string'
+          ? { answer: option, result: null }
+          : { answer: option.answer, result: option.result ?? null },
+      );
+      this.addQuestion(claim.task, input.question, options, doer, claim.number, at);
       this.move(claim.task, 'ready', doer, claim.number, at);
       this.endClaim(claim.task, 'asked', at);
       return claim;
@@ -3487,8 +3493,8 @@ export class Rules {
       this.db
         .prepare(
           `INSERT INTO handovers
-             (task, submission, summary, how_to_check, key, claim, at, last_change)
-           VALUES (?, ?, ?, ?, ?, ?, ?,
+             (task, submission, summary, how_to_check, not_tested, key, claim, at, last_change)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?,
              (SELECT coalesce(max(row), 0) FROM changes WHERE task = ?))`,
         )
         .run(
@@ -3496,6 +3502,7 @@ export class Rules {
           last?.number,
           input.summary,
           input.how_to_check,
+          input.not_tested ?? null,
           key.number,
           claim.number,
           at,
