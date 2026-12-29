@@ -1872,8 +1872,9 @@ export interface Home {
   done: Task[];
   /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
   order: string[];
-  /** What agents work on or review: the stale ones, then the oldest first. */
+  /** The tasks with a claim: the stale ones, then the oldest first. */
   working: Task[];
+  claims: { total: number; stale: number };
   /** What became Completed today or in the six days before, by day (SPEC.md, R-040). */
   week: FinishedDay[];
   /** What agents cancelled in the last seven days, the oldest first. */
@@ -1895,7 +1896,8 @@ export interface Home {
   timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;
-  has_keys: boolean;
+  /** The keys that work, and the projects that are not archived. */
+  counts: { keys: number; projects: number };
   /** Whether a single letter does something on the pages (SPEC.md, R-080). */
   single_keys: boolean;
 }
