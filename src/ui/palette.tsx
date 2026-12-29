@@ -98,6 +98,7 @@ export function Palette({
   const listRef = useRef<HTMLDivElement>(null);
   /** What the field has now, and nothing when it is closed. */
   const latestRef = useRef<string | null>('');
+  const isDoneRef = useRef(false);
   // This part loads after its dialog opened.
   useEffect(() => {
     fieldRef.current?.focus();
@@ -200,6 +201,7 @@ export function Palette({
   }, [markedId]);
 
   const open = ({ href }: Entry): void => {
+    isDoneRef.current = true;
     close();
     if (href === undefined) {
       onNewTask();
@@ -209,6 +211,10 @@ export function Palette({
   };
   /** Opens the selected entry. An ID can lead to a task that the server did not name yet. */
   const enter = async (): Promise<void> => {
+    // The dialog is closed after the first Enter, and a second one can still come.
+    if (isDoneRef.current) {
+      return;
+    }
     const isAnswered = asked === wanted && !found.isPending;
     if (selected !== undefined || wanted === '' || isAnswered) {
       if (marked !== undefined) {

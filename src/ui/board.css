@@ -79,7 +79,7 @@
   background: var(--card);
   cursor: pointer;
   overflow-wrap: anywhere;
-  /* A long press must drag the card, not select its text. */
+  /* A long press must open Move or drag the card, not select its text. */
   user-select: none;
   -webkit-touch-callout: none;
 
@@ -336,12 +336,16 @@ form > .filter-end {
   }
 }
 
+/* The buttons of the filter have this room themselves. */
+.filter-panel:not(:has(.filter-end)) {
+  padding-bottom: 18px;
+}
+
 @media (max-width: 800px) {
   .filter-panel {
     width: 100vw;
     max-height: 88dvh;
     margin: auto 0 0;
-    padding-bottom: 0;
   }
 
   .filter-panel::backdrop {

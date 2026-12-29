@@ -149,6 +149,24 @@ test('AC-080: the palette creates a task, and shows what waits', async ({
   await expect(dialog.getByLabel('Title')).toHaveValue('Row');
 });
 
+test('a second Enter does not open the entry again', async ({ page, docket }) => {
+  await page.goto(docket.origin);
+  await page.keyboard.press('Control+k');
+  const field = page.getByRole('combobox', { name: 'Search or go to' });
+  await field.fill('Settings');
+  await expect(page.getByRole('option', { name: 'Settings Page' })).toBeVisible();
+  const before = await page.evaluate(() => history.length);
+  await field.evaluate((element) => {
+    for (let count = 0; count < 2; count++) {
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    }
+  });
+  await expect(page).toHaveURL(`${docket.origin}/settings`);
+  expect(await page.evaluate(() => history.length)).toBe(before + 1);
+});
+
 test('Enter does not ask again for an answer that is there', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Paint the pier');
   await page.goto(`${docket.origin}/settings`);

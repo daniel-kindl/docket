@@ -185,6 +185,8 @@ async function call(path: string, request: RequestInit, onStart?: () => void): P
 export function openLogin(): void {
   if (location.pathname !== '/login') {
     client.clear();
+    // An offer belongs to its session.
+    setUndo(undefined);
     navigate('/login');
   }
 }

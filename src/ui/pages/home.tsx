@@ -160,8 +160,11 @@ function Entry({
     }
   }, [isOpened, task.id, headingRef]);
   const { id, project, question, handover, description, priority, milestone } = task;
-  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set());
-  const steps = splitSteps(handover?.how_to_check ?? '');
+  const text = handover?.how_to_check ?? '';
+  const steps = splitSteps(text);
+  // A new hand-over has other steps, and none of them is checked yet.
+  const [kept, setKept] = useState<{ of: string; places: number[] }>({ of: text, places: [] });
+  const ticked = new Set(kept.of === text ? kept.places : []);
   const place = waiting.indexOf(task);
   const onDone = (): void => {
     leave(`/waiting/${id}`, '/');
@@ -193,13 +196,12 @@ function Entry({
                     steps={steps}
                     ticked={ticked}
                     onTick={(at) => {
-                      setTicked(
-                        new Set(
-                          ticked.has(at)
-                            ? [...ticked].filter((one) => one !== at)
-                            : [...ticked, at],
-                        ),
-                      );
+                      setKept({
+                        of: text,
+                        places: ticked.has(at)
+                          ? [...ticked].filter((one) => one !== at)
+                          : [...ticked, at],
+                      });
                     }}
                   />
                 </section>

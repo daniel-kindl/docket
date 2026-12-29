@@ -65,7 +65,7 @@ export function Clash({
   const first = texts[0]?.name;
   useEffect(() => {
     headingRef.current?.focus();
-  }, [first]);
+  }, [first, texts.length]);
   return (
     <form
       className="clash"
