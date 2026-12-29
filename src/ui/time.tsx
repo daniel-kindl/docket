@@ -6,7 +6,7 @@ import { formatHour, formatWork, TIME_KINDS } from './format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './parts.tsx';
 import { SayContext } from './say.ts';
 
-export const KINDS = Object.keys(TIME_KINDS) as TimeKind[];
+const KINDS = Object.keys(TIME_KINDS) as TimeKind[];
 
 /** Starts or stops the timer of a task. Only one runs, so a start can stop the one of another. */
 export function useTimer(task: Task): UseMutationResult<unknown, Error, void> {
