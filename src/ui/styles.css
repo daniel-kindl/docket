@@ -2138,6 +2138,10 @@ mark {
   outline: none;
 }
 
+.clash h2 .actor {
+  font-weight: inherit;
+}
+
 .clash h3 {
   font-size: var(--body);
   font-weight: var(--medium);
