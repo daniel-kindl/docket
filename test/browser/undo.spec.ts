@@ -107,3 +107,20 @@ test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => 
   await offer(page).getByRole('button', { name: 'Undo' }).click();
   await expect(column('Ready').locator(card)).toBeVisible();
 });
+
+test('AC-078: a long name keeps Undo on the phone', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const name = 'W'.repeat(100);
+  await agent.use('save_milestone', { project: 'HARB', name, target: '2027-01-07' });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const milestones = page.getByRole('region', { name: 'Milestones' });
+  await milestones.getByRole('button', { name: 'Actions of' }).click();
+  await milestones.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Target date').fill('2027-01-08');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const undo = offer(page).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  const button = await undo.boundingBox();
+  expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(360);
+});

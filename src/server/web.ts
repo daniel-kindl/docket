@@ -507,7 +507,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const key = c.req.param('key');
     const isGone = rules.projects.remove(key);
     ok('delete_project', key);
-    return gone(c, isGone);
+    return gone(c, isGone, { undo: null });
   });
   app.post('/api/projects/:key/statuses', async (c) => {
     const key = c.req.param('key');
@@ -529,7 +529,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { target } = await readBody(c, webInputs.statusRemoval);
     rules.removeStatus(key, number, target);
     ok('delete_status', key, `status-${number}`);
-    return c.json({});
+    return c.json({ undo: null });
   });
   app.post('/api/projects/:key/milestones', async (c) => {
     const key = c.req.param('key');

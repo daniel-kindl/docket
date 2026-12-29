@@ -366,7 +366,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
       text: moveText(move, previous),
       details: move.note === '' ? [] : [move.note],
       change: moveChange(move, previous),
-      last: move.to === 'completed' || move.to === 'cancelled',
+      last: move.to === 'completed' || move.to === 'cancelled' || move.undone !== 0,
     }));
   const added = [
     ...plain('Added an image', history.images),

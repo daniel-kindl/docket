@@ -146,6 +146,10 @@ describe('AC-078: Undo of a move out of Done', () => {
     docket.advance(3);
     const waits = (await read(id)).time_entries.filter(({ kind }) => kind === 'waiting');
     expect(waits).toMatchObject([{ minutes: 3, to: null }]);
+    // Also in the same millisecond, the Undo is after the change.
+    const [last, before] = (await read(id)).activity;
+    expect(last?.text).toBe('Took the change back');
+    expect(before?.text).toBe('Completed the task');
   });
 });
 
@@ -293,7 +297,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     await owner.post(`/api/tasks/${id}/column`, { column: number });
     const token = await change(`/api/tasks/${id}/complete`);
     const gone = await owner.send('DELETE', `/api/projects/HARB/statuses/${number}`);
-    expect(gone.status, gone.text).toBeLessThan(300);
+    expect(gone.json()).toEqual({ undo: null });
     await expectRefused(id, token);
   });
 
