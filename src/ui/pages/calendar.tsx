@@ -27,7 +27,7 @@ import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
 import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
-import { useIsPhone } from '../nav.tsx';
+import { useIsPhone } from '../media.ts';
 import { Field, Pending } from '../parts.tsx';
 import { PlanHead } from '../plan-head.tsx';
 import { KINDS } from '../time.tsx';

@@ -4,10 +4,16 @@ import { createContext, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Home, Task } from '../shared/schemas.ts';
 import { queries } from './api.ts';
+import { Headline } from './decision.tsx';
+import { formatDay, formatMinutes } from './format.ts';
+import { useIsNarrow } from './media.ts';
+import { ActorIcon, PriorityMark } from './parts.tsx';
 
 export interface Inbox {
   data: Home | undefined;
   error: Error | null;
+  /** The questions and the Done tasks, in the order of the server. */
+  waiting: Task[];
   /** The entry that the Inbox shows. */
   task: Task | undefined;
   /** Whether the address names this entry. */
@@ -17,6 +23,7 @@ export interface Inbox {
 export const InboxContext = createContext<Inbox>({
   data: undefined,
   error: null,
+  waiting: [],
   task: undefined,
   isOpened: false,
 });
@@ -25,71 +32,58 @@ const isInbox = (path: string): boolean => path === '/' || path.startsWith('/wai
 
 export function useInbox(): Inbox {
   const [path] = useLocation();
+  const isNarrow = useIsNarrow();
   const { data, error } = useQuery(queries.home);
   const [shown, setShown] = useState<string>();
-  const waiting = [...(data?.questions ?? []), ...(data?.done ?? [])];
+  const both = new Map(
+    [...(data?.questions ?? []), ...(data?.done ?? [])].map((task) => [task.id, task]),
+  );
+  const waiting = (data?.order ?? []).flatMap((id) => both.get(id) ?? []);
   const found = [
     ...waiting,
     ...(data?.cancelled ?? []),
     ...(data?.reopened ?? []),
     ...(data?.completed ?? []),
   ].find(({ id }) => path === `/waiting/${encodeURIComponent(id)}`);
-  // A new question comes first, but it must not replace what the owner reads or writes.
-  const task = isInbox(path)
-    ? (found ?? waiting.find(({ id }) => id === shown) ?? waiting[0])
-    : undefined;
+  // A new entry can come first, but it must not replace what the owner reads or writes. A narrow
+  // page has the list first, and then the entry in its place.
+  const beside = isNarrow ? undefined : (waiting.find(({ id }) => id === shown) ?? waiting[0]);
+  const task = isInbox(path) ? (found ?? beside) : undefined;
   if (task?.id !== shown) {
     setShown(task?.id);
   }
-  return { data, error, task, isOpened: found !== undefined };
+  return { data, error, waiting, task, isOpened: found !== undefined };
 }
 
-function Queue({
-  name,
-  kind,
-  tasks,
-  current,
-}: {
-  name: string;
-  kind: string;
-  tasks: Task[];
-  current: string | undefined;
-}): JSX.Element | null {
-  return tasks.length === 0 ? null : (
-    <ul className="waiting-list" aria-label={name}>
-      {tasks.map(({ id, title }) => (
-        <li key={id}>
-          <Link href={`/waiting/${id}`} aria-current={id === current ? 'true' : undefined}>
-            <span className="strong">{title}</span>
-            <span>{kind}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+function Entry({ task, isCurrent }: { task: Task; isCurrent: boolean }): JSX.Element {
+  const { id, project, question, handover, priority, due, minutes } = task;
+  const by = question?.by ?? handover?.by;
+  return (
+    <li>
+      <Link href={`/waiting/${id}`} aria-current={isCurrent ? 'true' : undefined}>
+        {by === undefined ? <span /> : <ActorIcon actor={by} />}
+        <span className="strong">
+          <Headline task={task} />
+        </span>
+        <span className="muted">{formatMinutes(minutes)}</span>
+        <span className="marks">
+          <span>{question === null ? 'Done' : 'Question'}</span>
+          <span>{project.name}</span>
+          <PriorityMark priority={priority} />
+          {due !== null && <span>Due {formatDay(due)}</span>}
+        </span>
+      </Link>
+    </li>
   );
 }
 
 /** The questions and the Done tasks. */
-export function Waiting({
-  inbox: { data, task },
-  hasCurrent,
-}: {
-  inbox: Inbox;
-  /** Without it, the entry on the page is not in the list. */
-  hasCurrent: boolean;
-}): JSX.Element | null {
-  if (data === undefined) {
-    return null;
-  }
-  const inList = (tasks: Task[]): Task[] =>
-    hasCurrent ? tasks : tasks.filter(({ id }) => id !== task?.id);
-  const questions = inList(data.questions);
-  const done = inList(data.done);
-  return questions.length + done.length === 0 ? null : (
-    <section className="waiting">
-      <h2>Waiting for you</h2>
-      <Queue name="Questions" kind="Question" tasks={questions} current={task?.id} />
-      <Queue name="Done" kind="Done" tasks={done} current={task?.id} />
-    </section>
+export function Waiting({ inbox: { waiting, task } }: { inbox: Inbox }): JSX.Element | null {
+  return waiting.length === 0 ? null : (
+    <ul className="waiting-list" aria-label="Waiting for you">
+      {waiting.map((one) => (
+        <Entry key={one.id} task={one} isCurrent={one.id === task?.id} />
+      ))}
+    </ul>
   );
 }

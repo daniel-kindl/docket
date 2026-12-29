@@ -36,7 +36,7 @@ import { canFold, FoldButton, inOrder, useFolding } from '../columns.tsx';
 import { useDraft } from '../draft.ts';
 import { followEdge } from '../drag.ts';
 import { FilterForm } from '../filter-form.tsx';
-import { useIsPhone } from '../nav.tsx';
+import { useIsPhone } from '../media.ts';
 import { formatDay, formatMinutes } from '../format.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, Pending, PriorityMark } from '../parts.tsx';
 import { MORE_CARDS, useMore } from '../more.ts';

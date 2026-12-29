@@ -1,73 +1,28 @@
-import { useMutation } from '@tanstack/react-query';
-import { use, useEffect, type JSX, type ReactNode, type RefObject } from 'react';
-import { Link } from 'wouter';
+import { use, useEffect, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
-import { leave, send } from '../api.ts';
+import { leave } from '../api.ts';
 import { Ending, QuestionPart, TaskActions, TaskHead } from '../decision.tsx';
-import { formatMinutes, formatWork, milestoneWhen } from '../format.ts';
+import { actorName, formatDay, formatMinutes } from '../format.ts';
 import { useKeptFocus } from '../kept-focus.ts';
-import { useIsPhone } from '../nav.tsx';
-import { WriteTaskContext } from '../quick.tsx';
+import { useSingleKey } from '../keys.ts';
+import { useIsNarrow } from '../media.ts';
 import {
+  ActorIcon,
   ActorLabel,
   Images,
   Markdown,
   Pending,
   PlainText,
-  Proof,
+  PriorityMark,
   PullRequests,
 } from '../parts.tsx';
-import { InboxContext, Waiting } from '../waiting.tsx';
 import { focusInPlace } from '../place.ts';
-
-/** What needs nothing of the owner: a name, and a line for each task. */
-function Quiet({
-  title,
-  name = title,
-  children,
-}: {
-  title: string;
-  /** What the list is called. */
-  name?: string;
-  children: ReactNode;
-}): JSX.Element {
-  return (
-    <section className="part">
-      <h2>{title}</h2>
-      <ul aria-label={name}>{children}</ul>
-    </section>
-  );
-}
-
-function ReopenButton({ id }: { id: string }): JSX.Element {
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => send('POST', `/api/tasks/${id}/reopen`),
-    onSuccess: () => {
-      leave(`/waiting/${id}`, '/');
-    },
-  });
-  return (
-    <>
-      <button
-        type="button"
-        className="button quiet"
-        aria-label={`Reopen ${id}`}
-        disabled={isPending}
-        onClick={() => {
-          mutate();
-        }}
-      >
-        Reopen
-      </button>
-      {error !== null && (
-        <span className="danger" role="alert">
-          {error.message}
-        </span>
-      )}
-    </>
-  );
-}
+import { WriteTaskContext } from '../quick.tsx';
+import { splitSteps, StepList } from '../steps.tsx';
+import { InboxContext, Waiting, type Inbox } from '../waiting.tsx';
+import { ProjectWay } from '../way.tsx';
 
 const ENDINGS: {
   name: string;
@@ -79,6 +34,27 @@ const ENDINGS: {
   { name: 'Completed', list: 'completed', of: ({ completion }) => completion },
 ];
 
+/** What needs nothing of the owner now: a name, and a link for each task. */
+function Quiet({
+  title,
+  name = title,
+  children,
+}: {
+  title: string;
+  /** What the list is called. */
+  name?: string;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <section>
+      <h2>{title}</h2>
+      <ul className="waiting-list" aria-label={name}>
+        {children}
+      </ul>
+    </section>
+  );
+}
+
 /** What agents ended or reopened in the last seven days. It waits for nobody. */
 function ByAgents({ data, current }: { data: Home; current: string | undefined }): JSX.Element {
   return (
@@ -89,18 +65,14 @@ function ByAgents({ data, current }: { data: Home; current: string | undefined }
             const ending = of(task);
             return (
               <li key={task.id}>
-                <div>
-                  <Link
-                    href={`/waiting/${task.id}`}
-                    className="strong"
-                    aria-current={task.id === current ? 'true' : undefined}
-                  >
-                    {task.title}
-                  </Link>
-                  {ending !== null && <ActorLabel actor={ending.by} />}
+                <Link
+                  href={`/waiting/${task.id}`}
+                  aria-current={task.id === current ? 'true' : undefined}
+                >
+                  {ending === null ? <span /> : <ActorIcon actor={ending.by} />}
+                  <span className="strong">{task.title}</span>
                   <PlainText text={ending?.reason ?? ''} />
-                </div>
-                {task.actions.includes('reopen') && <ReopenButton id={task.id} />}
+                </Link>
               </li>
             );
           })}
@@ -113,133 +85,162 @@ function ByAgents({ data, current }: { data: Home; current: string | undefined }
 function AtWork({ tasks }: { tasks: Task[] }): JSX.Element {
   return (
     <Quiet title="At work">
-      {tasks.map((task) => (
-        <li key={task.id}>
-          <div>
-            <Link href={`/tasks/${task.id}`} className="strong">
-              {task.title}
-            </Link>
-            {task.holder !== null && <ActorLabel actor={task.holder} />}
-            {task.stale && <span className="danger">Stale</span>}
-          </div>
-          <span>
-            {task.status.name}, {formatMinutes(task.minutes)}
-          </span>
+      {tasks.map(({ id, title, holder, stale, status, minutes }) => (
+        <li key={id}>
+          <Link href={`/tasks/${id}`}>
+            {holder === null ? <span /> : <ActorIcon actor={holder} />}
+            <span className="strong">{title}</span>
+            <span className="muted">{formatMinutes(minutes)}</span>
+            <span className="marks">
+              {stale && <span className="danger">Stale</span>}
+              <span>{status.name}</span>
+            </span>
+          </Link>
         </li>
       ))}
     </Quiet>
   );
 }
 
-/** What the owner needs only sometimes to accept a task. */
-function SmallFacts({ task }: { task: Task }): JSX.Element | null {
-  const { handover, milestone, time } = task;
-  const facts = [
-    { name: 'Revision', value: handover?.revision ?? '' },
-    {
-      name: 'Milestone',
-      value:
-        milestone === null
-          ? ''
-          : [milestone.name, milestoneWhen(milestone)].filter((part) => part !== '').join(', '),
-    },
-    { name: 'Agents worked', value: time.working === 0 ? '' : formatWork(time.working) },
-  ].filter(({ value }) => value !== '');
-  return facts.length === 0 ? null : (
-    <dl className="small-facts">
-      {facts.map(({ name, value }) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
+type Heading = RefObject<HTMLHeadingElement | null>;
+
+/** What the agent did, and how the owner can see that it is right. */
+function Evidence({
+  task,
+  children,
+}: {
+  task: Task;
+  /** How to check it. */
+  children: ReactNode;
+}): JSX.Element {
+  const { handover, images, pull_requests } = task;
+  return (
+    <>
+      {handover !== null && (
+        <div className="lead">
+          <Markdown text={handover.summary} />
         </div>
-      ))}
-    </dl>
+      )}
+      <Images images={images} />
+      {children}
+      <PullRequests pulls={pull_requests} />
+      {handover !== null && (
+        <p className="proved">
+          {handover.review.reviewer !== actorName(handover.review.by) &&
+            `${handover.review.reviewer} `}
+          <ActorLabel actor={handover.review.by} /> approved
+        </p>
+      )}
+    </>
   );
 }
 
-/** Tall pictures leave room for the text beside them. A wide one needs the room itself. */
-const isTall = ({ width, height }: Task['images'][number]): boolean => height > width;
-
-type Heading = RefObject<HTMLHeadingElement | null>;
+const SHORTCUTS = { complete: 'c', send_back: 's' };
 
 function Entry({
+  inbox: { waiting, isOpened },
   task,
-  isOpened,
   headingRef,
 }: {
+  inbox: Inbox;
   task: Task;
-  isOpened: boolean;
   headingRef: Heading;
 }): JSX.Element {
   useEffect(() => {
-    const heading = headingRef.current;
-    // What the owner opened on the page is above the list. On the phone, it is also gone from it.
-    // The list beside it keeps the focus.
-    const { activeElement } = document;
-    const isFromPage =
-      heading?.closest('.inbox')?.contains(activeElement) === true &&
-      activeElement?.closest('.waiting') === null;
-    if (isOpened && (isFromPage || matchMedia('(max-width: 800px)').matches)) {
-      focusInPlace(heading);
+    // The list beside the entry keeps the focus.
+    if (isOpened && (document.activeElement?.closest('.queue') ?? null) === null) {
+      focusInPlace(headingRef.current);
     }
   }, [isOpened, task.id, headingRef]);
-  const { question, images, description } = task;
+  const { id, project, question, handover, description, priority, due, milestone } = task;
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set());
+  const steps = splitSteps(handover?.how_to_check ?? '');
+  const place = waiting.indexOf(task);
   const onDone = (): void => {
-    leave(`/waiting/${task.id}`, '/');
+    leave(`/waiting/${id}`, '/');
   };
-  const actions = (
-    <div className="actions">
-      <TaskActions task={task} onDone={onDone} items={[]}>
-        <Link href={`/tasks/${task.id}`} className="button quiet">
-          Open task
-        </Link>
-      </TaskActions>
-    </div>
-  );
   return (
-    <section className="entry-open" aria-label={task.id}>
+    <section className="entry-open" aria-label={id}>
+      <ProjectWay project={project} here={id} above={{ name: 'Inbox', href: '/' }}>
+        <span className="marks">
+          <PriorityMark priority={priority} />
+          {due !== null && <span>Due {formatDay(due)}</span>}
+          {milestone !== null && <span>{milestone.name}</span>}
+        </span>
+        {place !== -1 && (
+          <span className="muted">
+            {place + 1} of {waiting.length}
+          </span>
+        )}
+      </ProjectWay>
       <TaskHead task={task} level="h2" headingRef={headingRef} />
-      {question === null ? (
-        <div className={images.length === 0 ? '' : images.every(isTall) ? 'beside tall' : 'beside'}>
-          <Images images={images} />
-          <div className="stack">
+      <div className="stack">
+        {question === null ? (
+          <>
             <Ending task={task} />
-            <Proof task={task} />
-            <PullRequests pulls={task.pull_requests} />
-            {actions}
-            <SmallFacts task={task} />
-            {description !== '' && (
-              <details>
-                <summary>Description</summary>
-                <Markdown text={description} />
-              </details>
-            )}
-            <details>
-              <summary>
-                Activity <span className="muted">{task.activity.length}</span>
-              </summary>
-              <ActivityList task={task} />
-            </details>
-          </div>
-        </div>
-      ) : (
-        <div className="stack">
-          <QuestionPart task={task.id} question={question} onDone={onDone} />
-          {description !== '' && (
-            <div className="lead">
-              <Markdown text={description} />
-            </div>
-          )}
-          <Images images={images} />
-          <PullRequests pulls={task.pull_requests} />
-          {actions}
-        </div>
-      )}
+            <Evidence task={task}>
+              {handover !== null && (
+                <section>
+                  <h3>How to check</h3>
+                  <StepList
+                    steps={steps}
+                    ticked={ticked}
+                    onTick={(at) => {
+                      setTicked(
+                        new Set(
+                          ticked.has(at)
+                            ? [...ticked].filter((one) => one !== at)
+                            : [...ticked, at],
+                        ),
+                      );
+                    }}
+                  />
+                </section>
+              )}
+            </Evidence>
+          </>
+        ) : (
+          <>
+            <QuestionPart task={id} question={question} onDone={onDone} />
+            <Evidence task={{ ...task, handover: null }}>{null}</Evidence>
+          </>
+        )}
+        {description !== '' && (
+          <details open={question !== null}>
+            <summary>Description</summary>
+            <Markdown text={description} />
+          </details>
+        )}
+        <details>
+          <summary>
+            Activity <span className="muted">{task.activity.length}</span>
+          </summary>
+          <ActivityList task={task} />
+        </details>
+      </div>
+      <div className="actions">
+        <TaskActions task={task} onDone={onDone} items={[]} shortcuts={SHORTCUTS}>
+          <Link href={`/tasks/${id}`} className="button quiet">
+            Open task
+          </Link>
+        </TaskActions>
+        {steps.all.length > 0 && question === null && (
+          <span className="muted" role="status">
+            {ticked.size} of {steps.all.length} checked
+          </span>
+        )}
+      </div>
     </section>
   );
 }
 
-function Clear({ data, headingRef }: { data: Home; headingRef: Heading }): JSX.Element {
+function Clear({
+  data,
+  headingRef,
+}: {
+  data: Home;
+  headingRef?: Heading | undefined;
+}): JSX.Element {
   const writeTask = use(WriteTaskContext);
   return (
     <section className="entry-open">
@@ -257,39 +258,77 @@ function Clear({ data, headingRef }: { data: Home; headingRef: Heading }): JSX.E
   );
 }
 
+/** J and K go to the next entry and to the one before. */
+function useSteps({ waiting, task }: Inbox): void {
+  const [, navigate] = useLocation();
+  const place = waiting.findIndex(({ id }) => id === task?.id);
+  const next = waiting[place + 1]?.id;
+  const before = waiting[place - 1]?.id;
+  const go = (id: string): void => {
+    // The entry takes the focus, and not a link of the list.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    navigate(`/waiting/${id}`);
+  };
+  useSingleKey(
+    'j',
+    next === undefined
+      ? undefined
+      : () => {
+          go(next);
+        },
+  );
+  useSingleKey(
+    'k',
+    before === undefined
+      ? undefined
+      : () => {
+          go(before);
+        },
+  );
+}
+
 export function HomePage(): JSX.Element {
   const inbox = use(InboxContext);
-  const isPhone = useIsPhone();
-  const { data, error, task, isOpened } = inbox;
+  const { data, error, waiting, task } = inbox;
+  const isNarrow = useIsNarrow();
   const { headingRef, onFocus } = useKeptFocus();
+  useSteps(inbox);
+  const hasList = !isNarrow || task === undefined;
   return (
     <div className="inbox" onFocus={onFocus}>
       <title>Inbox · Docket</title>
-      <h1 className="hidden-text">Inbox</h1>
-      {!isPhone && <Waiting inbox={inbox} hasCurrent />}
-      {data === undefined ? (
-        <Pending error={error} />
-      ) : (
-        <div>
-          {task === undefined ? (
-            <Clear data={data} headingRef={headingRef} />
-          ) : (
-            <Entry key={task.id} task={task} isOpened={isOpened} headingRef={headingRef} />
-          )}
-          {isPhone && <Waiting inbox={inbox} hasCurrent={false} />}
-          {data.working.length > 0 && <AtWork tasks={data.working} />}
-          {!data.has_keys && (
-            <section className="part">
+      {hasList ? (
+        <div className="queue">
+          <header>
+            <h1 ref={isNarrow ? headingRef : undefined} tabIndex={-1}>
+              Inbox
+            </h1>
+            {waiting.length > 0 && <span className="muted">{waiting.length}</span>}
+          </header>
+          {isNarrow && data !== undefined && waiting.length === 0 && <Clear data={data} />}
+          <Waiting inbox={inbox} />
+          {data !== undefined && data.working.length > 0 && <AtWork tasks={data.working} />}
+          {data?.has_keys === false && (
+            <section>
               <h2>At work</h2>
-              <div>
-                <Link href="/settings" className="button">
-                  Connect an agent
-                </Link>
-              </div>
+              <Link href="/settings" className="button">
+                Connect an agent
+              </Link>
             </section>
           )}
-          <ByAgents data={data} current={task?.id} />
+          {data !== undefined && <ByAgents data={data} current={task?.id} />}
         </div>
+      ) : (
+        <h1 className="hidden-text">Inbox</h1>
+      )}
+      {data === undefined ? (
+        <Pending error={error} />
+      ) : task === undefined ? (
+        !isNarrow && <Clear data={data} headingRef={headingRef} />
+      ) : (
+        <Entry key={task.id} inbox={inbox} task={task} headingRef={headingRef} />
       )}
     </div>
   );

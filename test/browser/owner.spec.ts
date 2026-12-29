@@ -148,7 +148,7 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await expect(page.locator('.task-status')).toHaveText('Completed');
 });
 
-test('the queue is oldest first, and an agent at work is shown', async ({
+test('of equal entries, the oldest is first, and an agent at work is shown', async ({
   page,
   docket,
   owner,
@@ -163,7 +163,7 @@ test('the queue is oldest first, and an agent at work is shown', async ({
   docket.advance(42);
 
   await login(page, docket);
-  const queue = page.getByRole('list', { name: 'Done' }).getByRole('listitem');
+  const queue = page.getByRole('list', { name: 'Waiting for you' }).getByRole('listitem');
   await expect(queue).toHaveCount(2);
   await expect(queue.nth(0)).toContainText('The older one');
   await expect(queue.nth(1)).toContainText('The newer one');
@@ -413,6 +413,8 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   await owner.project('Harbor', 'HARB');
   const id = await handOver(docket, owner, 'On the phone');
   await login(page, docket);
+  await page.getByRole('main').getByRole('link', { name: 'On the phone' }).focus();
+  await page.keyboard.press('Enter');
   const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
   await complete.focus();
   await page.keyboard.press('Enter');
@@ -514,8 +516,10 @@ test('Back finds the place in an entry of the Inbox on the phone', async ({
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await page.goto(`${docket.origin}/waiting/${id}`);
+  // The actions stay at the bottom while the text scrolls.
   const link = page.getByRole('link', { name: 'Open task' });
-  await link.scrollIntoViewIfNeeded();
+  await expect(link).toBeInViewport();
+  await page.getByText('A line of a long text').last().scrollIntoViewIfNeeded();
   const before = await position(page);
   expect(before).toBeGreaterThan(400);
   await link.click();
@@ -525,31 +529,27 @@ test('Back finds the place in an entry of the Inbox on the phone', async ({
   expect(await position(page)).toBe(before);
 });
 
-test('Back from a cancelled task finds the place in the Inbox', async ({ page, docket, owner }) => {
+test('Back from an entry finds the place in the list of the Inbox', async ({
+  page,
+  docket,
+  owner,
+}) => {
   await page.setViewportSize({ width: 390, height: 740 });
   await owner.project('Harbor', 'HARB');
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const id = await owner.task('HARB', 'Show tide times', 'A line of a long text\n\n'.repeat(60));
-  const { claim_id } = (await agent.use('start_task', { task: id })).data;
-  await agent.use('ask_owner', { claim_id, question: 'Which harbor?' });
-  await agent.use('cancel_task', {
-    task: await owner.task('HARB', 'Draw the map', 'A line of a long text\n\n'.repeat(60)),
-    reason: 'There is a map.',
-  });
-  await page.goto(`${docket.origin}/login`);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Which harbor?' })).toBeVisible();
-  const link = page.getByRole('main').getByRole('link', { name: 'Draw the map' });
+  for (let count = 1; count <= 20; count++) {
+    const task = await owner.task('HARB', `Draw map ${count}.`);
+    await agent.use('cancel_task', { task, reason: 'There is a map.' });
+  }
+  await login(page, docket);
+  const link = page.getByRole('main').getByRole('link', { name: 'Draw map 19.' });
   await link.scrollIntoViewIfNeeded();
   const before = await position(page);
   expect(before).toBeGreaterThan(400);
   await link.click();
-  await expect(page.getByRole('heading', { name: 'Draw the map' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Draw map 19.' })).toBeFocused();
   expect(await position(page)).toBe(0);
-  await page.goBack();
-  // The title of the task is gone, and the one of the first entry takes the focus.
-  await expect(page.getByRole('heading', { name: 'Which harbor?' })).toBeFocused();
+  await page.getByRole('main').getByRole('button', { name: 'Back to Inbox' }).click();
   await expect(link).toBeInViewport();
   expect(await position(page)).toBe(before);
 });

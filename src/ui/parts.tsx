@@ -1,6 +1,15 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { Link } from 'wouter';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
@@ -16,6 +25,7 @@ import type {
 } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { useDraft } from './draft.ts';
+import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
 import {
   actorName,
   formatDay,
@@ -170,26 +180,6 @@ export function withoutHidden(text: string): string {
   return starts.reduceRight((all, at) => `${all.slice(0, at)}\\${all.slice(at)}`, text);
 }
 
-/** Markdown inside a heading: words only, with no blocks. */
-export function Inline({
-  text,
-  definitions = '',
-}: {
-  text: string;
-  /** Where the reference links of the text lead. */
-  definitions?: string;
-}): JSX.Element {
-  return (
-    <ReactMarkdown
-      components={{ ...MARKDOWN, p: ({ children }) => <>{children}</> }}
-      allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
-      unwrapDisallowed
-    >
-      {`${text}\n\n${definitions}`}
-    </ReactMarkdown>
-  );
-}
-
 const PLAIN: Components = {
   a: ({ title, children }) => (
     <>
@@ -204,6 +194,29 @@ const PLAIN: Components = {
     </>
   ),
 };
+
+/** Markdown inside a heading: words only, with no blocks. */
+export function Inline({
+  text,
+  definitions = '',
+  isPlain = false,
+}: {
+  text: string;
+  /** Where the reference links of the text lead. */
+  definitions?: string;
+  /** Inside a link, the text has no links of its own. */
+  isPlain?: boolean;
+}): JSX.Element {
+  return (
+    <ReactMarkdown
+      components={{ ...(isPlain ? PLAIN : MARKDOWN), p: ({ children }) => <>{children}</> }}
+      allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
+      unwrapDisallowed
+    >
+      {`${text}\n\n${definitions}`}
+    </ReactMarkdown>
+  );
+}
 
 /** The first words of a Markdown text without its marks, for a list. */
 export function PlainText({ text }: { text: string }): JSX.Element | null {
@@ -530,12 +543,18 @@ export function useShortcut(letter: string, onOpen: () => void): void {
 }
 
 /** A button that opens a dialog. The focus returns to it later. */
+/** The cap of a single key, while the owner has these keys on. */
+export function KeyCap({ name }: { name: string }): JSX.Element | null {
+  return use(SingleKeysContext) ? <kbd aria-hidden="true">{name.toUpperCase()}</kbd> : null;
+}
+
 export function DialogButton({
   label,
   name,
   title,
   className = 'button',
   isCurrent = false,
+  shortcut,
   children,
 }: {
   label: ReactNode;
@@ -545,9 +564,16 @@ export function DialogButton({
   className?: string;
   /** Whether the page shows now what the dialog leads to. */
   isCurrent?: boolean;
+  /** The single key that opens the dialog too. */
+  shortcut?: string | undefined;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
+  const open = useCallback(() => {
+    setIsOpen(true);
+  }, []);
+  useSingleKey(shortcut ?? '', shortcut === undefined ? undefined : open);
+  const keyName = useKeyName(shortcut);
   return (
     <>
       <button
@@ -555,11 +581,11 @@ export function DialogButton({
         className={className}
         aria-label={name}
         aria-current={isCurrent ? 'true' : undefined}
-        onClick={() => {
-          setIsOpen(true);
-        }}
+        aria-keyshortcuts={keyName}
+        onClick={open}
       >
         {label}
+        {shortcut !== undefined && <KeyCap name={shortcut} />}
       </button>
       <Dialog title={title} isOpen={isOpen} onChange={setIsOpen}>
         {children}

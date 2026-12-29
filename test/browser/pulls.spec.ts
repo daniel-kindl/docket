@@ -93,6 +93,8 @@ test('AC-029: each change shows its warning on the home page', async ({
   }
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
+  // The phone has the list first, and then the entry.
+  await page.getByRole('main').getByRole('link').first().click();
   await expect(pulls).toBeVisible();
   await checkPage(page);
 });

@@ -1,12 +1,5 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
-import {
-  useCallback,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type JSX,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Home } from '../shared/schemas.ts';
 import { followChanges, useLostAt } from './api.ts';
@@ -14,6 +7,8 @@ import { chunk } from './chunk.tsx';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
 import { AddIdeaContext, IdeaForm } from './idea-form.tsx';
+import { SingleKeysContext, useSingleKey } from './keys.ts';
+import { useIsPhone } from './media.ts';
 import { Brand, Dialog, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
 import { Projects, SavedViews } from './places.tsx';
@@ -25,32 +20,6 @@ import { UndoOffer } from './undo.tsx';
 import { Updating } from './updating.tsx';
 import { InboxContext, useInbox } from './waiting.tsx';
 import './head.css';
-
-/** The same widths as in the styles. */
-const PHONE = window.matchMedia('(max-width: 800px)');
-/** Beside the sidebar, a time line has no room here. */
-const NARROW = window.matchMedia('(max-width: 1100px)');
-
-function useMatches(query: MediaQueryList): boolean {
-  const follow = useCallback(
-    (notify: () => void) => {
-      query.addEventListener('change', notify);
-      return () => {
-        query.removeEventListener('change', notify);
-      };
-    },
-    [query],
-  );
-  return useSyncExternalStore(follow, () => query.matches);
-}
-
-export function useIsNarrow(): boolean {
-  return useMatches(NARROW);
-}
-
-export function useIsPhone(): boolean {
-  return useMatches(PHONE);
-}
 
 function NavLink({
   href,
@@ -240,36 +209,19 @@ function Lost(): JSX.Element {
 }
 
 /** The key `/` opens the search, when no field takes it and no dialog is open. */
-function useSearchKey(isOn: boolean): void {
+/** The key / opens the search. On its page, it goes to the field. */
+function SearchKey(): null {
   const [, navigate] = useLocation();
-  useEffect(() => {
-    if (!isOn) {
-      return undefined;
+  const search = useCallback(() => {
+    const field = document.getElementById('search');
+    if (field === null) {
+      navigate('/search');
+    } else {
+      field.focus();
     }
-    const open = (event: KeyboardEvent): void => {
-      const { key, ctrlKey, metaKey, altKey, target } = event;
-      if (key !== '/' || ctrlKey || metaKey || altKey) {
-        return;
-      }
-      const isField =
-        target instanceof Element &&
-        target.closest('input, textarea, select, [contenteditable]') !== null;
-      if (isField || document.querySelector('dialog[open]') !== null) {
-        return;
-      }
-      event.preventDefault();
-      const field = document.getElementById('search');
-      if (field === null) {
-        navigate('/search');
-      } else {
-        field.focus();
-      }
-    };
-    window.addEventListener('keydown', open);
-    return () => {
-      window.removeEventListener('keydown', open);
-    };
-  }, [navigate, isOn]);
+  }, [navigate]);
+  useSingleKey('/', search);
+  return null;
 }
 
 /** Ctrl and K open the palette on each page, also from a text field. */
@@ -307,7 +259,6 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const isPhone = useIsPhone();
   const place = usePlace(path);
   useEffect(followChanges, []);
-  useSearchKey(inbox.data?.single_keys === true);
   const [isFinding, setIsFinding] = useState(false);
   const find = useCallback(() => {
     setIsFinding(true);
@@ -377,132 +328,135 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const kind = share === undefined ? writing : 'idea';
   const timer = inbox.data?.timer ?? null;
   return (
-    <div className="shell">
-      <Lost />
-      <UndoOffer />
-      <nav aria-label="Main">
-        {!isPhone && <Entries data={inbox.data} onFind={find} onNew={writeTask} />}
-        <div className="foot">
-          <div role="status">
-            {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
+    <SingleKeysContext value={inbox.data?.single_keys === true}>
+      <div className="shell">
+        <SearchKey />
+        <Lost />
+        <UndoOffer />
+        <nav aria-label="Main">
+          {!isPhone && <Entries data={inbox.data} onFind={find} onNew={writeTask} />}
+          <div className="foot">
+            <div role="status">
+              {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
+            </div>
+            {timer !== null && <Running key={timer.task} timer={timer} />}
+            {!isPhone && (
+              <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
+                Settings
+                <SettingsMarks home={inbox.data} />
+              </NavLink>
+            )}
           </div>
-          {timer !== null && <Running key={timer.task} timer={timer} />}
-          {!isPhone && (
-            <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
-              Settings
-              <SettingsMarks home={inbox.data} />
-            </NavLink>
+          {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
+        </nav>
+        <Dialog
+          title="Search"
+          isTitleHidden
+          className="palette"
+          isOpen={isFinding}
+          onChange={setIsFinding}
+        >
+          {(close) => (
+            <Palette home={inbox.data} current={inbox.task} close={close} onNewTask={writeTask} />
           )}
-        </div>
-        {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
-      </nav>
-      <Dialog
-        title="Search"
-        isTitleHidden
-        className="palette"
-        isOpen={isFinding}
-        onChange={setIsFinding}
-      >
-        {(close) => (
-          <Palette home={inbox.data} current={inbox.task} close={close} onNewTask={writeTask} />
-        )}
-      </Dialog>
-      <Dialog
-        title={kind === 'task' ? 'New task' : 'Add idea'}
-        // A share is an idea. For all else, the two names are the choice.
-        isTitleHidden={share === undefined}
-        isOpen={kind !== undefined}
-        onChange={(isOpen) => {
-          if (!isOpen) {
-            setWriting(undefined);
-            setFiles([]);
-            setShare(undefined);
-          }
-        }}
-      >
-        {() => (
-          <>
-            {share === undefined && (
-              <div className="segments" role="group" aria-label="Kind">
-                {KINDS.map((one) => (
-                  <button
-                    key={one}
-                    type="button"
-                    aria-current={one === kind ? 'true' : undefined}
-                    onClick={() => {
-                      setWriting(one);
-                      setForms([...new Set([...forms, one])]);
+        </Dialog>
+        <Dialog
+          title={kind === 'task' ? 'New task' : 'Add idea'}
+          // A share is an idea. For all else, the two names are the choice.
+          isTitleHidden={share === undefined}
+          isOpen={kind !== undefined}
+          onChange={(isOpen) => {
+            if (!isOpen) {
+              setWriting(undefined);
+              setFiles([]);
+              setShare(undefined);
+            }
+          }}
+        >
+          {() => (
+            <>
+              {share === undefined && (
+                <div className="segments" role="group" aria-label="Kind">
+                  {KINDS.map((one) => (
+                    <button
+                      key={one}
+                      type="button"
+                      aria-current={one === kind ? 'true' : undefined}
+                      onClick={() => {
+                        setWriting(one);
+                        setForms([...new Set([...forms, one])]);
+                      }}
+                    >
+                      {one === 'task' ? 'Task' : 'Idea'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {share === undefined && forms.includes('task') && (
+                <div hidden={kind !== 'task'}>
+                  <QuickTask
+                    close={() => {
+                      endForm('task');
                     }}
-                  >
-                    {one === 'task' ? 'Task' : 'Idea'}
-                  </button>
+                    onDone={(id) => {
+                      setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
+                    }}
+                  />
+                </div>
+              )}
+              {(share !== undefined || forms.includes('idea')) && (
+                <div hidden={kind !== 'idea'}>
+                  <IdeaForm
+                    key={share?.revision ?? ''}
+                    share={share}
+                    files={files}
+                    onShareDone={showShare}
+                    close={() => {
+                      endForm('idea');
+                    }}
+                    onSaved={(number) => {
+                      setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
+                    }}
+                    onRefused={(text) => {
+                      setRefused((before) => [
+                        ...before,
+                        { key: (before.at(-1)?.key ?? 0) + 1, text },
+                      ]);
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </Dialog>
+        <main {...place}>
+          {refused.length > 0 && (
+            <div className="top" role="alert">
+              <div className="wide danger">
+                {refused.map(({ key, text }) => (
+                  <p key={key}>{text}</p>
                 ))}
               </div>
-            )}
-            {share === undefined && forms.includes('task') && (
-              <div hidden={kind !== 'task'}>
-                <QuickTask
-                  close={() => {
-                    endForm('task');
-                  }}
-                  onDone={(id) => {
-                    setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
-                  }}
-                />
-              </div>
-            )}
-            {(share !== undefined || forms.includes('idea')) && (
-              <div hidden={kind !== 'idea'}>
-                <IdeaForm
-                  key={share?.revision ?? ''}
-                  share={share}
-                  files={files}
-                  onShareDone={showShare}
-                  close={() => {
-                    endForm('idea');
-                  }}
-                  onSaved={(number) => {
-                    setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
-                  }}
-                  onRefused={(text) => {
-                    setRefused((before) => [
-                      ...before,
-                      { key: (before.at(-1)?.key ?? 0) + 1, text },
-                    ]);
-                  }}
-                />
-              </div>
-            )}
-          </>
-        )}
-      </Dialog>
-      <main {...place}>
-        {refused.length > 0 && (
-          <div className="top" role="alert">
-            <div className="wide danger">
-              {refused.map(({ key, text }) => (
-                <p key={key}>{text}</p>
-              ))}
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setRefused([]);
+                }}
+              >
+                Close
+              </button>
             </div>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setRefused([]);
-              }}
-            >
-              Close
-            </button>
-          </div>
-        )}
-        <WriteTaskContext value={writeTask}>
-          <AddIdeaContext value={addIdea}>
-            <SayContext value={say}>
-              <InboxContext value={inbox}>{children}</InboxContext>
-            </SayContext>
-          </AddIdeaContext>
-        </WriteTaskContext>
-      </main>
-    </div>
+          )}
+          <WriteTaskContext value={writeTask}>
+            <AddIdeaContext value={addIdea}>
+              <SayContext value={say}>
+                <InboxContext value={inbox}>{children}</InboxContext>
+              </SayContext>
+            </AddIdeaContext>
+          </WriteTaskContext>
+        </main>
+      </div>
+    </SingleKeysContext>
   );
 }

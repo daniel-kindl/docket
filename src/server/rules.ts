@@ -22,6 +22,7 @@ import {
   type Filter,
   type FindKind,
   type Handover,
+  PRIORITIES,
   type Home,
   type IdeaFile,
   type IdeaState,
@@ -424,6 +425,15 @@ interface ViewAddress {
 interface CalendarAddress {
   span?: CalendarSpan | undefined;
   date?: string | undefined;
+}
+
+/** By priority, then by due date with the tasks without one last. */
+function byUrgency(a: TaskColumns, b: TaskColumns): number {
+  const byPriority = PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
+  if (byPriority !== 0 || a.due === b.due) {
+    return byPriority;
+  }
+  return b.due === null || (a.due !== null && a.due < b.due) ? -1 : 1;
 }
 
 /** A drag in the calendar. */
@@ -1364,6 +1374,11 @@ export class Rules {
       waiting: questions.length + done.length,
       questions,
       done,
+      // Of two that are else equal, the one that waits longer is before the other in the query.
+      order: all
+        .filter((row) => row.question !== null || row.category === 'done')
+        .sort(byUrgency)
+        .map(({ id }) => id),
       working: tasks((row) => row.category === 'active' || row.category === 'review'),
       cancelled: tasks((row) => row.category === 'cancelled'),
       reopened,

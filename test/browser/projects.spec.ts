@@ -187,25 +187,29 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
       .getByRole('link', { name: title })
       .click();
   };
-  await open('Questions', 'Pick a color');
+  await open('Waiting for you', 'Which color?');
   await section(asked).getByRole('button', { name: 'Write an answer' }).click();
   await page.getByRole('dialog').getByLabel('Answer').fill('Blue');
   await page.getByRole('dialog').getByRole('button', { name: 'Answer' }).click();
-  await expect(page.getByRole('list', { name: 'Questions' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Waiting for you' })).not.toContainText(
+    'Which color?',
+  );
 
-  await open('Done', 'Show tide times');
+  await open('Waiting for you', 'Show tide times');
   await expect(section(accepted.id)).not.toContainText('An agent changed the title');
   await section(accepted.id).getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByRole('list', { name: 'Done' })).not.toContainText('Show tide times');
+  await expect(page.getByRole('list', { name: 'Waiting for you' })).not.toContainText(
+    'Show tide times',
+  );
 
-  await open('Done', 'Count the berths');
+  await open('Waiting for you', 'Count the berths');
   await expect(section(changed.id)).toContainText(
     'An agent changed the title or the description after the hand-over',
   );
   await section(changed.id).getByRole('button', { name: 'Send back' }).click();
   await page.getByRole('dialog').getByLabel('Comment').fill('Count again');
   await page.getByRole('dialog').getByRole('button', { name: 'Send back' }).click();
-  await expect(page.getByRole('list', { name: 'Done' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Waiting for you' })).toHaveCount(0);
 
   await open('Cancelled by agents', 'Order rope');
   await section(cancelled).getByRole('button', { name: 'Reopen' }).click();
