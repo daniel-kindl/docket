@@ -14,6 +14,12 @@ test('AC-061: the time of the last copy, and a failure', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click();
   const backup = connectionState(page, 'Backup');
   await expect(backup).toHaveText('4 Jan 2027, 10:00');
+  const facts = page.getByRole('list', { name: 'Connections' }).locator('details[open]');
+  await page.getByRole('heading', { name: 'Backup', exact: true }).click();
+  await expect(facts).toContainText('Last copy4 Jan 2027, 10:00');
+  await expect(facts).toContainText(/Size[\d.]+.[kM]B/);
+  await expect(facts).toContainText(/Next copy5 Jan 2027, 03:00/);
+  await expect(facts).toContainText(`Folder${docket.backup}`);
   renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);
   // Without a reload
