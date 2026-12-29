@@ -83,7 +83,7 @@ const VARIANTS = {
     ),
   ],
 } satisfies Record<string, string[]>;
-export type Variant = keyof typeof VARIANTS;
+type Variant = keyof typeof VARIANTS;
 
 /** The images of all tests: the old version, and one of the new version for each variant. */
 export function buildImages(): void {

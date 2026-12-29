@@ -72,6 +72,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
+test('a problem of a connection does not hide the new version', async ({ page }) => {
+  github.latest = releaseOf('99.1.0');
+  github.writeToken('wrong');
+  docket.advance(24 * 60);
+  await login(page);
+  await page.getByRole('link', { name: 'Settings Update A connection has a problem' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const more = 'More A new version is there A connection has a problem';
+  await page.getByRole('link', { name: more }).click();
+  await expect(
+    page.getByRole('link', { name: 'Settings Update A connection has a problem' }),
+  ).toBeVisible();
+  await checkPage(page, 'both');
+});
+
 test('a failed check shows the time of the last good one', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -84,6 +100,6 @@ test('a failed check shows the time of the last good one', async ({ page }) => {
   await checkPage(page, 'failed');
 
   github.latest = releaseOf('0.0.1');
-  docket.advance(60);
+  docket.advance(24 * 60);
   await expect(check).toHaveText('');
 });

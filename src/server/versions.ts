@@ -7,8 +7,7 @@ import type { Config } from './config.ts';
 import type { Db } from './database.ts';
 import type { Log } from './log.ts';
 
-const HOUR = 60 * 60 * 1_000;
-const DAY = 24 * HOUR;
+const DAY = 24 * 60 * 60 * 1_000;
 /** How often this looks at the clock, which the tests move. */
 const LOOK = 1_000;
 
@@ -87,10 +86,7 @@ export class Versions {
   private look(): void {
     const time = this.now().getTime();
     // A clock that was set back must not stop the checks.
-    if (
-      this.current === undefined &&
-      Math.abs(time - this.lastTry) >= (this.hasFailed ? HOUR : DAY)
-    ) {
+    if (this.current === undefined && Math.abs(time - this.lastTry) >= DAY) {
       void this.lookNow();
     }
   }

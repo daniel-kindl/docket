@@ -77,28 +77,37 @@ function ConnectionProblem(): JSX.Element {
 
 type Marks = Pick<Home, 'has_problem' | 'version'>;
 
-/** What the settings have to say: a problem, or else a new version. */
-function noteOf(home: Marks | undefined): 'problem' | 'version' | undefined {
-  if (home?.has_problem === true) {
-    return 'problem';
-  }
-  return (home?.version.newer ?? null) === null ? undefined : 'version';
+const hasNewVersion = (home: Marks | undefined): boolean => (home?.version.newer ?? null) !== null;
+
+/** What the settings have to say. Beside More on the phone, a dot is enough for a new version. */
+export function SettingsMarks({
+  home,
+  isShort = false,
+}: {
+  home: Marks | undefined;
+  isShort?: boolean;
+}): JSX.Element {
+  return (
+    <span className="marks">
+      {hasNewVersion(home) &&
+        (isShort ? (
+          <span className="dot">
+            <span className="hidden-text">A new version is there</span>
+          </span>
+        ) : (
+          <span className="mark">Update</span>
+        ))}
+      {home?.has_problem === true && <ConnectionProblem />}
+    </span>
+  );
 }
 
-export function SettingsMark({ home }: { home: Marks | undefined }): JSX.Element | null {
-  const note = noteOf(home);
-  if (note === 'problem') {
-    return <ConnectionProblem />;
-  }
-  return note === undefined ? null : <span className="mark">Update</span>;
-}
-
-/** The settings open where that is. */
+/** The settings open where that is. A problem comes first. */
 export function settingsPath(home: Marks | undefined): string {
-  const note = noteOf(home);
-  return note === undefined
-    ? '/settings'
-    : `/settings#${note === 'problem' ? 'connections' : note}`;
+  if (home?.has_problem === true) {
+    return '/settings#connections';
+  }
+  return hasNewVersion(home) ? '/settings#version' : '/settings';
 }
 
 /** The pages under each entry. The rest of the entries have only their own. */
@@ -144,13 +153,7 @@ function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean 
       {isPhone ? (
         <NavLink href="/more" isCurrent={entry === 'more'}>
           More
-          {noteOf(data) === 'version' ? (
-            <span className="dot">
-              <span className="hidden-text">A new version is there</span>
-            </span>
-          ) : (
-            <SettingsMark home={data} />
-          )}
+          <SettingsMarks home={data} isShort />
         </NavLink>
       ) : (
         <>
@@ -159,7 +162,7 @@ function Entries({ inbox: { data }, isPhone }: { inbox: Inbox; isPhone: boolean 
           </NavLink>
           <NavLink href={settingsPath(data)} isCurrent={entry === 'settings'}>
             Settings
-            <SettingsMark home={data} />
+            <SettingsMarks home={data} />
           </NavLink>
         </>
       )}

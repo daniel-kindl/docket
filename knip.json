@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/server/main.ts", "src/helper/main.ts", "test/helper/*.test.ts"],
+  "entry": [
+    "src/server/main.ts",
+    "src/helper/main.ts",
+    "vitest.helper.config.ts",
+    "test/helper/*.test.ts"
+  ],
   "project": ["**/*.{js,ts,tsx}", "!website/**"],
   "ignoreBinaries": ["openssl"]
 }

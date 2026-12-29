@@ -133,7 +133,8 @@ it.each([
   ['an answer without a version', { status: 200, body: { message: 'Hello' } }],
   ['a tag that is no version', releaseOf('99.0')],
   ['an answer that is no JSON', { status: 200, body: '<html>' }],
-])('keeps what it knows after %s, and tries again', async (_, latest) => {
+  ['an answer that is too large', releaseOf('99.0.1', { body: 'x'.repeat(1_000_000) })],
+])('keeps what it knows after %s, and tries again after a day', async (_, latest) => {
   github.latest = releaseOf('99.0.0');
   await open();
   await expect.poll(async () => (await state()).newer?.version).toBe('99.0.0');
@@ -146,7 +147,7 @@ it.each([
   expect(docket.log).toContain('"action":"check_version","result":"failed"');
 
   github.latest = releaseOf('99.1.0');
-  docket.advance(60);
+  docket.advance(DAY);
   await expect
     .poll(async () => (await state()).check)
     .toEqual({ at: docket.now.toISOString(), failed: false });
