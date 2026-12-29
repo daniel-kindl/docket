@@ -8,7 +8,8 @@ const formatWeekday = dayFormat({ weekday: 'short' });
 /** The largest circle, as a root of minutes. A longer task makes all others smaller. */
 const LARGEST = 15;
 
-const timeOf = ({ minutes }: FinishedTask): number => minutes.agents + minutes.owner;
+/** The time has whole minutes. A task with less than one has the circle of one. */
+const timeOf = ({ minutes }: FinishedTask): number => Math.max(1, minutes.agents + minutes.owner);
 
 function toLabel({ title, agents, minutes }: FinishedTask): string {
   return [
@@ -23,7 +24,7 @@ export function Week({ days }: { days: FinishedDay[] }): JSX.Element | null {
     return null;
   }
   const longest = Math.max(...days.flatMap(({ tasks }) => tasks.map(timeOf)));
-  const scale = Math.min(1, LARGEST / Math.sqrt(Math.max(1, longest)));
+  const scale = Math.min(1, LARGEST / Math.sqrt(longest));
   return (
     <ol className="week" aria-label="Completed this week">
       {days.map(({ day, tasks }) => (
@@ -37,7 +38,9 @@ export function Week({ days }: { days: FinishedDay[] }): JSX.Element | null {
                   style={{ '--root': Math.sqrt(timeOf(task)) * scale } as CSSProperties}
                   aria-label={toLabel(task)}
                   title={toLabel(task)}
-                />
+                >
+                  <span />
+                </Link>
               </li>
             ))}
           </ul>
