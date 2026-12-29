@@ -20,7 +20,7 @@ import { WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
 /** A claim without activity for this long is stale (SPEC.md, R-021). */
-export const STALE_AFTER = 2 * 60 * 60 * 1000;
+const STALE_AFTER = 2 * 60 * 60 * 1000;
 
 /** Labels that differ in small and capital letters only are one. SQLite folds only A to Z. */
 export const fold = (label: string): string => label.toLowerCase();
