@@ -20,7 +20,7 @@
   border-radius: 8px;
   background: none;
   color: var(--mid);
-  font-weight: 600;
+  font-weight: var(--medium);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -46,7 +46,7 @@
 
 .period-links > h2 {
   margin-right: 8px;
-  font-size: 15px;
+  font-size: var(--body);
 }
 
 @media (max-width: 800px) {

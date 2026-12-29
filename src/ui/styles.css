@@ -28,7 +28,6 @@
   --raised: light-dark(#ffffff, #24272d);
   --ink: light-dark(#14161a, #f1f2f4);
   --mid: light-dark(#555b66, #adb2bc);
-  --quiet: light-dark(#626874, #9aa0ab);
   --line: light-dark(#e3e5e9, #2b2e35);
   --ring: light-dark(#d6d9df, #3a3e47);
   --field: light-dark(#858b97, #7c828e);
@@ -44,12 +43,22 @@
   --focus: light-dark(#2f6bea, #6d9bff);
   --urgent: light-dark(#b3261e, #ff8a80);
   --high: light-dark(#a34700, #ffb066);
-  --normal: light-dark(#2459c4, #8fb3ff);
-  --low: light-dark(#0b6e7f, #6ccbd8);
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --small-shadow: 0 1px 2px light-dark(rgb(20 22 26 / 12%), rgb(0 0 0 / 40%));
   --big-shadow: 0 16px 40px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
-  --control-height: 36px;
+  --control-height: 32px;
+  --small: 13px;
+  --body: 15px;
+  --heading: 30px;
+  --regular: 430;
+  --medium: 560;
+  --bold: 680;
+}
+
+@media (max-width: 800px) {
+  :root {
+    --heading: 26px;
+  }
 }
 
 *,
@@ -63,11 +72,11 @@ body {
   background: var(--page);
   color: var(--ink);
   font:
-    450 14px/1.5 'Mona Sans',
+    var(--regular) var(--body) / 1.5 'Mona Sans',
     system-ui,
     sans-serif;
   /* The spaces of this font are narrow. */
-  word-spacing: 0.08em;
+  word-spacing: 0.06em;
 }
 
 h1,
@@ -85,8 +94,8 @@ h1,
 h2,
 h3,
 h4 {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--body);
+  font-weight: var(--bold);
 }
 
 ul,
@@ -129,7 +138,7 @@ h2:focus-visible {
 code,
 .code {
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--small);
   overflow-wrap: anywhere;
 }
 
@@ -147,11 +156,11 @@ code,
 
 .attention {
   color: var(--on-waiting);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .strong {
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .cut {
@@ -255,7 +264,7 @@ code,
   border-radius: 10px;
   background: var(--alarm-page);
   color: var(--alarm);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .problem {
@@ -342,7 +351,7 @@ nav > a {
   border-radius: 8px;
   background: none;
   color: var(--mid);
-  font-weight: 550;
+  font-weight: var(--medium);
   text-align: left;
   text-decoration: none;
 }
@@ -360,7 +369,7 @@ nav > a[aria-current] {
 }
 
 .count {
-  font-weight: 650;
+  font-weight: var(--medium);
 }
 
 /* A new version of Docket: the word beside Settings, and the dot beside More on the phone */
@@ -372,8 +381,8 @@ nav > a[aria-current] {
 
 .mark {
   color: var(--mid);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .dot {
@@ -386,9 +395,9 @@ nav > a[aria-current] {
 /* What waits for the owner */
 
 .waiting > h2 {
-  color: var(--quiet);
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 nav > .waiting {
@@ -411,7 +420,7 @@ nav > .waiting > h2 {
 
 .waiting-list a > :last-child {
   color: var(--mid);
-  font-size: 13px;
+  font-size: var(--small);
 }
 
 @media (hover: hover) {
@@ -441,7 +450,7 @@ nav > .waiting > h2 {
 nav > .running {
   min-height: 0;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--small);
 }
 
 /* At the end of the sidebar. A long queue scrolls under it. */
@@ -471,7 +480,7 @@ nav > [role='status'] a {
   border-radius: 8px;
   background: var(--selected);
   color: var(--on-selected);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .top {
@@ -486,8 +495,8 @@ nav > [role='status'] a {
 .top > h1,
 .updating > h1 {
   min-width: 0;
-  font-size: 34px;
-  font-weight: 750;
+  font-size: var(--heading);
+  font-weight: var(--bold);
   letter-spacing: -0.035em;
   line-height: 1.1;
   overflow-wrap: anywhere;
@@ -506,7 +515,7 @@ nav > [role='status'] a {
   border-radius: 8px;
   background: var(--raised);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--medium);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -521,7 +530,7 @@ nav > [role='status'] a {
   border-color: transparent;
   background: var(--go);
   color: var(--on-go);
-  font-weight: 650;
+  font-weight: var(--medium);
 }
 
 @media (hover: hover) {
@@ -570,11 +579,11 @@ form {
   min-width: 0;
   gap: 4px;
   width: 100%;
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .field .muted {
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 input,
@@ -586,7 +595,7 @@ textarea {
   border: 1px solid var(--field);
   border-radius: 8px;
   background: var(--page);
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 textarea {
@@ -646,8 +655,8 @@ dialog::backdrop {
 
 dialog h2 {
   margin-bottom: 20px;
-  font-size: 23px;
-  font-weight: 750;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.03em;
 }
 
@@ -679,12 +688,8 @@ dialog h2 {
   min-width: 0;
   max-width: 100%;
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--medium);
   vertical-align: bottom;
-}
-
-.actor .muted {
-  font-weight: 450;
 }
 
 .icon {
@@ -694,7 +699,7 @@ dialog h2 {
   width: 16px;
   height: 16px;
   font-size: 9px;
-  font-weight: 750;
+  font-weight: var(--bold);
   line-height: 1;
 }
 
@@ -745,8 +750,8 @@ dialog h2 {
 
 .title {
   max-width: 860px;
-  font-size: 34px;
-  font-weight: 750;
+  font-size: var(--heading);
+  font-weight: var(--bold);
   letter-spacing: -0.035em;
   line-height: 1.1;
   text-wrap: balance;
@@ -759,7 +764,7 @@ dialog h2 {
 
 .prose {
   max-width: 68ch;
-  font-size: 15px;
+  font-size: var(--body);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -821,7 +826,7 @@ dialog h2 {
   gap: 4px 8px;
   min-width: 0;
   color: var(--mid);
-  font-size: 13px;
+  font-size: var(--small);
   overflow-wrap: anywhere;
 }
 
@@ -830,7 +835,7 @@ dialog h2 {
 }
 
 .priority {
-  font-weight: 650;
+  font-weight: var(--medium);
 }
 
 .priority.urgent,
@@ -845,22 +850,10 @@ select:has(> option[value='high']:checked) {
   color: var(--high);
 }
 
-.priority.normal,
-option[value='normal'],
-select:has(> option[value='normal']:checked) {
-  color: var(--normal);
-}
-
-.priority.low,
-option[value='low'],
-select:has(> option[value='low']:checked) {
-  color: var(--low);
-}
-
 .excerpt {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--small);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -875,7 +868,7 @@ select:has(> option[value='low']:checked) {
 .task-head > .meta {
   gap: 4px 12px;
   margin-top: 10px;
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 .entry-open > .task-head + div {
@@ -894,8 +887,8 @@ select:has(> option[value='low']:checked) {
 
 /* A long question is still the headline, but it must stay easy to read. */
 .title.long {
-  font-size: 20px;
-  font-weight: 650;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.01em;
   line-height: 1.4;
   text-wrap: wrap;
@@ -903,7 +896,7 @@ select:has(> option[value='low']:checked) {
 
 .lead .prose {
   max-width: 640px;
-  font-size: 17px;
+  font-size: var(--body);
   line-height: 1.55;
 }
 
@@ -933,8 +926,8 @@ select:has(> option[value='low']:checked) {
 
 .stack > section > h3 {
   margin-bottom: 4px;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.02em;
 }
 
@@ -948,7 +941,7 @@ select:has(> option[value='low']:checked) {
 .answers > .button {
   min-height: 44px;
   padding-inline: 20px;
-  font-size: 15px;
+  font-size: var(--body);
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -956,7 +949,7 @@ select:has(> option[value='low']:checked) {
 
 .answers > .button.quiet {
   padding-inline: 14px;
-  font-size: 14px;
+  font-size: var(--small);
 }
 
 .actions {
@@ -976,7 +969,7 @@ select:has(> option[value='low']:checked) {
   display: grid;
   gap: 4px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--small);
 }
 
 .task aside > :is(dl, ul) {
@@ -1006,7 +999,7 @@ select:has(> option[value='low']:checked) {
 
 :is(.small-facts, .task aside) dt,
 [aria-label='Time'] > li > span {
-  color: var(--quiet);
+  color: var(--mid);
 }
 
 :is(.small-facts, .task aside) dd {
@@ -1020,11 +1013,11 @@ select:has(> option[value='low']:checked) {
 }
 
 .entry-open summary {
-  font-weight: 650;
+  font-weight: var(--medium);
 }
 
 .entry-open summary > .muted {
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 .entry-open details > :not(summary) {
@@ -1052,8 +1045,8 @@ select:has(> option[value='low']:checked) {
 
 .part > h2 {
   padding-top: 8px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
 }
 
 .part li:where(:not(.prose *)) {
@@ -1108,16 +1101,16 @@ select:has(> option[value='low']:checked) {
 
 .part li:where(:not(.prose *)) .actor {
   color: var(--mid);
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 .part li:where(:not(.prose *)) .strong > .actor {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .part li:where(:not(.prose *)) .excerpt {
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 .more-actions,
@@ -1181,9 +1174,9 @@ select:has(> option[value='low']:checked) {
 
 .places h2 {
   padding: 8px 12px 4px;
-  color: var(--quiet);
-  font-size: 13px;
-  font-weight: 550;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .places > div > :is(a, .plain) {
@@ -1197,7 +1190,7 @@ select:has(> option[value='low']:checked) {
   border-radius: 7px;
   background: none;
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--medium);
   text-align: left;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -1214,7 +1207,7 @@ select:has(> option[value='low']:checked) {
 }
 
 .places > div > a > .muted {
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 .places [aria-label='Views'] > .plain {
@@ -1253,7 +1246,7 @@ select:has(> option[value='low']:checked) {
 
 .cards .muted {
   display: block;
-  font-size: 13px;
+  font-size: var(--small);
 }
 
 /* Without a text, it takes no room. */
@@ -1290,8 +1283,8 @@ mark {
 
 .task-parts h2 {
   margin-bottom: 8px;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.02em;
 }
 
@@ -1373,8 +1366,8 @@ mark {
 
 .edit-task [name='title'] {
   min-height: 48px;
-  font-size: 18px;
-  font-weight: 650;
+  font-size: var(--body);
+  font-weight: var(--medium);
 }
 
 .activity > li {
@@ -1411,8 +1404,8 @@ mark {
   padding: 2px 8px;
   border-radius: 7px;
   background: var(--hover);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
   overflow-wrap: anywhere;
 }
 
@@ -1426,7 +1419,7 @@ mark {
 .checklist label,
 .links {
   max-width: 68ch;
-  font-size: 14px;
+  font-size: var(--body);
   overflow-wrap: anywhere;
 }
 
@@ -1435,7 +1428,7 @@ mark {
   display: grid;
   gap: 8px;
   max-width: 68ch;
-  font-size: 14px;
+  font-size: var(--body);
   overflow-wrap: anywhere;
 }
 
@@ -1453,8 +1446,8 @@ mark {
   padding: 2px 8px;
   border-radius: 7px;
   background: var(--hover);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .related {
@@ -1492,7 +1485,7 @@ mark {
 
 .values dt {
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--small);
 }
 
 .values dd {
@@ -1566,7 +1559,7 @@ mark {
   border-radius: 12px;
   background: none;
   color: var(--mid);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 @media (hover: hover) {
@@ -1618,7 +1611,7 @@ fieldset {
 legend {
   margin-bottom: 4px;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .edit-row {
@@ -1777,8 +1770,8 @@ td {
 
 th {
   color: var(--mid);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 /* Login */
@@ -1820,8 +1813,8 @@ th {
   border-radius: 8px;
   background: var(--card);
   color: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--small);
+  font-weight: var(--medium);
   opacity: 0;
 }
 
@@ -1913,8 +1906,8 @@ th {
     padding: 0 6px;
     border-top: 2px solid transparent;
     border-radius: 0;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--small);
+    font-weight: var(--medium);
   }
 
   nav > a[aria-current] {
@@ -1948,10 +1941,6 @@ th {
   .task,
   .more-page {
     padding: 16px 16px 32px;
-  }
-
-  .title {
-    font-size: 28px;
   }
 
   .entry-open > .task-head + div {
@@ -2013,8 +2002,8 @@ th {
   .inbox .waiting > h2 {
     padding-bottom: 12px;
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--body);
+    font-weight: var(--bold);
   }
 
   .inbox .waiting-list a {
@@ -2024,7 +2013,7 @@ th {
   }
 
   .inbox .waiting-list .strong {
-    font-size: 15px;
+    font-size: var(--body);
   }
 
   .popup > .button,
@@ -2035,8 +2024,8 @@ th {
 
   .more-page > h1 {
     margin-bottom: 18px;
-    font-size: 28px;
-    font-weight: 750;
+    font-size: var(--heading);
+    font-weight: var(--bold);
     letter-spacing: -0.035em;
     line-height: 1.1;
   }
@@ -2050,8 +2039,8 @@ th {
   .more-page h2 {
     padding: 0 0 12px;
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--body);
+    font-weight: var(--bold);
   }
 
   .more-page > div > :is(a, .plain) {
@@ -2059,14 +2048,14 @@ th {
     padding: 0;
     border-top: 1px solid var(--line);
     border-radius: 0;
-    font-size: 17px;
-    font-weight: 650;
+    font-size: var(--body);
+    font-weight: var(--medium);
   }
 
   .choices .button {
     justify-content: start;
     min-height: 56px;
-    font-size: 16px;
+    font-size: var(--body);
   }
 
   /* From below, where the thumb is. */
@@ -2086,7 +2075,6 @@ th {
   .top > h1,
   .updating > h1 {
     flex: 1 0 100%;
-    font-size: 28px;
   }
 
   .top > .space {
@@ -2169,8 +2157,8 @@ th {
   height: 60px;
   padding: 0 18px;
   border-radius: 12px;
-  font-size: 22px;
-  font-weight: 650;
+  font-size: var(--body);
+  font-weight: var(--medium);
   letter-spacing: -0.02em;
 }
 
@@ -2189,8 +2177,8 @@ th {
 
 .search-page h2 {
   margin-bottom: 12px;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
 }
 
 .search-page section > .button {
@@ -2208,7 +2196,7 @@ th {
 }
 
 .hit > .strong {
-  font-size: 15px;
+  font-size: var(--body);
 }
 
 .hit > .muted {
@@ -2218,7 +2206,7 @@ th {
 
 .hit .actor {
   color: inherit;
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 @media (hover: hover) {
@@ -2268,7 +2256,7 @@ th {
   border-radius: 10px;
   background: var(--selected);
   color: var(--on-selected);
-  font-weight: 600;
+  font-weight: var(--medium);
   overflow-wrap: anywhere;
 }
 

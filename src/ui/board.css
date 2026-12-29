@@ -23,8 +23,8 @@
   margin-bottom: 12px;
   padding: 4px 0 10px;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
   overflow-wrap: anywhere;
 }
 
@@ -77,8 +77,8 @@
 }
 
 .card-title {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--body);
+  font-weight: var(--bold);
   line-height: 1.35;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -86,7 +86,7 @@
 
 .card .meta {
   gap: 0 8px;
-  font-size: 13px;
+  font-size: var(--small);
 }
 
 .card.waiting .meta {
@@ -114,8 +114,8 @@
   border: 0;
   background: none;
   color: var(--mid);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--body);
+  font-weight: var(--medium);
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -131,7 +131,7 @@
 }
 
 .fold[aria-expanded='true'] {
-  font-weight: 750;
+  font-weight: var(--bold);
 }
 
 .board-problem {
@@ -157,7 +157,7 @@
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--raised);
-  font-weight: 600;
+  font-weight: var(--medium);
   cursor: pointer;
 }
 
@@ -225,7 +225,7 @@ form > .filter-end {
   border: 0;
   background: none;
   color: var(--mid);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 @media (hover: hover) {

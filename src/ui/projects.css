@@ -6,7 +6,7 @@
 }
 
 .sections > .part .actor {
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 .sections li > div {
@@ -34,8 +34,8 @@
 
 .workspace > .heading > h2 {
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
   overflow-wrap: anywhere;
 }
 
@@ -50,7 +50,7 @@
   align-items: baseline;
   padding: 18px 0;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--body);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -65,8 +65,8 @@
 }
 
 .project-name {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.02em;
 }
 
@@ -81,7 +81,7 @@
   border-radius: 6px;
   background: var(--waiting);
   color: var(--on-waiting);
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 /* One project */
@@ -145,7 +145,7 @@
 
 .status-line li:first-child > .status-name {
   color: inherit;
-  font-weight: 650;
+  font-weight: var(--medium);
 }
 
 @media (hover: hover) {
@@ -169,7 +169,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 40px;
-  font-weight: 650;
+  font-weight: var(--medium);
   cursor: pointer;
 }
 

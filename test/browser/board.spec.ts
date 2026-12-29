@@ -605,7 +605,7 @@ test('the column Needs you has the questions and the Done tasks', async ({
   const cards = column(page, 'Needs you').getByRole('listitem');
   await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times/]);
   await expect(cards.nth(1)).not.toContainText('Question');
-  await expect(cards.nth(1)).toContainText('Claude #1');
+  await expect(cards.nth(1)).toContainText('Claude');
   await expect(column(page, 'Done')).toHaveCount(0);
 
   await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Needs you'));

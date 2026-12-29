@@ -5,8 +5,8 @@
 
 .addresses > h3 {
   color: var(--mid);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .copy {
@@ -87,7 +87,7 @@
 .part .versions a {
   flex: none;
   color: var(--mid);
-  font-weight: 600;
+  font-weight: var(--medium);
   text-decoration: underline;
 }
 

@@ -80,7 +80,7 @@ test('AC-077: the open page goes through an update to the new version', async ({
   const version = await openSettings(page);
   await update(page, version);
   // As large as the title of each page.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '34px');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '30px');
   helper.report(docket);
   await expect(page.getByRole('navigation')).toHaveCount(0);
 

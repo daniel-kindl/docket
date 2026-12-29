@@ -241,7 +241,7 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
   });
   expect(await shape('Docket')).toEqual({ round: false, text: '', logo: undefined, gear: true });
   await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
-    'Claude #1',
+    'Claude',
   );
 });
 

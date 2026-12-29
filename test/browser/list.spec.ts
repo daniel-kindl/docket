@@ -423,7 +423,7 @@ test('a row of the table is compact, and no word breaks in it', async ({ page, d
   );
   await addView(owner);
   await open(page, docket, '/views/1');
-  await expect(rows(page).getByRole('link')).toHaveCSS('font-size', '14px');
+  await expect(rows(page).getByRole('link')).toHaveCSS('font-size', '15px');
   const lines = (locator: Locator): Promise<number> =>
     locator.evaluate((element) => {
       const range = document.createRange();
