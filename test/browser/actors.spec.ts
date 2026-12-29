@@ -91,7 +91,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     .getByRole('listitem')
     .filter({ hasText: 'Commented' });
   await expect(commented).toHaveText([/In none/, /In the second/, /In the first/]);
-  await expect(commented.locator('.actor .cut')).toHaveText(['Claude', 'Claude #2', 'Claude #1']);
+  await expect(commented.locator('.actor .cut')).toHaveText(['Claude', 'Claude', 'Claude']);
 
   const check = async (names: Record<string, string>): Promise<void> => {
     const see = async (path: string, counts: Record<string, number>): Promise<void> => {
@@ -172,8 +172,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await owner.send('PATCH', '/api/projects/HARB', { agents_complete: true });
   const id = await owner.task('HARB', 'Work');
   await claude.use('ask_owner', { claim_id: await claimOf(), question: 'Blue?' });
-  await see('/', '.task-head .meta', ['Claude #1']);
-  await see(`/tasks/${id}`, '.task-head > .meta', ['Claude #1']);
+  await see('/', '.task-head .meta', ['Claude']);
+  await see(`/tasks/${id}`, '.task-head > .meta', ['Claude']);
   await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
 
   const claim = await claimOf();
@@ -185,17 +185,15 @@ test('AC-067: the pages name who did each part of the work', async ({
   await approve(codex, id, 2);
   await finish(claude, claim);
   docket.advance(5);
-  await see('/', '.proved', ['Claude #2', 'Codex']);
-  await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', [
-    'Claude #2',
-    'Codex',
-  ]);
+  await see('/', '.proved', ['Claude', 'Codex']);
+  await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
   await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');
-  await expect(times).toHaveText([/^You.*timer/, /^Docket.*Waiting/, /Claude #2.*Working/]);
+  await expect(times).toHaveText([/^You.*timer/, /^Docket.*Waiting/, /Claude.*Working/]);
+  await expect(times.locator('.actor .cut')).toHaveText(['You', 'Docket', 'Claude']);
 
   await owner.post(`/api/tasks/${id}/complete`);
   await codex.use('move_task', { task: id, to: 'ready', reason: 'Again' });
@@ -221,17 +219,17 @@ test('AC-067: the pages name who did each part of the work', async ({
     ),
   );
   expect(entries.sort()).toEqual([
-    'Claude #1: Asked you',
-    'Claude #1: Started the work',
-    'Claude #2: Handed the task over',
-    'Claude #2: Progress',
-    'Claude #2: Started the work',
-    'Claude #2: Submission 1',
-    'Claude #2: Submission 2',
-    'Claude #3: Handed the task over',
-    'Claude #3: Started the work',
-    'Claude #3: Submission 3',
+    'Claude: Asked you',
+    'Claude: Handed the task over',
+    'Claude: Handed the task over',
+    'Claude: Progress',
     'Claude: Reopened the task',
+    'Claude: Started the work',
+    'Claude: Started the work',
+    'Claude: Started the work',
+    'Claude: Submission 1',
+    'Claude: Submission 2',
+    'Claude: Submission 3',
     'Codex: Approved as R',
     'Codex: Approved as R',
     'Codex: Cancelled the task',

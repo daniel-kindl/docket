@@ -119,6 +119,7 @@ class Attack {
       '[click](javascript:hit())',
       '<a href="javascript:hit()">raw</a>',
       '<iframe src="https://evil.example/"></iframe>',
+      '# One\n\n##### Five\n\n###### Six\n\n**Bold** and `code`',
     ].join('\n\n');
   }
 }
@@ -327,6 +328,33 @@ async function visit(page: Page, address: string, mark: string | undefined): Pro
   return main;
 }
 
+/** The text of a page that has another size or weight than those of DESIGN.md. */
+async function otherType(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const isPhone = matchMedia('(max-width: 800px)').matches;
+    // An iPhone enlarges the page at a field with a smaller text.
+    const fields = isPhone ? ['16px'] : ['13px', '15px'];
+    const sizes = ['13px', '15px', isPhone ? '26px' : '30px'];
+    const weights = ['430', '560', '680'];
+    const found = new Set<string>();
+    for (const element of document.body.querySelectorAll('*')) {
+      const isField = element.matches('input, textarea, select');
+      const hasText = [...element.childNodes].some(
+        (node) => node instanceof Text && node.data.trim() !== '',
+      );
+      // The letters in the icon of an agent are part of a picture.
+      if ((!isField && !hasText) || element.closest('[role="img"], script, option') !== null) {
+        continue;
+      }
+      const { fontSize, fontWeight } = getComputedStyle(element);
+      if (!(isField ? fields : sizes).includes(fontSize) || !weights.includes(fontWeight)) {
+        found.add(`${element.tagName} ${element.className} ${fontSize} ${fontWeight}`);
+      }
+    }
+    return [...found];
+  });
+}
+
 test('this list has each page of the UI', () => {
   const main = readFileSync(join(import.meta.dirname, '../../src/ui/main.tsx'), 'utf8');
   const routes = [...main.matchAll(/<Route\b[^>]*>/g)].map(([tag]) => tag);
@@ -394,6 +422,7 @@ for (const scheme of ['light', 'dark'] as const) {
             if (sideways > 0) {
               problems.push(`${path} scrolls sideways by ${sideways} px`);
             }
+            problems.push(...(await otherType(page)).map((type) => `${path} ${type}`));
             const { violations } = await new AxeBuilder({ page })
               .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
               .analyze();

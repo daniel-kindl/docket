@@ -10,8 +10,8 @@
 }
 
 .idea-head > h1 {
-  font-size: 34px;
-  font-weight: 750;
+  font-size: var(--heading);
+  font-weight: var(--bold);
   letter-spacing: -0.035em;
   line-height: 1.1;
 }
@@ -24,9 +24,9 @@
   border: 1px solid var(--field);
   border-radius: 10px;
   background: none;
-  color: var(--quiet);
-  font-size: 15px;
-  font-weight: 450;
+  color: var(--mid);
+  font-size: var(--body);
+  font-weight: var(--regular);
   text-align: left;
 }
 
@@ -60,8 +60,8 @@
 .idea-title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--body);
+  font-weight: var(--bold);
   letter-spacing: -0.02em;
   line-height: 1.3;
   text-decoration: none;
@@ -77,18 +77,18 @@
 
 .idea .excerpt {
   margin-top: 4px;
-  font-size: 15px;
+  font-size: var(--body);
 }
 
 .idea .meta {
   margin-top: 6px;
-  color: var(--quiet);
-  font-size: 13px;
+  color: var(--mid);
+  font-size: var(--small);
 }
 
 .idea .meta .actor {
   color: inherit;
-  font-weight: 450;
+  font-weight: var(--regular);
 }
 
 /* The word stands on the edge of the page. */
@@ -109,7 +109,7 @@
   align-items: center;
   margin-bottom: 12px;
   color: var(--mid);
-  font-weight: 600;
+  font-weight: var(--medium);
   text-decoration: none;
 }
 
@@ -122,7 +122,7 @@
 .idea-page .meta {
   gap: 4px 12px;
   margin-top: 10px;
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 .idea-page section > .stack {
@@ -133,10 +133,6 @@
 @media (max-width: 800px) {
   .idea-head {
     margin-bottom: 20px;
-  }
-
-  .idea-head > h1 {
-    font-size: 28px;
   }
 
   .idea-head > .segments {
@@ -150,7 +146,7 @@
 
   .idea-title {
     /* Room for a finger. In a padding, the line after the last one would show. */
-    border-block: 12px solid transparent;
+    border-block: 13px solid transparent;
   }
 
   .idea > .button {

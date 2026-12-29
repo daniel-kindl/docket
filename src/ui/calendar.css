@@ -22,8 +22,8 @@
   border-bottom: 1px solid var(--line);
   background: var(--page);
   color: var(--mid);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .cal-weekdays span {
@@ -59,8 +59,8 @@
 }
 
 .cal-day.outside:not(.today) .cal-number {
-  color: var(--quiet);
-  font-weight: 450;
+  color: var(--mid);
+  font-weight: var(--regular);
 }
 
 .cal-day.over {
@@ -79,13 +79,13 @@
 }
 
 .cal-number {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--small);
+  font-weight: var(--medium);
 }
 
 .today .cal-number {
   color: var(--alarm);
-  font-weight: 750;
+  font-weight: var(--bold);
 }
 
 .cal-weekday {
@@ -94,7 +94,7 @@
 
 .cal-time {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--small);
   overflow-wrap: anywhere;
 }
 
@@ -151,7 +151,7 @@
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--card);
-  font-size: 13px;
+  font-size: var(--small);
   line-height: 1.35;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -190,7 +190,7 @@
 .cal-name {
   display: -webkit-box;
   overflow: hidden;
-  font-weight: 650;
+  font-weight: var(--medium);
   text-decoration: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -206,14 +206,14 @@
 
 .cal-kind {
   display: block;
-  font-size: 12px;
+  font-size: var(--small);
 }
 
 .cal-entry > .move {
   right: 2px;
   bottom: 2px;
   min-height: 24px;
-  font-size: 12px;
+  font-size: var(--small);
 }
 
 .cal-problem,
@@ -277,7 +277,7 @@
 
   .cal-entry {
     padding: 0 14px 10px;
-    font-size: 15px;
+    font-size: var(--body);
   }
 
   .cal-name {
@@ -293,14 +293,14 @@
 
   .cal-kind {
     padding-right: 52px;
-    font-size: 13px;
+    font-size: var(--small);
   }
 
   .cal-entry > .move {
     right: 2px;
     bottom: 0;
     min-height: 44px;
-    font-size: 13px;
+    font-size: var(--small);
   }
 }
 

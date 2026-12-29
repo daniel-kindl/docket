@@ -73,10 +73,7 @@ export function ActorLabel({ actor }: { actor: Actor }): JSX.Element {
   return (
     <span className="actor">
       <ActorIcon actor={actor} />
-      <span className="cut">
-        {actorName(actor)}
-        {actor.claim !== undefined && <span className="muted"> #{actor.claim}</span>}
-      </span>
+      <span className="cut">{actorName(actor)}</span>
     </span>
   );
 }

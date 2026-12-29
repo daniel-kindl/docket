@@ -122,7 +122,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--regular);
 }
 
 .pickable {
@@ -154,13 +154,13 @@
 .tasks .group > th {
   padding: 24px 16px 8px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 h2.group {
   padding: 24px 16px 8px;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 /* The list layout of a board */
@@ -213,7 +213,7 @@ h2.group {
 }
 
 .board-list .tasks td {
-  font-size: 14px;
+  font-size: var(--body);
 }
 
 .board-list .tasks tbody tr.picked {
@@ -325,7 +325,7 @@ h2.group {
     min-width: 0;
     padding: 0;
     border: 0;
-    font-size: 13px;
+    font-size: var(--small);
   }
 
   .board-list .tasks tr > .select {
