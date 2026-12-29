@@ -242,6 +242,9 @@ function usePaletteKey(onOpen: () => void): void {
 
 const Palette = chunk('palette', async () => (await import('./palette.tsx')).Palette);
 
+const KINDS = ['task', 'idea'] as const;
+type Kind = (typeof KINDS)[number];
+
 /** The worker opens this address when the browser did not keep a share. */
 const isNotShared = (): boolean => new URLSearchParams(location.search).has('not-shared');
 
@@ -257,9 +260,12 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   }, []);
   usePaletteKey(find);
   /** What the owner writes in the dialog. */
-  const [writing, setWriting] = useState<'task' | 'idea'>();
+  const [writing, setWriting] = useState<Kind>();
+  /** The forms of the open dialog. The one that is not shown keeps what the owner wrote. */
+  const [forms, setForms] = useState<Kind[]>([]);
   const writeTask = useCallback(() => {
     setWriting('task');
+    setForms(['task']);
   }, []);
   useShortcut('N', writeTask);
   /** The files that a new idea starts with. */
@@ -267,6 +273,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const addIdea = useCallback((given: File[] = []) => {
     setFiles(given);
     setWriting('idea');
+    setForms(['idea']);
   }, []);
   useShortcut('I', addIdea);
   const [saved, setSaved] = useState<{ href: string; text: string; path: string }>();
@@ -285,6 +292,15 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
     isNotShared() ? [{ key: 1, text: 'The shared content did not arrive. Share it again.' }] : [],
   );
   const [share, setShare] = useState<Share>();
+  /** Ends one form. Its answer can come late, and must not close the other one. */
+  const endForm = (kind: Kind): void => {
+    setForms((open) => open.filter((one) => one !== kind));
+    setWriting((now) => (now === kind ? undefined : now));
+    if (kind === 'idea') {
+      setFiles([]);
+      setShare(undefined);
+    }
+  };
   const showShare = useCallback(() => {
     firstShare().then(setShare, () => {
       setShare(undefined);
@@ -352,17 +368,18 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             }
           }}
         >
-          {(close) => (
+          {() => (
             <>
               {share === undefined && (
                 <div className="segments" role="group" aria-label="Kind">
-                  {(['task', 'idea'] as const).map((one) => (
+                  {KINDS.map((one) => (
                     <button
                       key={one}
                       type="button"
                       aria-current={one === kind ? 'true' : undefined}
                       onClick={() => {
                         setWriting(one);
+                        setForms([...new Set([...forms, one])]);
                       }}
                     >
                       {one === 'task' ? 'Task' : 'Idea'}
@@ -370,30 +387,39 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
                   ))}
                 </div>
               )}
-              {kind === 'task' ? (
-                <QuickTask
-                  close={close}
-                  onDone={(id) => {
-                    setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
-                  }}
-                />
-              ) : (
-                <IdeaForm
-                  key={share?.revision ?? ''}
-                  share={share}
-                  files={files}
-                  onShareDone={showShare}
-                  close={close}
-                  onSaved={(number) => {
-                    setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
-                  }}
-                  onRefused={(text) => {
-                    setRefused((before) => [
-                      ...before,
-                      { key: (before.at(-1)?.key ?? 0) + 1, text },
-                    ]);
-                  }}
-                />
+              {share === undefined && forms.includes('task') && (
+                <div hidden={kind !== 'task'}>
+                  <QuickTask
+                    close={() => {
+                      endForm('task');
+                    }}
+                    onDone={(id) => {
+                      setSaved({ href: `/tasks/${id}`, text: `${id} created`, path });
+                    }}
+                  />
+                </div>
+              )}
+              {(share !== undefined || forms.includes('idea')) && (
+                <div hidden={kind !== 'idea'}>
+                  <IdeaForm
+                    key={share?.revision ?? ''}
+                    share={share}
+                    files={files}
+                    onShareDone={showShare}
+                    close={() => {
+                      endForm('idea');
+                    }}
+                    onSaved={(number) => {
+                      setSaved({ href: `/dump/${number}`, text: `Idea ${number} saved`, path });
+                    }}
+                    onRefused={(text) => {
+                      setRefused((before) => [
+                        ...before,
+                        { key: (before.at(-1)?.key ?? 0) + 1, text },
+                      ]);
+                    }}
+                  />
+                </div>
               )}
             </>
           )}
