@@ -2675,8 +2675,8 @@ th {
 }
 
 [aria-invalid='true'] {
-  border-color: var(--danger);
-  box-shadow: 0 0 0 1px var(--danger);
+  border-color: var(--alarm);
+  box-shadow: 0 0 0 1px var(--alarm);
 }
 
 .command {
