@@ -121,3 +121,4 @@ A quiet tool. The page is white and almost empty, and the one thing to decide is
 - 2026-12-28, approved: a color for each priority.
 - 2026-12-28, approved: "Needs you" is the first column of the board, and milestones without a date are in one column.
 - 2026-12-28, approved: the logo "Your dot", a d from the circle of the owner. Rejected: a D from a square and a half circle, a list with its first entry in yellow, and a slip with a stub.
+- 2026-12-29, approved: the section "Version" in Settings, with the button Update, the word "Update" at the entry Settings, a dot at More on the phone, and a page with one headline during the update.
