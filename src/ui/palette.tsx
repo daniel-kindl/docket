@@ -16,6 +16,7 @@ const PAGES = [
   ['At work', '/work'],
   ['Board', '/board'],
   ['Plan', '/plan'],
+  ['Roadmap', '/plan'],
   ['Calendar', '/plan/calendar'],
   ['Dump', '/dump'],
   ['Time', '/time'],
