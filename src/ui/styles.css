@@ -1236,8 +1236,10 @@ select:has(> option[value='high']:checked) {
   cursor: pointer;
 }
 
-.answers label:hover {
-  border-color: var(--field);
+@media (hover: hover) {
+  .answers label:hover {
+    border-color: var(--field);
+  }
 }
 
 .answers label:has(:checked) {
