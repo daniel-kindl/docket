@@ -1283,6 +1283,8 @@ export const webInputs = {
     column: z.union([category, statusNumber, z.literal(WAITING)]),
     comment: reply.optional(),
   }),
+  /** The number of the claim that the owner saw as silent. */
+  free: z.strictObject({ claim: z.int().positive() }),
   /** A drag on a grouped board. A move to another project is read, so that it can be refused. */
   group: z.discriminatedUnion('group', [
     z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
