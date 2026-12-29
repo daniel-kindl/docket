@@ -184,3 +184,45 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   await menu(page).getByRole('button', { name: 'New' }).click();
   await expect(page.getByRole('dialog').getByLabel('Title')).toBeFocused();
 });
+
+test('a late answer to one form keeps the other one open, with its files', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  await page.goto(`${docket.origin}/board`);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Paint the pier');
+  let answer = (): void => undefined;
+  const isAsked = new Promise<void>((resolve) => {
+    void page.route('**/api/tasks', async (route) => {
+      resolve();
+      await new Promise<void>((go) => {
+        answer = go;
+      });
+      await route.continue();
+    });
+  });
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await isAsked;
+  await dialog.getByRole('button', { name: 'Idea', exact: true }).click();
+  for (const name of ['pier.txt', 'buoy.txt']) {
+    await dialog
+      .locator('input[type=file]')
+      .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+  }
+  await dialog.getByRole('button', { name: 'Remove buoy.txt' }).click();
+  answer();
+  await expect(page.getByRole('link', { name: /-1 created$/ })).toBeVisible();
+  await expect(dialog).toContainText('pier.txt');
+  // What the owner chose stays also while the other form is open.
+  await dialog.getByRole('button', { name: 'Task', exact: true }).click();
+  await expect(dialog.getByLabel('Title')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Idea', exact: true }).click();
+  await expect(dialog).toContainText('pier.txt');
+  await expect(dialog).not.toContainText('buoy.txt');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+});
