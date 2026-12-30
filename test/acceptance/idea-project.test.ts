@@ -31,10 +31,10 @@ async function ok<Data>(answer: Promise<Answer>): Promise<Data> {
 const add = async (body: object): Promise<number> =>
   (await ok<{ number: number }>(owner.post('/api/ideas', body))).number;
 /** A new item that starts with a file. */
-const sendFile = async (project: string): Promise<Answer> =>
+const sendFile = async (project: string, request = ''): Promise<Answer> =>
   docket.bytes(
     'POST',
-    `${docket.origin}/api/ideas/files?name=tides.txt&project=${project}`,
+    `${docket.origin}/api/ideas/files?name=tides.txt&project=${project}${request}`,
     Buffer.from('high at noon'),
     { cookie: owner.cookie, origin: docket.origin },
   );
@@ -77,6 +77,20 @@ describe('AC-045: an item with a project', () => {
     expect(await add(input)).toBe(await add(input));
     expect((await list('new')).total).toBe(1);
     expect(await keys(1)).toEqual(['HARB']);
+  });
+
+  it('stays as it is when the request comes again with another project', async () => {
+    const [text, file] = [crypto.randomUUID(), crypto.randomUUID()];
+    const first = await add({ content: 'A tide clock', project: 'HARB', request: text });
+    const second = await ok<{ number: number }>(sendFile('HARB', `&request=${file}`));
+    // Neither another project nor one that takes nothing changes the first answer.
+    await ok(owner.send('PATCH', '/api/projects/HARB', { archived: true }));
+    for (const project of ['ANCH', 'HARB']) {
+      expect(await add({ content: 'A tide clock', project, request: text })).toBe(first);
+      expect(await ok(sendFile(project, `&request=${file}`))).toMatchObject(second);
+    }
+    expect([await keys(first), await keys(second.number)]).toEqual([['HARB'], ['HARB']]);
+    expect((await list('new')).total).toBe(2);
   });
 
   it.each(['GONE', 'ANCH'])('is not made with the project %s that takes nothing', async (key) => {
