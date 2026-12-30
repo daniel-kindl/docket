@@ -340,7 +340,7 @@ export function FormProblem({
     error !== null &&
     !isAtFields(error) && (
       <>
-        <p className="danger" role="alert">
+        <p className="form-problem danger" role="alert">
           {error.message}
         </p>
         {children}

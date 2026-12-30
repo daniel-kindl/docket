@@ -43,9 +43,10 @@ export class WrongFields extends Refusal {
     {
       code = 'invalid_input',
       message = problems.map(({ field, problem }) => `${field}: ${problem}`).join('; '),
-    }: { code?: 'invalid_input' | 'conflict'; message?: string } = {},
+      task,
+    }: { code?: 'invalid_input' | 'conflict'; message?: string; task?: string } = {},
   ) {
-    super(code, message, next);
+    super(code, message, next, task);
     this.fields = Object.fromEntries(
       problems.map(({ field, problem }) => [
         field,

@@ -239,7 +239,7 @@ function checkMilestone(input: MilestoneInput, context: z.RefinementCtx): void {
       }
     }
     if ((target ?? group) === undefined) {
-      add('target', 'or horizon is required for a new milestone');
+      add('target', 'a target or a horizon is required for a new milestone');
     }
     return;
   }

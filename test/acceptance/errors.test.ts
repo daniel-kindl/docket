@@ -155,6 +155,15 @@ it('AC-086: a refused form names each wrong field, in words for the owner', asyn
     title: 'Must have at most 200 characters.',
     due: 'Must be a day such as 2027-01-31.',
   });
+  // And so is the filter of a view.
+  const view = { name: 'Night', scope: 'all', layout: 'board', filter: { text: 'x'.repeat(201) } };
+  expect(await fields(owner.post('/api/views', view))).toEqual({
+    text: 'Must have at most 200 characters.',
+  });
+  const milestone = await owner.post('/api/projects/HARB/milestones', { name: 'Pier' });
+  expect(await fields(Promise.resolve(milestone))).toEqual({
+    target: 'A target or a horizon is required for a new milestone.',
+  });
   // An agent has the names in the message.
   const { data } = await claude.use('save_project', { key: 'harb', name: '', workspace: 1 });
   expect(data).toEqual({

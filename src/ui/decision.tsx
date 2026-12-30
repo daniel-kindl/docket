@@ -1,5 +1,5 @@
 // What the owner reads and decides about one task, in the Inbox and on the page of the task.
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useMutationState } from '@tanstack/react-query';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
@@ -17,6 +17,7 @@ import {
   Field,
   findDefinitions,
   FormProblem,
+  sendLabel,
   Inline,
   KeyCap,
   Markdown,
@@ -145,12 +146,23 @@ function Findings({ findings }: { findings: string[] }): JSX.Element | null {
 
 const formOf = (task: string): string => `answer-${task}`;
 
+const answerKey = (task: string, question: number): unknown[] => ['answer', task, question];
+
 /** Sends the answer of the form on the page. The Inbox has it below the entry. */
-export function SendAnswer({ task }: { task: string }): JSX.Element {
+export function SendAnswer({ task, question }: { task: string; question: number }): JSX.Element {
   const isPhone = useIsPhone();
+  const last = useMutationState({
+    filters: { mutationKey: answerKey(task, question) },
+    select: ({ state }) => state,
+  }).at(-1);
   return (
-    <button type="submit" form={formOf(task)} className="button main">
-      Send answer
+    <button
+      type="submit"
+      form={formOf(task)}
+      className="button main"
+      disabled={last?.status === 'pending'}
+    >
+      {sendLabel('Send answer', last?.error ?? null)}
       {!isPhone && <kbd aria-hidden="true">Enter</kbd>}
     </button>
   );
@@ -249,7 +261,10 @@ function AnswerForm({
   const draft = `answer ${task} ${number}`;
   const [option, setOption] = useState(() => draftOf(draft, 'option'));
   const { keep, forget } = useDraft(formRef, draft);
-  const { mutate, isPending, error } = useMutation({
+  const { mutate, isPending, error, reset } = useMutation({
+    mutationKey: answerKey(task, number),
+    // The button of a later visit starts new.
+    gcTime: 0,
     mutationFn: async (words: string) =>
       send('POST', `/api/tasks/${task}/answer`, {
         question: number,
@@ -286,6 +301,8 @@ function AnswerForm({
               onSelect={(field) => {
                 field.checked = text !== option;
                 setOption(text === option ? undefined : text);
+                // The words mean something else now, and so does what is wrong with them.
+                reset();
                 keep();
               }}
             />
