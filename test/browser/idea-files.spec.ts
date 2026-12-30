@@ -257,6 +257,31 @@ for (const text of ['With a text', '']) {
   });
 }
 
+test('AC-086: after a failure of the server, the same file goes again', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('With a file');
+  await dialog.getByLabel('choose files').setInputFiles([upload('full.txt', PDF)]);
+  await page.route('**/api/ideas/1/files**', async (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { code: 'failed', message: 'Docket has an internal error.' } },
+    }),
+  );
+  await save(page);
+  await expect(dialog.getByRole('alert')).toHaveText('full.txt: Docket has an internal error.');
+  const again = dialog.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeFocused();
+  await page.unroute('**/api/ideas/1/files**');
+  await again.click();
+  await expect(dialog).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 1, ideas: [{ files: 1 }] });
+});
+
 test('the page of an item shows its files, takes more and deletes them', async ({
   page,
   docket,
