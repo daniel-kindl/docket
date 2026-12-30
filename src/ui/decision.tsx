@@ -179,12 +179,15 @@ function Option({
   suggestion: { answer, result },
   shortcut,
   isSelected,
+  isPending,
   onSelect,
 }: {
   suggestion: Suggestion;
   /** The single key that selects it. */
   shortcut: string | undefined;
   isSelected: boolean;
+  /** Whether an answer is on the way. Then another choice would come too late. */
+  isPending: boolean;
   onSelect: (field: HTMLInputElement) => void;
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null);
@@ -202,6 +205,7 @@ function Option({
         name="option"
         value={answer}
         checked={isSelected}
+        disabled={isPending}
         aria-keyshortcuts={keyName}
         // A second press takes the selection back. The browser sends no change for it.
         onClick={({ currentTarget }) => {
@@ -310,6 +314,7 @@ function AnswerForm({
               suggestion={suggestion}
               shortcut={hasKeys ? String(index + 1) : undefined}
               isSelected={suggestion.answer === option}
+              isPending={isPending}
               onSelect={(field) => {
                 field.checked = suggestion.answer !== option;
                 setOption(field.checked ? suggestion.answer : undefined);

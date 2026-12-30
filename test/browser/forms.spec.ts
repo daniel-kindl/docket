@@ -144,9 +144,18 @@ test('AC-086: an answer has its error at the field, until another one is chosen'
   await main.getByRole('radio', { name: 'Red' }).click();
   await expect(words).not.toHaveAttribute('aria-invalid');
 
-  await page.route('**/answer', async (route) => route.abort());
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/answer', async (route) => {
+    await isLate;
+    await route.abort();
+  });
   await main.getByRole('button', { name: 'Send answer' }).click();
+  // Another choice would not go with the answer that is on the way.
+  await expect(main.getByRole('radio', { name: 'Blue' })).toBeDisabled();
+  await expect(main.getByRole('radio', { name: 'Red' })).toBeChecked();
+  answer(undefined);
   await expect(main.getByRole('alert')).toHaveText('Docket does not answer.');
+  await expect(main.getByRole('radio', { name: 'Blue' })).toBeEnabled();
   await page.unroute('**/answer');
   await main.getByRole('button', { name: 'Try again' }).click();
   await expect(words).toHaveCount(0);
