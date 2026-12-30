@@ -248,6 +248,7 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
         claim_id: own,
         question: attack.line('ask_owner.question'),
         options: [
+          attack.line('ask_owner.options'),
           {
             answer: attack.line('ask_owner.options.answer'),
             result: attack.line('ask_owner.options.result'),
