@@ -19,7 +19,7 @@ import {
 import { requireWorkingKey } from './access.ts';
 import { uniqueLinks } from './content.ts';
 import { clearLog, type Db } from './database.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields } from './errors.ts';
 import { fold } from './find.ts';
 import type { FileStore, NewFile } from './images.ts';
 import type { Change } from './projects.ts';
@@ -180,9 +180,8 @@ const keyOf = (doer: Doer): number | null => (doer.kind === 'agent' ? doer.key.n
 /** The last content of an item stays. `links` is the stored list. */
 function requireContent(text: string, links: string, files: number): void {
   if (text === '' && links === '[]' && files === 0) {
-    throw new Refusal(
-      'invalid_input',
-      'text: an item needs a text, a link or a file.',
+    throw new WrongFields(
+      [{ field: 'text', problem: 'an item needs a text, a link or a file.' }],
       'Write a text, or add a link.',
     );
   }

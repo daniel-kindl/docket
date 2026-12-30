@@ -322,6 +322,7 @@ export function IdeaForm({
   return (
     <Form
       error={error}
+      names={{ text: 'content' }}
       ref={formRef}
       onSend={() => {
         isLateRef.current = false;

@@ -76,7 +76,9 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   await checkPage(page);
   await dialog.getByLabel('To').fill('2027-01-04T09:00');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByLabel('To')).toHaveAccessibleDescription('Must be after the start.');
+  await expect(dialog.getByLabel('To')).toBeFocused();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByLabel('To').fill('2027-01-04T10:12');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(totals.getByRole('listitem', { name: 'Your timer' })).toContainText('12 min');

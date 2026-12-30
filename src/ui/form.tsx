@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { ApiError } from './api.ts';
 import { useHold } from './hold.ts';
+import { focusInPlace } from './place.ts';
 
 type Problems = Readonly<Record<string, string>>;
 const NONE: Problems = {};
@@ -114,7 +115,15 @@ export function Form({
   useHold(isPending);
   useEffect(() => {
     if (error !== null || half !== undefined) {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      const wrong = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      wrong?.focus();
+      if (document.activeElement === document.body) {
+        // The button was off during the request. It can be outside of the form.
+        const button = [...(formRef.current?.elements ?? [])].find(
+          (element) => element instanceof HTMLButtonElement && element.type === 'submit',
+        );
+        focusInPlace(button instanceof HTMLElement ? button : null);
+      }
     }
   }, [error, half]);
   return (
@@ -134,7 +143,12 @@ export function Form({
         event.preventDefault();
         const found = findHalf(event.currentTarget);
         setHalf(found);
-        setChanged(undefined);
+        // Nothing goes to the server with a half date, so what the owner corrected stays correct.
+        setChanged(
+          found === undefined || changed?.error !== error
+            ? undefined
+            : { error, names: changed.names.filter((name) => found[name] === undefined) },
+        );
         if (found === undefined && !isPending) {
           onSend(event.currentTarget);
         }
