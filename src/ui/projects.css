@@ -1,6 +1,11 @@
 /* The projects, the page of one, and the settings: a page in sections, each with its name at the
    side. */
 
+/* What it holds are parts of the frame. */
+.parts {
+  display: contents;
+}
+
 .sections {
   padding: 12px 44px 64px;
 }
@@ -37,6 +42,16 @@
   min-width: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.workspace > .heading > h2 > a {
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .workspace > .heading > h2 > a:hover {
+    text-decoration: underline;
+  }
 }
 
 .workspace > .heading > .more-actions {
@@ -92,6 +107,11 @@
 
 .project-facts > div {
   align-items: center;
+}
+
+.project-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .project-facts + .button {
@@ -170,7 +190,14 @@
   }
 
   .way:has(> .here) {
+    flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .workspace > .heading > h2 > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   /* The progress and the date have a line below the name. */
