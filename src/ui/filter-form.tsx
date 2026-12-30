@@ -190,14 +190,14 @@ function SaveForm({
       });
       return (answer as { view: number }).view;
     },
-    onSuccess: onSaved,
   });
   return (
     <Form
       error={error}
       isPending={isPending}
       onSend={(form) => {
-        mutate(new FormData(form).get('name'));
+        // This does not run when the owner closed this form, so another page stays.
+        mutate(new FormData(form).get('name'), { onSuccess: onSaved });
       }}
     >
       <Field label="Name" name="name" maxLength={100} autoFocus />

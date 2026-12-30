@@ -618,7 +618,6 @@ export function ViewForm({
       base.view === undefined
         ? ((await send('POST', '/api/views', body)) as { view: number }).view
         : send('PATCH', `/api/views/${base.view.view}`, body).then(() => base.view?.view ?? 0),
-    onSuccess: onDone,
   });
   if (projects.data === undefined || keys.data === undefined) {
     return <Pending error={projects.error ?? keys.error} />;
@@ -635,7 +634,8 @@ export function ViewForm({
         if (base.view !== undefined && Object.keys(body).length === 0) {
           close();
         } else {
-          mutate(body);
+          // This does not run when the owner closed this form, so another page stays.
+          mutate(body, { onSuccess: onDone });
         }
       }}
     >
