@@ -19,8 +19,9 @@ import {
 /** Opens the dialog from a page, also with files, so that the frame says what was saved. */
 export const AddIdeaContext = createContext<(files?: File[]) => void>(() => undefined);
 
-const DRAFT = 'docket-idea';
-const DRAFT_PROJECT = 'docket-idea-project';
+const DRAFT = 'docket-idea-draft';
+/** The text alone, as an earlier version kept it. */
+const OLD_DRAFT = 'docket-idea';
 const CHANGED = 'This share changed in another window. Load the page again.';
 
 /** The content is wrong, so Docket refuses it each time. */
@@ -32,6 +33,23 @@ const WRONG_CONTENT = [400, 413, 415];
 const isRefusal = (error: unknown, isRetry: boolean): boolean =>
   error instanceof ApiError &&
   (isRetry ? WRONG_CONTENT.includes(error.status) : error.status >= 400 && error.status < 500);
+
+/** One value, so that two tabs never mix theirs: the key of the project, a new line and the text. */
+function readDraft(): { text: string; project: string } {
+  const value = localStorage.getItem(DRAFT) ?? `\n${localStorage.getItem(OLD_DRAFT) ?? ''}`;
+  const end = value.indexOf('\n');
+  return { text: value.slice(end + 1), project: value.slice(0, end) };
+}
+
+function storeDraft(text: string, project: string): void {
+  localStorage.setItem(DRAFT, `${project}\n${text}`);
+  localStorage.removeItem(OLD_DRAFT);
+}
+
+function removeDraft(): void {
+  localStorage.removeItem(DRAFT);
+  localStorage.removeItem(OLD_DRAFT);
+}
 
 interface Input {
   text: string;
@@ -73,11 +91,10 @@ export function IdeaForm({
   /** Runs for each thing that a save did not store, when the owner closed the form during it. */
   onRefused: (problem: string) => void;
 }): JSX.Element {
-  const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
+  const [first] = useState(() => share ?? readDraft());
+  const [content, setContent] = useState(first.text);
   const { data, error: projectsError } = useQuery(queries.projects);
-  const [project, setProject] = useState(
-    () => (share === undefined ? localStorage.getItem(DRAFT_PROJECT) : share.project) ?? '',
-  );
+  const [project, setProject] = useState(first.project ?? '');
   /** Not a project that is gone or archived now. */
   const chosenProject =
     data === undefined || data.projects.some(({ key }) => key === project) ? project : '';
@@ -158,11 +175,6 @@ export function IdeaForm({
       }
     }
   };
-  /** Both together, because another page can have another draft. */
-  const storeDraft = (text: string, key: string): void => {
-    localStorage.setItem(DRAFT, text);
-    localStorage.setItem(DRAFT_PROJECT, key);
-  };
   const writeDraft = (text: string): void => {
     if (share === undefined) {
       storeDraft(text, project);
@@ -204,13 +216,9 @@ export function IdeaForm({
       setUnclear(undefined);
       await keepShare({ item: made, unclear: undefined });
       // The owner can have written more, or chosen another project, in another page.
-      if (
-        share === undefined &&
-        (localStorage.getItem(DRAFT) ?? '') === text &&
-        (localStorage.getItem(DRAFT_PROJECT) ?? '') === project
-      ) {
-        localStorage.removeItem(DRAFT);
-        localStorage.removeItem(DRAFT_PROJECT);
+      const kept = readDraft();
+      if (share === undefined && kept.text === text && kept.project === project) {
+        removeDraft();
       }
       onSaved(made);
     };
