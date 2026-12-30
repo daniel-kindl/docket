@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
@@ -110,20 +110,36 @@ function RowButton({
 }
 
 function RowList({
+  name,
   title,
   add,
   onAdd,
   children,
 }: {
+  /** The field of the request that has the list. */
+  name: string;
   title: string;
   add: string;
   onAdd: () => void;
   children: ReactNode;
 }): JSX.Element {
+  const { problems } = useForm();
+  const problem = problems[name];
+  const id = useId();
   return (
-    <fieldset>
+    <fieldset
+      data-list={name}
+      tabIndex={-1}
+      aria-invalid={problem !== undefined}
+      aria-describedby={problem === undefined ? undefined : id}
+    >
       <legend>{title}</legend>
       {children}
+      {problem !== undefined && (
+        <p id={id} className="danger">
+          {problem}
+        </p>
+      )}
       <button type="button" className="button add" onClick={onAdd}>
         {add}
       </button>
@@ -222,6 +238,7 @@ function ItemRows({
   };
   return (
     <RowList
+      name="checklist"
       title="Checklist"
       add="Add item"
       onAdd={() => {
@@ -290,6 +307,7 @@ export function LinkRows({
   const nameOf = useSentNames('links', links);
   return (
     <RowList
+      name="links"
       title="Links"
       add="Add link"
       onAdd={() => {
