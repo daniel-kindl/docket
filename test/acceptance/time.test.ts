@@ -318,7 +318,8 @@ describe('AC-033: totals', () => {
       to: '2027-01-10',
       time_zone: 'Europe/Prague',
       minutes: total,
-      projects,
+      // The page has the project with the most time first.
+      projects: projects.toReversed(),
       previous: { from: '2026-12-28', to: '2027-01-03' },
       next: { from: '2027-01-11', to: '2027-01-17' },
     });
@@ -346,6 +347,81 @@ describe('AC-033: totals', () => {
       projects: [{ key: 'HARB' }],
     });
     expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ projects: [] });
+  });
+
+  it('have the median of the waits that ended, each with its whole length', async () => {
+    const wait = async (hours: number): Promise<void> => {
+      const { id, claim } = await start();
+      await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
+      docket.advance(hours * 60);
+      await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'This' });
+    };
+    expect(await page()).toMatchObject({ typical_wait: null });
+    // Monday, from 10:00
+    for (const hours of [1, 9, 2]) {
+      await wait(hours);
+    }
+    const day = { from: DAY, to: DAY };
+    expect(await page(`?from=${DAY}&to=${DAY}`)).toMatchObject({ typical_wait: 120, projects: [] });
+    const report = await codex.use('report_time', day);
+    expect(report.data).toMatchObject({ minutes: { waiting: 12 * 60 } });
+    // From 23:30 to 02:30
+    docket.advance(90);
+    await wait(3);
+    await wait(1);
+    expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ typical_wait: 120 });
+    // The wait that goes on has no length yet.
+    const { claim } = await start();
+    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
+    docket.advance(600);
+    expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ typical_wait: 120 });
+    await owner.project('Dock', 'DOCK');
+    expect(await page('?project=DOCK')).toMatchObject({ typical_wait: null });
+  });
+
+  // The time in review belongs to the claim, as in R-031.
+  it('keep the agents apart, also while one works', async () => {
+    const { id, claim } = await start();
+    docket.advance(30);
+    await submit(claude, claim);
+    docket.advance(10);
+    await approve(codex, id);
+    await finish(claude, claim);
+    const other = await owner.task('HARB', 'Other');
+    const second = (await codex.use('start_task', { task: other })).data;
+    docket.advance(50);
+    await codex.use('log_progress', { claim_id: second.claim_id, note: 'Half' });
+    expect(await page()).toMatchObject({
+      minutes: { working: 80, review: 10 },
+      agents: [
+        { by: { kind: 'agent', name: 'Codex' }, minutes: { working: 50, review: 0 } },
+        { by: { kind: 'agent', name: 'Claude' }, minutes: { working: 30, review: 10 } },
+      ],
+    });
+  });
+
+  it('keep one row for each key, also after a new name, and only those of the project', async () => {
+    const work = async (agent: Agent, minutes: number): Promise<void> => {
+      const id = await owner.task('HARB', 'Work');
+      const { data } = await agent.use('start_task', { task: id });
+      docket.advance(minutes);
+      await agent.use('release_task', { claim_id: data.claim_id, note: 'Stop' });
+    };
+    const first = await owner.key('Night');
+    const agent = await Agent.connect(docket, first.key);
+    await work(agent, 20);
+    await owner.send('PATCH', `/api/keys/${first.number}`, { name: 'Day' });
+    await work(agent, 5);
+    // Another key can have the name that is free now.
+    await work(await Agent.connect(docket, (await owner.key('Night')).key), 10);
+    const agents = [
+      { by: { kind: 'agent', name: 'Day' }, minutes: { working: 25, review: 0 } },
+      { by: { kind: 'agent', name: 'Night' }, minutes: { working: 10, review: 0 } },
+    ];
+    expect(await page()).toMatchObject({ agents });
+    await owner.project('Dock', 'DOCK');
+    expect(await page('?project=HARB')).toMatchObject({ agents });
+    expect(await page('?project=DOCK')).toMatchObject({ agents: [] });
   });
 
   it('split an entry at midnight in the time zone of Docket', async () => {

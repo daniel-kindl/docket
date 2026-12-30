@@ -165,7 +165,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   }
   for (const [entry, heading] of [
     ['Plan', 'Plan'],
-    ['Time', /2027/],
+    ['Time', 'No work'],
     ['Settings', 'No agent connected'],
     ['Late tasks', 'Late tasks'],
     ['Projects', 'Projects'],

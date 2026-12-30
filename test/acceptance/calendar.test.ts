@@ -409,7 +409,13 @@ describe('R-033: the tracked time of each day', () => {
   async function expectAsTimePage(query: string): Promise<void> {
     const data = await calendar(query);
     for (const { date } of days(data)) {
-      expect(byDay(data, date), date).toEqual(await timePage(date));
+      // The time page has the most time first, and no project that only waited.
+      const worked = byDay(data, date).filter(
+        ([, { working, review, timer }]) => working + review + timer > 0,
+      );
+      const page = await timePage(date);
+      expect(worked, date).toEqual(expect.arrayContaining(page));
+      expect(worked, date).toHaveLength(page.length);
     }
   }
 
