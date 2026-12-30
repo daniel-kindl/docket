@@ -44,6 +44,21 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
 });
 
+test('the end of a long form is in reach on a low window', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 400 });
+  await page.keyboard.press('Alt+i');
+  const dialog = page.getByRole('dialog', { name: 'Add idea' });
+  const files = [1, 2, 3].map((one) => ({
+    name: `${one}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('a'),
+  }));
+  await dialog.locator('input[type=file]').setInputFiles(files);
+  await dialog.getByRole('button', { name: 'Save' }).scrollIntoViewIfNeeded();
+  const box = await dialog.boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(400);
+});
+
 test('Escape leaves the text of the quick form, and Cancel removes it', async ({ page }) => {
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');

@@ -896,7 +896,8 @@ dialog > .segments {
 /* A new task or idea. What the owner writes has no borders, and the choices are below it. */
 .compose[open] {
   width: min(600px, calc(100vw - 32px));
-  margin: min(14vh, 124px) auto auto;
+  max-height: calc(100dvh - min(14dvh, 124px) - 16px);
+  margin: min(14dvh, 124px) auto auto;
   padding: 0;
   border-radius: 16px;
 }
@@ -930,6 +931,9 @@ dialog > .segments {
 
 .compose form > .field > label > :is(input, textarea):focus-visible {
   box-shadow: inset 3px 0 0 var(--focus);
+  /* Forced colors have no shadows, but show this one. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
 }
 
 .compose :is(.danger, form > p) {
