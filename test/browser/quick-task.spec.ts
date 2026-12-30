@@ -103,6 +103,15 @@ test.describe('above the keyboard of a phone', () => {
     const end = await field.evaluate((element) => element.getBoundingClientRect().bottom);
     const top = await button.evaluate((element) => element.getBoundingClientRect().top);
     expect(end).toBeLessThanOrEqual(top);
+    // Nothing of the form shows below the buttons, at the start of the form and at its end.
+    for (const place of [0, 10_000]) {
+      const left = await dialog.evaluate((element, y) => {
+        element.scrollTo(0, y);
+        const row = element.querySelector('form > .buttons')?.getBoundingClientRect();
+        return element.getBoundingClientRect().bottom - (row?.bottom ?? 0);
+      }, place);
+      expect(Math.abs(left)).toBeLessThan(1);
+    }
   });
 });
 
