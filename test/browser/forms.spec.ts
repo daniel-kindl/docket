@@ -229,3 +229,33 @@ test('AC-086: a conflict that the owner decided is no error of the form', async 
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
 });
+
+test('AC-086: each row of a list has its own error', async ({ page }) => {
+  await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/tasks/HARB-1`);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Edit' }).click();
+  const item = (row: number): Locator =>
+    main.getByRole('textbox', { name: `Item ${row}`, exact: true });
+  for (let row = 0; row < 3; row++) {
+    await main.getByRole('button', { name: 'Add item' }).click();
+  }
+  await item(2).fill('Buy paint');
+  await main.getByRole('button', { name: 'Add link' }).click();
+  await main.getByLabel('Address 1').fill('ftp://harbor');
+  await main.getByRole('button', { name: 'Save' }).click();
+  const [first, third] = [item(1), item(3)];
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAccessibleDescription('Must not be empty.');
+  await expect(item(2)).not.toHaveAttribute('aria-invalid');
+  await expect(main.getByLabel('Address 1')).toHaveAccessibleDescription(/https/);
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await first.fill('Find a brush');
+  await expect(first).not.toHaveAttribute('aria-invalid');
+  await expect(third).toHaveAccessibleDescription('Must not be empty.');
+  // The rows below get other places.
+  await main.getByRole('button', { name: 'Remove item 1' }).click();
+  await expect(item(2)).toHaveValue('');
+  await expect(item(2)).not.toHaveAttribute('aria-invalid');
+  await expect(main.getByLabel('Address 1')).toHaveAttribute('aria-invalid', 'true');
+});
