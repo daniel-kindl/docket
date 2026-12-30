@@ -136,6 +136,20 @@ function focusAdd(button: HTMLButtonElement): void {
   button.closest('fieldset')?.querySelector<HTMLButtonElement>('.add')?.focus();
 }
 
+/**
+ * The name of each row of a list for its errors: the place that it had when the owner sent it. So
+ * an error stays with its row when the rows get other places.
+ */
+function useSentNames(list: string, rows: { row: string }[]): (row: string) => string {
+  const { isPending } = useForm();
+  const now = rows.map(({ row }) => row);
+  const [sent, setSent] = useState(now);
+  if (isPending && now.join() !== sent.join()) {
+    setSent(now);
+  }
+  return (row) => `${list}.${sent.includes(row) ? sent.indexOf(row) : row}`;
+}
+
 /** Puts the cursor into a row that the owner adds. */
 function focusNew(row: string): (input: HTMLInputElement | null) => void {
   return (input) => {
@@ -199,15 +213,11 @@ function ItemRows({
   onChange: (items: ItemRow[]) => void;
 }): JSX.Element {
   const { forget } = useForm();
-  /** Other rows, or the same at other places. */
-  const arrange = (next: ItemRow[]): void => {
-    forget('checklist');
-    onChange(next);
-  };
+  const nameOf = useSentNames('checklist', items);
   const move = (from: number, to: number): void => {
     const [item] = items.slice(from, from + 1);
     if (item !== undefined) {
-      arrange(items.toSpliced(from, 1).toSpliced(to, 0, item));
+      onChange(items.toSpliced(from, 1).toSpliced(to, 0, item));
     }
   };
   return (
@@ -220,10 +230,10 @@ function ItemRows({
     >
       {items.map((item, index) => (
         <div key={item.row} className="edit-row">
-          <FieldArea name={`checklist.${index}.text`}>
+          <FieldArea name={`${nameOf(item.row)}.text`}>
             <input
               ref={focusNew(item.row)}
-              name={`checklist.${index}.text`}
+              name={`${nameOf(item.row)}.text`}
               aria-label={`Item ${index + 1}`}
               value={item.text}
               maxLength={300}
@@ -255,7 +265,8 @@ function ItemRows({
             sign="×"
             onClick={(button) => {
               focusAdd(button);
-              arrange(items.toSpliced(index, 1));
+              forget(nameOf(item.row));
+              onChange(items.toSpliced(index, 1));
             }}
           />
         </div>
@@ -276,6 +287,7 @@ export function LinkRows({
   newRow: () => string;
 }): JSX.Element {
   const { forget } = useForm();
+  const nameOf = useSentNames('links', links);
   return (
     <RowList
       title="Links"
@@ -286,10 +298,10 @@ export function LinkRows({
     >
       {links.map((link, index) => (
         <div key={link.row} className="edit-row">
-          <FieldArea name={`links.${index}.url`}>
+          <FieldArea name={`${nameOf(link.row)}.url`}>
             <input
               ref={focusNew(link.row)}
-              name={`links.${index}.url`}
+              name={`${nameOf(link.row)}.url`}
               aria-label={`Address ${index + 1}`}
               type="url"
               value={link.url}
@@ -302,9 +314,9 @@ export function LinkRows({
               }}
             />
           </FieldArea>
-          <FieldArea name={`links.${index}.label`}>
+          <FieldArea name={`${nameOf(link.row)}.label`}>
             <input
-              name={`links.${index}.label`}
+              name={`${nameOf(link.row)}.label`}
               aria-label={`Name ${index + 1}`}
               value={link.label}
               placeholder="Name"
@@ -320,7 +332,7 @@ export function LinkRows({
             sign="×"
             onClick={(button) => {
               focusAdd(button);
-              forget('links');
+              forget(nameOf(link.row));
               onChange(links.toSpliced(index, 1));
             }}
           />
