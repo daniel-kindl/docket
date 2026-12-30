@@ -69,18 +69,23 @@ function EditStatus({
               { name: 'name', label: 'Name', value: name, maxLength: 50 },
               { name: 'position', label: 'Place', value: String(position), type: 'number', min: 1 },
             ]}
-          />
-          {actions.includes('delete') && (
-            <button
-              type="button"
-              className="button danger"
-              onClick={() => {
-                show(true);
-              }}
-            >
-              Remove
-            </button>
-          )}
+          >
+            {(isPending) =>
+              actions.includes('delete') && (
+                <button
+                  type="button"
+                  className="button danger"
+                  // The next step takes the form away, with what the owner wrote.
+                  disabled={isPending}
+                  onClick={() => {
+                    show(true);
+                  }}
+                >
+                  Remove
+                </button>
+              )
+            }
+          </ChangeForm>
         </>
       )}
     </div>
