@@ -2496,11 +2496,12 @@ legend {
 
 .edit-row {
   display: flex;
+  align-items: flex-start;
   gap: 4px;
   width: 100%;
 }
 
-.edit-row input {
+.edit-row > .field {
   flex: 1;
   min-width: 0;
 }
