@@ -253,10 +253,14 @@ test('AC-086: each row of a list has its own error', async ({ page }) => {
   await first.fill('Find a brush');
   await expect(first).not.toHaveAttribute('aria-invalid');
   await expect(third).toHaveAccessibleDescription('Must not be empty.');
-  // The rows below get other places.
+  // An error stays with its row, also at another place.
   await main.getByRole('button', { name: 'Remove item 1' }).click();
-  await expect(item(2)).toHaveValue('');
+  await expect(item(1)).not.toHaveAttribute('aria-invalid');
+  await expect(item(2)).toHaveAccessibleDescription('Must not be empty.');
+  await main.getByRole('button', { name: 'Move item 2 up' }).click();
+  await expect(item(1)).toHaveAccessibleDescription('Must not be empty.');
   await expect(item(2)).not.toHaveAttribute('aria-invalid');
+  await main.getByRole('button', { name: 'Remove item 1' }).click();
   const address = main.getByLabel('Address 1');
   await expect(address).toHaveAttribute('aria-invalid', 'true');
   await address.fill('https://example.com');

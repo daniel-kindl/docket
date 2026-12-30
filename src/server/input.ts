@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { WrongFields } from './errors.ts';
 
-/** A refusal names this many problems, each with this many characters, and counts the rest. */
+/** The message names this many problems, each with this many characters, and counts the rest. */
 const MOST_PROBLEMS = 10;
 const LONGEST_PROBLEM = 300;
 
@@ -74,10 +74,7 @@ export function readInput<Schema extends z.ZodType>(
     problems.push(`and ${issues.length - MOST_PROBLEMS} more`);
   }
   throw new WrongFields(
-    issues
-      .slice(0, MOST_PROBLEMS)
-      .map((issue) => ({ field: fieldOf(issue), problem: cut(problemOf(issue)) }))
-      .reverse(),
+    issues.map((issue) => ({ field: fieldOf(issue), problem: cut(problemOf(issue)) })).reverse(),
     'Correct these fields and send the request again.',
     { message: problems.join('; ') },
   );
