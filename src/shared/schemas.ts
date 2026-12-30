@@ -1412,7 +1412,7 @@ export interface FindPage {
   tasks: (TaskRow &
     Matches & {
       project_name: string;
-      /** From the description, when the title has no match. */
+      /** From the description, for the words that the title does not have. */
       excerpt: Excerpt | null;
     })[];
   /** All found tasks, also the ones that are not in this answer. */
