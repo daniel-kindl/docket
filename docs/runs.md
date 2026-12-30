@@ -231,3 +231,18 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Board and Inbox in the light theme                                                                     | Works                                                                        |
 
 - Not run: dragging with a finger, which the long press replaces, and the installed app and a share, which the new design does not change.
+
+## 2026-12-30: the update to 0.3.1 with the button (AC-077)
+
+- Docket: from version 0.3.0 to version 0.3.1, the published images, on the home server with its real data. `docket-helper` of version 0.3.0.
+- Server: Debian 13, Docker 29.10.2. Browser: Chrome 152 on the desktop. An agent did this run, with the OK of the owner.
+
+| Step                                                      | Result                                                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Open Settings a minute after the release                  | No new version. Docket had asked GitHub at its start in the morning, and asks once a day          |
+| Restart Docket and open Settings                          | 0.3.1, its date, its notes and the button Update                                                  |
+| Press Update and confirm                                  | Docket is away for about 6 seconds                                                                |
+| Leave the page open                                       | It loads again without an action and shows 0.3.1                                                  |
+| Read the log of the helper and the state of the container | "Update to 0.3.1: done". The container is healthy, and the helper wrote 0.3.1 in the compose file |
+
+- Not run: an update that fails, on the home server. The tests with real containers cover it.
