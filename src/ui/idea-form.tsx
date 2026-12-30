@@ -1,11 +1,11 @@
 // The one form of a new item of the Dump (SPEC.md, R-045). What the owner writes stays in the
 // browser until the server has it. Chosen files do not survive a reload.
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, useRef, useState, type JSX } from 'react';
-import { ApiError, send, sendFile } from './api.ts';
+import { ApiError, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
-import { Field, FormEnd } from './parts.tsx';
+import { Field, FormEnd, LaterError, ProjectOptions } from './parts.tsx';
 import {
   changeShare,
   isCurrent,
@@ -18,7 +18,9 @@ import {
 /** Opens the dialog from a page, also with files, so that the frame says what was saved. */
 export const AddIdeaContext = createContext<(files?: File[]) => void>(() => undefined);
 
-const DRAFT = 'docket-idea';
+const DRAFT = 'docket-idea-draft';
+/** The text alone, as an earlier version kept it. */
+const OLD_DRAFT = 'docket-idea';
 const CHANGED = 'This share changed in another window. Load the page again.';
 
 /** The content is wrong, so Docket refuses it each time. */
@@ -30,6 +32,30 @@ const WRONG_CONTENT = [400, 413, 415];
 const isRefusal = (error: unknown, isRetry: boolean): boolean =>
   error instanceof ApiError &&
   (isRetry ? WRONG_CONTENT.includes(error.status) : error.status >= 400 && error.status < 500);
+
+/** One value, so that two tabs never mix theirs: the key of the project, a new line and the text. */
+function readDraft(): { text: string; project: string } {
+  const value = localStorage.getItem(DRAFT) ?? `\n${localStorage.getItem(OLD_DRAFT) ?? ''}`;
+  const end = value.indexOf('\n');
+  return { text: value.slice(end + 1), project: value.slice(0, end) };
+}
+
+function storeDraft(text: string, project: string): void {
+  localStorage.setItem(DRAFT, `${project}\n${text}`);
+  localStorage.removeItem(OLD_DRAFT);
+}
+
+function removeDraft(): void {
+  localStorage.removeItem(DRAFT);
+  localStorage.removeItem(OLD_DRAFT);
+}
+
+interface Input {
+  text: string;
+  files: Chosen[];
+  /** The key of the project. */
+  belongsTo: string | undefined;
+}
 
 interface Chosen {
   key: number;
@@ -64,7 +90,13 @@ export function IdeaForm({
   /** Runs for each thing that a save did not store, when the owner closed the form during it. */
   onRefused: (problem: string) => void;
 }): JSX.Element {
-  const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
+  const [first] = useState(() => share ?? readDraft());
+  const [content, setContent] = useState(first.text);
+  const { data, error: projectsError } = useQuery(queries.projects);
+  const [project, setProject] = useState(first.project ?? '');
+  /** Not a project that is gone or archived now. */
+  const chosenProject =
+    data === undefined || data.projects.some(({ key }) => key === project) ? project : '';
   const [chosen, setChosen] = useState<Chosen[]>(() =>
     (share?.files ?? (files ?? []).map((file) => ({ file }))).map((one, index) => ({
       ...one,
@@ -144,10 +176,18 @@ export function IdeaForm({
   };
   const writeDraft = (text: string): void => {
     if (share === undefined) {
-      localStorage.setItem(DRAFT, text);
+      storeDraft(text, project);
     } else {
       // With the ID of the earlier text, the server could return the item that has this one.
       void keepShare({ text, request: newId() });
+    }
+  };
+  const writeProject = (key: string): void => {
+    if (share === undefined) {
+      storeDraft(content, key);
+    } else {
+      // With the ID of before, the server could return the item without it.
+      void keepShare({ project: key, request: newId() });
     }
   };
   /** Leaves the form, but not while the browser still has a share of it. */
@@ -159,7 +199,7 @@ export function IdeaForm({
     }
   };
 
-  const save = async ({ text, files }: { text: string; files: Chosen[] }): Promise<boolean> => {
+  const save = async ({ text, files, belongsTo }: Input): Promise<boolean> => {
     await storeRef.current;
     if (
       shareRef.current !== undefined &&
@@ -174,9 +214,10 @@ export function IdeaForm({
       setItem(made);
       setUnclear(undefined);
       await keepShare({ item: made, unclear: undefined });
-      // The owner can have written more in another page.
-      if (share === undefined && localStorage.getItem(DRAFT) === text) {
-        localStorage.removeItem(DRAFT);
+      // The owner can have written more, or chosen another project, in another page.
+      const kept = readDraft();
+      if (share === undefined && kept.text === text && kept.project === project) {
+        removeDraft();
       }
       onSaved(made);
     };
@@ -209,7 +250,7 @@ export function IdeaForm({
     };
     // Without a text, the first file makes the item.
     if (number === undefined && (text.trim() !== '' || files.length === 0)) {
-      const input = { content: text, request: shareRef.current?.request };
+      const input = { content: text, request: shareRef.current?.request, project: belongsTo };
       await create(input.request, async () => send('POST', '/api/ideas', input));
     }
     const problems = new Map<number, string>();
@@ -220,9 +261,11 @@ export function IdeaForm({
       const { key, file, request } = one;
       try {
         if (number === undefined) {
-          await create(request, async () => sendFile('/api/ideas/files', file, request));
+          await create(request, async () =>
+            sendFile('/api/ideas/files', file, { request, project: belongsTo }),
+          );
         } else {
-          await sendFile(`/api/ideas/${number}/files`, file, request);
+          await sendFile(`/api/ideas/${number}/files`, file, { request });
         }
         await takeOut(one);
       } catch (refused) {
@@ -250,7 +293,7 @@ export function IdeaForm({
   };
   const { mutate, isPending, error } = useMutation({
     // Two pages can have the same share, and only one of them may save it.
-    mutationFn: async (input: { text: string; files: Chosen[] }) =>
+    mutationFn: async (input: Input) =>
       share === undefined
         ? save(input)
         : navigator.locks.request(`docket-share-${share.number}`, async () => save(input)),
@@ -299,7 +342,11 @@ export function IdeaForm({
         event.preventDefault();
         isLateRef.current = false;
         mutate(
-          { text: content, files: chosen },
+          {
+            text: content,
+            files: chosen,
+            belongsTo: chosenProject === '' ? undefined : chosenProject,
+          },
           {
             // This does not run when the owner closed this form, so a form after it stays open.
             onSuccess: (isComplete) => {
@@ -344,6 +391,26 @@ export function IdeaForm({
           }}
         />
       </Field>
+      <Field label="Project" name="project" required={false}>
+        <select
+          name="project"
+          value={chosenProject}
+          disabled={isPending || isUnclear || item !== undefined}
+          onChange={({ target }) => {
+            setProject(target.value);
+            writeProject(target.value);
+          }}
+        >
+          <option value="">No project</option>
+          {data === undefined ? (
+            // The one of the draft, until its name is there.
+            project !== '' && <option value={project}>{project}</option>
+          ) : (
+            <ProjectOptions projects={data.projects} />
+          )}
+        </select>
+      </Field>
+      <LaterError error={projectsError} />
       <AddFiles onFiles={addFiles} disabled={isPending} />
       {chosen.length > 0 && (
         <ul className="rows to-send" aria-label="Files">

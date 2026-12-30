@@ -86,24 +86,38 @@ test('AC-050: the item shows them with the key, and its links work', async ({
 }) => {
   await annotated(owner, claude, 'It was **cracked**.');
   await open(page, docket, '/dump/1');
-  for (const name of ['Tags', 'Notes', 'Tasks', 'Projects', 'Ideas']) {
-    await expect(section(page, name).getByRole('img', { name: 'Agent Claude' })).toBeVisible();
-    await expect(section(page, name).locator('time')).toBeVisible();
+  for (const [name, count] of [
+    ['Tags', 1],
+    ['Notes', 1],
+    ['Belongs to', 3],
+  ] as const) {
+    const rows = section(page, name).locator('.added > li');
+    await expect(rows).toHaveCount(count);
+    for (const row of await rows.all()) {
+      await expect(row.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+      await expect(row.locator('time')).toBeVisible();
+    }
   }
   await expect(section(page, 'Tags')).toContainText('sound');
   await expect(section(page, 'Notes').locator('strong')).toHaveText('cracked');
 
-  const project = section(page, 'Projects').getByRole('link', { name: 'HARB Harbor' });
+  const project = section(page, 'Belongs to').getByRole('link', { name: 'Harbor' });
+  await expect(
+    section(page, 'Belongs to')
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: 'Harbor' }) }),
+  ).toContainText('Project HARB');
   await project.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
+  await page.goto(`${docket.origin}/projects/HARB`);
   // The project shows the relation too.
   await expect(section(page, 'Ideas').getByRole('img', { name: 'Agent Claude' })).toBeVisible();
   await section(page, 'Ideas').getByRole('link', { name: 'Idea 1 A bell for the pier' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump/1`);
-  await section(page, 'Ideas').getByRole('link', { name: 'Idea 2 Foghorn' }).click();
+  await section(page, 'Belongs to').getByRole('link', { name: 'Idea 2 Foghorn' }).click();
   await expect(page).toHaveURL(`${docket.origin}/dump/2`);
-  await expect(section(page, 'Ideas').getByRole('link', { name: /Idea 1/ })).toBeVisible();
+  await expect(section(page, 'Belongs to').getByRole('link', { name: /Idea 1/ })).toBeVisible();
 
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   await expect(main(page).getByRole('link', { name: 'Idea 1' })).toBeVisible();
@@ -164,9 +178,10 @@ test('a phone reads and opens them, on a clean page', async ({
   });
   const page = await context.newPage();
   await open(page, docket, '/dump/1');
-  for (const name of ['Tasks', 'Projects', 'Ideas']) {
-    const box = await section(page, name).getByRole('link').boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(44);
+  const links = section(page, 'Belongs to').getByRole('link');
+  await expect(links).toHaveCount(3);
+  for (const link of await links.all()) {
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

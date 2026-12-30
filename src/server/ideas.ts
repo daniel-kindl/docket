@@ -260,6 +260,7 @@ export class Ideas {
       files: row.files,
       tasks,
       more_tasks: Math.max(0, tasks.length - 1),
+      projects: this.listProjects(row.number).map(({ name }) => name),
     };
   }
 
@@ -414,6 +415,17 @@ export class Ideas {
     return { number: other, title: titleOf(row), state: row.state, ...toAdded(added) };
   }
 
+  /** Where the list of its state has an item. */
+  private placeOf({ number, state }: Row): IdeaPage['place'] {
+    const place = this.db
+      .prepare<[number], IdeaPage['place']>(
+        `SELECT count(*) FILTER (WHERE number >= ?) AS at, count(*) AS of
+         FROM ideas WHERE ${SHOWN[state]}`,
+      )
+      .get(number);
+    return place ?? { at: 1, of: 1 };
+  }
+
   page(number: number): IdeaPage {
     const row = this.find(number);
     const title = titleOf(row);
@@ -436,6 +448,7 @@ export class Ideas {
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
       suggested_title: title,
       body: bodyOf(row.text, title),
+      place: this.placeOf(row),
     };
   }
 
@@ -463,6 +476,23 @@ export class Ideas {
     });
   }
 
+  /** The file that a request of the browser stored, and its item. */
+  fileOf(request: string | undefined): { number: number; file: number } | undefined {
+    return this.db
+      .prepare<[string | null], { number: number; file: number }>(
+        'SELECT idea AS number, number AS file FROM idea_files WHERE request = ?',
+      )
+      .get(request ?? null);
+  }
+
+  /** The item that a request of the browser made. */
+  madeBy(request: string | undefined): number | undefined {
+    return this.db
+      .prepare<[string | null], number>('SELECT number FROM ideas WHERE request = ?')
+      .pluck()
+      .get(request ?? null);
+  }
+
   /**
    * Adds an item for a request of the browser. A repeated request, after a lost answer, returns the
    * item of the first one.
@@ -473,10 +503,7 @@ export class Ideas {
     request: string | undefined,
   ): { number: number; isNew: boolean } {
     return this.change(() => {
-      const made = this.db
-        .prepare<[string | null], number>('SELECT number FROM ideas WHERE request = ?')
-        .pluck()
-        .get(request ?? null);
+      const made = this.madeBy(request);
       if (made !== undefined) {
         return { number: made, isNew: false };
       }
@@ -570,11 +597,7 @@ export class Ideas {
     request?: string,
   ): StoredFile {
     const store = (at: string, keep: (file: number) => void): StoredFile => {
-      const made = this.db
-        .prepare<[string | null], { number: number; file: number }>(
-          'SELECT idea AS number, number AS file FROM idea_files WHERE request = ?',
-        )
-        .get(request ?? null);
+      const made = this.fileOf(request);
       if (made !== undefined) {
         return { ...made, isNew: false };
       }

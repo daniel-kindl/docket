@@ -190,7 +190,7 @@ test('the Dump lists items by state, shows more and follows changes', async ({
   await add(owner, 'Item 54\nSecond line');
   await open(page, docket);
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '52 new ideas', level: 1 })).toBeVisible();
   await expect(rows(page)).toHaveCount(50);
   await expect(rows(page).first()).toContainText('Item 54');
   await expect(rows(page).first()).toContainText('You');
@@ -319,7 +319,7 @@ test('on a phone, an item has the page for itself, and Dump leads back', async (
   await main(page).getByRole('button', { name: 'Restore' }).click();
   await expect(main(page).getByRole('button', { name: 'Archive' })).toBeVisible();
   await main(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'No archived ideas', level: 1 })).toBeFocused();
 });
 
 test('the focus stays on the page of an item after Archive and Restore', async ({
@@ -629,7 +629,7 @@ test('on a phone, the bar has the Dump, and New has an idea', async ({ page, doc
   await expect(link).toBeInViewport({ ratio: 1 });
   await expectClean(page, 'saved on the phone');
   await sidebar(page).getByRole('link', { name: 'Dump' }).click();
-  await expect(page.getByRole('heading', { name: 'Dump', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   await expect(rows(page)).toContainText('From the phone');
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
 });
@@ -671,4 +671,173 @@ test('a long title of an item is a headline, and fits on a phone', async ({
     ),
   );
   expect(overflow).toEqual([0, 0]);
+});
+
+test('a draft of two tabs has the text and the project of one of them', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket, '/dump');
+  // An earlier version kept the text alone.
+  await page.evaluate(() => {
+    localStorage.setItem('docket-idea', 'A bell for the pier');
+  });
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByLabel('Idea')).toHaveValue('A bell for the pier');
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump`);
+  await other.keyboard.press('Alt+i');
+  const later = dialogOf(other, 'Add idea');
+  await expect(later.getByLabel('Idea')).toHaveValue('A bell for the pier');
+  await later.getByLabel('Project').selectOption('Harbor');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await other.reload();
+  await other.keyboard.press('Alt+i');
+  await expect(later.getByLabel('Project')).toHaveValue('HARB');
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ projects: [] });
+
+  // The first tab still has its form of before: no project, and another text.
+  await page.keyboard.press('Alt+i');
+  await dialog.getByLabel('Project').selectOption('');
+  await later.getByLabel('Project').selectOption('Anchor');
+  await dialog.getByLabel('Idea').fill('A flag');
+  await other.reload();
+  await other.keyboard.press('Alt+i');
+  await expect(later.getByLabel('Idea')).toHaveValue('A flag');
+  await expect(later.getByLabel('Project')).toHaveValue('');
+});
+
+test('AC-045: an idea says which project it belongs to, in the form and later', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket, '/dump');
+  const dialog = dialogOf(page, 'Add idea');
+  await page.keyboard.press('Alt+i');
+  await dialog.getByLabel('Idea').fill('A bell for the pier');
+  await dialog.getByLabel('Project').selectOption('Harbor');
+  // The choice is a part of the draft.
+  await page.reload();
+  await page.keyboard.press('Alt+i');
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(rows(page)).toContainText('Harbor');
+  await page.keyboard.press('Alt+i');
+  await expect(dialog.getByLabel('Project')).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  await title(page).click();
+  await main(page).getByRole('button', { name: 'Add project' }).click();
+  const more = dialogOf(page, 'Add project');
+  const choice = more.getByLabel('Project');
+  await choice.selectOption('Harbor');
+  // Another page archives it. Then no other project takes its place.
+  await owner.send('PATCH', '/api/projects/HARB', { archived: true });
+  await expect(choice.getByRole('option', { name: 'Harbor' })).toHaveCount(0);
+  await expect(choice).toHaveValue('');
+  await more.getByRole('button', { name: 'Add' }).click();
+  await expect(more.getByRole('alert')).toBeVisible();
+  await owner.send('PATCH', '/api/projects/HARB', { archived: false });
+  await choice.selectOption('Anchor');
+  await more.getByRole('button', { name: 'Add' }).click();
+  await expect(more).toBeHidden();
+  await expect(main(page).getByRole('link', { name: 'Anchor', exact: true })).toBeVisible();
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
+    projects: [{ key: 'ANCH' }, { key: 'HARB' }],
+  });
+});
+
+async function fails(page: Page, path: string): Promise<void> {
+  await page.route(path, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'failed', message: 'Docket has an internal error.' } }),
+    });
+  });
+}
+
+test('an idea that does not come has the focus on its title, and so has the list', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump');
+  await fails(page, '**/api/ideas/1');
+  await title(page).press('Enter');
+  await expect(main(page).getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(page.getByRole('heading', { name: 'Idea 1', level: 1 })).toBeFocused();
+  await page.reload();
+  await fails(page, '**/api/ideas?*');
+  await main(page).getByRole('link', { name: 'Dump' }).press('Enter');
+  await expect(main(page).getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeFocused();
+});
+
+test('an idea says why its newer data did not come', async ({ page, docket, owner }) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump/1');
+  await expect(page.getByRole('heading', { name: 'A bell for the pier' })).toBeVisible();
+  await fails(page, '**/api/ideas/1');
+  await owner.post('/api/ideas/1/projects', { project: 'HARB' });
+  await expect(main(page).getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(page.getByRole('heading', { name: 'A bell for the pier' })).toBeVisible();
+});
+
+test('without the projects, the form says it and still shows the one of the draft', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket, '/dump');
+  await page.evaluate(() => {
+    localStorage.setItem('docket-idea-draft', 'HARB\n');
+  });
+  await fails(page, '**/api/projects');
+  await page.reload();
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(dialog.getByLabel('Project').locator('option:checked')).toHaveText('HARB');
+});
+
+test('two projects with one name have their keys in the choice', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'PORT');
+  await open(page, docket, '/dump');
+  await page.keyboard.press('Alt+i');
+  const project = dialogOf(page, 'Add idea').getByLabel('Project');
+  await expect(project.locator('option', { hasText: 'Harbor' })).toHaveText([
+    'Harbor (HARB)',
+    'Harbor (PORT)',
+  ]);
+  await expect(project.locator('option', { hasText: 'Anchor' })).toHaveText('Anchor');
+});
+
+test('the choices of a project say why newer projects did not come', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump/1');
+  await expect(main(page).getByRole('button', { name: 'Add project' })).toBeVisible();
+  await fails(page, '**/api/projects');
+  await owner.project('Buoy', 'BUOY');
+  await main(page).getByRole('button', { name: 'Add project' }).click();
+  await expect(dialogOf(page, 'Add project').getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(dialog.getByLabel('Project').locator('option', { hasText: 'Harbor' })).toHaveCount(
+    1,
+  );
 });

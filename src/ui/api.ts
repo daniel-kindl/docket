@@ -108,11 +108,17 @@ export async function saveProject(key: string, changes: unknown): Promise<void> 
   client.setQueryData(queryKey, saved as ProjectPage);
 }
 
-export async function sendFile(path: string, file: File, request?: string): Promise<unknown> {
-  const search = new URLSearchParams({
-    name: file.name,
-    ...(request === undefined ? {} : { request }),
-  });
+export async function sendFile(
+  path: string,
+  file: File,
+  more: { request?: string | undefined; project?: string | undefined } = {},
+): Promise<unknown> {
+  const search = new URLSearchParams({ name: file.name });
+  for (const [name, value] of Object.entries(more)) {
+    if (value !== undefined) {
+      search.set(name, value);
+    }
+  }
   return call(`${path}?${search.toString()}`, { method: 'POST', body: file });
 }
 

@@ -244,10 +244,14 @@ export function createWeb(parts: Parts): Hono<Env> {
     idea: number | undefined,
     name: string,
     doer: Doer,
-    request?: string,
+    { request, project }: { request?: string | undefined; project?: string | undefined } = {},
   ): Promise<{ number: number; file: number }> => {
     const { number, file, isNew } = await ideaFiles.receiveAny(body, limit, (upload) =>
-      rules.ideas.addFile(idea, name, upload, doer, request),
+      rules.addIdea(
+        idea === undefined ? project : undefined,
+        rules.ideas.fileOf(request) !== undefined,
+        () => rules.ideas.addFile(idea, name, upload, doer, request),
+      ),
     );
     if (!isNew) {
       return { number, file };
@@ -684,8 +688,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(rules.ideas.list(state, limit));
   });
   app.post('/api/ideas', async (c) => {
-    const { content, request } = await readBody(c, webInputs.idea);
-    const { number, isNew } = rules.ideas.createOnce(content.text, content.links, request);
+    const { content, request, project } = await readBody(c, webInputs.idea);
+    const { number, isNew } = rules.addIdea(
+      project,
+      rules.ideas.madeBy(request) !== undefined,
+      () => rules.ideas.createOnce(content.text, content.links, request),
+    );
     if (isNew) {
       ok('create_idea', String(number));
     }
@@ -725,6 +733,13 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_idea', String(number));
     return gone(c, isGone);
   });
+  app.post('/api/ideas/:number/projects', async (c) => {
+    const number = pathNumber(c);
+    const { project } = await readBody(c, webInputs.ideaProject);
+    rules.relateIdea(number, project);
+    ok('annotate_idea', String(number), project);
+    return c.json({});
+  });
   // The tag is in the query: a tag such as `..` or `a/b` is no part of a path.
   app.delete('/api/ideas/:number/tags', (c) => {
     const number = pathNumber(c);
@@ -747,10 +762,10 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   /** The files of the items. */
   const addOwnFile = async (c: Context, idea: number | undefined): Promise<Response> => {
-    const { name, request } = readInput(webInputs.ideaFile, c.req.query());
+    const { name, ...more } = readInput(webInputs.ideaFile, c.req.query());
     const { body } = c.req.raw;
     const doer: Doer = { kind: 'owner' };
-    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, doer, request);
+    const { number, file } = await addFile(body, FILE_LIMIT, idea, name, doer, more);
     return c.json(idea === undefined ? { number, file } : { file }, 201);
   };
   app.post('/api/ideas/files', async (c) => addOwnFile(c, undefined));

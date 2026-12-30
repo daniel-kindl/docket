@@ -14,6 +14,8 @@ export interface Share {
   /** As the one of a file, for the item with this text. */
   request: string;
   text: string;
+  /** The project that the owner chose. */
+  project?: string;
   /** Without the files that the server has. */
   files: SharedFile[];
   /** The item, when the server has a part of the share. */

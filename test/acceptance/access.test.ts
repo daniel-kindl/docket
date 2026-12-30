@@ -254,6 +254,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['POST', '/api/ideas/1/restore'],
     ['POST', '/api/ideas/1/versions/1/restore'],
     ['POST', '/api/ideas/1/task'],
+    ['POST', '/api/ideas/1/projects'],
     ['POST', '/api/ideas/files'],
     ['POST', '/api/ideas/1/files'],
     ['GET', '/api/ideas/files/1'],

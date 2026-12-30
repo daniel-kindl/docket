@@ -653,13 +653,14 @@ nav > :is(section, .foot) > a[aria-current] {
 
 .way li {
   display: flex;
+  flex-shrink: 1000;
   align-items: center;
   min-width: 24px;
 }
 
+/* What is above it gives its room first. */
 .way li:last-child {
-  flex-shrink: 0;
-  max-width: 60%;
+  flex-shrink: 1;
   color: var(--ink);
   font-weight: var(--bold);
 }

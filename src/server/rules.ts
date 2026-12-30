@@ -647,6 +647,43 @@ export class Rules {
     });
   }
 
+  private requireInUse(project: string): void {
+    if (this.projects.page(project).archived) {
+      throw new Refusal(
+        'conflict',
+        `Project ${project} is archived.`,
+        'Restore the project first.',
+      );
+    }
+  }
+
+  /**
+   * Adds an item of the owner, with the project that they named (SPEC.md, R-045). `add` stores it.
+   * All or nothing. A request that came before changes nothing, also not with another project.
+   */
+  addIdea<Added extends { number: number }>(
+    project: string | undefined,
+    isRepeated: boolean,
+    add: () => Added,
+  ): Added {
+    return this.change(() => {
+      if (project === undefined || isRepeated) {
+        return add();
+      }
+      // First, because a file that is stored already would stay on the disk.
+      this.requireInUse(project);
+      const added = add();
+      this.relateIdea(added.number, project);
+      return added;
+    });
+  }
+
+  /** The owner says that an item belongs to a project. */
+  relateIdea(idea: number, project: string): void {
+    this.requireInUse(project);
+    this.annotateIdea({ idea, projects: [project] }, { kind: 'owner' });
+  }
+
   /**
    * A task that the owner makes from an item of the Dump, linked with it. The text stays in the
    * item (SPEC.md, R-049).
@@ -656,13 +693,7 @@ export class Rules {
     { title, project }: { title: string; project: string },
   ): { id: string; category: Category } {
     return this.change(() => {
-      if (this.projects.page(project).archived) {
-        throw new Refusal(
-          'conflict',
-          `Project ${project} is archived.`,
-          'Restore the project first.',
-        );
-      }
+      this.requireInUse(project);
       this.ideas.require(number);
       const [task] = this.createTasks(
         { tasks: [{ project, title, idea: number }] },
