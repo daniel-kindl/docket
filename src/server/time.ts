@@ -15,7 +15,7 @@ import type {
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields } from './errors.ts';
 
 /** A longer pause between two activities is not work. */
 const LONGEST_PAUSE = 2 * 60 * 60 * 1000;
@@ -229,19 +229,22 @@ export class TimeLog {
   correct(number: number, change: TimeChange, at: string): string {
     const entry = this.findOwn(number);
     const { task, started_at, ended_at } = entry;
-    const refuse = (message: string): never => {
-      throw new Refusal('invalid_input', message, 'Correct the time.', task);
+    const refuse = (field: 'from' | 'to', problem: string): never => {
+      throw new WrongFields([{ field, problem }], 'Correct the time.', { task });
     };
     if (ended_at === null && change.to !== undefined) {
-      refuse('to: the timer still runs. Stop it first.');
+      refuse('to', 'the timer still runs. Stop it first.');
     }
     const from = change.from === undefined ? started_at : this.toTime(change.from);
     const to = change.to === undefined ? ended_at : this.toTime(change.to);
     if (to !== null && to > at) {
-      refuse('to: must not be in the future');
+      refuse('to', 'must not be in the future');
     }
     if (from >= (to ?? at)) {
-      refuse('from: must be before the end');
+      if (change.to === undefined) {
+        refuse('from', 'must be before the end');
+      }
+      refuse('to', 'must be after the start');
     }
     this.db
       .prepare('UPDATE time_entries SET started_at = ?, ended_at = ? WHERE number = ?')

@@ -765,6 +765,17 @@ nav > :is(section, .foot) > a[aria-current] {
   gap: 8px;
 }
 
+.form-problem {
+  /* Above the buttons, also in the same row of a head or a foot. */
+  flex: 1 0 100%;
+  justify-self: stretch;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--alarm-page);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
 details > .buttons {
   margin: 8px 0;
 }
