@@ -58,7 +58,7 @@ typography:
 
 # Design
 
-This is the end state of the second quiet design, approved on 2026-12-29. A page has it from its slice of [the plan](docs/plan.md) on.
+This is the second quiet design, approved on 2026-12-29. Each page has it.
 
 ## Character
 
