@@ -22,7 +22,9 @@ import {
   Images,
   Markdown,
   OutsideLink,
+  LaterError,
   Pending,
+  ProjectOptions,
   SendForm,
   Time,
 } from '../parts.tsx';
@@ -526,8 +528,11 @@ function Files({
 
 /** The owner says that an item belongs to a project (SPEC.md, R-045). */
 function AddProject({ number }: { number: number }): JSX.Element | null {
-  const { data } = useQuery(queries.projects);
-  return data === undefined || data.projects.length === 0 ? null : (
+  const { data, error } = useQuery(queries.projects);
+  if (data === undefined) {
+    return <LaterError error={error} />;
+  }
+  return data.projects.length === 0 ? null : (
     <DialogButton label="Add project" title="Add project">
       {(close) => (
         <SendForm
@@ -538,11 +543,7 @@ function AddProject({ number }: { number: number }): JSX.Element | null {
         >
           <Field label="Project" name="project">
             <select name="project" autoFocus data-first>
-              {data.projects.map(({ key, name }) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
+              <ProjectOptions projects={data.projects} />
             </select>
           </Field>
         </SendForm>
@@ -556,7 +557,7 @@ const relationsOf = ({ projects, tasks, ideas }: Idea): (Added & Relation)[] => 
   ...projects.map(({ key, name, by, at }) => ({
     href: `/projects/${key}/board`,
     name,
-    is: 'Project',
+    is: `Project ${key}`,
     by,
     at,
   })),
@@ -666,7 +667,7 @@ export function OpenIdea({
   const { data: idea, error } = useQuery(queries.idea(number));
   const { headingRef, onFocus } = useKeptFocus();
   const inputRef = useRef<HTMLInputElement>(null);
-  const isThere = idea !== undefined;
+  const isThere = idea !== undefined || error !== null;
   useEffect(() => {
     if (takesFocus && isThere && document.activeElement === document.body) {
       focusInPlace(headingRef.current);
@@ -685,9 +686,17 @@ export function OpenIdea({
       </Way>
       {/* An item that was deleted a moment ago is still in the memory of the page. */}
       {isGone ? (
-        <Pending error={error} />
+        <>
+          <h1 className="title" ref={headingRef} tabIndex={-1}>
+            Idea {number}
+          </h1>
+          <Pending error={error} />
+        </>
       ) : (
-        <Sheet idea={idea} headingRef={headingRef} inputRef={inputRef} onDeleted={onDeleted} />
+        <>
+          <LaterError error={error} />
+          <Sheet idea={idea} headingRef={headingRef} inputRef={inputRef} onDeleted={onDeleted} />
+        </>
       )}
     </div>
   );
