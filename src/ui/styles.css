@@ -892,15 +892,21 @@ dialog h2 {
 }
 
 /* In reach while a long form scrolls, for example above the keyboard of a phone. */
-dialog form > .buttons {
+dialog form > .buttons:where(:not(.filter-end)) {
   position: sticky;
-  /* The end of the dialog is a part of them, or the form shows below them. */
+  /* At the end of the dialog, or the form shows below them. */
   bottom: calc(-1 * var(--end));
   z-index: 1;
   width: 100%;
-  margin-block: -12px calc(-1 * var(--end));
-  padding-block: 12px var(--end);
+  margin-block: -12px;
+  padding-block: 12px;
   background: var(--page);
+}
+
+/* What follows a form, such as Remove, keeps its place. Without it, the end is empty. */
+dialog form:where(:last-child) > .buttons:where(:not(.filter-end)) {
+  margin-bottom: calc(-1 * var(--end));
+  padding-bottom: var(--end);
 }
 
 dialog > .segments {

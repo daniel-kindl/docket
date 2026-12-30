@@ -115,6 +115,44 @@ test.describe('above the keyboard of a phone', () => {
   });
 });
 
+for (const [name, viewport] of Object.entries({
+  desktop: { width: 1280, height: 800 },
+  phone: { width: 384, height: 354 },
+})) {
+  test.describe(`the buttons of a form on a ${name}`, () => {
+    test.use({ viewport });
+
+    test('cover nothing that follows the form', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      // The only status of a category has no Remove.
+      const later = { name: 'Later', category: 'ready' };
+      expect((await owner.post('/api/projects/HARB/statuses', later)).status).toBe(201);
+      await page.goto(`${docket.origin}/projects/HARB`);
+      await page.getByRole('button', { name: 'Edit status Later' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Edit status Later' });
+      await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+      const remove = dialog.getByRole('button', { name: 'Remove' });
+      await remove.scrollIntoViewIfNeeded();
+      const top = await remove.evaluate((element) => element.getBoundingClientRect().top);
+      const end = await dialog
+        .locator('form > .buttons')
+        .evaluate((element) => element.getBoundingClientRect().bottom);
+      expect(end).toBeLessThanOrEqual(top);
+    });
+
+    test('are as wide as the panel of the filter', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      await page.goto(`${docket.origin}/projects/HARB/board`);
+      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Filter' });
+      const lost = await dialog.evaluate(
+        (element) => element.clientWidth - (element.querySelector('.filter-end')?.clientWidth ?? 0),
+      );
+      expect(Math.abs(lost)).toBeLessThan(1);
+    });
+  });
+}
+
 test('the choices of a new task are in one line, also with a long name', async ({ page }) => {
   await owner.project('The lighthouse and all the piers of the old harbor'.repeat(2), 'HARB');
   await page.keyboard.press('Alt+n');
