@@ -155,6 +155,10 @@ it('AC-086: a refused form names each wrong field, in words for the owner', asyn
     title: 'Must have at most 200 characters.',
     due: 'Must be a day such as 2027-01-31.',
   });
+  const blocked = { changes: { blocked_by: 'HARB-9' } };
+  expect(await fields(owner.send('PATCH', `/api/tasks/${id}`, blocked))).toEqual({
+    blocked_by: 'There is no task HARB-9.',
+  });
   // Each row has its error, also when the message names only the first ones.
   const wrong = { links: Array.from({ length: 12 }, () => ({ url: 'ftp://harbor' })) };
   const rows = fields(

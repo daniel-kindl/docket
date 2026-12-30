@@ -185,11 +185,14 @@ function toBody(state: State, initial: State, view: ViewPage | undefined): objec
 
 function Checks<Value extends string | number>({
   title,
+  fills,
   options,
   chosen,
   onChange,
 }: {
   title: string;
+  /** The field that these boxes are a part of. */
+  fills?: string;
   options: [Value, string][];
   chosen: Value[];
   onChange: (chosen: Value[]) => void;
@@ -202,6 +205,7 @@ function Checks<Value extends string | number>({
           <label key={value} className="check">
             <input
               type="checkbox"
+              data-fills={fills}
               checked={chosen.includes(value)}
               onChange={({ target }) => {
                 onChange(
@@ -219,27 +223,31 @@ function Checks<Value extends string | number>({
 
 function Select({
   label,
+  name,
   value,
   options,
   onChange,
 }: {
   label: string;
+  /** The field of the request that has the choice. */
+  name: string;
   value: string;
   options: Record<string, string>;
   onChange: (value: string) => void;
 }): JSX.Element {
   return (
-    <Field label={label} name={label}>
+    <Field label={label} name={name}>
       <select
         aria-label={label}
+        name={name}
         value={value}
         onChange={({ target }) => {
           onChange(target.value);
         }}
       >
-        {Object.entries(options).map(([option, name]) => (
+        {Object.entries(options).map(([option, text]) => (
           <option key={option} value={option}>
-            {name}
+            {text}
           </option>
         ))}
       </select>
@@ -249,11 +257,13 @@ function Select({
 
 function DayFields({
   label,
+  name,
   choice,
   words,
   onChange,
 }: {
   label: string;
+  name: string;
   choice: DayChoice;
   words: Record<string, string>;
   onChange: (choice: DayChoice) => void;
@@ -261,7 +271,8 @@ function DayFields({
   const date = (end: 'from' | 'to'): JSX.Element => (
     <Field
       label={`${label} ${end}`}
-      name={`${label} ${end}`}
+      name={`${name}.${end}`}
+      data-fills={name}
       type="date"
       required={false}
       value={choice[end]}
@@ -274,6 +285,7 @@ function DayFields({
     <>
       <Select
         label={label}
+        name={name}
         value={choice.word}
         options={{ '': 'Any', ...words, [BETWEEN]: 'Between' }}
         onChange={(word) => {
@@ -303,6 +315,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
     <>
       <Select
         label="Scope"
+        name="scope"
         value={state.scope}
         options={{ all: 'All projects', workspaces: 'Workspaces', projects: 'Projects' }}
         onChange={(scope) => {
@@ -312,6 +325,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
       {state.scope === 'workspaces' && (
         <Checks
           title="Workspaces"
+          fills="scope"
           options={workspaces.map(({ workspace, name }) => [workspace, name])}
           chosen={state.workspaces}
           onChange={(chosen) => {
@@ -322,6 +336,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
       {state.scope === 'projects' && (
         <Checks
           title="Projects"
+          fills="scope"
           options={projects.map(({ key, name }) => [key, name])}
           chosen={state.projects}
           onChange={(chosen) => {
@@ -518,6 +533,7 @@ function FilterFields({
       />
       <DayFields
         label="Due"
+        name="due"
         choice={state.due}
         words={DUE_WORDS}
         onChange={(due) => {
@@ -526,6 +542,7 @@ function FilterFields({
       />
       <DayFields
         label="Completed"
+        name="completed"
         choice={state.completed}
         words={PAST_WORDS}
         onChange={(completed) => {
@@ -552,6 +569,7 @@ function FilterFields({
       />
       <Select
         label="Claim"
+        name="claim"
         value={state.claim}
         options={{ '': 'Any', ...CLAIM_NAMES }}
         onChange={(claim) => {
@@ -617,6 +635,7 @@ export function ViewForm({
       />
       <Select
         label="Layout"
+        name="layout"
         value={state.layout}
         options={{ board: 'Board', list: 'List', calendar: 'Calendar', roadmap: 'Roadmap' }}
         onChange={(layout) => {
@@ -626,6 +645,7 @@ export function ViewForm({
       {(state.layout === 'board' || state.layout === 'list') && (
         <Select
           label="Group by"
+          name="group"
           value={state.group}
           options={{ ...GROUP_NAMES, '': state.layout === 'board' ? 'Status' : 'Nothing' }}
           onChange={(group) => {
@@ -645,6 +665,7 @@ export function ViewForm({
       />
       <Select
         label="Sort"
+        name="sort"
         value={state.sort}
         options={{ '': 'Default', ...SORT_NAMES }}
         onChange={(sort) => {
@@ -654,6 +675,7 @@ export function ViewForm({
       {state.sort !== '' && (
         <Select
           label="Direction"
+          name="direction"
           value={state.direction}
           options={{ asc: 'Ascending', desc: 'Descending' }}
           onChange={(direction) => {

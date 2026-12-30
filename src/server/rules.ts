@@ -81,7 +81,7 @@ import {
 } from './content.ts';
 import { clearLog, type Db } from './database.ts';
 import type { Days } from './days.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import {
   daysLate,
   filterCondition,
@@ -773,8 +773,20 @@ export class Rules {
   /** Replaces the whole list. `names` has the names that the caller knows for new tasks. */
   private setBlockers(id: string, blockers: string[], names = new Map<string, string>()): void {
     this.db.prepare('DELETE FROM blockers WHERE task = ?').run(id);
+    const wrong = (code: ErrorCode, message: string, next: string, task?: string): WrongFields =>
+      new WrongFields([{ field: 'blocked_by', problem: message }], next, {
+        code,
+        message,
+        ...(task === undefined ? {} : { task }),
+      });
     for (const blocker of new Set(blockers)) {
-      this.findRow(blocker);
+      try {
+        this.findRow(blocker);
+      } catch (error) {
+        throw error instanceof Refusal
+          ? wrong(error.code, error.message, error.next, error.task)
+          : error;
+      }
       this.db.prepare('INSERT INTO blockers (task, blocker) VALUES (?, ?)').run(id, blocker);
     }
     const blockersOf = this.db
@@ -787,7 +799,7 @@ export class Rules {
       if (left > 0) {
         path.splice(CYCLE_LIST / 2, left, `${left} more`);
       }
-      throw new Refusal(
+      throw wrong(
         'cycle',
         `These tasks would wait for each other: ${path.join(' waits for ')}.`,
         'Remove one of these blockers.',

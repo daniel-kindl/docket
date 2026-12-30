@@ -148,8 +148,12 @@ test('the dialog shows what the server refuses, and each part of a filter', asyn
   await dialog.getByLabel('Name').fill('Picky');
   await dialog.getByLabel('Scope').selectOption({ label: 'Projects' });
   await dialog.getByRole('button', { name: 'Create view' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('scope');
+  const scope = dialog.getByLabel('Scope');
+  await expect(scope).toHaveAttribute('aria-invalid', 'true');
+  await expect(scope).toBeFocused();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('group', { name: 'Projects' }).getByLabel('Harbor').check();
+  await expect(scope).not.toHaveAttribute('aria-invalid');
   await dialog.getByRole('group', { name: 'Category' }).getByLabel('Ready').check();
   await dialog.getByRole('group', { name: 'Status' }).getByLabel('Ready').check();
   await dialog.getByRole('group', { name: 'Created by' }).getByLabel('Owner').check();
