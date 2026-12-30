@@ -402,6 +402,34 @@ test('a status filter of an agent is shown in each scope, and can be removed', a
   expect((await stored(owner)).filter).toEqual({});
 });
 
+test('AC-086: too many choices have their error at the choices', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const milestones = await Promise.all(
+    Array.from({ length: 50 }, async (_, index) => {
+      const input = { name: `Pier ${index}`, horizon: 'now' };
+      const answer = await owner.post('/api/projects/HARB/milestones', input);
+      return (answer.json() as { milestone: number }).milestone;
+    }),
+  );
+  await saveByAgent(agent, { filter: { milestones } });
+  await open(page, docket, '/views/1');
+  const edit = await editView(page);
+  const without = edit.getByLabel('No milestone');
+  await without.check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  const first = edit.getByRole('group', { name: 'Milestone' }).getByRole('checkbox').first();
+  await expect(first).toHaveAttribute('aria-invalid', 'true');
+  await expect(first).toHaveAccessibleDescription(/50/);
+  await expect(first).toBeFocused();
+  await expect(edit.getByRole('alert')).toHaveCount(0);
+  await without.uncheck();
+  await expect(first).not.toHaveAttribute('aria-invalid');
+});
+
 test('a view of deleted statuses shows that, and the owner can remove it', async ({
   page,
   docket,

@@ -22,7 +22,7 @@ import {
   SORT_NAMES,
   STATUS_NAMES,
 } from './format.ts';
-import { Form } from './form.tsx';
+import { FieldArea, Form } from './form.tsx';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
@@ -185,38 +185,45 @@ function toBody(state: State, initial: State, view: ViewPage | undefined): objec
 
 function Checks<Value extends string | number>({
   title,
+  name,
   fills,
   options,
   chosen,
   onChange,
 }: {
   title: string;
-  /** The field that these boxes are a part of. */
+  /** The field of the request that has the choices. */
+  name?: string;
+  /** The field that these boxes are a part of, when they have none of their own. */
   fills?: string;
   options: [Value, string][];
   chosen: Value[];
   onChange: (chosen: Value[]) => void;
 }): JSX.Element {
+  const checks = (
+    <div className="checks">
+      {options.map(([value, label]) => (
+        <label key={value} className="check">
+          <input
+            type="checkbox"
+            name={name}
+            data-fills={fills}
+            checked={chosen.includes(value)}
+            onChange={({ target }) => {
+              onChange(
+                target.checked ? [...chosen, value] : chosen.filter((other) => other !== value),
+              );
+            }}
+          />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <fieldset>
       <legend>{title}</legend>
-      <div className="checks">
-        {options.map(([value, label]) => (
-          <label key={value} className="check">
-            <input
-              type="checkbox"
-              data-fills={fills}
-              checked={chosen.includes(value)}
-              onChange={({ target }) => {
-                onChange(
-                  target.checked ? [...chosen, value] : chosen.filter((other) => other !== value),
-                );
-              }}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
+      {name === undefined ? checks : <FieldArea name={name}>{checks}</FieldArea>}
     </fieldset>
   );
 }
@@ -359,6 +366,7 @@ interface Named {
  */
 function NamedChecks({
   title,
+  name,
   own,
   projectName,
   filtered,
@@ -371,6 +379,7 @@ function NamedChecks({
   onChange,
 }: {
   title: string;
+  name: string;
   own: Named[];
   projectName: string;
   /** The ones of the filter, with their projects. */
@@ -406,6 +415,7 @@ function NamedChecks({
   return (
     <Checks
       title={title}
+      name={name}
       options={options}
       chosen={[
         ...chosen,
@@ -470,6 +480,7 @@ function FilterFields({
       />
       <Checks
         title="Category"
+        name="categories"
         options={Object.entries(STATUS_NAMES) as [keyof typeof STATUS_NAMES, string][]}
         chosen={state.categories}
         onChange={(categories) => {
@@ -478,6 +489,7 @@ function FilterFields({
       />
       <NamedChecks
         title="Status"
+        name="statuses"
         own={statuses.map(({ status, name }) => ({ number: status, name }))}
         projectName={projectName}
         filtered={(view?.filter_statuses ?? []).map(({ status, name, project }) => ({
@@ -496,6 +508,7 @@ function FilterFields({
       />
       <Checks
         title="Priority"
+        name="priorities"
         options={Object.entries(PRIORITY_NAMES) as [Priority, string][]}
         chosen={state.priorities}
         onChange={(priorities) => {
@@ -514,6 +527,7 @@ function FilterFields({
       />
       <NamedChecks
         title="Milestone"
+        name="milestones"
         own={milestones.map(({ milestone, name }) => ({ number: milestone, name }))}
         projectName={projectName}
         filtered={(view?.filter_milestones ?? []).map(({ milestone, name, project }) => ({
@@ -551,6 +565,7 @@ function FilterFields({
       />
       <Checks
         title="Created by"
+        name="created_by"
         options={[
           ['owner', 'Owner'],
           ...[...agents].map(([key, name]): [string, string] => [`key ${key}`, name]),
