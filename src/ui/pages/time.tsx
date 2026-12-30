@@ -3,11 +3,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Period, TimeMinutes, TimePage as Report } from '../../shared/schemas.ts';
-import { ApiError, queries } from '../api.ts';
+import { queries } from '../api.ts';
 import { dayFormat, formatDay, formatHours } from '../format.ts';
 import '../head.css';
 import { useKeptFocus } from '../kept-focus.ts';
-import { ActorLabel, DialogButton, Field, Pending } from '../parts.tsx';
+import { ActorLabel, DialogButton, Field, LaterError, Pending } from '../parts.tsx';
 import '../time.css';
 
 /** The waiting goes on beside the work, so that a sum with it says nothing. */
@@ -340,8 +340,7 @@ export function TimePage(): JSX.Element {
           <h1 ref={headingRef} tabIndex={-1} className="title">
             {toHeadline(data.minutes)}
           </h1>
-          {/* The frame says it when Docket does not answer. */}
-          {error instanceof ApiError && error.status !== 0 && <Pending error={error} />}
+          <LaterError error={error} />
           <Totals minutes={data.minutes} typical_wait={data.typical_wait} />
           {sumOf(data.minutes) > 0 && (
             <div className="columns">

@@ -86,10 +86,17 @@ test('AC-050: the item shows them with the key, and its links work', async ({
 }) => {
   await annotated(owner, claude, 'It was **cracked**.');
   await open(page, docket, '/dump/1');
-  for (const name of ['Tags', 'Notes', 'Belongs to']) {
-    const count = name === 'Belongs to' ? 3 : 1;
-    await expect(section(page, name).getByRole('img', { name: 'Agent Claude' })).toHaveCount(count);
-    await expect(section(page, name).locator('time')).toHaveCount(count);
+  for (const [name, count] of [
+    ['Tags', 1],
+    ['Notes', 1],
+    ['Belongs to', 3],
+  ] as const) {
+    const rows = section(page, name).locator('.added > li');
+    await expect(rows).toHaveCount(count);
+    for (const row of await rows.all()) {
+      await expect(row.getByRole('img', { name: 'Agent Claude' })).toBeVisible();
+      await expect(row.locator('time')).toBeVisible();
+    }
   }
   await expect(section(page, 'Tags')).toContainText('sound');
   await expect(section(page, 'Notes').locator('strong')).toHaveText('cracked');

@@ -3,7 +3,14 @@ import { createContext, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { Field, Pending, PriorityOptions, SendForm, useWhileShown } from './parts.tsx';
+import {
+  Field,
+  Pending,
+  PriorityOptions,
+  ProjectOptions,
+  SendForm,
+  useWhileShown,
+} from './parts.tsx';
 
 /** Opens the dialog for a new task, which the frame has. */
 export const WriteTaskContext = createContext<() => void>(() => undefined);
@@ -75,11 +82,7 @@ export function QuickTaskForm({
       <div className="task-facts">
         <Field label="Project" name="project">
           <select name="project" defaultValue={data.last_used ?? undefined}>
-            {data.projects.map(({ key, name }) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
+            <ProjectOptions projects={data.projects} />
           </select>
         </Field>
         {facts}

@@ -6,7 +6,7 @@ import type { Home, ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
 import { CopyField } from './copy.tsx';
 import { GITHUB_PROBLEMS } from './format.ts';
-import { Pending, SendForm } from './parts.tsx';
+import { Pending, ProjectOptions, SendForm } from './parts.tsx';
 import { SayContext } from './say.ts';
 import { ProjectForm } from './structure.tsx';
 
@@ -46,11 +46,7 @@ function FirstTask({
             setChosen(currentTarget.value);
           }}
         >
-          {projects.map(({ key, name: label }) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
+          <ProjectOptions projects={projects} />
         </select>
       </SendForm>
       <h2>Let an agent plan it</h2>
