@@ -2,12 +2,12 @@
 name: docket-plan
 description: Plans a goal in Docket, the owner's work board - turns it into a milestone, tasks and blockers that wait in Backlog. Use when the person asks to plan a goal or a feature, to break something down into tasks, to make a milestone, or to change such a plan. Not for doing a task or for sorting saved ideas. Needs the Docket MCP server.
 metadata:
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # Plan a goal in Docket
 
-This skill is for Docket 0.3.0. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
+This skill is for Docket 0.3.1. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
 
 ```sh
 npx skills add daniel-kindl/docket@v<version> --skill docket-plan --global

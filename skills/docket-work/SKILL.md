@@ -2,12 +2,12 @@
 name: docket-work
 description: Takes a task from Docket, the owner's work board, and brings it to Done - claim, work, review by another agent, hand-over. Use when the person asks for the next task, for work from the board, to continue or finish a task with an ID such as HARB-42, or to review one. Needs the Docket MCP server.
 metadata:
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # Work on a Docket task
 
-This skill is for Docket 0.3.0. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
+This skill is for Docket 0.3.1. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
 
 ```sh
 npx skills add daniel-kindl/docket@v<version> --skill docket-work --global
