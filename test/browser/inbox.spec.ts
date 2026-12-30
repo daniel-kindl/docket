@@ -703,3 +703,40 @@ test('AC-040: on the phone, the Inbox opens with the list', async ({
   await sheet.getByRole('button', { name: 'Back to Inbox' }).click();
   await expect(queue(page)).toHaveCount(2);
 });
+
+test('AC-078: an answer from before a login offers no Undo after it', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Read the sensor');
+  await login(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  const path = '**/api/tasks/HARB-1/complete';
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    await promise;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect
+    .poll(async () => (await owner.get('/api/tasks/HARB-1')).json())
+    .toMatchObject({ category: 'completed' });
+  // The page asks again after a change, and that leads to the login.
+  await page.context().clearCookies();
+  await owner.task('HARB', 'Show tide times');
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  const late = page.waitForResponse(path);
+  resolve(undefined);
+  await (await late).finished();
+  await page.evaluate(
+    async () =>
+      new Promise((done) => {
+        setTimeout(done, 100);
+      }),
+  );
+  await expect(page.locator('.undo')).toHaveCount(0);
+});
