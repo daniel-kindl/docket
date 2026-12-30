@@ -157,9 +157,14 @@ export function IdeaForm({
       }
     }
   };
+  /** Both together, because another page can have another draft. */
+  const storeDraft = (text: string, key: string): void => {
+    localStorage.setItem(DRAFT, text);
+    localStorage.setItem(DRAFT_PROJECT, key);
+  };
   const writeDraft = (text: string): void => {
     if (share === undefined) {
-      localStorage.setItem(DRAFT, text);
+      storeDraft(text, project);
     } else {
       // With the ID of the earlier text, the server could return the item that has this one.
       void keepShare({ text, request: newId() });
@@ -167,7 +172,7 @@ export function IdeaForm({
   };
   const writeProject = (key: string): void => {
     if (share === undefined) {
-      localStorage.setItem(DRAFT_PROJECT, key);
+      storeDraft(content, key);
     } else {
       // With the ID of before, the server could return the item without it.
       void keepShare({ project: key, request: newId() });
