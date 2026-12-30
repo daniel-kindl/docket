@@ -135,6 +135,12 @@ it('shows only a part of a description that has the word again and again', async
   expect(task?.excerpt?.text).toBe(`${'needle '.repeat(22)}…`);
 });
 
+it('cuts no emoji in a long text without spaces', async () => {
+  await owner.task('HARB', 'Plain', `a😀${'/'.repeat(39)}needle`);
+  const [task] = (await find('needle')).tasks;
+  expect(task?.excerpt?.text).toBe(`… ${'/'.repeat(39)}needle`);
+});
+
 it('shows the description for a word that the title does not have', async () => {
   await owner.task('HARB', 'Timer', 'The timer is late. Fix the delay.');
   const [task] = (await find('timer delay')).tasks;
