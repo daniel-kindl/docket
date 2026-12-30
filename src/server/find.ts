@@ -10,10 +10,10 @@ import {
   type Filter,
   type FindKind,
   type Period,
+  type Excerpt,
   type ViewFilter,
   type ViewSort,
 } from '../shared/schemas.ts';
-import type { Excerpt } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
@@ -180,7 +180,7 @@ function wordAt(text: string, place: number): number {
 }
 
 /** The part of a text around its first match, or null without one. */
-export function excerptOf(text: string, query = ''): Excerpt | null {
+export function excerptOf(text: string, query?: string): Excerpt | null {
   const flat = text.replace(/\s+/g, ' ').trim();
   const [first] = matchesIn(flat, query);
   if (first === undefined) {
@@ -575,6 +575,10 @@ export function findComments(db: Db, query: string | undefined): number[] {
         .pluck()
         .all(words.map(prefixOf).join(' '));
 }
+
+/** A comment always shows something: its start, when the index found it by another form of a word. */
+export const commentExcerpt = (text: string, query?: string): Excerpt =>
+  excerptOf(text, query) ?? { text: text.slice(0, EXCERPT.length).toWellFormed(), matches: [] };
 
 export interface FoundIdeas {
   /** The numbers of all found items, the newest first. */
