@@ -554,6 +554,7 @@ function AddProject({ number }: { number: number }): JSX.Element | null {
               <ProjectOptions projects={data.projects} />
             </select>
           </Field>
+          <LaterError error={error} />
         </SendForm>
       )}
     </DialogButton>

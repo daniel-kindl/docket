@@ -396,7 +396,7 @@ export function IdeaForm({
           )}
         </select>
       </Field>
-      {data === undefined && <LaterError error={projectsError} />}
+      <LaterError error={projectsError} />
       <AddFiles onFiles={addFiles} disabled={isPending} />
       {chosen.length > 0 && (
         <ul className="rows to-send" aria-label="Files">

@@ -774,3 +774,24 @@ test('two projects with one name have their keys in the choice', async ({
   ]);
   await expect(project.locator('option', { hasText: 'Anchor' })).toHaveText('Anchor');
 });
+
+test('the choices of a project say why newer projects did not come', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump/1');
+  await expect(main(page).getByRole('button', { name: 'Add project' })).toBeVisible();
+  await fails(page, '**/api/projects');
+  await owner.project('Buoy', 'BUOY');
+  await main(page).getByRole('button', { name: 'Add project' }).click();
+  await expect(dialogOf(page, 'Add project').getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(dialog.getByLabel('Project').locator('option', { hasText: 'Harbor' })).toHaveCount(
+    1,
+  );
+});
