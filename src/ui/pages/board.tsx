@@ -356,7 +356,7 @@ export function BoardView({
   const [held, setHeld] = useState<Columns>();
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState('');
-  const focusRef = useRef<{ column: ColumnId; card?: string }>(undefined);
+  const focusRef = useRef<{ column: ColumnId; card?: string; isInPlace?: boolean }>(undefined);
 
   const shown = [...placed.values()].filter(
     ({ until }) => until === undefined || query.dataUpdatedAt <= until,
@@ -385,7 +385,7 @@ export function BoardView({
         `[data-column="${column}"] [data-move="${target.card ?? ''}"]`,
       ) ?? area?.querySelector<HTMLElement>(`[data-fold="${column}"]`);
     if (element !== null && element !== undefined) {
-      element.focus();
+      element.focus({ preventScroll: target.isInPlace === true });
       focusRef.current = undefined;
     }
   });
@@ -418,15 +418,19 @@ export function BoardView({
     setAnnounced(undo === null ? `${id} moved to ${name}` : '');
   };
 
-  /** A move of the dialog leaves the focus on the card, wherever it is then. */
+  /**
+   * A move of the dialog leaves the focus on the card, wherever it is then. Only the keyboard needs
+   * to see it there. With a finger or a mouse, the next card to move is where the last one was.
+   */
   const moveFromDialog = async (
     { card: { id }, from }: Asked,
     to: BoardMove,
     comment?: string,
   ): Promise<void> => {
+    const isInPlace = document.activeElement?.matches(':focus-visible') !== true;
     await move(id, from, to, comment);
     const isShown = data?.columns.some((other) => other.column === to.column) === true;
-    focusRef.current = { column: isShown ? to.column : from, card: id };
+    focusRef.current = { column: isShown ? to.column : from, card: id, isInPlace };
   };
 
   const drop = useEffectEvent((id: string, from: ColumnId, to: ColumnId): void => {

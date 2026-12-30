@@ -549,6 +549,50 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   await context.close();
 });
 
+for (const way of ['tap', 'press'] as const) {
+  test(`a ${way} in Move ${way === 'tap' ? 'keeps the place of the board' : 'leads to its column'}`, async ({
+    browser,
+    docket,
+    owner,
+  }) => {
+    for (let count = 1; count <= 12; count++) {
+      await owner.task('HARB', `Task ${count}`);
+    }
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 800 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await open(page, docket);
+    const item = card(page, 'Ready', 'Task 2');
+    // The column is folded, below all cards of Ready.
+    const moved = page.getByRole('button', { name: 'Unfold Backlog' });
+    await expect(moved).toBeVisible();
+    await expect(moved).not.toBeInViewport();
+    const place = async (): Promise<number> =>
+      page.getByRole('main').evaluate((element) => element.scrollTop);
+    const before = await place();
+    if (way === 'tap') {
+      await holdOn(page, item);
+    } else {
+      await item.getByRole('link').focus();
+      await page.keyboard.press('m');
+    }
+    const dialog = page.getByRole('dialog', { name: 'Move HARB-2' });
+    const target = dialog.getByRole('button', { name: 'Backlog' });
+    await (way === 'tap' ? target.tap() : target.press('Enter'));
+    await expect(dialog).toHaveCount(0);
+    await expect(moved).toBeFocused();
+    if (way === 'tap') {
+      expect(await place()).toBe(before);
+    } else {
+      await expect(moved).toBeInViewport();
+    }
+    await context.close();
+  });
+}
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [360, 1280]) {
     test(`AC-044 in part: the boards are accessible at ${width} px in ${scheme}`, async ({
