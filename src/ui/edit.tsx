@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
-import { FieldArea, Form } from './form.tsx';
+import { FieldArea, Form, useForm } from './form.tsx';
 import { Field, FormEnd, FormProblem, PriorityOptions, sendLabel } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
@@ -198,10 +198,16 @@ function ItemRows({
   items: ItemRow[];
   onChange: (items: ItemRow[]) => void;
 }): JSX.Element {
+  const { forget } = useForm();
+  /** Other rows, or the same at other places. */
+  const arrange = (next: ItemRow[]): void => {
+    forget('checklist');
+    onChange(next);
+  };
   const move = (from: number, to: number): void => {
     const [item] = items.slice(from, from + 1);
     if (item !== undefined) {
-      onChange(items.toSpliced(from, 1).toSpliced(to, 0, item));
+      arrange(items.toSpliced(from, 1).toSpliced(to, 0, item));
     }
   };
   return (
@@ -214,17 +220,20 @@ function ItemRows({
     >
       {items.map((item, index) => (
         <div key={item.row} className="edit-row">
-          <input
-            ref={focusNew(item.row)}
-            aria-label={`Item ${index + 1}`}
-            value={item.text}
-            maxLength={300}
-            required
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(items.with(index, { ...item, text: target.value }));
-            }}
-          />
+          <FieldArea name={`checklist.${index}.text`}>
+            <input
+              ref={focusNew(item.row)}
+              name={`checklist.${index}.text`}
+              aria-label={`Item ${index + 1}`}
+              value={item.text}
+              maxLength={300}
+              required
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(items.with(index, { ...item, text: target.value }));
+              }}
+            />
+          </FieldArea>
           <RowButton
             label={`Move item ${index + 1} up`}
             sign="↑"
@@ -246,7 +255,7 @@ function ItemRows({
             sign="×"
             onClick={(button) => {
               focusAdd(button);
-              onChange(items.toSpliced(index, 1));
+              arrange(items.toSpliced(index, 1));
             }}
           />
         </div>
@@ -266,6 +275,7 @@ export function LinkRows({
   /** A key for a row that the owner adds. */
   newRow: () => string;
 }): JSX.Element {
+  const { forget } = useForm();
   return (
     <RowList
       title="Links"
@@ -276,34 +286,41 @@ export function LinkRows({
     >
       {links.map((link, index) => (
         <div key={link.row} className="edit-row">
-          <input
-            ref={focusNew(link.row)}
-            aria-label={`Address ${index + 1}`}
-            type="url"
-            value={link.url}
-            placeholder="https://"
-            maxLength={2_000}
-            required
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(links.with(index, { ...link, url: target.value }));
-            }}
-          />
-          <input
-            aria-label={`Name ${index + 1}`}
-            value={link.label}
-            placeholder="Name"
-            maxLength={100}
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(links.with(index, { ...link, label: target.value }));
-            }}
-          />
+          <FieldArea name={`links.${index}.url`}>
+            <input
+              ref={focusNew(link.row)}
+              name={`links.${index}.url`}
+              aria-label={`Address ${index + 1}`}
+              type="url"
+              value={link.url}
+              placeholder="https://"
+              maxLength={2_000}
+              required
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(links.with(index, { ...link, url: target.value }));
+              }}
+            />
+          </FieldArea>
+          <FieldArea name={`links.${index}.label`}>
+            <input
+              name={`links.${index}.label`}
+              aria-label={`Name ${index + 1}`}
+              value={link.label}
+              placeholder="Name"
+              maxLength={100}
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(links.with(index, { ...link, label: target.value }));
+              }}
+            />
+          </FieldArea>
           <RowButton
             label={`Remove link ${index + 1}`}
             sign="×"
             onClick={(button) => {
               focusAdd(button);
+              forget('links');
               onChange(links.toSpliced(index, 1));
             }}
           />

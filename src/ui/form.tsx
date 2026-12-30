@@ -28,12 +28,15 @@ interface FormState {
   isPending: boolean;
   /** Whether each problem of the error has a field. Then the form does not say it again. */
   isAtFields: (error: Error) => boolean;
+  /** Ends the errors of a list whose rows have other places now. */
+  forget: (list: string) => void;
 }
 
 const FormContext = createContext<FormState>({
   problems: NONE,
   isPending: false,
   isAtFields: () => false,
+  forget: () => undefined,
 });
 
 export const useForm = (): FormState => use(FormContext);
@@ -104,6 +107,12 @@ export function Form({
       isAtFields: (problem) => {
         const fields = Object.keys(fieldsOf(problem, names));
         return fields.length > 0 && fields.every((name) => hasField(form, name));
+      },
+      forget: (list) => {
+        const rows = found.map(([name]) => name).filter((name) => name.startsWith(`${list}.`));
+        if (rows.length > 0) {
+          setChanged({ error, names: [...past, ...rows] });
+        }
       },
     };
   }, [error, names, half, changed, isPending, form]);
