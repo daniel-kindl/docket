@@ -238,6 +238,25 @@
   background: var(--card);
 }
 
+/* Near the groups, a card that moves is before its date, so that the owner sees the date. */
+.goal-card.before {
+  padding: 0 0 0 8px;
+  text-align: right;
+}
+
+.goal-card.before > .goal-facts {
+  justify-content: flex-end;
+}
+
+.goal-card.before:not(:is(.horizon, .undated) > *)::before {
+  right: -16px;
+  left: auto;
+}
+
+.drop-day.before {
+  transform: translateX(-100%);
+}
+
 /* A group shows the milestone that comes from the time line. */
 .horizon[data-coming]::after {
   overflow: hidden;
