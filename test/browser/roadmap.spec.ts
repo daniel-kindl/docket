@@ -497,6 +497,29 @@ test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent 
   await expect(page).toHaveURL(`${docket.origin}/views/1?scale=quarter`);
 });
 
+for (const [from, more] of [
+  ['the time line', { target: '2027-02-15' }],
+  ['a group', { horizon: 'now' }],
+] as const) {
+  test(`AC-039: a drag from ${from} to the last visible day shows the date`, async ({
+    page,
+    docket,
+    agent,
+  }) => {
+    await save(agent, 'HARB', 'Pier', more);
+    await save(agent, 'HARB', 'Far', { target: '2028-12-01' });
+    await open(page, docket);
+    const line = await part(page, 'Harbor', 'Time line').boundingBox();
+    const groups = await left(part(page, 'Harbor', 'Now'));
+    await hold(page, 'Pier', { x: groups - 12, y: (line?.y ?? 0) + 10 });
+    const date = page.getByRole('status', { name: 'New date' });
+    await expect(date).toBeVisible();
+    const box = await date.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(groups);
+    await page.mouse.up();
+  });
+}
+
 test('a milestone from the time line shows in the group where it would go', async ({
   page,
   docket,
