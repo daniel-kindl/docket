@@ -292,7 +292,11 @@ export function IdeaForm({
     }
     return problems.size === 0;
   };
-  const { mutate, isPending, error, reset } = useMutation({
+  const {
+    mutate,
+    isPending,
+    error: refusal,
+  } = useMutation({
     // Two pages can have the same share, and only one of them may save it.
     mutationFn: async (input: Input) =>
       share === undefined
@@ -316,10 +320,6 @@ export function IdeaForm({
       return;
     }
     isLateRef.current ||= isPending;
-    // A file is enough, so an idea without a text is not wrong any more.
-    if (content.trim() === '' && error instanceof ApiError && !isFailure(error)) {
-      reset();
-    }
     if (share === undefined) {
       const added = files.map((file) => ({ key: ++keyRef.current, file }));
       setChosen((before) => [...before, ...added]);
@@ -338,6 +338,9 @@ export function IdeaForm({
       void endShare().then(finish);
     }
   };
+  // A file is enough, so with one an idea without a text is not wrong, also when it came later.
+  const isRight = chosen.length > 0 && content.trim() === '' && isRefusal(refusal, true);
+  const error = isRight ? null : refusal;
   const problems = chosen.filter(({ problem }) => problem !== undefined);
   const failure = problems.find(({ problem }) => isFailure(problem ?? null))?.problem;
 
