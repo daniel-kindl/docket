@@ -129,6 +129,12 @@ it('shows a long word with parts as a whole', async () => {
   });
 });
 
+it('shows only a part of a description that has the word again and again', async () => {
+  await owner.task('HARB', 'Plain', 'needle '.repeat(100));
+  const [task] = (await find('needle')).tasks;
+  expect(task?.excerpt?.text).toBe(`${'needle '.repeat(22)}…`);
+});
+
 it('shows the description for a word that the title does not have', async () => {
   await owner.task('HARB', 'Timer', 'The timer is late. Fix the delay.');
   const [task] = (await find('timer delay')).tasks;
