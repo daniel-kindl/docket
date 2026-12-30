@@ -2401,18 +2401,22 @@ export class Rules {
   }): Found & FoundIdeas & { milestones: number[]; comments: number[] } {
     const isLimited = view !== undefined || input.filter !== undefined;
     const wanted: FindKind[] = kinds ?? (isLimited ? ['task'] : ['task', 'milestone', 'idea']);
-    const tasks = wanted.includes('task')
-      ? findTasks(
-          this.db,
-          { ...input, view: view === undefined ? undefined : this.views.selection(view) },
-          { now: this.now().toISOString(), days: this.days },
-        )
-      : { ids: [], opens: null };
+    const hasTasks = wanted.includes('task');
+    const select = (query?: string): Found =>
+      findTasks(
+        this.db,
+        { ...input, query, view: view === undefined ? undefined : this.views.selection(view) },
+        { now: this.now().toISOString(), days: this.days },
+      );
+    const tasks = hasTasks ? select(input.query) : { ids: [], opens: null };
     return {
       ...tasks,
       milestones: findMilestones(this.db, input.query, wanted),
       ...findIdeas(this.db, input.query, wanted),
-      comments: wanted.includes('task') ? findComments(this.db, input.query) : [],
+      // The words are in the comment, and the filter is about its task.
+      comments: hasTasks
+        ? findComments(this.db, input.query, isLimited ? select().ids : undefined)
+        : [],
     };
   }
 
