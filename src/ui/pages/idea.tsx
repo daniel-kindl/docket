@@ -162,6 +162,8 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
     setClashes(rest);
   };
 
+  // What is left of a conflict is in the texts.
+  const problem = isRefusal(error) ? null : error;
   if (clashes.length > 0) {
     return (
       <Clash
@@ -182,7 +184,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
           )
         }
         isPending={isPending}
-        error={isRefusal(error) ? null : error}
+        error={problem}
         onKeep={keepNow}
         onSave={save}
       />
@@ -191,7 +193,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
 
   return (
     <Form
-      error={error}
+      error={problem}
       isPending={isPending}
       inert={isPending}
       onSend={() => {
@@ -209,7 +211,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
         />
       </Field>
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+      <FormEnd label="Save" error={problem} isPending={isPending} onCancel={close} />
     </Form>
   );
 }
