@@ -257,5 +257,22 @@ test('AC-086: each row of a list has its own error', async ({ page }) => {
   await main.getByRole('button', { name: 'Remove item 1' }).click();
   await expect(item(2)).toHaveValue('');
   await expect(item(2)).not.toHaveAttribute('aria-invalid');
-  await expect(main.getByLabel('Address 1')).toHaveAttribute('aria-invalid', 'true');
+  const address = main.getByLabel('Address 1');
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
+  await address.fill('https://example.com');
+  await expect(address).not.toHaveAttribute('aria-invalid');
+  await expect(main.getByRole('alert')).toHaveCount(0);
+});
+
+test('AC-086: a milestone with a horizon needs no date any more', async ({ page }) => {
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Open the harbor');
+  await dialog.getByLabel('When').selectOption({ label: 'Target date' });
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await expect(dialog.getByLabel('Target date')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('When').selectOption({ label: 'Now' });
+  await dialog.getByLabel('Name').fill('Open the pier');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });

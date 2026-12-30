@@ -45,9 +45,11 @@ type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const nameOf = (target: EventTarget): string => (target as Partial<Named>).name ?? '';
 
-/** The field that this input changes: another one, when it has `data-fills`. */
-const changedBy = (target: EventTarget): string =>
-  (target instanceof HTMLElement ? target.getAttribute('data-fills') : undefined) ?? nameOf(target);
+/** The fields that this input changes: its own, and the one that `data-fills` names. */
+const changedBy = (target: EventTarget): string[] => [
+  nameOf(target),
+  (target instanceof HTMLElement ? target.getAttribute('data-fills') : null) ?? '',
+];
 
 /** What the browser has no value for, such as a date without a year. */
 function findHalf(form: HTMLFormElement): Problems | undefined {
@@ -60,7 +62,9 @@ function findHalf(form: HTMLFormElement): Problems | undefined {
     : Object.fromEntries(
         half.map(({ name, type }) => [
           name,
-          type === 'number' ? 'Must be a number.' : 'Must be a date with a year of four digits.',
+          type === 'number'
+            ? 'Must be a number.'
+            : `Must be a date${type === 'date' ? '' : ' and a time'} with a year of four digits.`,
         ]),
       );
 }
@@ -106,7 +110,11 @@ export function Form({
       isPending,
       isAtFields: (problem) => {
         const fields = Object.keys(fieldsOf(problem, names));
-        return fields.length > 0 && fields.every((name) => hasField(form, name));
+        // A field that the owner corrected can be gone since then, such as a row.
+        return (
+          fields.length > 0 &&
+          fields.every((name) => (problem === error && past.includes(name)) || hasField(form, name))
+        );
       },
       forget: (list) => {
         const rows = found.map(([name]) => name).filter((name) => name.startsWith(`${list}.`));
@@ -145,10 +153,10 @@ export function Form({
       ref={keep}
       noValidate
       onInput={(event) => {
-        const name = changedBy(event.target);
-        if (state.problems[name] !== undefined) {
+        const right = changedBy(event.target).filter((name) => state.problems[name] !== undefined);
+        if (right.length > 0) {
           const past = changed?.error === error ? changed.names : [];
-          setChanged({ error, names: [...past, name] });
+          setChanged({ error, names: [...past, ...right] });
         }
         onInput?.(event);
       }}
