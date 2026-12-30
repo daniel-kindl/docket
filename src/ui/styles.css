@@ -863,10 +863,11 @@ dialog {
   /* The buttons below stay there and must not cover the field with the focus. */
   scroll-padding-bottom: 88px;
   --end: 28px;
+  --back: var(--page);
   padding: 28px 28px var(--end);
   border: 0;
   border-radius: 16px;
-  background: var(--page);
+  background: var(--back);
   box-shadow: var(--big-shadow);
   color: var(--ink);
 }
@@ -900,7 +901,7 @@ dialog form > .buttons:where(:not(.filter-end)) {
   width: 100%;
   margin-block: -12px;
   padding-block: 12px;
-  background: var(--page);
+  background: var(--back);
 }
 
 /* What follows a form, such as Remove, keeps its place. Without it, the end is empty. */
@@ -1014,6 +1015,10 @@ dialog > .segments {
   padding: 10px 12px 12px;
 }
 
+.compose .form-problem + .buttons {
+  margin-top: 0;
+}
+
 /* Room for the choices above the keyboard of a phone. */
 @media (max-height: 480px) {
   .compose textarea[name='description'] {
@@ -1023,10 +1028,6 @@ dialog > .segments {
   .compose textarea[name='content'] {
     height: 148px;
   }
-}
-
-.compose .buttons > .form-problem {
-  padding: 10px 12px;
 }
 
 /* The field that finds a page, a project or a task. It stays at its place while its list changes. */

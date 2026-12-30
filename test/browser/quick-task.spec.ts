@@ -87,7 +87,12 @@ test.describe('above the keyboard of a phone', () => {
         await route.fulfill({ status: 500, json: { code: 'internal', message: 'It failed.' } });
       });
       await button.click();
-      await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+      const problem = dialog.getByRole('alert');
+      await expect(problem).toBeInViewport({ ratio: 1 });
+      const end = await problem.evaluate((element) => element.getBoundingClientRect().bottom);
+      const row = dialog.locator('form:visible > .buttons');
+      const top = await row.evaluate((element) => element.getBoundingClientRect().top);
+      expect(end).toBeLessThanOrEqual(top);
     });
   }
 
@@ -149,6 +154,26 @@ for (const [name, viewport] of Object.entries({
         (element) => element.clientWidth - (element.querySelector('.filter-end')?.clientWidth ?? 0),
       );
       expect(Math.abs(lost)).toBeLessThan(1);
+    });
+
+    test('have the color and the end of the panel in its second step', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${docket.origin}/projects/HARB/board`);
+      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Filter' });
+      await dialog.getByRole('button', { name: 'Save as view' }).click();
+      await expect(dialog.getByRole('button', { name: 'Back' })).toBeVisible();
+      const found = await dialog.evaluate((element) => {
+        const row = element.querySelector('form > .buttons') ?? element;
+        const [panel, end] = [getComputedStyle(element), getComputedStyle(row)];
+        return {
+          isSame: panel.backgroundColor === end.backgroundColor,
+          left: element.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom,
+          room: end.paddingBottom,
+        };
+      });
+      expect(found).toEqual({ isSame: true, left: 0, room: '18px' });
     });
   });
 }
