@@ -59,6 +59,20 @@ test('the end of a long form is in reach on a low window', async ({ page }) => {
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(400);
 });
 
+test('the choices of a new task are in one line, also with a long name', async ({ page }) => {
+  await owner.project('The lighthouse and all the piers of the old harbor'.repeat(2), 'HARB');
+  await page.keyboard.press('Alt+n');
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+  const tops = await dialog
+    .locator('.task-facts :is(select, input)')
+    .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
+  expect(tops.length).toBe(4);
+  expect(new Set(tops).size).toBe(1);
+  const widths = await dialog.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(widths[0]).toBe(widths[1]);
+});
+
 test('Escape leaves the text of the quick form, and Cancel removes it', async ({ page }) => {
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');

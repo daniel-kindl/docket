@@ -962,6 +962,22 @@ dialog > .segments {
   padding: 0;
 }
 
+/* One line, also with a long name of a project or an error. */
+@media (min-width: 801px) {
+  .compose .task-facts {
+    flex-wrap: nowrap;
+  }
+
+  .compose .task-facts > .field:not(:first-child) {
+    flex: none;
+  }
+
+  .compose .task-facts > .field > .danger {
+    width: 0;
+    min-width: 100%;
+  }
+}
+
 .compose .drop {
   width: calc(100% - 24px);
   margin: 0 12px 10px;
