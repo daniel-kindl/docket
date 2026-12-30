@@ -122,6 +122,25 @@ test('AC-003: a status without a task needs no target', async ({ page }) => {
   await expect(review(page)).toHaveCount(1);
 });
 
+test('AC-086: a status cannot go away while its change is saved', async ({ page }) => {
+  await addPlaytest();
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('button', { name: 'Edit status Playtest' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Check');
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/statuses/*', async (route) => {
+    await isLate;
+    await route.abort();
+  });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('button', { name: 'Remove' })).toBeDisabled();
+  answer(undefined);
+  await expect(dialog.getByRole('alert')).toHaveText('Docket does not answer.');
+  await expect(dialog.getByRole('button', { name: 'Remove' })).toBeEnabled();
+  await expect(dialog.getByLabel('Name')).toHaveValue('Check');
+});
+
 test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ page }) => {
   const long = 'A status with a rather long name';
   await claude.use('save_status', { project: 'HARB', category: 'ready', name: long });

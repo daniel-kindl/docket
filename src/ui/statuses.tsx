@@ -22,6 +22,7 @@ function EditStatus({
   close: () => void;
 }): JSX.Element {
   const areaRef = useRef<HTMLDivElement>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const show = (removal: boolean): void => {
     onStep(removal);
     // The button that had the focus goes.
@@ -63,7 +64,12 @@ function EditStatus({
             Created by <ActorLabel actor={status.created_by} />
           </p>
           <ChangeForm
-            save={async (changes) => send('PATCH', path, changes)}
+            save={async (changes) => {
+              setIsSaving(true);
+              return send('PATCH', path, changes).finally(() => {
+                setIsSaving(false);
+              });
+            }}
             close={close}
             fields={[
               { name: 'name', label: 'Name', value: name, maxLength: 50 },
@@ -74,6 +80,8 @@ function EditStatus({
             <button
               type="button"
               className="button danger"
+              // The next step takes the form away, with what the owner wrote.
+              disabled={isSaving}
               onClick={() => {
                 show(true);
               }}
