@@ -673,6 +673,25 @@ test('a long title of an item is a headline, and fits on a phone', async ({
   expect(overflow).toEqual([0, 0]);
 });
 
+test('a draft keeps the project that another tab chose', async ({ page, docket, owner }) => {
+  await open(page, docket, '/dump');
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await dialog.getByLabel('Idea').fill('A bell for the pier');
+  const other = await page.context().newPage();
+  await other.goto(`${docket.origin}/dump`);
+  await other.keyboard.press('Alt+i');
+  const later = dialogOf(other, 'Add idea');
+  await expect(later.getByLabel('Idea')).toHaveValue('A bell for the pier');
+  await later.getByLabel('Project').selectOption('Harbor');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await other.reload();
+  await other.keyboard.press('Alt+i');
+  await expect(later.getByLabel('Project')).toHaveValue('HARB');
+  expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ projects: [] });
+});
+
 test('AC-045: an idea says which project it belongs to, in the form and later', async ({
   page,
   docket,
