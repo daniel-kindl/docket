@@ -98,6 +98,7 @@ export function Palette({
   const listRef = useRef<HTMLDivElement>(null);
   /** What the field has now, and nothing when it is closed. */
   const latestRef = useRef<string | null>('');
+  const isDoneRef = useRef(false);
   // This part loads after its dialog opened.
   useEffect(() => {
     fieldRef.current?.focus();
@@ -200,6 +201,11 @@ export function Palette({
   }, [markedId]);
 
   const open = ({ href }: Entry): void => {
+    // The dialog closes with the first Enter, and a second one can still come.
+    if (isDoneRef.current) {
+      return;
+    }
+    isDoneRef.current = true;
     close();
     if (href === undefined) {
       onNewTask();

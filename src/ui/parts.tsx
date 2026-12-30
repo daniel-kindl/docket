@@ -593,12 +593,12 @@ export function useShortcut(letter: string, onOpen: () => void): void {
   }, [letter, onOpen]);
 }
 
-/** A button that opens a dialog. The focus returns to it later. */
 /** The cap of a single key, while the owner has these keys on. */
 export function KeyCap({ name }: { name: string }): JSX.Element | null {
   return use(SingleKeysContext) ? <kbd aria-hidden="true">{name.toUpperCase()}</kbd> : null;
 }
 
+/** A button that opens a dialog. The focus returns to it later. */
 export function DialogButton({
   label,
   name,

@@ -88,7 +88,7 @@ test('AC-032: a timer that goes on without the browser, and its correction', asy
   await expect(totals).toHaveCount(0);
 });
 
-test('AC-033: the totals of a week, on the desktop and on the phone', async ({
+test('AC-033, AC-084: the totals of a week, on the desktop and on the phone', async ({
   page,
   docket,
   owner,

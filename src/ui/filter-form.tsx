@@ -67,19 +67,23 @@ export function partsOf(address: string): Part[] {
     const values = splitOf(params.get(field) ?? '');
     return values.map((value) => ({
       field,
-      name: words[value] ?? value,
+      name: nameIn(words, value),
       without: withField(address, field, values.filter((other) => other !== value).join(',')),
     }));
   });
 }
+
+/** An address that the owner typed can name what does not exist. */
+const nameIn = (names: Record<string, string>, word: string): string =>
+  Object.hasOwn(names, word) ? (names[word] ?? word) : word;
 
 /** What the address does besides the filter: the columns and the order. */
 function orderPartsOf(address: string): Part[] {
   const params = new URLSearchParams(address);
   const group = params.get('group');
   const sort = params.get('sort');
-  const groupName = (GROUP_NAMES as Record<string, string>)[group ?? ''] ?? '';
-  const sortName = (SORTS as Record<string, string>)[sort ?? ''] ?? '';
+  const groupName = nameIn(GROUP_NAMES, group ?? '');
+  const sortName = nameIn(SORTS, sort ?? '');
   return [
     ...(group === null
       ? []
@@ -139,7 +143,7 @@ function Choices({
                 }
               }}
             />
-            <span>{options[option] ?? option}</span>
+            <span>{nameIn(options, option)}</span>
           </label>
         ))}
       </div>
@@ -174,7 +178,7 @@ function SaveForm({
       );
       const lists = LISTS.flatMap((field) => {
         const value = filter[field];
-        return value === undefined ? [] : [[field, value.split(',')] as const];
+        return value === undefined ? [] : [[field, splitOf(value)] as const];
       });
       const answer = await send('POST', '/api/views', {
         name,

@@ -552,6 +552,27 @@ test('AC-040: the ticks of the steps count, and never prevent Complete', async (
   await page.reload();
   await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
   await sheet.getByRole('checkbox').first().click();
+
+  // The page learns of all this at once, and the steps are the same.
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/home*', async (route) => {
+    await promise;
+    await route.continue();
+  });
+  expect((await owner.post(`/api/tasks/${id}/send-back`, { comment: 'Again' })).status).toBe(200);
+  const again = (await agent.use('next_task')).data.claim_id;
+  await submit(agent, again);
+  await approve(agent, id, 2);
+  await agent.use('finish_task', {
+    claim_id: again,
+    summary: 'The map is there.',
+    how_to_check: steps,
+    ui_change: false,
+  });
+  resolve(undefined);
+  await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
+  await sheet.getByRole('checkbox').first().click();
+  await expect(sheet.getByText('1 of 3 checked')).toBeVisible();
   // After a tick, the single keys work too.
   await page.keyboard.press('c');
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
@@ -681,4 +702,41 @@ test('AC-040: on the phone, the Inbox opens with the list', async ({
   await expect(sheet.getByRole('button', { name: 'Complete' })).toBeInViewport();
   await sheet.getByRole('button', { name: 'Back to Inbox' }).click();
   await expect(queue(page)).toHaveCount(2);
+});
+
+test('AC-078: an answer from before a login offers no Undo after it', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await handOver(owner, agent, 'Read the sensor');
+  await login(page, docket);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  const path = '**/api/tasks/HARB-1/complete';
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    await promise;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect
+    .poll(async () => (await owner.get('/api/tasks/HARB-1')).json())
+    .toMatchObject({ category: 'completed' });
+  // The page asks again after a change, and that leads to the login.
+  await page.context().clearCookies();
+  await owner.task('HARB', 'Show tide times');
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  const late = page.waitForResponse(path);
+  resolve(undefined);
+  await (await late).finished();
+  await page.evaluate(
+    async () =>
+      new Promise((done) => {
+        setTimeout(done, 100);
+      }),
+  );
+  await expect(page.locator('.undo')).toHaveCount(0);
 });

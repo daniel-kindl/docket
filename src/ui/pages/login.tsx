@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, type JSX } from 'react';
 import { Redirect } from 'wouter';
-import { ApiError, client, leave, queries, send } from '../api.ts';
+import { ApiError, client, leave, queries, send, endOffers } from '../api.ts';
 import { Brand, Pending } from '../parts.tsx';
 
 function LoginForm({
@@ -19,6 +19,7 @@ function LoginForm({
   const { mutate, isPending, error, reset } = useMutation({
     mutationFn: async (password: string) => send('POST', '/api/login', { password }),
     onSuccess: () => {
+      endOffers();
       leave('/login', `/${location.search}`, { replace: true });
     },
     onError: async (failure) => {

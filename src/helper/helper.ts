@@ -220,7 +220,7 @@ export class Helper {
   private async tryVersion(setup: Setup, start: string): Promise<void> {
     const { to } = this.current;
     // The sign of life goes on with this value, and Docket gives it back when it is ready.
-    await this.beat(setup);
+    await or('not_started', this.beat(setup));
     await or('not_started', this.compose.setVersion(setup, to));
     await or('not_started', this.compose.start());
     // Not the time of day, which can jump.
@@ -278,8 +278,10 @@ export class Helper {
       }
     }
     await this.step(step === 'try' ? 'back' : step, reason);
-    if (step === 'try' || step === 'back') {
+    if (step === 'back') {
       await this.compose.stop();
+    }
+    if (step === 'try' || step === 'back') {
       await emptyFolder(setup.data);
       await copyFolder(this.copy, setup.data);
       await this.step('restart', reason);

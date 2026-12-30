@@ -505,7 +505,10 @@ export function readGroups(
     [...rows.values()].map(({ status }) => status),
   );
   const places = new Map(
-    [...new Set(tasks.map(({ project }) => project))].map((key) => [key, placesOf(key)]),
+    (by === 'priority' ? [] : [...new Set(tasks.map(({ project }) => project))]).map((key) => [
+      key,
+      placesOf(key),
+    ]),
   );
   // Only a priority is a value that a card changes with its column. The other boards offer the
   // statuses of its project (SPEC.md, R-035).

@@ -2211,8 +2211,10 @@ mark {
 }
 
 /* Room for the two texts beside each other */
-dialog:has(.both) {
-  width: min(760px, calc(100vw - 32px));
+@media (min-width: 801px) {
+  dialog:has(.both) {
+    width: min(760px, calc(100vw - 32px));
+  }
 }
 
 .clash h2 .actor {

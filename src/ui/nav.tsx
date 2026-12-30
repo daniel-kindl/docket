@@ -239,7 +239,6 @@ function Lost(): JSX.Element {
   );
 }
 
-/** The key `/` opens the search, when no field takes it and no dialog is open. */
 /** The key / opens the search. On its page, it goes to the field. */
 function SearchKey(): null {
   const [, navigate] = useLocation();

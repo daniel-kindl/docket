@@ -53,7 +53,7 @@ function StatusForm(props: Changing): JSX.Element {
       <>
         <Pending error={unknown} />
         <button type="button" className="button" onClick={props.close}>
-          Back
+          Cancel
         </button>
       </>
     );
