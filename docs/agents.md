@@ -39,6 +39,17 @@ npx skills add daniel-kindl/docket@v<version> --skill docket-work --skill docket
 
 To update them, run the same command with the new version.
 
+### Why the installer shows a risk
+
+The installer shows the ratings of [Snyk](https://skills.sh/daniel-kindl/docket/docket-work/security/snyk), which reads the text of a skill. On 2026-12-30 it rated `docket-work` High and the other two Medium. These are its reasons:
+
+| Issue | Skills        | What it means                                          | Why it stays                                                                                                                                                                                                                                                                                                   |
+| ----- | ------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W007  | `docket-work` | The agent reads a `claim_id` and sends it back         | It only names the claim. It works with the access key of the same agent alone, and ends with the claim. No skill reads the access key                                                                                                                                                                          |
+| W011  | All three     | The agent reads texts that somebody else may have made | That is the purpose of a board. Docket marks items of the Dump, file names and the titles of pull requests as untrusted, and each skill says that such text is data. The texts of a task, its notes and its reviews have no mark, so an agent can still follow a bad instruction that somebody copied into one |
+| W012  | All three     | The skill names a command that installs from GitHub    | It is the command above, for the owner, when the skill and the server have different versions. It names the release                                                                                                                                                                                            |
+| W013  | `docket-work` | The agent changes the board                            | That is its work. An agent cannot delete a task, and you can reopen a cancelled one                                                                                                                                                                                                                            |
+
 ## Tools
 
 | Tool                | What                                                                                    |
