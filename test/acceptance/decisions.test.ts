@@ -269,6 +269,11 @@ it('AC-022 in part: a suggested answer has a result, when the agent sends one', 
     [{ answer: 'A list', result: '' }],
     [{ answer: 'A list', result: 'x'.repeat(101) }],
     [{ result: 'You add them later' }],
+    [
+      { answer: 'A list', result: 'You add them later' },
+      { answer: 'A list', result: 'They are gone' },
+    ],
+    [{ answer: 'A list', result: 'You add them later' }, 'A list'],
   ]) {
     expect(code(await claude.use('ask_owner', { ...ask, options }))).toBe('invalid_input');
   }

@@ -829,6 +829,19 @@ export const toolInputs = {
         ]),
       )
       .max(5)
+      // The owner sees an answer once, so it has one result.
+      .refine(
+        (options) => {
+          const pairs = options.map((one) =>
+            typeof one === 'string' ? { answer: one, result: undefined } : one,
+          );
+          return pairs.every(
+            ({ answer, result }) =>
+              pairs.find((other) => other.answer === answer)?.result === result,
+          );
+        },
+        { error: 'must not have two results for the same answer' },
+      )
       .optional()
       .describe('Up to 5 suggested answers, each with its result'),
     request_id: requestId,

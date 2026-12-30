@@ -123,9 +123,9 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   record_review:
     'Saves the one review of the last submission. The reviewer must be another agent than the one who did the work.',
   finish_task:
-    'Hands your approved task over to the owner as Done and ends your claim. Docket checks each linked pull request on GitHub first.',
+    'Hands your approved task over to the owner as Done and ends your claim. Say in not_tested what you did not test. Docket checks each linked pull request on GitHub first.',
   ask_owner:
-    'Asks the owner one question that only they can decide, and ends your claim. The task waits for the answer. Then next_task returns it first, with owner_reply.',
+    'Asks the owner one question that only they can decide, and ends your claim. Suggest answers in options, each with the result that follows from it. The task waits for the answer. Then next_task returns it first, with owner_reply.',
   cancel_task:
     'Cancels a task that nobody should do, with the reason. A task that is claimed needs the claim_id of its holder. A Done task or one with an open question belongs to the owner.',
   comment: 'Adds a comment to a task in any category. The owner and other agents see it.',
