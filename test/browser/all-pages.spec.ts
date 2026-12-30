@@ -43,7 +43,7 @@ const MORE = [
   { path: '/tasks/HARB-2', mark: 'ask_owner.question' },
   { path: '/tasks/HARB-3', mark: 'update_task.changes.title' },
   { path: '/tasks/HARB-4', mark: 'cancel_task.reason' },
-  { path: '/waiting/HARB-2', mark: 'ask_owner.options' },
+  { path: '/waiting/HARB-2', mark: 'ask_owner.options.answer' },
   { path: '/views/2', mark: 'save_view.name' },
 ];
 
@@ -248,7 +248,10 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
         claim_id: own,
         question: attack.line('ask_owner.question'),
         options: [
-          { answer: attack.line('ask_owner.options'), result: attack.line('ask_owner.result') },
+          {
+            answer: attack.line('ask_owner.options.answer'),
+            result: attack.line('ask_owner.options.result'),
+          },
         ],
       }),
     );
