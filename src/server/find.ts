@@ -193,8 +193,9 @@ export function excerptOf(text: string, query?: string): Excerpt | null {
     return null;
   }
   // The parts of one word, such as "a-b", are matches that follow each other.
+  const parts = Math.max(...wordsOf(query ?? '').map((word) => word.match(WORDS)?.length ?? 1));
   let matchEnd = first[1];
-  for (const [from, to] of others) {
+  for (const [from, to] of others.slice(0, parts - 1)) {
     if (flat.slice(matchEnd, from).search(WORDS) !== -1) {
       break;
     }
