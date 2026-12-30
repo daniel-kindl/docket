@@ -89,8 +89,10 @@ it.concurrent.each([true, false])(
 
 /** Copies the data before each start of a version: the first try, and the way back. */
 const SNAPSHOT = (site: Site): string => `
-case "$when $*" in "before compose"*" up "*)
-  cp -a ${site.data} ${site.folder}/snapshots/$(ls ${site.folder}/snapshots | wc -l);;
+case "$when $* " in
+  "before compose"*" up "*)
+    cp -a ${site.data} ${site.folder}/snapshots/$(ls ${site.folder}/snapshots | wc -l);;
+  "before compose"*" stop "*) echo stop >> ${site.folder}/stops;;
 esac`;
 
 it.concurrent.each(['ends', 'migration', 'silent', 'hostile'] as const)(
@@ -110,6 +112,8 @@ it.concurrent.each(['ends', 'migration', 'silent', 'hostile'] as const)(
         .toSorted()
         .map((name) => join(site.folder, 'snapshots', name));
       expect(more).toEqual([]);
+      // The old version once, and the new one once.
+      expect(readFileSync(join(site.folder, 'stops'), 'utf8')).toBe('stop\nstop\n');
       expect(listFolder(last)).toEqual(listFolder(first));
       expect(listFolder(site.outside)).toEqual(outside);
       expect(readFileSync(join(site.outside, 'secret'), 'utf8')).toBe('marker-outside');
@@ -189,6 +193,23 @@ it.concurrent.each(
     await goesOn(site, before);
     expect(site.isHarmed).toBe(true);
     expect(site.usedVersion).toBe(OLD);
+  });
+});
+
+it.concurrent('AC-076: takes back a version that gets no sign of life', async () => {
+  await on({}, async (site) => {
+    const before = site.content();
+    const status = join(site.folder, 'status');
+    const once = join(site.folder, 'once');
+    // From the stop of the old version to the way back, the helper cannot write its sign.
+    site.setHook(`
+case "$when $* " in
+  "after compose"*" stop "*) [ -e ${once} ] || { touch ${once}; chmod 500 ${status}; };;
+  "before compose"*" stop "*) chmod 700 ${status};;
+esac`);
+    await site.update();
+    await failed(site, 'not_started', before);
+    expect(existsSync(once)).toBe(true);
   });
 });
 

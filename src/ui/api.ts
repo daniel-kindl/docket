@@ -69,9 +69,10 @@ export async function send(method: string, path: string, body?: unknown): Promis
   if (method === 'GET' || LIKE_READS.includes(path)) {
     return callInTime(path, request);
   }
+  const session = sessions;
   const answer = await call(path, request);
   const { undo } = (answer ?? {}) as { undo?: Undo | null };
-  if (undo !== undefined) {
+  if (undo !== undefined && session === sessions) {
     // Null is a change that nobody can take back. An offer from before it is over then.
     setUndo(undo ?? undefined);
   }
@@ -79,6 +80,8 @@ export async function send(method: string, path: string, body?: unknown): Promis
 }
 
 let offered: Undo | undefined;
+/** How many logins this page had. */
+let sessions = 0;
 const undoWatchers = new Set<() => void>();
 
 /** With `word`, only while this one is still the last. */
@@ -90,6 +93,12 @@ export function setUndo(undo: Undo | undefined, word = offered?.word): void {
   for (const watcher of undoWatchers) {
     watcher();
   }
+}
+
+/** An offer belongs to its session, also one that is still on its way. */
+export function endOffers(): void {
+  sessions += 1;
+  setUndo(undefined);
 }
 
 /** The last change that the owner can take back. */
@@ -185,8 +194,7 @@ async function call(path: string, request: RequestInit, onStart?: () => void): P
 export function openLogin(): void {
   if (location.pathname !== '/login') {
     client.clear();
-    // An offer belongs to its session.
-    setUndo(undefined);
+    endOffers();
     navigate('/login');
   }
 }
