@@ -74,7 +74,11 @@ export function readInput<Schema extends z.ZodType>(
     problems.push(`and ${issues.length - MOST_PROBLEMS} more`);
   }
   throw new WrongFields(
-    issues.map((issue) => ({ field: fieldOf(issue), problem: cut(problemOf(issue)) })).reverse(),
+    issues
+      .map((issue) => ({ field: fieldOf(issue), problem: cut(problemOf(issue)) }))
+      // A problem of the whole request has no field.
+      .filter(({ field }) => field !== '')
+      .reverse(),
     'Correct these fields and send the request again.',
     { message: problems.join('; ') },
   );
