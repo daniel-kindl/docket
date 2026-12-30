@@ -124,6 +124,7 @@ function Milestone({
   milestone,
   goesTo,
   style,
+  isBefore = false,
   canDrag,
   onMove,
 }: {
@@ -132,6 +133,8 @@ function Milestone({
   /** Where a drag would put it now. */
   goesTo?: When | undefined;
   style?: { gridRow: number; marginLeft: number } | undefined;
+  /** The card is before its date, because there is no room after it. */
+  isBefore?: boolean;
   canDrag: boolean;
   onMove: () => void;
 }): JSX.Element {
@@ -175,7 +178,7 @@ function Milestone({
   return (
     <li
       ref={ref}
-      className={`goal-card${isDraggable ? ' movable' : ''}${isDragged ? ' dragged' : ''}`}
+      className={`goal-card${isDraggable ? ' movable' : ''}${isDragged ? ' dragged' : ''}${isBefore ? ' before' : ''}`}
       {...(style === undefined ? {} : { style })}
       onClick={({ target: clicked }) => {
         // The whole card opens the milestone. Its link and its button do their own.
@@ -568,6 +571,7 @@ export function RoadmapView({
     milestone: RoadmapMilestone,
     style?: { gridRow: number; marginLeft: number },
     goesTo?: When,
+    isBefore?: boolean,
   ): JSX.Element => (
     <Milestone
       key={milestone.milestone}
@@ -576,6 +580,7 @@ export function RoadmapView({
       canDrag={!isNarrow}
       style={style}
       goesTo={goesTo}
+      isBefore={isBefore === true}
       onMove={() => {
         setAsked({ project, milestone });
       }}
@@ -583,6 +588,8 @@ export function RoadmapView({
   );
   const dropDay = drop !== undefined && 'target' in drop.when ? drop.when.target : undefined;
   const todayAt = xOf(line, today);
+  /** A card there does not reach under the groups. */
+  const hasRoom = (x: number): boolean => x + CARD <= seen.left + seen.width;
   const others = without.length > 0 && (
     <section className="without" aria-label="No milestone">
       <h2>No milestone</h2>
@@ -678,17 +685,20 @@ export function RoadmapView({
                           {dated.map((milestone, index) => {
                             const when =
                               drop?.milestone === milestone.milestone ? drop.when : undefined;
+                            const goesTo =
+                              when !== undefined && 'target' in when ? when.target : undefined;
+                            const x =
+                              goesTo === undefined ? (starts[index] ?? 0) : xOf(line, goesTo);
+                            const isBefore = goesTo !== undefined && !hasRoom(x);
                             return card(
                               key,
                               milestone,
                               {
                                 gridRow: (lanes[index] ?? 0) + 1,
-                                marginLeft:
-                                  when !== undefined && 'target' in when
-                                    ? xOf(line, when.target)
-                                    : (starts[index] ?? 0),
+                                marginLeft: isBefore ? x - CARD : x,
                               },
                               when,
+                              isBefore,
                             );
                           })}
                         </Target>
@@ -696,7 +706,9 @@ export function RoadmapView({
                           drop?.project === key &&
                           dated.every(({ milestone }) => milestone !== drop.milestone) && (
                             <output
-                              className="drop-day"
+                              className={
+                                hasRoom(xOf(line, dropDay)) ? 'drop-day' : 'drop-day before'
+                              }
                               aria-label="New date"
                               style={{ left: xOf(line, dropDay) }}
                             >
