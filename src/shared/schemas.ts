@@ -1740,7 +1740,7 @@ export interface IdeaRow {
   minutes: number;
   /** How many files the item has. */
   files: number;
-  /** The project of a task that starts from it, when the item belongs to one. */
+  /** The project of a task that starts from it, when the item belongs to an active one. */
   suggested_project: string | null;
   /** The tasks that use it. */
   tasks: { id: string; title: string }[];
@@ -1808,7 +1808,7 @@ export interface IdeaPage extends CurrentIdea {
   actions: IdeaAction[];
   /** The title of the page, and of a task from this item. */
   suggested_title: string;
-  /** The first project that the item belongs to. */
+  /** The first active project that the item belongs to. */
   suggested_project: string | null;
   /** The text without the line that is the title. */
   body: string;

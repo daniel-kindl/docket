@@ -22,7 +22,7 @@ import { clearLog, type Db } from './database.ts';
 import { Refusal, WrongFields } from './errors.ts';
 import { fold } from './find.ts';
 import type { FileStore, NewFile } from './images.ts';
-import type { Change } from './projects.ts';
+import { ARCHIVED_PROJECTS, type Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { cutTitle } from './title.ts';
 import { syncTitles, withTitles } from './titles.ts';
@@ -261,7 +261,7 @@ export class Ideas {
       tasks,
       more_tasks: Math.max(0, tasks.length - 1),
       projects: projects.map(({ name }) => name),
-      suggested_project: projects[0]?.key ?? null,
+      suggested_project: this.suggestProject(row.number),
     };
   }
 
@@ -391,6 +391,18 @@ export class Ideas {
       .map(({ key, name, ...added }) => ({ key, name, ...toAdded(added) }));
   }
 
+  /** The project of a task from the item. An archived one takes no task. */
+  private suggestProject(number: number): string | null {
+    const key = this.db
+      .prepare<[number], string>(
+        `SELECT project FROM idea_projects
+         WHERE idea = ? AND project NOT IN (${ARCHIVED_PROJECTS}) ORDER BY project`,
+      )
+      .pluck()
+      .get(number);
+    return key ?? null;
+  }
+
   private listIdeas(number: number): RelatedIdea[] {
     return this.db
       .prepare<{ number: number }, AddedRow & { other: number }>(
@@ -448,7 +460,7 @@ export class Ideas {
       ideas: this.listIdeas(number),
       actions: ['make_task', 'edit', row.state === 'archived' ? 'restore' : 'archive', 'delete'],
       suggested_title: title,
-      suggested_project: this.listProjects(number)[0]?.key ?? null,
+      suggested_project: this.suggestProject(number),
       body: bodyOf(row.text, title),
       place: this.placeOf(row),
     };

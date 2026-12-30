@@ -930,6 +930,30 @@ describe('a database of version 16', () => {
   });
 });
 
+describe('the project of a task from an item (R-049)', () => {
+  it('is the first one that is not archived, alone or with its workspace', async () => {
+    await open();
+    await owner.project('Anchor', 'ANCH');
+    await owner.project('Harbor', 'HARB');
+    const number = await add('Paint the pier');
+    for (const project of ['ANCH', 'HARB']) {
+      await ok(owner.post(`/api/ideas/${number}/projects`, { project }));
+    }
+    const suggested = async (): Promise<unknown[]> => {
+      const page = await ok<{ suggested_project: unknown }>(owner.get(`/api/ideas/${number}`));
+      const { ideas } = await ok<{ ideas: { suggested_project: unknown }[] }>(
+        owner.get('/api/ideas'),
+      );
+      return [page.suggested_project, ideas[0]?.suggested_project];
+    };
+    expect(await suggested()).toEqual(['ANCH', 'ANCH']);
+    await ok(owner.send('PATCH', '/api/projects/ANCH', { archived: true }));
+    expect(await suggested()).toEqual(['HARB', 'HARB']);
+    await ok(owner.send('PATCH', '/api/workspaces/1', { archived: true }));
+    expect(await suggested()).toEqual([null, null]);
+  });
+});
+
 describe('a database of version 17', () => {
   it('opens with the tags, the notes and each kind of relation', async () => {
     await open({ database: 'version-17.sql' });
