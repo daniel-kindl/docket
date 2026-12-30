@@ -679,9 +679,13 @@ test('a draft of two tabs has the text and the project of one of them', async ({
   owner,
 }) => {
   await open(page, docket, '/dump');
+  // An earlier version kept the text alone.
+  await page.evaluate(() => {
+    localStorage.setItem('docket-idea', 'A bell for the pier');
+  });
   await page.keyboard.press('Alt+i');
   const dialog = dialogOf(page, 'Add idea');
-  await dialog.getByLabel('Idea').fill('A bell for the pier');
+  await expect(dialog.getByLabel('Idea')).toHaveValue('A bell for the pier');
   const other = await page.context().newPage();
   await other.goto(`${docket.origin}/dump`);
   await other.keyboard.press('Alt+i');
@@ -791,7 +795,7 @@ test('without the projects, the form says it and still shows the one of the draf
 }) => {
   await open(page, docket, '/dump');
   await page.evaluate(() => {
-    localStorage.setItem('docket-idea-project', 'HARB');
+    localStorage.setItem('docket-idea-draft', 'HARB\n');
   });
   await fails(page, '**/api/projects');
   await page.reload();
