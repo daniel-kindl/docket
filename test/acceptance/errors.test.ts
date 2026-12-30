@@ -155,6 +155,17 @@ it('AC-086: a refused form names each wrong field, in words for the owner', asyn
     title: 'Must have at most 200 characters.',
     due: 'Must be a day such as 2027-01-31.',
   });
+  // Each row has its error, also when the message names only the first ones.
+  const wrong = { links: Array.from({ length: 12 }, () => ({ url: 'ftp://harbor' })) };
+  const rows = fields(
+    owner.send('PATCH', `/api/tasks/${id}`, {
+      version: 1,
+      changes: { ...wrong, checklist: [{ text: '' }] },
+    }),
+  );
+  expect(Object.keys((await rows) as object).toSorted()).toEqual(
+    ['checklist.0.text', ...wrong.links.map((_, row) => `links.${row}.url`)].toSorted(),
+  );
   // And so is the filter of a view.
   const view = { name: 'Night', scope: 'all', layout: 'board', filter: { text: 'x'.repeat(201) } };
   expect(await fields(owner.post('/api/views', view))).toEqual({
