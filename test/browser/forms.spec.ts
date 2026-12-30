@@ -1,6 +1,6 @@
 // A form keeps what the owner wrote, and an error is at its field (SPEC.md, R-086).
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { Docket, type Owner, PASSWORD } from '../support/docket.ts';
+import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -57,7 +57,10 @@ test('AC-086: after a failure of the server, the same text goes again', async ({
   await page.keyboard.press('Alt+n');
   const dialog = dialogOf(page, 'New task');
   await dialog.getByLabel('Title').fill('Paint the pier');
-  for (const answer of ['abort', '500'] as const) {
+  for (const [answer, button] of [
+    ['abort', 'Create task'],
+    ['500', 'Try again'],
+  ] as const) {
     await page.route('**/api/tasks', async (route) =>
       answer === 'abort'
         ? route.abort()
@@ -66,11 +69,12 @@ test('AC-086: after a failure of the server, the same text goes again', async ({
             json: { error: { code: 'failed', message: 'Docket has an internal error.' } },
           }),
     );
-    await dialog.getByRole('button', { name: /^(Create|Try)/ }).click();
+    await dialog.getByRole('button', { name: button }).click();
     await expect(dialog.getByRole('alert')).toHaveText(
       answer === 'abort' ? 'Docket does not answer.' : 'Docket has an internal error.',
     );
     await expect(dialog.getByLabel('Title')).toHaveValue('Paint the pier');
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeFocused();
     await page.unroute('**/api/tasks');
   }
   await dialog.getByRole('button', { name: 'Try again' }).click();
@@ -94,9 +98,7 @@ test('AC-086: a half date is not sent as no date', async ({ page }) => {
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({ due: '2027-01-31' });
 });
 
-test('AC-086: an answer, a comment and an edit have their error at the field too', async ({
-  page,
-}) => {
+test('AC-086: a comment and an edit have their error at the field too', async ({ page }) => {
   await owner.task('HARB', 'Paint the pier');
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   await page.getByRole('main').getByRole('button', { name: 'Send' }).click();
@@ -111,4 +113,87 @@ test('AC-086: an answer, a comment and an edit have their error at the field too
   await expect(dialog.getByLabel('Repository')).toHaveAccessibleDescription(
     'Must be an address that begins with https://.',
   );
+});
+
+test('AC-086: what the owner corrected stays correct beside a half date', async ({ page }) => {
+  await page.keyboard.press('Alt+n');
+  const dialog = dialogOf(page, 'New task');
+  const [title, due] = [dialog.getByLabel('Title'), dialog.getByLabel('Due date')];
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(title).toHaveAccessibleDescription('Must not be empty.');
+  await title.fill('Paint the pier');
+  await due.pressSequentially('01');
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(due).toBeFocused();
+  await expect(title).not.toHaveAttribute('aria-invalid');
+});
+
+test('AC-086: an answer has its error at the field, until another one is chosen', async ({
+  page,
+}) => {
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const task = await owner.task('HARB', 'Paint the pier');
+  const { claim_id } = (await agent.use('start_task', { task })).data;
+  await agent.use('ask_owner', { claim_id, question: 'Which color?', options: ['Red', 'Blue'] });
+  await page.goto(`${docket.origin}/tasks/${task}`);
+  const main = page.getByRole('main');
+  const words = main.locator('[name="words"]');
+  await main.getByRole('button', { name: 'Send answer' }).click();
+  await expect(words).toHaveAccessibleDescription('Must not be empty.');
+  await expect(words).toBeFocused();
+  await main.getByRole('radio', { name: 'Red' }).click();
+  await expect(words).not.toHaveAttribute('aria-invalid');
+
+  await page.route('**/answer', async (route) => route.abort());
+  await main.getByRole('button', { name: 'Send answer' }).click();
+  await expect(main.getByRole('alert')).toHaveText('Docket does not answer.');
+  await page.unroute('**/answer');
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(words).toHaveCount(0);
+});
+
+test('AC-086: the dates of a report have their error in the form', async ({ page }) => {
+  await page.goto(`${docket.origin}/time`);
+  await page.getByRole('button', { name: 'Dates' }).click();
+  const dialog = dialogOf(page, 'Dates');
+  await dialog.getByLabel('From').fill('');
+  await dialog.getByRole('button', { name: 'Show' }).click();
+  await expect(dialog.getByLabel('From')).toHaveAccessibleDescription(
+    'Must be a day such as 2027-01-31.',
+  );
+  await dialog.getByLabel('From').fill('2027-01-05');
+  await dialog.getByLabel('To').fill('2027-01-04');
+  await dialog.getByRole('button', { name: 'Show' }).click();
+  await expect(dialog.getByLabel('To')).toHaveAccessibleDescription('Must not be before from.');
+  await dialog.getByLabel('To').fill('2027-01-06');
+  await dialog.getByRole('button', { name: 'Show' }).click();
+  await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-06$/);
+  await expect(dialog).toBeHidden();
+});
+
+test('AC-086: the last text of an idea and a text after a conflict have their error too', async ({
+  page,
+}) => {
+  const main = page.getByRole('main');
+  await owner.post('/api/ideas', { content: 'A bell' });
+  await page.goto(`${docket.origin}/dump/1`);
+  await main.getByRole('button', { name: 'More actions' }).click();
+  await main.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Text').fill('');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Text')).toHaveAccessibleDescription(
+    'An item needs a text, a link or a file.',
+  );
+
+  const task = await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/tasks/${task}`);
+  await main.getByRole('button', { name: 'Edit' }).click();
+  await main.getByLabel('Title').fill('Paint it red');
+  await owner.send('PATCH', `/api/tasks/${task}`, { version: 1, changes: { title: 'Paint it' } });
+  await main.getByRole('button', { name: 'Save' }).click();
+  await main.getByLabel('Your title').fill('');
+  await main.getByRole('button', { name: 'Save yours' }).click();
+  // The form with all fields is back, because the choice of the text is made.
+  const title = main.getByRole('textbox', { name: 'Title', exact: true });
+  await expect(title).toHaveAccessibleDescription('Must not be empty.');
 });

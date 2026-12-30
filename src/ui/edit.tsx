@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
-import { Form } from './form.tsx';
+import { FieldArea, Form } from './form.tsx';
 import { Field, FormEnd, FormProblem, PriorityOptions, sendLabel } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
@@ -532,14 +532,18 @@ export function EditTask({
           texts={refusal.texts}
           yours={(name) =>
             name === 'title' ? (
-              <input aria-label="Your title" maxLength={200} required {...field('title')} />
+              <FieldArea name="title">
+                <input aria-label="Your title" maxLength={200} {...field('title')} />
+              </FieldArea>
             ) : name === 'description' ? (
-              <textarea
-                aria-label="Your description"
-                rows={8}
-                maxLength={10_000}
-                {...field('description')}
-              />
+              <FieldArea name="description">
+                <textarea
+                  aria-label="Your description"
+                  rows={8}
+                  maxLength={10_000}
+                  {...field('description')}
+                />
+              </FieldArea>
             ) : (
               <ItemRows items={items} onChange={setItems} />
             )
@@ -609,13 +613,13 @@ export function EditTask({
       />
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
       <div className="actions">
+        <FormProblem error={isConflict(error) ? null : error} />
         <button type="submit" className="button main" disabled={isPending}>
           {sendLabel('Save', isConflict(error) ? null : error)}
         </button>
         <button type="button" className="button" onClick={close}>
           Cancel
         </button>
-        <FormProblem error={isConflict(error) ? null : error} />
       </div>
     </Form>
   );
