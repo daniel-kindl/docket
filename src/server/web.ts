@@ -17,7 +17,7 @@ import type { Watcher } from './watcher.ts';
 import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
-import { commentExcerpt, excerptOf, matchesIn } from './find.ts';
+import { commentExcerpt, excerptOf, matchesIn, missingIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
@@ -618,12 +618,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     const names = rules.projects.names();
     return c.json({
       tasks: tasks.map((task) => {
-        const matches = matchesIn(task.title, query);
+        const missing = missingIn(task.title, query);
         return {
           ...task,
           project_name: names.get(task.id.replace(/-\d+$/, '')) ?? '',
-          matches,
-          excerpt: matches.length > 0 ? null : excerptOf(descriptions.get(task.id) ?? '', query),
+          matches: matchesIn(task.title, query),
+          excerpt: excerptOf(descriptions.get(task.id) ?? '', missing),
         };
       }),
       total: ids.length,
