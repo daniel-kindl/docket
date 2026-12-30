@@ -46,10 +46,11 @@ type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const nameOf = (target: EventTarget): string => (target as Partial<Named>).name ?? '';
 
 /** The fields that this input changes: its own, and the one that `data-fills` names. */
-const changedBy = (target: EventTarget): string[] => [
-  nameOf(target),
-  (target instanceof HTMLElement ? target.getAttribute('data-fills') : null) ?? '',
-];
+const changedBy = (target: EventTarget): string[] =>
+  [
+    nameOf(target),
+    (target instanceof HTMLElement ? target.getAttribute('data-fills') : null) ?? '',
+  ].filter((name) => name !== '');
 
 /** What the browser has no value for, such as a date without a year. */
 function findHalf(form: HTMLFormElement): Problems | undefined {
