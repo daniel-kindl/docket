@@ -299,6 +299,7 @@ function WhenDialog({
           <select
             aria-label="When"
             name="horizon"
+            data-fills="target"
             value={horizon}
             onChange={(event) => {
               setHorizon(event.target.value);

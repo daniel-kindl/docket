@@ -339,6 +339,7 @@ export function IdeaForm({
   return (
     <Form
       error={error}
+      isPending={isPending}
       names={{ text: 'content' }}
       ref={formRef}
       onSend={() => {
