@@ -197,3 +197,35 @@ test('AC-086: the last text of an idea and a text after a conflict have their er
   const title = main.getByRole('textbox', { name: 'Title', exact: true });
   await expect(title).toHaveAccessibleDescription('Must not be empty.');
 });
+
+test('AC-086: the name that follows the agent leaves its error behind', async ({ page }) => {
+  await owner.post('/api/keys', { client: 'claude', name: 'Claude laptop' });
+  await page.goto(`${docket.origin}/settings`);
+  await page.getByRole('button', { name: 'Connect an agent' }).click();
+  const dialog = dialogOf(page, 'Connect an agent');
+  const name = dialog.getByLabel('Name');
+  await dialog.getByRole('button', { name: 'Create key' }).click();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('radio', { name: 'Codex' }).check();
+  await expect(name).toHaveValue('Codex laptop');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+});
+
+test('AC-086: a conflict that the owner decided is no error of the form', async ({ page }) => {
+  await owner.post('/api/ideas', { content: 'A bell' });
+  await page.goto(`${docket.origin}/dump/1`);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'More actions' }).click();
+  await main.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = dialogOf(page, 'Edit Idea 1');
+  await dialog.getByLabel('Text').fill('A loud bell');
+  await dialog.getByRole('button', { name: 'Add link' }).click();
+  await dialog.getByLabel('Address 1').fill('https://example.com/bell');
+  await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'A quiet bell' });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByRole('button', { name: 'Keep this' }).click();
+  await expect(dialog.getByLabel('Text')).toHaveValue('A quiet bell');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+});
