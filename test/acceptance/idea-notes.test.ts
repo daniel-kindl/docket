@@ -831,7 +831,7 @@ describe('R-067, R-068 and live updates', () => {
     expect(await shown()).toEqual(before);
     expect(await ok(owner.get('/api/ideas'))).toEqual({
       ...listBefore,
-      ideas: [{ ...listBefore.ideas[0], projects: ['Harbor'] }],
+      ideas: [{ ...listBefore.ideas[0], projects: ['Harbor'], suggested_project: 'HARB' }],
     });
     // The page of the project shows the relation (R-050), and nothing else changes there.
     expect(await project()).toEqual({
