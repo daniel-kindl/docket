@@ -49,10 +49,14 @@ function problemOf(issue: z.core.$ZodIssue): string {
 /** What a form sends in an object of its own: the changes of a task, and the filter of a view. */
 const GROUPS = ['changes', 'filter'];
 
+/** A form has a field for each part of each row of these, such as "links.0.url". */
+const ROWS = ['links', 'checklist'];
+
 /** The field of a form that has the problem. */
 function fieldOf({ path }: z.core.$ZodIssue): string {
-  const [first, second] = path.map(String);
-  return (GROUPS.includes(first ?? '') ? (second ?? first) : first) ?? '';
+  const [first = '', ...rest] = path.map(String);
+  const own = GROUPS.includes(first) && rest.length > 0 ? rest : [first, ...rest];
+  return ROWS.includes(own[0] ?? '') ? own.join('.') : (own[0] ?? '');
 }
 
 /** Checks an input. The refusal names each wrong field but never repeats its value. */
