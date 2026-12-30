@@ -7,7 +7,15 @@ import { queries, send } from './api.ts';
 import { PRIORITY_NAMES } from './format.ts';
 import { MoveForm, sendMove, useMoveKey } from './move-to.tsx';
 import { Form } from './form.tsx';
-import { Dialog, DialogButton, Field, FormProblem, Pending, sendLabel } from './parts.tsx';
+import {
+  Dialog,
+  DialogButton,
+  Field,
+  FormProblem,
+  Pending,
+  sendLabel,
+  showProblem,
+} from './parts.tsx';
 
 interface Changing {
   tasks: string[];
@@ -38,7 +46,7 @@ function useChange({ tasks, onChange, close }: Changing): {
 
 function Problem({ error }: { error: Error | null }): JSX.Element | null {
   return error === null ? null : (
-    <p className="danger" role="alert">
+    <p ref={showProblem} className="danger" role="alert">
       {error.message}
     </p>
   );

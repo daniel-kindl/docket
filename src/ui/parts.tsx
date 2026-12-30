@@ -327,7 +327,7 @@ export function PriorityOptions(): JSX.Element {
 }
 
 /** The buttons of a dialog stay in view while its form scrolls, so an error can be out of it. */
-function showProblem(problem: HTMLElement | null): void {
+export function showProblem(problem: HTMLElement | null): void {
   problem?.scrollIntoView({ block: 'nearest' });
 }
 

@@ -96,6 +96,35 @@ test.describe('above the keyboard of a phone', () => {
     });
   }
 
+  test('the error of a refused file shows above Save', async ({ page }) => {
+    await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
+    await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Idea' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add idea' });
+    await dialog
+      .locator('input[type=file]')
+      .setInputFiles([{ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) }]);
+    await expect(dialog.getByText('empty.txt')).toBeAttached();
+    // The answer comes when the click has moved all that it moves.
+    const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+    await page.route('**/api/ideas/files*', async (route) => {
+      await isLate;
+      await route.continue();
+    });
+    const button = dialog.getByRole('button', { name: 'Save' });
+    await button.click();
+    await expect(button).toBeDisabled();
+    await dialog.evaluate((element) => {
+      element.scrollTo(0, 0);
+    });
+    answer(undefined);
+    const problem = dialog.getByRole('alert');
+    await expect(problem).toContainText('empty.txt');
+    await expect(problem).toBeInViewport({ ratio: 1 });
+    const end = await problem.evaluate((element) => element.getBoundingClientRect().bottom);
+    const top = await button.evaluate((element) => element.getBoundingClientRect().top);
+    expect(end).toBeLessThanOrEqual(top);
+  });
+
   test('the last field of a long dialog is not behind its buttons', async ({ page }) => {
     await owner.project('Harbor', 'HARB');
     await page.goto(`${docket.origin}/projects/HARB`);
