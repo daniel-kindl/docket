@@ -507,7 +507,7 @@ test('a broken answer to the first file makes no second item', async ({ page, do
   await button(page, 'Save').click();
   await expect(dialogOf(page).getByRole('alert')).toContainText('Docket does not answer.');
   await page.unroute('**/api/ideas/files?*');
-  await button(page, 'Save').click();
+  await button(page, 'Try again').click();
   await expect(dialogOf(page)).toBeHidden();
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 1 });
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({
@@ -599,7 +599,7 @@ test('an ended login after a lost answer does not unlock the share', async ({
   // Behind the dialog, the page has the new item. Nothing else asks the server after that.
   await expect(page.locator('[data-idea]')).toBeAttached();
   await page.context().clearCookies();
-  await button(page, 'Save').click();
+  await button(page, 'Try again').click();
   await login(page);
   await expect(chosen(page)).toHaveCount(1);
   await expect(field(page)).not.toBeEditable();
@@ -635,7 +635,7 @@ test('a refused file does not unlock the share of a file with a lost answer', as
     await page.context().clearCookies();
     await route.continue({ headers: { ...route.request().headers(), cookie: '' } });
   });
-  await button(page, 'Save').click();
+  await button(page, 'Try again').click();
   await login(page);
   await expect(chosen(page)).toHaveCount(2);
   await expect(field(page)).not.toBeEditable();

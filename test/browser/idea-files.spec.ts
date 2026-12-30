@@ -266,6 +266,25 @@ test('AC-086: an idea without a text is right again with a file', async ({ page,
   await dialog.getByLabel('choose files').setInputFiles([upload('full.txt', PDF)]);
   await expect(text).not.toHaveAttribute('aria-invalid');
   await expect(text).toHaveAccessibleDescription('');
+  await dialog.getByRole('button', { name: 'Remove full.txt' }).click();
+
+  // The file can also come before the refusal.
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas', async (route) => {
+    await isLate;
+    await route.continue();
+  });
+  await save(page);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.locator('form').evaluate((form) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['a'], 'late.txt'));
+    form.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  answer(undefined);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(chosen(page)).toContainText('late.txt');
+  await expect(text).not.toHaveAttribute('aria-invalid');
 });
 
 test('AC-086: after a failure of the server, the same file goes again', async ({
