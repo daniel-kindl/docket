@@ -85,6 +85,7 @@ import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import {
   daysLate,
   filterCondition,
+  findComments,
   findIdeas,
   findMilestones,
   findTasks,
@@ -2402,21 +2403,57 @@ export class Rules {
     filter?: Filter | undefined;
     view?: number | undefined;
     sort?: ViewSort | undefined;
-  }): Found & FoundIdeas & { milestones: number[] } {
+  }): Found & FoundIdeas & { milestones: number[]; comments: number[] } {
     const isLimited = view !== undefined || input.filter !== undefined;
     const wanted: FindKind[] = kinds ?? (isLimited ? ['task'] : ['task', 'milestone', 'idea']);
-    const tasks = wanted.includes('task')
-      ? findTasks(
-          this.db,
-          { ...input, view: view === undefined ? undefined : this.views.selection(view) },
-          { now: this.now().toISOString(), days: this.days },
-        )
-      : { ids: [], opens: null };
+    const hasTasks = wanted.includes('task');
+    const select = (query?: string): Found =>
+      findTasks(
+        this.db,
+        { ...input, query, view: view === undefined ? undefined : this.views.selection(view) },
+        { now: this.now().toISOString(), days: this.days },
+      );
+    const tasks = hasTasks ? select(input.query) : { ids: [], opens: null };
     return {
       ...tasks,
       milestones: findMilestones(this.db, input.query, wanted),
       ...findIdeas(this.db, input.query, wanted),
+      // The words are in the comment, and the filter is about its task.
+      comments: hasTasks
+        ? findComments(this.db, input.query, isLimited ? select().ids : undefined)
+        : [],
     };
+  }
+
+  /** The descriptions of these tasks. */
+  listDescriptions(ids: string[]): Map<string, string> {
+    return new Map(
+      this.db
+        .prepare<[string], { id: string; description: string }>(
+          'SELECT id, description FROM tasks WHERE id IN (SELECT value FROM json_each(?))',
+        )
+        .all(JSON.stringify(ids))
+        .map(({ id, description }) => [id, description]),
+    );
+  }
+
+  /** These comments, the newest first. */
+  listFoundComments(numbers: number[]): (Comment & { task: string })[] {
+    return this.db
+      .prepare<[string], ActorColumns & Omit<Comment, 'by'> & { task: string }>(
+        `SELECT comments.number, task, text, actor, claim, at, name AS key_name
+         FROM comments LEFT JOIN keys ON keys.number = comments.key
+         WHERE comments.number IN (SELECT value FROM json_each(?))
+         ORDER BY comments.number DESC`,
+      )
+      .all(JSON.stringify(numbers))
+      .map((row) => ({
+        number: row.number,
+        task: row.task,
+        by: toActor(row),
+        at: row.at,
+        text: row.text,
+      }));
   }
 
   /** The rows of these tasks, in their order. */

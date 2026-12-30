@@ -10,6 +10,7 @@ import {
   type Filter,
   type FindKind,
   type Period,
+  type Excerpt,
   type ViewFilter,
   type ViewSort,
 } from '../shared/schemas.ts';
@@ -91,6 +92,9 @@ const MILESTONES_WITH_WORD = `milestones.number IN (
 const wordsOf = (text: string): string[] =>
   text.split(/[\s\p{Cc}]+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
 
+/** A word for the index, also as the start of a longer word. */
+const prefixOf = (word: string): string => `"${word.replaceAll('"', '""')}"*`;
+
 /** Each word of the text must be somewhere in the row, also as the start of a longer word. */
 function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   const words = wordsOf(text);
@@ -100,7 +104,7 @@ function textCondition(text: string, where = TASKS_WITH_WORD): Condition {
   return join(
     [...new Set(words)].map((word) => ({
       where,
-      values: [`"${word.replaceAll('"', '""')}"*`],
+      values: [prefixOf(word)],
     })),
     'AND',
   );
@@ -164,6 +168,49 @@ export function matchesIn(title: string, query = ''): [number, number][] {
     }
   }
   return words.filter(({ end }) => end > 0).map(({ index, end }) => [index, index + end]);
+}
+
+/** So much of a text is before its first match, and so much is shown in all. */
+const EXCERPT = { before: 40, length: 160 };
+
+/** The start of a word at this place or after it, so that an excerpt does not cut one. */
+function wordAt(text: string, place: number): number {
+  const space = text.indexOf(' ', Math.max(place - 1, 0));
+  // Without a space, the place can be inside of a character with two units, such as an emoji.
+  const whole = /[\uDC00-\uDFFF]/.test(text.charAt(place)) ? place + 1 : place;
+  return place <= 0 ? 0 : space < 0 ? whole : space + 1;
+}
+
+/** The words of the query that a title does not have. */
+export const missingIn = (title: string, query = ''): string =>
+  wordsOf(query)
+    .filter((word) => matchesIn(title, word).length === 0)
+    .join(' ');
+
+/** The part of a text around its first match, or null without one. */
+export function excerptOf(text: string, query?: string): Excerpt | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const [first, ...others] = matchesIn(flat, query);
+  if (first === undefined) {
+    return null;
+  }
+  // The parts of one word, such as "a-b", are matches that follow each other.
+  const parts = Math.max(...wordsOf(query ?? '').map((word) => word.match(WORDS)?.length ?? 1));
+  let matchEnd = first[1];
+  for (const [from, to] of others.slice(0, parts - 1)) {
+    if (flat.slice(matchEnd, from).search(WORDS) !== -1) {
+      break;
+    }
+    matchEnd = to;
+  }
+  const start = Math.min(wordAt(flat, first[0] - EXCERPT.before), first[0]);
+  // The match is always whole, also a longer one.
+  const length = Math.max(EXCERPT.length, matchEnd - start);
+  const whole = flat.slice(start, start + length);
+  const isCut = start + length < flat.length;
+  const end = isCut ? Math.max(whole.lastIndexOf(' '), matchEnd - start) : whole.length;
+  const shown = `${start > 0 ? '… ' : ''}${whole.slice(0, end)}${isCut ? ' …' : ''}`;
+  return { text: shown, matches: matchesIn(shown, query) };
 }
 
 /** The task that a text names by its ID, if it is one. */
@@ -529,6 +576,38 @@ export function findMilestones(
     .pluck()
     .all(...values);
 }
+
+/**
+ * The numbers of the comments that have each word, the newest first: of these tasks, or without
+ * them, of projects in use.
+ */
+export function findComments(db: Db, query: string | undefined, tasks?: string[]): number[] {
+  const words = wordsOf(query ?? '');
+  return words.length === 0
+    ? []
+    : db
+        .prepare<string[], number>(
+          `SELECT comments.number FROM search
+             JOIN comments ON comments.number = search.rowid / 8
+             JOIN tasks ON tasks.id = comments.task
+           WHERE search MATCH ? AND search.rowid % 8 = 1
+             AND ${
+               tasks === undefined
+                 ? `tasks.project NOT IN (${ARCHIVED_PROJECTS})`
+                 : 'tasks.id IN (SELECT value FROM json_each(?))'
+             }
+           ORDER BY comments.number DESC`,
+        )
+        .pluck()
+        .all(
+          words.map(prefixOf).join(' '),
+          ...(tasks === undefined ? [] : [JSON.stringify(tasks)]),
+        );
+}
+
+/** A comment always shows something: its start, when the index found it by another form of a word. */
+export const commentExcerpt = (text: string, query?: string): Excerpt =>
+  excerptOf(text, query) ?? { text: text.slice(0, EXCERPT.length).toWellFormed(), matches: [] };
 
 export interface FoundIdeas {
   /** The numbers of all found items, the newest first. */

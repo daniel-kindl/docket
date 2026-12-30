@@ -1,7 +1,7 @@
 // Slice 12, part A: the search page on the desktop and on the phone (R-043, R-044, AC-043).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -85,7 +85,7 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await field(page).pressSequentially('pristavni', { delay: 30 });
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Přístavní světlo');
-  await expect(rows(page)).toContainText('Harbor, Ready');
+  await expect(rows(page)).toContainText(/^Ready.*Harbor$/);
   await expect(main(page)).toContainText('1 task');
   await expect(page).toHaveURL(`${docket.origin}/search?q=pristavni`);
   expect(await page.evaluate(() => history.length)).toBe(length);
@@ -219,8 +219,10 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await field(page).fill('pristav');
   await expect(results(page)).toHaveCount(4);
   await expect(rows(page)).toHaveCount(2);
-  await expect(group(page, 'Tasks').locator('mark')).toHaveText(['Přístav']);
-  await expect(group(page, 'Tasks')).toContainText('Harbor, Ready');
+  // Without the words in its title, a task shows where they are.
+  await expect(group(page, 'Tasks').locator('mark')).toHaveText(['Přístav', 'pristav']);
+  await expect(rows(page).last()).toContainText('The pristav is in the description.');
+  await expect(group(page, 'Comments')).toHaveCount(0);
   await expect(group(page, 'Milestones').locator('mark')).toHaveText(['Přístav']);
   await expect(group(page, 'Ideas').locator('mark')).toHaveText(['pristav']);
   await group(page, 'Milestones').getByRole('link').click();
@@ -228,6 +230,27 @@ test('R-043: the search finds each kind from each page, and marks the match', as
 
   await pressSlash(page);
   await expect(field(page)).toHaveValue('');
+});
+
+test('R-043: a comment shows who wrote it, and leads to its task', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Plain');
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await agent.use('comment', { task: id, text: `${'Before it. '.repeat(20)}The tide is late.` });
+  await owner.post(`/api/tasks/${id}/comments`, { text: 'Which tide?' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, docket, '/search?q=tide');
+  const comments = group(page, 'Comments').getByRole('listitem');
+  await expect(comments).toHaveText(['Which tide?HARB-1', /^… .*The tide is late\.HARB-1$/]);
+  await expect(comments.getByRole('img')).toHaveCount(2);
+  await expect(comments.last().getByRole('img')).toHaveAccessibleName('Agent Claude');
+  await expect(rows(page)).toHaveText(/^ReadyPlainHarbor$/);
+  await expectClean(page, 'two columns');
+  await comments.last().getByRole('link').click();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
 });
 
 test('R-044: the arrow keys go through the results, and Enter opens one', async ({
