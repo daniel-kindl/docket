@@ -340,7 +340,11 @@ export function IdeaForm({
   };
   // A file is enough, so with one an idea without a text is not wrong, also when it came later.
   const isRight = chosen.length > 0 && content.trim() === '' && isRefusal(refusal, true);
-  const error = isRight ? null : refusal;
+  const [ended, setEnded] = useState<Error | null>(null);
+  if (isRight && ended !== refusal) {
+    setEnded(refusal);
+  }
+  const error = isRight || ended === refusal ? null : refusal;
   const problems = chosen.filter(({ problem }) => problem !== undefined);
   const failure = problems.find(({ problem }) => isFailure(problem ?? null))?.problem;
 

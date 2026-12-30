@@ -1,6 +1,7 @@
 // A form keeps what the owner wrote, and an error is at its field (SPEC.md, R-086).
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
+import { openPlaces } from '../support/frame.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -159,6 +160,36 @@ test('AC-086: an answer has its error at the field, until another one is chosen'
   await page.unroute('**/answer');
   await main.getByRole('button', { name: 'Try again' }).click();
   await expect(words).toHaveCount(0);
+});
+
+test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  const hold = async (address: string): Promise<void> => {
+    await page.route(address, async (route) => {
+      await isLate;
+      await route.continue();
+    });
+  };
+  await page.goto(`${docket.origin}/time`);
+  await page.getByRole('button', { name: 'Dates' }).click();
+  await dialogOf(page, 'Dates').getByLabel('From').fill('2027-01-01');
+  await hold('**/api/time?*');
+  await dialogOf(page, 'Dates').getByRole('button', { name: 'Show' }).click();
+  await dialogOf(page, 'Dates').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
+  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
+  await dialogOf(page, 'New view').getByLabel('Name').fill('Late');
+  await hold('**/api/views');
+  await dialogOf(page, 'New view').getByRole('button', { name: 'Create view' }).click();
+  await dialogOf(page, 'New view').getByRole('button', { name: 'Cancel' }).click();
+  const answers = Promise.all([
+    page.waitForResponse(/\/api\/time\?/),
+    page.waitForResponse((response) => response.request().method() === 'POST'),
+  ]);
+  answer(undefined);
+  await answers;
+  await expect(page.getByRole('link', { name: 'Late' }).first()).toBeAttached();
+  await expect(page).toHaveURL(`${docket.origin}/board`);
 });
 
 test('AC-086: the dates of a report have their error in the form', async ({ page }) => {
