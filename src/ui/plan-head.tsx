@@ -1,8 +1,7 @@
 // The head of the page "Plan" (DESIGN.md): the roadmap and the calendar, and what each one has.
 import type { JSX, ReactNode, RefObject } from 'react';
 import { Link } from 'wouter';
-import { ApiError } from './api.ts';
-import { Pending } from './parts.tsx';
+import { LaterError } from './parts.tsx';
 import './head.css';
 
 const LAYOUTS = {
@@ -54,8 +53,7 @@ export function PlanHead({
           {title}
         </h1>
       </header>
-      {/* The frame says it when Docket does not answer. */}
-      {error instanceof ApiError && error.status !== 0 && <Pending error={error} />}
+      <LaterError error={error} />
     </>
   );
 }

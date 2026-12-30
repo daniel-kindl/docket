@@ -4,7 +4,14 @@ import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
 import { CATEGORY_NAMES } from './format.ts';
-import { Field, Pending, PriorityOptions, SendForm, useWhileShown } from './parts.tsx';
+import {
+  Field,
+  Pending,
+  PriorityOptions,
+  ProjectOptions,
+  SendForm,
+  useWhileShown,
+} from './parts.tsx';
 
 function StartChoice(): JSX.Element {
   return (
@@ -104,11 +111,7 @@ export function QuickTaskForm({
               data.projects.find(({ key }) => key === project)?.key ?? data.last_used ?? undefined
             }
           >
-            {data.projects.map(({ key, name }) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
+            <ProjectOptions projects={data.projects} />
           </select>
         </Field>
         {facts}

@@ -11,7 +11,7 @@ import '../dump.css';
 import '../head.css';
 import { AddIdeaContext } from '../idea-form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
-import { ActorLabel, Pending, PlainText } from '../parts.tsx';
+import { ActorLabel, LaterError, Pending, PlainText } from '../parts.tsx';
 import { MakeTask, OpenIdea } from './idea.tsx';
 import { useMore } from '../more.ts';
 import { focusInPlace } from '../place.ts';
@@ -95,7 +95,7 @@ function List({
   });
   useGivenFiles(true, addIdea);
   const returnedRef = useRef(returned);
-  const isLoaded = data !== undefined;
+  const isLoaded = data !== undefined || error !== null;
   useEffect(() => {
     if (returnedRef.current !== undefined && isLoaded) {
       // The focus is where it was. The item can be in another list now.
@@ -145,7 +145,7 @@ function List({
           Text, link or file
         </button>
         <div>
-          {(data === undefined || error !== null) && <Pending error={error} />}
+          {data === undefined ? <Pending error={error} /> : <LaterError error={error} />}
           {data !== undefined && data.ideas.length > 0 && (
             <ul aria-label="Ideas" ref={listRef}>
               {data.ideas.map((idea) => (

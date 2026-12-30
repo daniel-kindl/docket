@@ -6,7 +6,7 @@ import { ApiError, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
 import { Form } from './form.tsx';
-import { Field, FormEnd } from './parts.tsx';
+import { Field, FormEnd, LaterError, ProjectOptions } from './parts.tsx';
 import {
   changeShare,
   isCurrent,
@@ -74,7 +74,7 @@ export function IdeaForm({
   onRefused: (problem: string) => void;
 }): JSX.Element {
   const [content, setContent] = useState(() => share?.text ?? localStorage.getItem(DRAFT) ?? '');
-  const { data } = useQuery(queries.projects);
+  const { data, error: projectsError } = useQuery(queries.projects);
   const [project, setProject] = useState(
     () => (share === undefined ? localStorage.getItem(DRAFT_PROJECT) : share.project) ?? '',
   );
@@ -387,13 +387,15 @@ export function IdeaForm({
           }}
         >
           <option value="">No project</option>
-          {data?.projects.map(({ key, name }) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
+          {data === undefined ? (
+            // The one of the draft, until its name is there.
+            project !== '' && <option value={project}>{project}</option>
+          ) : (
+            <ProjectOptions projects={data.projects} />
+          )}
         </select>
       </Field>
+      {data === undefined && <LaterError error={projectsError} />}
       <AddFiles onFiles={addFiles} disabled={isPending} />
       {chosen.length > 0 && (
         <ul className="rows to-send" aria-label="Files">

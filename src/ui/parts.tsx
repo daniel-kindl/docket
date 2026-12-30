@@ -21,7 +21,7 @@ import type {
   TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
-import { isFailure, send } from './api.ts';
+import { ApiError, isFailure, send } from './api.ts';
 import { useDraft } from './draft.ts';
 import { FieldArea, Form, useForm } from './form.tsx';
 import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
@@ -257,7 +257,31 @@ export function Pending({ error }: { error: Error | null }): JSX.Element {
   );
 }
 
+/** Why newer data did not come, beside the data of before. The frame says a lost Docket. */
+export function LaterError({ error }: { error?: Error | null | undefined }): JSX.Element | null {
+  return error instanceof ApiError && error.status !== 0 ? <Pending error={error} /> : null;
+}
+
 // Forms
+
+/** The projects of a choice. Two can have the same name, so these have their key too. */
+export function ProjectOptions({
+  projects,
+}: {
+  projects: { key: string; name: string }[];
+}): JSX.Element {
+  return (
+    <>
+      {projects.map(({ key, name }) => (
+        <option key={key} value={key}>
+          {projects.some((other) => other.name === name && other.key !== key)
+            ? `${name} (${key})`
+            : name}
+        </option>
+      ))}
+    </>
+  );
+}
 
 /** The years that a date can have. Without these, a browser takes a year with five digits. */
 const DATE_LIMITS: Partial<Record<string, { min: string; max: string }>> = {

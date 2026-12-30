@@ -704,3 +704,73 @@ test('AC-045: an idea says which project it belongs to, in the form and later', 
     projects: [{ key: 'ANCH' }, { key: 'HARB' }],
   });
 });
+
+async function fails(page: Page, path: string): Promise<void> {
+  await page.route(path, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'failed', message: 'Docket has an internal error.' } }),
+    });
+  });
+}
+
+test('an idea that does not come has the focus on its title, and so has the list', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump');
+  await fails(page, '**/api/ideas/1');
+  await title(page).press('Enter');
+  await expect(main(page).getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(page.getByRole('heading', { name: 'Idea 1', level: 1 })).toBeFocused();
+  await page.reload();
+  await fails(page, '**/api/ideas?*');
+  await main(page).getByRole('link', { name: 'Dump' }).press('Enter');
+  await expect(main(page).getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dump', level: 1 })).toBeFocused();
+});
+
+test('an idea says why its newer data did not come', async ({ page, docket, owner }) => {
+  await add(owner, 'A bell for the pier');
+  await open(page, docket, '/dump/1');
+  await expect(page.getByRole('heading', { name: 'A bell for the pier' })).toBeVisible();
+  await fails(page, '**/api/ideas/1');
+  await owner.post('/api/ideas/1/projects', { project: 'HARB' });
+  await expect(main(page).getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(page.getByRole('heading', { name: 'A bell for the pier' })).toBeVisible();
+});
+
+test('without the projects, the form says it and still shows the one of the draft', async ({
+  page,
+  docket,
+}) => {
+  await open(page, docket, '/dump');
+  await page.evaluate(() => {
+    localStorage.setItem('docket-idea-project', 'HARB');
+  });
+  await fails(page, '**/api/projects');
+  await page.reload();
+  await page.keyboard.press('Alt+i');
+  const dialog = dialogOf(page, 'Add idea');
+  await expect(dialog.getByRole('alert')).toHaveText('Docket has an internal error.');
+  await expect(dialog.getByLabel('Project').locator('option:checked')).toHaveText('HARB');
+});
+
+test('two projects with one name have their keys in the choice', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'PORT');
+  await open(page, docket, '/dump');
+  await page.keyboard.press('Alt+i');
+  const project = dialogOf(page, 'Add idea').getByLabel('Project');
+  await expect(project.locator('option', { hasText: 'Harbor' })).toHaveText([
+    'Harbor (HARB)',
+    'Harbor (PORT)',
+  ]);
+  await expect(project.locator('option', { hasText: 'Anchor' })).toHaveText('Anchor');
+});
