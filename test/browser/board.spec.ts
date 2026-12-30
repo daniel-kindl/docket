@@ -572,7 +572,12 @@ for (const way of ['tap', 'press'] as const) {
     await expect(moved).not.toBeInViewport();
     const place = async (): Promise<number> =>
       page.getByRole('main').evaluate((element) => element.scrollTop);
+    // Not at the start, so that a jump to the start shows too.
+    await page.getByRole('main').evaluate((element) => {
+      element.scrollTo(0, 60);
+    });
     const before = await place();
+    expect(before).toBe(60);
     if (way === 'tap') {
       await holdOn(page, item);
     } else {
