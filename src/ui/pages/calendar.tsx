@@ -31,6 +31,7 @@ import { StatusCircle } from '../icons.tsx';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
 import { useIsPhone } from '../media.ts';
 import { DueMark, Field, Pending } from '../parts.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
 import { PlanHead } from '../plan-head.tsx';
 import '../calendar.css';
 
@@ -577,11 +578,16 @@ export function CalendarPage(): JSX.Element {
     // The days of before stay until the ones that were asked for are there.
     placeholderData: keepPreviousData,
   });
+  const { headingRef, onFocus } = useKeptFocus();
   const isRefused = error instanceof ApiError && error.status === 400;
   const shown = isRefused ? undefined : data;
   return (
-    <>
-      <PlanHead layout="calendar" {...(shown === undefined ? {} : { title: nameOfPeriod(shown) })}>
+    <div className="plan" onFocus={onFocus}>
+      <PlanHead
+        layout="calendar"
+        headingRef={headingRef}
+        {...(shown === undefined ? {} : { title: nameOfPeriod(shown), error })}
+      >
         {shown !== undefined && <CalendarLinks calendar={shown} />}
       </PlanHead>
       {shown === undefined ? (
@@ -596,6 +602,6 @@ export function CalendarPage(): JSX.Element {
       ) : (
         <CalendarView calendar={shown} updatedAt={dataUpdatedAt} />
       )}
-    </>
+    </div>
   );
 }
