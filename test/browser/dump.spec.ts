@@ -273,6 +273,8 @@ test('the owner makes a task from the list', async ({ page, docket, owner }) => 
   await main(page).getByRole('button', { name: 'Make a task of idea 1' }).click();
   const dialog = dialogOf(page, 'Make a task');
   await expect(dialog.getByLabel('Title')).toHaveValue('Paint the sign');
+  // It has the look of the form for a new task.
+  await expect(dialog.getByLabel('Title')).toHaveCSS('border-top-width', '0px');
   await dialog.getByLabel('Project').selectOption('HARB');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(main(page)).toContainText('No new ideas');

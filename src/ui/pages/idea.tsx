@@ -236,6 +236,7 @@ export function MakeTask({
     <DialogButton
       label="Make a task"
       title="Make a task"
+      isCompose
       className={className}
       {...(name === undefined ? {} : { name })}
     >
