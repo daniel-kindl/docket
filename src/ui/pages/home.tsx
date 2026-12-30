@@ -227,7 +227,7 @@ function Entry({
         </details>
       </div>
       <div className="actions">
-        {question !== null && <SendAnswer task={id} />}
+        {question !== null && <SendAnswer task={id} question={question.number} />}
         <TaskActions task={task} onDone={onDone} items={[]} shortcuts={SHORTCUTS}>
           <Link href={`/tasks/${id}`} className="button quiet">
             Open task

@@ -412,7 +412,7 @@ function TaskText({ task }: { task: Task }): JSX.Element {
       {question !== null && (
         <QuestionPart task={task.id} question={question}>
           <div className="actions">
-            <SendAnswer task={task.id} />
+            <SendAnswer task={task.id} question={question.number} />
           </div>
         </QuestionPart>
       )}
