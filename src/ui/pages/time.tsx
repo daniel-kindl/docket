@@ -142,7 +142,7 @@ function DatesForm({
 }): JSX.Element {
   const [, navigate] = useLocation();
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async (search: string) => client.query(queries.time(search)),
+    mutationFn: async (search: string) => client.query({ ...queries.time(search), retry: false }),
     onSuccess: (_report, search) => {
       close();
       navigate(`/time?${search}`);

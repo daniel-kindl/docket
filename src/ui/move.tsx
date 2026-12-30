@@ -160,6 +160,7 @@ export function MoveDialog({
       close();
       return;
     }
+    setError(null);
     setIsPending(true);
     const problem = await onMove();
     setError(problem);
