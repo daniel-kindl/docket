@@ -68,7 +68,6 @@ const saveView = async (input: object): Promise<number> =>
     })
   ).view;
 
-/** The keys of the rows with the names of their milestones. */
 /** The rows, then the projects without a milestone. */
 const shown = ({ rows, without }: Roadmap): [string, string[]][] => [
   ...rows.map(({ project, milestones }): [string, string[]] => [

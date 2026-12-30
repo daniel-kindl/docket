@@ -79,23 +79,23 @@
   font-weight: var(--bold);
 }
 
+/* The time stays beside the date where there is room, and its projects have the whole day. */
 .cal-time {
-  min-width: 0;
+  display: contents;
   font-size: var(--small);
   overflow-wrap: anywhere;
 }
 
-/* The projects need the whole day. The time stays beside the date. */
-.cal-time[open] {
+.cal-time::details-content {
   flex-basis: 100%;
-  margin-top: -28px;
+  min-width: 0;
 }
 
 .cal-time > summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: end;
-  width: fit-content;
+  min-width: 0;
   min-height: 28px;
   margin: 0 -4px 0 auto;
   align-items: center;
@@ -255,14 +255,6 @@
 
   .cal-number {
     line-height: 44px;
-  }
-
-  .cal-time {
-    margin-left: auto;
-  }
-
-  .cal-time[open] {
-    margin-top: -44px;
   }
 
   .cal-time > summary {

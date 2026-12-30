@@ -551,6 +551,52 @@ test('an error of the server is shown', async ({ page, docket, owner }) => {
   await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
 });
 
+test('an error of a later load is beside the days of before', async ({ page, docket, owner }) => {
+  await due(owner, 'Rope', '2027-01-06');
+  await open(page, docket);
+  await page.route('**/api/calendar', async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'failed', message: 'Docket has an internal error.' } }),
+    });
+  });
+  await owner.task('HARB', 'Another task');
+  await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
+  await expect(day(page, '6 Jan 2027')).toContainText('Rope');
+});
+
+test('the keyboard goes to the title when its link leaves', async ({ page, docket }) => {
+  await open(page, docket, '/plan/calendar?date=0001-02-01');
+  const previous = page.getByRole('link', { name: 'Previous', exact: true });
+  await previous.press('Enter');
+  await expect(page).toHaveURL(/date=0001-01/);
+  while (await previous.isVisible()) {
+    const address = page.url();
+    await previous.press('Enter');
+    await expect(page).not.toHaveURL(address);
+    await page.waitForLoadState('networkidle');
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('the open time of a narrow day does not cover its number', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 860, height: 800 });
+  const id = await owner.task('HARB', 'Timed');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(90);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await open(page, docket);
+  const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
+  await total.click();
+  await expect(time(page, '4 Jan 2027')).toBeVisible();
+  const of = await total.boundingBox();
+  const number = await page.locator('.today .cal-number').boundingBox();
+  const isBeside = (of?.x ?? 0) >= (number?.x ?? 0) + (number?.width ?? 0);
+  const isBelow = (of?.y ?? 0) >= (number?.y ?? 0) + (number?.height ?? 0);
+  expect(isBeside || isBelow).toBe(true);
+});
+
 test('the focus stays in the calendar when an entry leaves its days', async ({
   page,
   docket,

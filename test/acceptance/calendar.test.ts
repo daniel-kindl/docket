@@ -170,6 +170,21 @@ describe('AC-037: the days of the two layouts', () => {
     expect(days(data).every(({ time }) => time.length === 0)).toBe(true);
   });
 
+  it('says how late a task is, and that an open question waits for the owner', async () => {
+    await openWithProjects();
+    const late = await task('Late', '2027-01-01');
+    const asked = await task('Asked', '2027-01-04');
+    const { claim_id } = await use<{ claim_id: string }>('start_task', { task: asked });
+    await use('ask_owner', { claim_id, question: 'Which one?' });
+    const month = await calendar();
+    expect(day(month, '2027-01-01').entries).toMatchObject([
+      { task: late, waiting: false, late: 3 },
+    ]);
+    expect(day(month, '2027-01-04').entries).toMatchObject([
+      { task: asked, waiting: true, late: null },
+    ]);
+  });
+
   it('has the week of a day', async () => {
     await openWithProjects();
     const data = await calendar('?span=week&date=2027-01-07');
