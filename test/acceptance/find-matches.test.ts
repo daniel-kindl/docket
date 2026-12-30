@@ -103,7 +103,16 @@ it.each([
   expect(excerpt?.text).toEqual(
     typeof text === 'string' ? text : (expect.stringMatching(text) as string),
   );
-  expect(excerpt?.matches.map(([from, to]) => excerpt.text.slice(from, to))).toHaveLength(1);
+  expect(excerpt?.matches.map(([from, to]) => excerpt.text.slice(from, to))).toEqual([
+    expect.stringMatching(/^n[eè]edle$/),
+  ]);
+});
+
+it('shows a match that is longer than the part of the description', async () => {
+  const word = 'n'.repeat(170);
+  await owner.task('HARB', 'Plain', `Before ${word} after`);
+  const [task] = (await find(word)).tasks;
+  expect(task?.excerpt).toEqual({ text: `Before ${word} …`, matches: [[7, 177]] });
 });
 
 it('shows no part of the description when the title has the word', async () => {
@@ -127,6 +136,9 @@ it('finds comments, the newest first, but none of an archived project', async ()
   const limited = (await owner.get('/api/find?query=needle&limit=1')).json() as Found;
   expect(limited.comments).toHaveLength(1);
   expect(limited.comments_total).toBe(2);
+  const filter = encodeURIComponent(JSON.stringify({ projects: ['HARB'] }));
+  const filtered = await owner.get(`/api/find?query=needle&filter=${filter}`);
+  expect(filtered.json()).toMatchObject({ comments: [{ task: first }], comments_total: 1 });
   expect((await owner.send('PATCH', '/api/projects/TIDE', { archived: true })).status).toBe(200);
   expect((await find('needle')).comments).toMatchObject([{ task: first }]);
 });

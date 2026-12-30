@@ -187,8 +187,10 @@ export function excerptOf(text: string, query?: string): Excerpt | null {
     return null;
   }
   const start = Math.min(wordAt(flat, first[0] - EXCERPT.before), first[0]);
-  const whole = flat.slice(start, start + EXCERPT.length);
-  const isCut = start + EXCERPT.length < flat.length;
+  // The match is always whole, also a longer one.
+  const length = Math.max(EXCERPT.length, first[1] - start);
+  const whole = flat.slice(start, start + length);
+  const isCut = start + length < flat.length;
   const end = isCut ? Math.max(whole.lastIndexOf(' '), first[1] - start) : whole.length;
   const shown = `${start > 0 ? '… ' : ''}${whole.slice(0, end)}${isCut ? ' …' : ''}`;
   return { text: shown, matches: matchesIn(shown, query) };
@@ -558,22 +560,32 @@ export function findMilestones(
     .all(...values);
 }
 
-/** The numbers of the comments that have each word, the newest first, of projects in use. */
-export function findComments(db: Db, query: string | undefined): number[] {
+/**
+ * The numbers of the comments that have each word, the newest first: of these tasks, or without
+ * them, of projects in use.
+ */
+export function findComments(db: Db, query: string | undefined, tasks?: string[]): number[] {
   const words = wordsOf(query ?? '');
   return words.length === 0
     ? []
     : db
-        .prepare<[string], number>(
+        .prepare<string[], number>(
           `SELECT comments.number FROM search
              JOIN comments ON comments.number = search.rowid / 8
              JOIN tasks ON tasks.id = comments.task
            WHERE search MATCH ? AND search.rowid % 8 = 1
-             AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+             AND ${
+               tasks === undefined
+                 ? `tasks.project NOT IN (${ARCHIVED_PROJECTS})`
+                 : 'tasks.id IN (SELECT value FROM json_each(?))'
+             }
            ORDER BY comments.number DESC`,
         )
         .pluck()
-        .all(words.map(prefixOf).join(' '));
+        .all(
+          words.map(prefixOf).join(' '),
+          ...(tasks === undefined ? [] : [JSON.stringify(tasks)]),
+        );
 }
 
 /** A comment always shows something: its start, when the index found it by another form of a word. */
