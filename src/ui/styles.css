@@ -860,6 +860,8 @@ input[type='checkbox'] {
 dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+  /* The buttons below stay there and must not cover the field with the focus. */
+  scroll-padding-bottom: 80px;
   padding: 28px;
   border: 0;
   border-radius: 16px;
@@ -886,6 +888,17 @@ dialog h2 {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* In reach while a long form scrolls, for example above the keyboard of a phone. */
+dialog form > .buttons {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  width: 100%;
+  margin-block: -12px;
+  padding-block: 12px;
+  background: var(--page);
 }
 
 dialog > .segments {
@@ -988,7 +1001,12 @@ dialog > .segments {
 }
 
 .compose .buttons {
+  margin-block: 0;
   padding: 0 12px 12px;
+}
+
+.compose .buttons > .form-problem {
+  padding: 10px 12px;
 }
 
 /* The field that finds a page, a project or a task. It stays at its place while its list changes. */
@@ -3143,6 +3161,7 @@ th {
 
   /* The keyboard has the lower half. */
   .compose[open] {
+    max-height: calc(100dvh - 32px);
     margin-top: 16px;
   }
 

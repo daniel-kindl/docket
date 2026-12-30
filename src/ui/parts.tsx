@@ -376,20 +376,18 @@ export function FormEnd({
   children?: ReactNode;
 }): JSX.Element {
   return (
-    <>
+    <div className="buttons">
       <FormProblem error={error}>{children}</FormProblem>
-      <div className="buttons">
-        <button type="submit" className={`button ${tone}`} disabled={isPending}>
-          {sendLabel(label, error)}
+      <button type="submit" className={`button ${tone}`} disabled={isPending}>
+        {sendLabel(label, error)}
+      </button>
+      {onCancel !== undefined && (
+        <button type="button" className="button" onClick={onCancel}>
+          {cancelLabel}
         </button>
-        {onCancel !== undefined && (
-          <button type="button" className="button" onClick={onCancel}>
-            {cancelLabel}
-          </button>
-        )}
-        {extra}
-      </div>
-    </>
+      )}
+      {extra}
+    </div>
   );
 }
 
