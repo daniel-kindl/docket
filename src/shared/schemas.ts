@@ -2169,15 +2169,24 @@ export interface Roadmap {
 /** What a day of the calendar shows, and what the owner can do with it. */
 export type CalendarEntry = { project: string; project_name: string; actions: 'move'[] } & (
   | { kind: 'target'; milestone: number; name: string; state: MilestoneState }
-  | { kind: 'due'; task: string; title: string }
+  | {
+      kind: 'due';
+      task: string;
+      title: string;
+      category: Category;
+      /** Whether it waits for the owner, as in the column "Needs you". */
+      waiting: boolean;
+      /** How many days it is past its date, or null. */
+      late: number | null;
+    }
   | { kind: 'completed'; task: string; title: string }
 );
 
-/** The tracked time of one project on one day, as the time page counts it. */
+/** The tracked time of one project on one day, as the time page counts it. Without the waiting. */
 export interface CalendarTime {
   key: string;
   name: string;
-  minutes: TimeMinutes;
+  minutes: Omit<TimeMinutes, 'waiting'>;
 }
 
 export interface CalendarDay {
@@ -2185,8 +2194,8 @@ export interface CalendarDay {
   /** The targets, then the due tasks, then the completed ones. */
   entries: CalendarEntry[];
   time: CalendarTime[];
-  /** The minutes of all its projects: of the agents, of the owner's timer, and of waiting. */
-  total: { agents: number; owner: number; waiting: number };
+  /** The minutes of all its projects: of the agents, of the owner's timer, and of both. */
+  total: { agents: number; owner: number; both: number };
 }
 
 export interface Calendar {

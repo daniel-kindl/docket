@@ -1900,7 +1900,7 @@ export class Rules {
     const entries = new Map<string, CalendarEntry[]>();
     for (const [day, entry] of [
       ...targets,
-      ...readDue(this.db, shown, tasks, order),
+      ...readDue(this.db, shown, today, tasks, order),
       ...readCompleted(this.db, this.days, recorded, tasks, order),
     ]) {
       const list = entries.get(day) ?? [];

@@ -148,7 +148,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await expect(day(page, '4 Jan 2027')).toContainText('Completed');
   await expect(day(page, '4 Jan 2027')).toContainText('HARB-2 Finished');
   await expect(day(page, '20 Jan 2027').getByRole('listitem')).toHaveCount(0);
-  await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('You 15\u00a0min');
+  await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('15\u00a0min');
   await openTime(page, '4 Jan 2027');
   await expect(time(page, '4 Jan 2027')).toContainText('Harbor');
   await expect(time(page, '4 Jan 2027')).toContainText('Your timer 15 min');
@@ -551,6 +551,47 @@ test('an error of the server is shown', async ({ page, docket, owner }) => {
   await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
 });
 
+test('an error of a later load is beside the days of before', async ({ page, docket, owner }) => {
+  await due(owner, 'Rope', '2027-01-06');
+  await open(page, docket);
+  await expect(day(page, '6 Jan 2027')).toContainText('Rope');
+  await page.route('**/api/calendar', async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'failed', message: 'Docket has an internal error.' } }),
+    });
+  });
+  await owner.task('HARB', 'Another task');
+  await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
+  await expect(day(page, '6 Jan 2027')).toContainText('Rope');
+});
+
+test('the keyboard goes to the title when its link leaves', async ({ page, docket }) => {
+  await open(page, docket, '/plan/calendar?date=0000-02-01');
+  const previous = page.getByRole('link', { name: 'Previous', exact: true });
+  await previous.press('Enter');
+  await expect(previous).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('the open time of a narrow day does not cover its number', async ({ page, docket, owner }) => {
+  await page.setViewportSize({ width: 860, height: 800 });
+  const id = await owner.task('HARB', 'Timed');
+  await owner.post(`/api/tasks/${id}/start-timer`);
+  docket.advance(90);
+  await owner.post(`/api/tasks/${id}/stop-timer`);
+  await open(page, docket);
+  const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
+  await total.click();
+  await expect(time(page, '4 Jan 2027')).toBeVisible();
+  const of = await total.boundingBox();
+  const number = await page.locator('.today .cal-number').boundingBox();
+  const isBeside = (of?.x ?? 0) >= (number?.x ?? 0) + (number?.width ?? 0);
+  const isBelow = (of?.y ?? 0) >= (number?.y ?? 0) + (number?.height ?? 0);
+  expect(isBeside || isBelow).toBe(true);
+});
+
 test('the focus stays in the calendar when an entry leaves its days', async ({
   page,
   docket,
@@ -674,7 +715,7 @@ test('the old address of the calendar leads to the plan, with what it shows', as
   await expect(title(page)).toHaveText('15 – 21 Feb 2027');
 });
 
-test('the time of agents, of the owner and of waiting stay apart in a day', async ({
+test('the time of agents and of the owner stay apart in a day, without the waiting', async ({
   page,
   docket,
   owner,
@@ -687,13 +728,51 @@ test('the time of agents, of the owner and of waiting stay apart in a day', asyn
   await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
   await open(page, docket);
   const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
-  await expect(total).toHaveText('Agents 1\u00a0h 10\u00a0min');
+  await expect(total).toHaveText('1\u00a0h\u00a010');
   await owner.post(`/api/tasks/${other}/start-timer`);
   docket.advance(20);
   await owner.post(`/api/tasks/${other}/stop-timer`);
-  await expect(total).toHaveText('Agents 1\u00a0h 10\u00a0minYou 20\u00a0min');
+  await expect(total).toHaveText('1\u00a0h\u00a030');
+  await expect(total).toHaveAccessibleName(
+    'Time on 4 Jan 2027: 1\u00a0h\u00a030, Agents 1\u00a0h\u00a010, You 20\u00a0min',
+  );
   await total.press('Enter');
-  await expect(time(page, '4 Jan 2027')).toContainText('Waiting 20\u00a0min');
+  await expect(time(page, '4 Jan 2027')).toContainText('Working 1\u00a0h\u00a010');
+  await expect(time(page, '4 Jan 2027')).toContainText('Your timer 20\u00a0min');
+  await expect(calendar(page)).not.toContainText('Waiting');
+});
+
+test('AC-037: a day that has only waiting shows no time', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  const id = await owner.task('HARB', 'Ask first');
+  const { data } = await agent.use('start_task', { task: id });
+  docket.advance(10);
+  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  docket.advance(26 * 60);
+  await open(page, docket);
+  await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('10\u00a0min');
+  await expect(day(page, '5 Jan 2027')).toHaveAttribute('aria-current', 'date');
+  await expect(calendar(page).getByLabel('Time on 5 Jan 2027:')).toHaveCount(0);
+});
+
+test('a late entry says how late, and not on its new day', async ({ page, docket, owner }) => {
+  await due(owner, 'Open', '2027-01-02');
+  await open(page, docket);
+  await expect(entry(page, 'HARB-1 Open')).toContainText('2 days late');
+  const answer = Promise.withResolvers<undefined>();
+  await page.route(MOVE, async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
+  await expect(day(page, '14 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
+  await expect(entry(page, 'HARB-1 Open')).not.toContainText('late');
+  answer.resolve(undefined);
+  await expect(announced(page, 'HARB-1 moved to 14 Jan 2027')).toBeAttached();
 });
 
 test('a date in the address that does not exist says so, and leads to today', async ({
@@ -923,12 +1002,9 @@ test('"Move" has its own line on a narrow touch screen', async ({ browser, docke
   const page = await context.newPage();
   await open(page, docket);
   const move = await page.getByRole('button', { name: /^Move/ }).boundingBox();
-  const kind = page.locator('.cal-kind');
-  const text = await kind.boundingBox();
+  const text = await page.locator('.cal-text').boundingBox();
   expect(move).not.toBeNull();
   expect((text?.y ?? 0) + (text?.height ?? 0)).toBeLessThanOrEqual(move?.y ?? 0);
-  // The name of the project has the whole width.
-  await expect(kind).toHaveCSS('padding-right', '0px');
   await context.close();
 });
 

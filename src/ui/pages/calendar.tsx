@@ -12,6 +12,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type JSX,
   type ReactNode,
 } from 'react';
@@ -25,12 +26,13 @@ import type {
 } from '../../shared/schemas.ts';
 import { ApiError, queries, send } from '../api.ts';
 import { followEdge } from '../drag.ts';
-import { dayFormat, formatDay, formatWork, TIME_KINDS } from '../format.ts';
+import { dayFormat, formatDay, formatHours, TIME_KINDS } from '../format.ts';
+import { StatusCircle } from '../icons.tsx';
 import { MoveDialog, useMoveFocus, useMoves, type MovedName } from '../move.tsx';
 import { useIsPhone } from '../media.ts';
-import { Field, Pending } from '../parts.tsx';
+import { DueMark, Field, Pending } from '../parts.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
 import { PlanHead } from '../plan-head.tsx';
-import { KINDS } from '../time.tsx';
 import '../calendar.css';
 
 const SPAN_NAMES: Record<CalendarSpan, string> = { month: 'Month', week: 'Week' };
@@ -47,8 +49,6 @@ const FIRST_OF_MONTH = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   timeZone: 'UTC',
 });
-
-const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
 /** The part of the address that says what the calendar shows. */
 export function calendarIn(search: string): Record<string, string> {
@@ -164,7 +164,9 @@ function place(calendar: Calendar, moves: Map<string, Move>): Calendar {
       if (date === day.date) {
         // Before the completed ones, which come last.
         const at = entries.findIndex(({ kind }) => kind === 'completed');
-        entries.splice(at === -1 ? entries.length : at, 0, entry);
+        // How late it is on its new day, only the server says.
+        const placed = entry.kind === 'due' ? { ...entry, late: null } : entry;
+        entries.splice(at === -1 ? entries.length : at, 0, placed);
       }
     }
     return { ...day, entries };
@@ -172,6 +174,15 @@ function place(calendar: Calendar, moves: Map<string, Move>): Calendar {
   const weeks = calendar.weeks.map((week) => week.map((day) => (day === null ? null : onDay(day))));
   return { ...calendar, weeks };
 }
+
+const circleOf = (
+  entry: Exclude<CalendarEntry, { kind: 'target' }>,
+): ComponentProps<typeof StatusCircle>['of'] => {
+  if (entry.kind === 'completed') {
+    return 'completed';
+  }
+  return entry.waiting ? 'waiting' : entry.category;
+};
 
 function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }): JSX.Element {
   const [, navigate] = useLocation();
@@ -216,6 +227,11 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
         }
       }}
     >
+      {entry.kind === 'target' ? (
+        <span className="cal-mark" aria-hidden="true" />
+      ) : (
+        <StatusCircle of={circleOf(entry)} />
+      )}
       <span className="cal-text">
         {/* The card is what the owner drags, not the link. */}
         <Link href={href} className="cal-name" draggable={false} aria-describedby={kindId}>
@@ -228,13 +244,16 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
             </>
           )}
         </Link>
-        <span id={kindId} className="cal-kind">
-          <span className={entry.kind === 'completed' ? '' : 'hidden-text'}>
-            {KIND_NAMES[entry.kind]}{' '}
-          </span>
-          {entry.project_name}
+        {entry.kind === 'due' && entry.late !== null && (
+          <>
+            {' '}
+            <DueMark task={{ due: null, late: entry.late }} />
+          </>
+        )}
+        <span id={kindId} className="hidden-text">
+          {KIND_NAMES[entry.kind]} {entry.project_name}
           {/* Two milestones of a project can have the same name. */}
-          {entry.kind === 'target' && <span className="hidden-text"> {numberOf(entry)}</span>}
+          {entry.kind === 'target' && ` ${numberOf(entry)}`}
         </span>
       </span>
       {movable !== undefined && (
@@ -253,34 +272,37 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
   );
 }
 
-/** The three totals of a day. Waiting shows only where nothing else does. */
-function totalsOf({ agents, owner, waiting }: CalendarDay['total']): string[] {
-  const work = [
-    ...(agents > 0 ? [`Agents ${formatWork(agents)}`] : []),
-    ...(owner > 0 ? [`You ${formatWork(owner)}`] : []),
-  ];
-  return work.length > 0 ? work : [waiting > 0 ? `Waiting ${formatWork(waiting)}` : formatWork(0)];
-}
-
 /** The tracked time of a day, with each project when it is open. Nothing here can be moved. */
 function DayTime({ day: { date, time, total } }: { day: CalendarDay }): JSX.Element {
+  const { agents, owner, both } = total;
+  const apart =
+    agents > 0 && owner > 0 ? [`Agents ${formatHours(agents)}`, `You ${formatHours(owner)}`] : [];
   return (
     <details className="cal-time muted">
-      <summary aria-label={`Time on ${formatDay(date)}: ${totalsOf(total).join(', ')}`}>
-        {totalsOf(total).map((text) => (
-          <span key={text}>{text}</span>
-        ))}
+      <summary
+        aria-label={`Time on ${formatDay(date)}: ${[formatHours(both), ...apart].join(', ')}`}
+      >
+        {formatHours(both)}
       </summary>
+      {apart.length > 0 && (
+        <p>
+          {apart.map((text) => (
+            <span key={text}>{text}</span>
+          ))}
+        </p>
+      )}
       <TimeList date={date} time={time} />
     </details>
   );
 }
 
+const DAY_KINDS = ['working', 'review', 'timer'] as const;
+
 function TimeList({ date, time }: { date: string; time: CalendarTime[] }): JSX.Element {
   return (
     <ul aria-label={`Time on ${formatDay(date)}`}>
       {time.map(({ key, name, minutes }) => {
-        const kinds = KINDS.filter((kind) => minutes[kind] > 0);
+        const kinds = DAY_KINDS.filter((kind) => minutes[kind] > 0);
         return (
           <li key={key}>
             <span className="strong">{name}</span>
@@ -288,10 +310,10 @@ function TimeList({ date, time }: { date: string; time: CalendarTime[] }): JSX.E
             <span>{key}</span>
             {kinds.map((kind) => (
               <span key={kind}>
-                {TIME_KINDS[kind]} {formatWork(minutes[kind])}
+                {TIME_KINDS[kind]} {formatHours(minutes[kind])}
               </span>
             ))}
-            {kinds.length === 0 && <span>{formatWork(0)}</span>}
+            {kinds.length === 0 && <span>{formatHours(0)}</span>}
           </li>
         );
       })}
@@ -344,9 +366,7 @@ function Day({
       <div className="cal-date">
         <span className="cal-number" aria-hidden="true">
           {number === 1 ? FIRST_OF_MONTH.format(new Date(date)) : number}
-        </span>
-        <span className="cal-weekday muted" aria-hidden="true">
-          {WEEKDAY.format(new Date(date))}
+          {isToday && ' Today'}
         </span>
         {time.length > 0 && <DayTime day={day} />}
       </div>
@@ -505,7 +525,7 @@ export function CalendarView({
       </p>
       {isEmpty && <p className="cal-empty muted">No entries</p>}
       <section ref={areaRef} className="calendar" aria-label="Calendar" tabIndex={0}>
-        <div className={`cal-grid ${span}`}>
+        <div className={`cal-grid by-${span}`}>
           <div className="cal-week cal-weekdays muted" aria-hidden="true">
             {WEEKDAYS.map((name) => (
               <span key={name}>{name}</span>
@@ -558,11 +578,16 @@ export function CalendarPage(): JSX.Element {
     // The days of before stay until the ones that were asked for are there.
     placeholderData: keepPreviousData,
   });
+  const { headingRef, onFocus } = useKeptFocus();
   const isRefused = error instanceof ApiError && error.status === 400;
   const shown = isRefused ? undefined : data;
   return (
-    <>
-      <PlanHead layout="calendar" {...(shown === undefined ? {} : { title: nameOfPeriod(shown) })}>
+    <div className="plan" onFocus={onFocus}>
+      <PlanHead
+        layout="calendar"
+        headingRef={headingRef}
+        {...(shown === undefined ? {} : { title: nameOfPeriod(shown), error })}
+      >
         {shown !== undefined && <CalendarLinks calendar={shown} />}
       </PlanHead>
       {shown === undefined ? (
@@ -577,6 +602,6 @@ export function CalendarPage(): JSX.Element {
       ) : (
         <CalendarView calendar={shown} updatedAt={dataUpdatedAt} />
       )}
-    </>
+    </div>
   );
 }
