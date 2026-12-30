@@ -6,7 +6,7 @@ import { ApiError, isFailure, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
 import { Form } from './form.tsx';
-import { Field, FormEnd, LaterError, ProjectOptions, sendLabel } from './parts.tsx';
+import { Field, FormEnd, LaterError, ProjectOptions, sendLabel, showProblem } from './parts.tsx';
 import {
   changeShare,
   isCurrent,
@@ -450,7 +450,7 @@ export function IdeaForm({
         </ul>
       )}
       {problems.length > 0 && !isPending && (
-        <div className="danger" role="alert">
+        <div ref={showProblem} className="danger" role="alert">
           {problems.map(({ key, file, problem }) => (
             <p key={key}>
               {file.name}: {problem?.message}
@@ -459,7 +459,7 @@ export function IdeaForm({
         </div>
       )}
       {storeProblem !== undefined && error === null && (
-        <p className="danger" role="alert">
+        <p ref={showProblem} className="danger" role="alert">
           {storeProblem}
         </p>
       )}

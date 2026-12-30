@@ -860,10 +860,14 @@ input[type='checkbox'] {
 dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
-  padding: 28px;
+  /* The buttons below stay there and must not cover the field with the focus. */
+  scroll-padding-bottom: 88px;
+  --end: 28px;
+  --back: var(--page);
+  padding: 28px 28px var(--end);
   border: 0;
   border-radius: 16px;
-  background: var(--page);
+  background: var(--back);
   box-shadow: var(--big-shadow);
   color: var(--ink);
 }
@@ -888,6 +892,24 @@ dialog h2 {
   white-space: nowrap;
 }
 
+/* In reach while a long form scrolls, for example above the keyboard of a phone. */
+dialog form > .buttons:where(:not(.filter-end)) {
+  position: sticky;
+  /* At the end of the dialog, or the form shows below them. */
+  bottom: calc(-1 * var(--end));
+  z-index: 1;
+  width: 100%;
+  margin-block: -12px;
+  padding-block: 12px;
+  background: var(--back);
+}
+
+/* What follows a form, such as Remove, keeps its place. Without it, the end is empty. */
+dialog form:where(:last-child) > .buttons:where(:not(.filter-end)) {
+  margin-bottom: calc(-1 * var(--end));
+  padding-bottom: var(--end);
+}
+
 dialog > .segments {
   width: fit-content;
   margin-bottom: 16px;
@@ -898,6 +920,7 @@ dialog > .segments {
   width: min(600px, calc(100vw - 32px));
   max-height: calc(100dvh - min(14dvh, 124px) - 16px);
   margin: min(14dvh, 124px) auto auto;
+  --end: 0px;
   padding: 0;
   border-radius: 16px;
 }
@@ -988,7 +1011,23 @@ dialog > .segments {
 }
 
 .compose .buttons {
-  padding: 0 12px 12px;
+  margin-block: -10px 0;
+  padding: 10px 12px 12px;
+}
+
+.compose .form-problem + .buttons {
+  margin-top: 0;
+}
+
+/* Room for the choices above the keyboard of a phone. */
+@media (max-height: 480px) {
+  .compose textarea[name='description'] {
+    height: 72px;
+  }
+
+  .compose textarea[name='content'] {
+    height: 148px;
+  }
 }
 
 /* The field that finds a page, a project or a task. It stays at its place while its list changes. */
@@ -3143,6 +3182,7 @@ th {
 
   /* The keyboard has the lower half. */
   .compose[open] {
+    max-height: calc(100dvh - 32px);
     margin-top: 16px;
   }
 
@@ -3151,7 +3191,8 @@ th {
     max-width: none;
     max-height: 88dvh;
     margin: auto 0 0;
-    padding: 24px 16px max(24px, env(safe-area-inset-bottom));
+    --end: max(24px, env(safe-area-inset-bottom));
+    padding: 24px 16px var(--end);
     border-radius: 20px 20px 0 0;
   }
 

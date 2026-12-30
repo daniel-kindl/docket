@@ -326,6 +326,11 @@ export function PriorityOptions(): JSX.Element {
   );
 }
 
+/** The buttons of a dialog stay in view while its form scrolls, so an error can be out of it. */
+export function showProblem(problem: HTMLElement | null): void {
+  problem?.scrollIntoView({ block: 'nearest' });
+}
+
 /** What went wrong with a form, when it is not at a field. */
 export function FormProblem({
   error,
@@ -340,7 +345,7 @@ export function FormProblem({
     error !== null &&
     !isAtFields(error) && (
       <>
-        <p className="form-problem danger" role="alert">
+        <p ref={showProblem} className="form-problem danger" role="alert">
           {error.message}
         </p>
         {children}

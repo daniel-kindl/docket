@@ -13,7 +13,7 @@ import {
   STATUS_NAMES,
 } from './format.ts';
 import { Form } from './form.tsx';
-import { DialogButton, Field, FormEnd } from './parts.tsx';
+import { DialogButton, Field, FormEnd, showProblem } from './parts.tsx';
 
 // What the filter offers. Another value is there when the address has it.
 const STATUSES = ['waiting', 'ready', 'active', 'review', 'backlog', 'completed', 'cancelled'];
@@ -294,7 +294,7 @@ export function FilterForm({
         Reverse the order
       </label>
       {error !== null && (
-        <p className="danger" role="alert">
+        <p ref={showProblem} className="danger" role="alert">
           {error.message}
         </p>
       )}

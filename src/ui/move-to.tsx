@@ -8,7 +8,7 @@ import { useDraft } from './draft.ts';
 import { StatusCircle } from './icons.tsx';
 import { useSingleKey } from './keys.ts';
 import { Form } from './form.tsx';
-import { Field, FormEnd } from './parts.tsx';
+import { Field, FormEnd, showProblem } from './parts.tsx';
 
 /** Moves a task. The answer can offer to take it back. */
 export async function sendMove(
@@ -105,7 +105,7 @@ export function MoveForm({
         </button>
       ))}
       {error !== null && (
-        <p className="danger" role="alert">
+        <p ref={showProblem} className="danger" role="alert">
           {error.message}
         </p>
       )}

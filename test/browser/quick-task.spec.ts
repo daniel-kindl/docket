@@ -59,6 +59,154 @@ test('the end of a long form is in reach on a low window', async ({ page }) => {
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(400);
 });
 
+test.describe('above the keyboard of a phone', () => {
+  // What a Galaxy A14 leaves of the page. A test has no keyboard, so the window is as low.
+  test.use({ viewport: { width: 384, height: 354 } });
+
+  test('the page asks for the room that the keyboard leaves', async ({ page }) => {
+    await expect(page.locator('meta[name=viewport]')).toHaveAttribute(
+      'content',
+      /interactive-widget=resizes-content/,
+    );
+  });
+
+  for (const [kind, title, send] of [
+    ['Task', 'New task', 'Create task'],
+    ['Idea', 'Add idea', 'Save'],
+  ] as const) {
+    test(`${send} is in reach while the owner writes, and so is an error`, async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
+      await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: kind }).click();
+      const dialog = page.getByRole('dialog', { name: title });
+      const button = dialog.getByRole('button', { name: send });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await dialog.getByRole('textbox').first().fill('Show tide times');
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await page.route('**/api/{tasks,ideas}', async (route) => {
+        await route.fulfill({ status: 500, json: { code: 'internal', message: 'It failed.' } });
+      });
+      await button.click();
+      const problem = dialog.getByRole('alert');
+      await expect(problem).toBeInViewport({ ratio: 1 });
+      const end = await problem.evaluate((element) => element.getBoundingClientRect().bottom);
+      const row = dialog.locator('form:visible > .buttons');
+      const top = await row.evaluate((element) => element.getBoundingClientRect().top);
+      expect(end).toBeLessThanOrEqual(top);
+    });
+  }
+
+  test('the error of a refused file shows above Save', async ({ page }) => {
+    await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
+    await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Idea' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add idea' });
+    await dialog
+      .locator('input[type=file]')
+      .setInputFiles([{ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) }]);
+    await expect(dialog.getByText('empty.txt')).toBeAttached();
+    // The answer comes when the click has moved all that it moves.
+    const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+    await page.route('**/api/ideas/files*', async (route) => {
+      await isLate;
+      await route.continue();
+    });
+    const button = dialog.getByRole('button', { name: 'Save' });
+    await button.click();
+    await expect(button).toBeDisabled();
+    await dialog.evaluate((element) => {
+      element.scrollTo(0, 0);
+    });
+    answer(undefined);
+    const problem = dialog.getByRole('alert');
+    await expect(problem).toContainText('empty.txt');
+    await expect(problem).toBeInViewport({ ratio: 1 });
+    const end = await problem.evaluate((element) => element.getBoundingClientRect().bottom);
+    const top = await button.evaluate((element) => element.getBoundingClientRect().top);
+    expect(end).toBeLessThanOrEqual(top);
+  });
+
+  test('the last field of a long dialog is not behind its buttons', async ({ page }) => {
+    await owner.project('Harbor', 'HARB');
+    await page.goto(`${docket.origin}/projects/HARB`);
+    await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New milestone' });
+    const button = dialog.getByRole('button', { name: 'Add milestone' });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const field = dialog.locator('form :is(input, textarea, select):visible').last();
+    await field.focus();
+    const end = await field.evaluate((element) => element.getBoundingClientRect().bottom);
+    const top = await button.evaluate((element) => element.getBoundingClientRect().top);
+    expect(end).toBeLessThanOrEqual(top);
+    // Nothing of the form shows below the buttons, at the start of the form and at its end.
+    for (const place of [0, 10_000]) {
+      const left = await dialog.evaluate((element, y) => {
+        element.scrollTo(0, y);
+        const row = element.querySelector('form > .buttons')?.getBoundingClientRect();
+        return element.getBoundingClientRect().bottom - (row?.bottom ?? 0);
+      }, place);
+      expect(Math.abs(left)).toBeLessThan(1);
+    }
+  });
+});
+
+for (const [name, viewport] of Object.entries({
+  desktop: { width: 1280, height: 800 },
+  phone: { width: 384, height: 354 },
+})) {
+  test.describe(`the buttons of a form on a ${name}`, () => {
+    test.use({ viewport });
+
+    test('cover nothing that follows the form', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      // The only status of a category has no Remove.
+      const later = { name: 'Later', category: 'ready' };
+      expect((await owner.post('/api/projects/HARB/statuses', later)).status).toBe(201);
+      await page.goto(`${docket.origin}/projects/HARB`);
+      await page.getByRole('button', { name: 'Edit status Later' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Edit status Later' });
+      await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+      const remove = dialog.getByRole('button', { name: 'Remove' });
+      await remove.scrollIntoViewIfNeeded();
+      const top = await remove.evaluate((element) => element.getBoundingClientRect().top);
+      const end = await dialog
+        .locator('form > .buttons')
+        .evaluate((element) => element.getBoundingClientRect().bottom);
+      expect(end).toBeLessThanOrEqual(top);
+    });
+
+    test('are as wide as the panel of the filter', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      await page.goto(`${docket.origin}/projects/HARB/board`);
+      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Filter' });
+      const lost = await dialog.evaluate(
+        (element) => element.clientWidth - (element.querySelector('.filter-end')?.clientWidth ?? 0),
+      );
+      expect(Math.abs(lost)).toBeLessThan(1);
+    });
+
+    test('have the color and the end of the panel in its second step', async ({ page }) => {
+      await owner.project('Harbor', 'HARB');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`${docket.origin}/projects/HARB/board`);
+      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Filter' });
+      await dialog.getByRole('button', { name: 'Save as view' }).click();
+      await expect(dialog.getByRole('button', { name: 'Back' })).toBeVisible();
+      const found = await dialog.evaluate((element) => {
+        const row = element.querySelector('form > .buttons') ?? element;
+        const [panel, end] = [getComputedStyle(element), getComputedStyle(row)];
+        return {
+          isSame: panel.backgroundColor === end.backgroundColor,
+          left: element.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom,
+          room: end.paddingBottom,
+        };
+      });
+      expect(found).toEqual({ isSame: true, left: 0, room: '18px' });
+    });
+  });
+}
+
 test('the choices of a new task are in one line, also with a long name', async ({ page }) => {
   await owner.project('The lighthouse and all the piers of the old harbor'.repeat(2), 'HARB');
   await page.keyboard.press('Alt+n');

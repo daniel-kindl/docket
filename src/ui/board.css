@@ -173,8 +173,9 @@
   width: min(420px, calc(100vw - 32px));
   max-height: calc(100dvh - 88px);
   margin: 64px 32px auto auto;
-  padding: 18px 18px 0;
-  background: var(--raised);
+  --end: 0px;
+  --back: var(--raised);
+  padding: 18px 18px var(--end);
 }
 
 .filter-panel::backdrop {
@@ -338,7 +339,7 @@ form > .filter-end {
 
 /* The buttons of the filter have this room themselves. */
 .filter-panel:not(:has(.filter-end)) {
-  padding-bottom: 18px;
+  --end: 18px;
 }
 
 @media (max-width: 800px) {
