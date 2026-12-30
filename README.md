@@ -49,6 +49,7 @@ Claude Code, Codex, Antigravity and each other agent with MCP can work at the sa
 ## What you get
 
 - **Inbox**: what waits for you, questions and finished work.
+- **At work**: which agent does what, and which one is silent.
 - **Board**: all projects or one, as a board or a list, with filters, groups and saved views.
 - **Plan**: a roadmap of milestones, and a calendar.
 - **Dump**: ideas as text, links and files, from which you or an agent makes tasks.
