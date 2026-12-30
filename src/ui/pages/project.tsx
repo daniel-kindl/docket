@@ -7,8 +7,9 @@ import '../about.css';
 import { ApiError, leave, queries, saveProject } from '../api.ts';
 import { ChangeForm } from '../edit.tsx';
 import { IDEA_STATE_NAMES } from '../format.ts';
+import { useKeptFocus } from '../kept-focus.ts';
 import { ProjectMilestones } from '../milestones.tsx';
-import { ActorLabel, DialogButton, Markdown, OutsideLink, Pending } from '../parts.tsx';
+import { ActorLabel, DialogButton, LaterError, Markdown, OutsideLink, Pending } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
 import { ProjectStatuses } from '../statuses.tsx';
@@ -165,13 +166,14 @@ function Actions({ project }: { project: ProjectData }): JSX.Element {
 
 export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element {
   const { data, error } = useQuery(queries.project(projectKey));
+  const { headingRef, onFocus } = useKeptFocus();
   // A project that was deleted a moment ago is still in the memory of the page.
   if (data === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;
   }
   const { key, name, archived, milestones, statuses, ideas, deleted } = data;
   return (
-    <>
+    <div className="parts" onFocus={onFocus}>
       <title>{`${name} · Docket`}</title>
       <ProjectWay project={data} here="Project">
         <span className="space" />
@@ -180,9 +182,12 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
         </Link>
       </ProjectWay>
       <header className="top">
-        <h1>{name}</h1>
+        <h1 ref={headingRef} tabIndex={-1}>
+          {name}
+        </h1>
         {archived && <span className="muted">Archived</span>}
       </header>
+      <LaterError error={error} />
       <div className="sections halves">
         <div>
           <About project={data} />
@@ -196,6 +201,6 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
           <Deleted entries={deleted} />
         </div>
       </div>
-    </>
+    </div>
   );
 }
