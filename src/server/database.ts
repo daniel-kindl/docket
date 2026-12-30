@@ -816,6 +816,16 @@ const MIGRATIONS = [
   ALTER TABLE pulls ADD COLUMN added INTEGER;
   ALTER TABLE pulls ADD COLUMN removed INTEGER;
   `,
+  `
+  -- What the agent did not test (SPEC.md, R-025).
+  ALTER TABLE handovers ADD COLUMN not_tested TEXT;
+
+  -- Each suggested answer can have a result (SPEC.md, R-022). Before, it was only its text.
+  UPDATE questions SET options = (
+    SELECT coalesce(json_group_array(json_object('answer', value, 'result', NULL) ORDER BY key), '[]')
+    FROM json_each(questions.options)
+  );
+  `,
 ];
 
 const BUSY_TIMEOUT = 5_000;

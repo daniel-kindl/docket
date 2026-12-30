@@ -681,11 +681,21 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
     labels: [],
     links: [],
     blocked_by: [],
-    handover: { review: { submission: 2 } },
+    handover: { not_tested: null, review: { submission: 2 } },
     owner_reply: { text: 'Once more' },
   });
   expect(await read('/api/home')).toMatchObject({
-    questions: [{ id: 'HARB-2', question: { options: ['A', 'B'] } }],
+    questions: [
+      {
+        id: 'HARB-2',
+        question: {
+          options: [
+            { answer: 'A', result: null },
+            { answer: 'B', result: null },
+          ],
+        },
+      },
+    ],
     cancelled: [{ id: 'HARB-4', cancellation: { reason: 'No use' } }],
   });
   const change = { task: 'HARB-3', version: 1, changes: { checklist: [{ text: 'One' }] } };

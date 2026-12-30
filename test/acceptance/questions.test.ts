@@ -64,7 +64,10 @@ describe('AC-022 in part: a question to the owner', () => {
       by: { ...CLAUDE, claim: 1 },
       at: '2027-01-04T09:00:00.000Z',
       text: 'Which map do you want?',
-      options: ['Vector', 'Satellite'],
+      options: [
+        { answer: 'Vector', result: null },
+        { answer: 'Satellite', result: null },
+      ],
       findings: [],
     };
     expect(await read('/api/home')).toMatchObject({
@@ -76,7 +79,9 @@ describe('AC-022 in part: a question to the owner', () => {
     expect(await read('/api/projects/HARB')).toMatchObject({ tasks: [{ id, needs_you: true }] });
     const { findings: _, ...forAgents } = question;
     const seen = (await codex.use('get_task', { task: id })).data;
-    expect(seen.open_question).toEqual(forAgents);
+    // Agents get no field without a value here.
+    const options = [{ answer: 'Vector' }, { answer: 'Satellite' }];
+    expect(seen.open_question).toEqual({ ...forAgents, options });
     expect(seen.owner_reply).toBeNull();
 
     // Not startable, while an urgent task that is not returned would come first.

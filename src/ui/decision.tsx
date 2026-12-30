@@ -3,7 +3,14 @@ import { useMutation, useMutationState } from '@tanstack/react-query';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
-import type { Actor, OwnerAction, OwnerForm, Question, Task } from '../shared/schemas.ts';
+import type {
+  Actor,
+  OwnerAction,
+  OwnerForm,
+  Question,
+  Suggestion,
+  Task,
+} from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { draftOf, useDraft } from './draft.ts';
 import { useKeyName, useSingleKey } from './keys.ts';
@@ -169,13 +176,13 @@ export function SendAnswer({ task, question }: { task: string; question: number 
 }
 
 function Option({
-  text,
+  suggestion: { answer, result },
   shortcut,
   isSelected,
   isPending,
   onSelect,
 }: {
-  text: string;
+  suggestion: Suggestion;
   /** The single key that selects it. */
   shortcut: string | undefined;
   isSelected: boolean;
@@ -196,7 +203,7 @@ function Option({
         ref={ref}
         type="radio"
         name="option"
-        value={text}
+        value={answer}
         checked={isSelected}
         disabled={isPending}
         aria-keyshortcuts={keyName}
@@ -206,7 +213,10 @@ function Option({
         }}
         onChange={() => undefined}
       />
-      <span>{text}</span>
+      <span>
+        {answer}
+        {result !== null && <span className="result">{result}</span>}
+      </span>
       {shortcut !== undefined && <KeyCap name={shortcut} />}
     </label>
   );
@@ -280,6 +290,8 @@ function AnswerForm({
       onDone?.();
     },
   });
+  // Two answers can have the same words.
+  const suggestions = [...new Map(options.map((one) => [one.answer, one])).values()];
   const label = option === undefined ? 'Your own answer' : 'Add a note';
   return (
     <Form
@@ -296,16 +308,16 @@ function AnswerForm({
     >
       {options.length > 0 && (
         <div role="radiogroup" aria-label="Suggested answers">
-          {[...new Set(options)].map((text, index) => (
+          {suggestions.map((suggestion, index) => (
             <Option
-              key={text}
-              text={text}
+              key={suggestion.answer}
+              suggestion={suggestion}
               shortcut={hasKeys ? String(index + 1) : undefined}
-              isSelected={text === option}
+              isSelected={suggestion.answer === option}
               isPending={isPending}
               onSelect={(field) => {
-                field.checked = text !== option;
-                setOption(text === option ? undefined : text);
+                field.checked = suggestion.answer !== option;
+                setOption(field.checked ? suggestion.answer : undefined);
                 // The words mean something else now, and so does what is wrong with them.
                 reset();
                 keep();

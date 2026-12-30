@@ -16,6 +16,7 @@ import {
   ActorLabel,
   Images,
   Markdown,
+  NotTested,
   Pending,
   PlainText,
   PriorityMark,
@@ -203,6 +204,7 @@ function Entry({
                   />
                 </section>
               )}
+              <NotTested text={handover?.not_tested ?? null} />
             </Evidence>
           </>
         ) : (

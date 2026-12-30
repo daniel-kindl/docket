@@ -872,13 +872,23 @@ export function Images<One extends Shown>({
   );
 }
 
+/** What the agent did not test, if they said it. */
+export function NotTested({ text }: { text: string | null }): JSX.Element | null {
+  return text === null ? null : (
+    <section>
+      <h3>Not tested</h3>
+      <Markdown text={text} />
+    </section>
+  );
+}
+
 /** What was handed over: who did it, who approved it, and how the owner can check it. */
 export function Proof({ task }: { task: Task }): JSX.Element | null {
   const { handover } = task;
   if (handover === null) {
     return null;
   }
-  const { by, review, summary, how_to_check } = handover;
+  const { by, review, summary, how_to_check, not_tested } = handover;
   return (
     <>
       <p className="proved">
@@ -893,6 +903,7 @@ export function Proof({ task }: { task: Task }): JSX.Element | null {
         <h3>How to check</h3>
         <Markdown text={how_to_check} />
       </section>
+      <NotTested text={not_tested} />
     </>
   );
 }

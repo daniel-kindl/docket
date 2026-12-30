@@ -43,7 +43,7 @@ const MORE = [
   { path: '/tasks/HARB-2', mark: 'ask_owner.question' },
   { path: '/tasks/HARB-3', mark: 'update_task.changes.title' },
   { path: '/tasks/HARB-4', mark: 'cancel_task.reason' },
-  { path: '/waiting/HARB-2', mark: 'ask_owner.options' },
+  { path: '/waiting/HARB-2', mark: 'ask_owner.options.answer' },
   { path: '/views/2', mark: 'save_view.name' },
 ];
 
@@ -234,6 +234,7 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
       claim_id: claim,
       summary: attack.text('finish_task.summary'),
       how_to_check: attack.text('finish_task.how_to_check'),
+      not_tested: attack.text('finish_task.not_tested'),
       ui_change: false,
     }),
   );
@@ -246,7 +247,13 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
       agent.use('ask_owner', {
         claim_id: own,
         question: attack.line('ask_owner.question'),
-        options: [attack.line('ask_owner.options')],
+        options: [
+          attack.line('ask_owner.options'),
+          {
+            answer: attack.line('ask_owner.options.answer'),
+            result: attack.line('ask_owner.options.result'),
+          },
+        ],
       }),
     );
     if (id === 'HARB-3') {

@@ -810,13 +810,40 @@ export const toolInputs = {
     claim_id: claimId,
     summary: line(4_000).describe('Markdown. What changed, for the owner'),
     how_to_check: line(4_000).describe('Markdown. The steps with which the owner can check it'),
+    not_tested: line(4_000).optional().describe('Markdown. What you did not test, for the owner'),
     ui_change: z.boolean().describe('True when the work changes what a person sees'),
     request_id: requestId,
   }),
   ask_owner: z.strictObject({
     claim_id: claimId,
     question: limited(line(800), 800).describe('One question, clear without your conversation'),
-    options: z.array(name(100)).max(5).optional().describe('Up to 5 suggested answers'),
+    options: z
+      .array(
+        z.union([
+          z.strictObject({
+            answer: name(100),
+            result: name(100).optional().describe('What follows from this answer, in a few words'),
+          }),
+          // The only form before version 0.3.0. A session that is still open can send it.
+          name(100),
+        ]),
+      )
+      .max(5)
+      // The owner sees an answer once, so it has one result.
+      .refine(
+        (options) => {
+          const pairs = options.map((one) =>
+            typeof one === 'string' ? { answer: one, result: undefined } : one,
+          );
+          return pairs.every(
+            ({ answer, result }) =>
+              pairs.find((other) => other.answer === answer)?.result === result,
+          );
+        },
+        { error: 'must not have two results for the same answer' },
+      )
+      .optional()
+      .describe('Up to 5 suggested answers, each with its result'),
     request_id: requestId,
   }),
   cancel_task: z.strictObject({
@@ -1483,6 +1510,7 @@ export interface Review {
 export interface Handover {
   summary: string;
   how_to_check: string;
+  not_tested: string | null;
   /** The revision that was handed over, with its passing review. */
   revision: string | null;
   review: Review;
@@ -1493,12 +1521,19 @@ export interface Handover {
 /** Whether the owner got a message about a question. */
 export type Notification = 'waiting' | 'sent' | 'failed' | 'off';
 
+/** An answer that an agent suggests. */
+export interface Suggestion {
+  answer: string;
+  /** What follows from it, if the agent said it. */
+  result: string | null;
+}
+
 export interface Question {
   number: number;
   by: Actor;
   at: string;
   text: string;
-  options: string[];
+  options: Suggestion[];
   /** The findings of the last review, when Docket asks because of them. */
   findings: string[];
   notification: Notification;
