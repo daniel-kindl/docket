@@ -257,6 +257,17 @@ for (const text of ['With a text', '']) {
   });
 }
 
+test('AC-086: an idea without a text is right again with a file', async ({ page, docket }) => {
+  await open(page, docket);
+  const dialog = await openDialog(page);
+  await save(page);
+  const text = dialog.getByLabel('Idea');
+  await expect(text).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('choose files').setInputFiles([upload('full.txt', PDF)]);
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await expect(text).toHaveAccessibleDescription('');
+});
+
 test('AC-086: after a failure of the server, the same file goes again', async ({
   page,
   docket,
