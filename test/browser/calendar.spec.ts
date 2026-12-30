@@ -568,16 +568,10 @@ test('an error of a later load is beside the days of before', async ({ page, doc
 });
 
 test('the keyboard goes to the title when its link leaves', async ({ page, docket }) => {
-  await open(page, docket, '/plan/calendar?date=0001-02-01');
+  await open(page, docket, '/plan/calendar?date=0000-02-01');
   const previous = page.getByRole('link', { name: 'Previous', exact: true });
   await previous.press('Enter');
-  await expect(page).toHaveURL(/date=0001-01/);
-  while (await previous.isVisible()) {
-    const address = page.url();
-    await previous.press('Enter');
-    await expect(page).not.toHaveURL(address);
-    await page.waitForLoadState('networkidle');
-  }
+  await expect(previous).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
