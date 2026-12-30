@@ -4,7 +4,8 @@ import { Link, useSearch } from 'wouter';
 import type { Project } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { milestoneWhen } from '../format.ts';
-import { ActorLabel, DialogButton, Field, Pending, SendForm } from '../parts.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
+import { ActorLabel, DialogButton, Field, LaterError, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import { NewProject, WorkspaceActions } from '../structure.tsx';
 import { Way } from '../way.tsx';
@@ -66,8 +67,9 @@ export function ProjectsPage(): JSX.Element {
     ({ workspace }) => opened === null || opened === String(workspace),
   );
   const [only] = opened === null ? [] : workspaces;
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <>
+    <div className="parts" onFocus={onFocus}>
       <title>{`${only?.name ?? 'Projects'} · Docket`}</title>
       {only === undefined ? (
         <div className="way">
@@ -94,7 +96,7 @@ export function ProjectsPage(): JSX.Element {
         </Way>
       )}
       <header className="top">
-        <h1>
+        <h1 ref={headingRef} tabIndex={-1}>
           {only?.name ??
             (data === undefined || opened !== null ? 'Projects' : toHeadline(data.total))}
         </h1>
@@ -103,6 +105,7 @@ export function ProjectsPage(): JSX.Element {
         <Pending error={error} />
       ) : (
         <div className="sections">
+          <LaterError error={error} />
           {workspaces.length === 0 && opened !== null && (
             <p className="muted">There is no such workspace.</p>
           )}
@@ -113,7 +116,15 @@ export function ProjectsPage(): JSX.Element {
             return (
               <section key={workspace.workspace} className="workspace">
                 <div className="heading">
-                  <h2 className={only === undefined ? '' : 'hidden-text'}>{workspace.name}</h2>
+                  {only === undefined ? (
+                    <h2>
+                      <Link href={`/projects?workspace=${workspace.workspace}`}>
+                        {workspace.name}
+                      </Link>
+                    </h2>
+                  ) : (
+                    <h2 className="hidden-text">{workspace.name}</h2>
+                  )}
                   <ActorLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>
@@ -127,6 +138,6 @@ export function ProjectsPage(): JSX.Element {
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

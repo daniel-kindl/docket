@@ -497,3 +497,58 @@ test('the lists of a description keep their numbers', async ({ page }) => {
     await expect(item).toHaveCSS('display', 'list-item');
   }
 });
+
+test('the longest names fit on a small phone', async ({ page }) => {
+  await owner.post('/api/workspaces', { name: 'w'.repeat(100) });
+  await owner.post('/api/projects', { name: 'p'.repeat(100), key: 'LONG', workspace: 2 });
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ['/projects', '/projects/LONG']) {
+    await page.goto(docket.origin + path);
+    await expect(page.getByRole('main').getByText('w'.repeat(100)).last()).toBeVisible();
+    expect(
+      await page.getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth),
+      path,
+    ).toBe(0);
+  }
+});
+
+test('the focus goes to the title when a status or a workspace leaves', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  await claude.use('save_status', { project: 'HARB', category: 'ready', name: 'Low tide' });
+  await owner.post('/api/workspaces', { name: 'Port' });
+  const main = page.getByRole('main');
+  const dialog = page.getByRole('dialog');
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await main.getByRole('button', { name: 'Edit status Low tide' }).press('Enter');
+  await dialog.getByRole('button', { name: 'Remove' }).press('Enter');
+  await dialog.getByRole('button', { name: 'Remove status' }).press('Enter');
+  await expect(main.getByRole('heading', { name: 'Harbor', level: 1 })).toBeFocused();
+
+  await page.goto(`${docket.origin}/projects`);
+  await main.getByRole('button', { name: 'Actions of Port' }).press('Enter');
+  await main.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+  await dialog.getByRole('button', { name: 'Delete workspace' }).press('Enter');
+  await expect(main.getByRole('heading', { name: '1 project', level: 1 })).toBeFocused();
+});
+
+test('the pages say why their newer data did not come', async ({ page }) => {
+  await owner.project('Harbor', 'HARB');
+  const main = page.getByRole('main');
+  for (const [path, api] of [
+    ['/projects', '**/api/projects'],
+    ['/projects/HARB', '**/api/projects/HARB'],
+  ] as const) {
+    await page.goto(docket.origin + path);
+    await expect(main.getByText('Harbor').filter({ visible: true }).first()).toBeVisible();
+    await page.route(api, async (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: 'failed', message: 'Docket has an internal error.' } },
+      }),
+    );
+    await owner.task('HARB', 'Paint the pier');
+    await expect(main.getByRole('alert')).toHaveText('Docket has an internal error.');
+    await expect(main.getByText('Harbor').filter({ visible: true }).first()).toBeVisible();
+    await page.unroute(api);
+  }
+});
