@@ -13,6 +13,7 @@ import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal, WrongFields } from './errors.ts';
 import type { Doer } from './rules.ts';
+import { WAITS } from './find.ts';
 import { Milestones, type DescribedMilestone } from './milestones.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
 import { toActor } from './view.ts';
@@ -216,16 +217,15 @@ export class Projects {
         ),
       }));
     };
-    const waiting = new Map(
+    const counts = new Map(
       this.db
-        .prepare<[], { project: string; count: number }>(
-          `SELECT project, count(*) AS count FROM tasks
-           WHERE category = 'done' OR EXISTS (
-             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
-           GROUP BY project`,
+        .prepare<[], { project: string; waiting: number; ready: number }>(
+          `SELECT project, sum(${WAITS}) AS waiting,
+             sum(category = 'ready' AND NOT ${WAITS}) AS ready
+           FROM tasks GROUP BY project`,
         )
         .all()
-        .map(({ project, count }) => [project, count]),
+        .map(({ project, waiting, ready }) => [project, { waiting, ready }]),
     );
     const holders = this.db
       .prepare<[], { project: string; name: string }>(
@@ -254,7 +254,7 @@ export class Projects {
           description,
           workspace,
           open_tasks,
-          waiting: waiting.get(key) ?? 0,
+          ...(counts.get(key) ?? { waiting: 0, ready: 0 }),
           agents: holders
             .filter(({ project }) => project === key)
             .map((holder) => ({ kind: 'agent', name: holder.name })),
@@ -270,6 +270,7 @@ export class Projects {
     return {
       workspaces: shown(0),
       projects: rows(false),
+      total: projects.filter((project) => !isArchived(project)).length,
       archived: {
         workspaces: shown(1),
         projects: rows(true).map((project) => {
@@ -555,9 +556,13 @@ export class Projects {
    * Leaves only the entry that the owner deleted a project (SPEC.md, R-006). The answer is false
    * when another program still keeps the old text in the log of the database.
    */
-  remove(key: string): boolean {
+  remove(key: string, typed: string): boolean {
     return this.delete((at) => {
       const { used } = this.find(key);
+      if (typed.trim() !== key) {
+        const problem = `Type ${key} to delete the project.`;
+        throw new WrongFields([{ field: 'key', problem }], '');
+      }
       if (used === 1) {
         throw new Refusal('conflict', `${key} has tasks, so it cannot be deleted.`, '');
       }

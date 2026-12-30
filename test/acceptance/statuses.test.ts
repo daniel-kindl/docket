@@ -853,7 +853,7 @@ describe('R-067 and R-068: who created it, and the log', () => {
     await add('HARB', 'review', 'Marker playtest');
     const id = await owner.task('HARB', 'A task');
     await ok(owner.send('DELETE', `/api/tasks/${id}`));
-    await ok(owner.send('DELETE', '/api/projects/HARB'));
+    await ok(owner.send('DELETE', '/api/projects/HARB', { key: 'HARB' }));
     expect((await listAll()).statuses.map(({ project }) => project)).toEqual(Array(7).fill('ANCH'));
     expect(docket.storedBytes()).not.toMatch(/marker/i);
     // A key without a task is free again, with seven new statuses.

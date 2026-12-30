@@ -4,37 +4,59 @@ import { Link, useSearch } from 'wouter';
 import type { Project } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
 import { milestoneWhen } from '../format.ts';
-import { ActorLabel, DialogButton, Field, Pending, PlainText, SendForm } from '../parts.tsx';
-import { needsYou } from '../places.tsx';
+import { useKeptFocus } from '../kept-focus.ts';
+import { ActorLabel, DialogButton, Field, LaterError, Pending, SendForm } from '../parts.tsx';
 import '../projects.css';
 import { NewProject, WorkspaceActions } from '../structure.tsx';
 import { Way } from '../way.tsx';
 
+/** Without a task, the cell of a number is empty. */
 function ProjectRow({ project }: { project: Project }): JSX.Element {
-  const { key, name, description, open_tasks, waiting, agents, next } = project;
+  const { key, name, waiting, ready, agents, next } = project;
   return (
-    <li>
-      <Link href={`/projects/${key}`} className="project-row">
-        <span className="project-text">
-          <span className="project-name">{name}</span>
-          <PlainText text={description} />
-          {waiting + agents.length > 0 && (
-            <span className="facts muted">
-              {waiting > 0 && <span className="needs-you">{needsYou(waiting)}</span>}
-              {agents.map((agent) => (
-                <ActorLabel key={agent.name} actor={agent} />
-              ))}
-            </span>
-          )}
-        </span>
-        <span className="project-goal muted">
-          {next !== null &&
-            [next.name, milestoneWhen(next)].filter((part) => part !== '').join(', ')}
-        </span>
-        <span className="muted">{open_tasks === 0 ? 'No open tasks' : `${open_tasks} open`}</span>
-      </Link>
-    </li>
+    <tr>
+      <th scope="row">
+        <Link href={`/projects/${key}/board`}>{name}</Link>
+      </th>
+      <td className="goal muted">
+        {next !== null && [next.name, milestoneWhen(next)].filter((part) => part !== '').join(', ')}
+      </td>
+      <td>
+        {agents.map((agent) => (
+          <ActorLabel key={agent.name} actor={agent} />
+        ))}
+      </td>
+      <td>{waiting > 0 && waiting}</td>
+      <td className="muted">{ready > 0 && ready}</td>
+    </tr>
   );
+}
+
+function Projects({ name, projects }: { name: string; projects: Project[] }): JSX.Element {
+  return (
+    <table className="projects" aria-label={name}>
+      <thead>
+        <tr>
+          <th scope="col">Project</th>
+          <th scope="col" className="goal">
+            Next milestone
+          </th>
+          <th scope="col">At work</th>
+          <th scope="col">Needs you</th>
+          <th scope="col">Ready</th>
+        </tr>
+      </thead>
+      <tbody>
+        {projects.map((project) => (
+          <ProjectRow key={project.key} project={project} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function toHeadline(total: number): string {
+  return total === 0 ? 'No projects' : total === 1 ? '1 project' : `${total} projects`;
 }
 
 export function ProjectsPage(): JSX.Element {
@@ -45,36 +67,45 @@ export function ProjectsPage(): JSX.Element {
     ({ workspace }) => opened === null || opened === String(workspace),
   );
   const [only] = opened === null ? [] : workspaces;
+  const { headingRef, onFocus } = useKeptFocus();
   return (
-    <>
+    <div className="parts" onFocus={onFocus}>
       <title>{`${only?.name ?? 'Projects'} · Docket`}</title>
-      {only !== undefined && (
-        <Way steps={[{ name: 'Projects', href: '/projects' }]} here={only.name} />
+      {only === undefined ? (
+        <div className="way">
+          <span className="here">Projects</span>
+          <span className="space" />
+          <DialogButton label="New workspace" title="New workspace">
+            {(close) => (
+              <SendForm
+                path="/api/workspaces"
+                label="Create workspace"
+                onCancel={close}
+                onDone={close}
+              >
+                <Field label="Name" name="name" maxLength={100} />
+              </SendForm>
+            )}
+          </DialogButton>
+          <NewProject workspaces={data?.workspaces ?? []} className="button" />
+        </div>
+      ) : (
+        <Way steps={[{ name: 'Projects', href: '/projects' }]} here={only.name}>
+          <span className="space" />
+          <NewProject workspaces={[only]} className="button" />
+        </Way>
       )}
-      <header className="top narrow">
-        <h1>{only?.name ?? 'Projects'}</h1>
-        <span className="space" />
-        <DialogButton label="New workspace" title="New workspace">
-          {(close) => (
-            <SendForm
-              path="/api/workspaces"
-              label="Create workspace"
-              onCancel={close}
-              onDone={close}
-            >
-              <Field label="Name" name="name" maxLength={100} />
-            </SendForm>
-          )}
-        </DialogButton>
-        <NewProject
-          workspaces={only === undefined ? (data?.workspaces ?? []) : [only]}
-          className="button"
-        />
+      <header className="top">
+        <h1 ref={headingRef} tabIndex={-1}>
+          {only?.name ??
+            (data === undefined || opened !== null ? 'Projects' : toHeadline(data.total))}
+        </h1>
       </header>
       {data === undefined ? (
         <Pending error={error} />
       ) : (
         <div className="sections">
+          <LaterError error={error} />
           {workspaces.length === 0 && opened !== null && (
             <p className="muted">There is no such workspace.</p>
           )}
@@ -85,24 +116,28 @@ export function ProjectsPage(): JSX.Element {
             return (
               <section key={workspace.workspace} className="workspace">
                 <div className="heading">
-                  <h2 className={only === undefined ? '' : 'hidden-text'}>{workspace.name}</h2>
+                  {only === undefined ? (
+                    <h2>
+                      <Link href={`/projects?workspace=${workspace.workspace}`}>
+                        {workspace.name}
+                      </Link>
+                    </h2>
+                  ) : (
+                    <h2 className="hidden-text">{workspace.name}</h2>
+                  )}
                   <ActorLabel actor={workspace.created_by} />
                   <WorkspaceActions workspace={workspace} />
                 </div>
                 {projects.length === 0 ? (
                   <p className="muted">No projects</p>
                 ) : (
-                  <ul aria-label={workspace.name}>
-                    {projects.map((project) => (
-                      <ProjectRow key={project.key} project={project} />
-                    ))}
-                  </ul>
+                  <Projects name={workspace.name} projects={projects} />
                 )}
               </section>
             );
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

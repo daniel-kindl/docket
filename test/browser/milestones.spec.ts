@@ -113,13 +113,14 @@ test('the owner adds, edits, reaches and deletes a milestone', async ({ page }) 
 test('AC-002: a task has its milestone on the page and in both forms', async ({ page }) => {
   await save({ name: 'Pier', horizon: 'now' });
   await save({ name: 'Quay', horizon: 'later' });
-  await project(page);
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
+  await page.goto(`${docket.origin}/projects/HARB/board`);
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).first().click();
   const add = page.getByRole('dialog', { name: 'New task' });
   await add.getByLabel('Title').fill('Show tide times');
   await add.getByLabel('Milestone').selectOption({ label: 'Quay' });
   await add.getByRole('button', { name: 'Create task' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/tasks/HARB-1`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto(`${docket.origin}/tasks/HARB-1`);
   const facts = page.getByRole('complementary', { name: 'Facts' });
   await expect(facts).toContainText('Quay');
 

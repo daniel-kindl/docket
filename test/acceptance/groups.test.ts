@@ -488,7 +488,7 @@ describe('the board by project', () => {
     const kept = await owner.task('ANCH', 'In the archive');
     await ok('PATCH', '/api/projects/ANCH', { archived: true });
     await ok('PATCH', `/api/workspaces/${workspace}`, { archived: true });
-    await ok('DELETE', '/api/projects/GONE');
+    await ok('DELETE', '/api/projects/GONE', { key: 'GONE' });
     expect(columnIds((await page(all)).columns)).toEqual(['HARB']);
     expect(columnIds((await page(spaces)).columns)).toEqual(['HARB']);
     const columns = (await page(named)).columns;

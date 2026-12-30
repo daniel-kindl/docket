@@ -53,7 +53,7 @@ const PAGES: Record<string, number> = {
  */
 async function readActors(area: Locator): Promise<string[]> {
   return area.evaluate((main) =>
-    [...main.querySelectorAll('.actor:not(.project-row *)')].flatMap((label) => {
+    [...main.querySelectorAll('.actor:not(.projects *)')].flatMap((label) => {
       const thing = label.closest('li, figure, summary, .heading, .top');
       const maker = /by (Owner|Claude|Codex)/.exec(thing?.textContent ?? '')?.[1];
       const icon = label.querySelector('[role="img"]')?.getAttribute('aria-label') ?? '';
@@ -130,7 +130,7 @@ test('AC-067: each page names the maker, also after a key got another name', asy
         const fact = page.getByRole('complementary', { name: 'Facts' }).locator('dl > div');
         const label = path.startsWith('/tasks/')
           ? fact.filter({ hasText: 'Created by' }).locator('.actor')
-          : page.getByText('Created by').locator('.actor').first();
+          : page.getByRole('region', { name: 'About' }).locator('dl .actor');
         await expect(label, path).toHaveText((names[maker] ?? '').split(', ')[1] ?? '');
       }
     }

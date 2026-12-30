@@ -202,15 +202,23 @@ function MilestoneRow({
   };
   return (
     <li ref={rowRef} id={id} tabIndex={-1} className="milestone">
-      <div>
+      <span className="diamond" aria-hidden="true" />
+      <div className="milestone-name">
         <span className="strong">{name}</span>
-        <span className="muted">{milestoneWhen(milestone)}</span>
         {isReached && <span className="success">Reached</span>}
         <ActorLabel actor={milestone.created_by} />
       </div>
       <span>
-        {progress.total === 0 ? 'No tasks' : `${progress.completed} of ${progress.total} completed`}
+        {progress.total === 0 ? (
+          'No tasks'
+        ) : (
+          <>
+            {progress.completed} of {progress.total}
+            <span className="hidden-text"> completed</span>
+          </>
+        )}
       </span>
+      <span>{milestoneWhen(milestone)}</span>
       <MoreActions
         name={`More actions of ${name}`}
         items={[edit, change, ...(actions.includes('delete') ? [remove] : [])]}

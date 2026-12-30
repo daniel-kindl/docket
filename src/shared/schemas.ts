@@ -1232,6 +1232,8 @@ export const webInputs = {
     .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
       error: 'must name at least one field',
     }),
+  /** The owner types the key of a project to delete it. */
+  projectRemoval: z.strictObject({ key: z.string().max(100) }),
   /** Where the tasks of a removed status go. */
   statusRemoval: z.strictObject({ target: z.preprocess(fromForm, statusNumber.optional()) }),
   task: newTask.extend({
@@ -2011,6 +2013,8 @@ export interface Project {
   open_tasks: number;
   /** The tasks that wait for the owner. */
   waiting: number;
+  /** The tasks in Ready without an open question. */
+  ready: number;
   /** The keys that hold its tasks. */
   agents: Actor[];
   /** The open milestone that comes first. */
@@ -2027,6 +2031,8 @@ export interface ProjectList {
   /** Those that are not archived, in their order, as the other lists are. */
   workspaces: Workspace[];
   projects: Project[];
+  /** How many projects there are. */
+  total: number;
   /** A project is archived also when its workspace is. */
   archived: { workspaces: Workspace[]; projects: ArchivedProject[] };
   /** The newest first. */

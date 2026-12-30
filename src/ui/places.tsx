@@ -16,8 +16,7 @@ function projectIn(path: string): string | undefined {
   return place === 'projects' ? name : undefined;
 }
 
-export const needsYou = (count: number): string =>
-  count === 1 ? '1 needs you' : `${count} need you`;
+const needsYou = (count: number): string => (count === 1 ? '1 needs you' : `${count} need you`);
 
 function ProjectLink({
   project,

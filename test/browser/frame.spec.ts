@@ -48,8 +48,8 @@ test('AC-085: the sidebar has each project in the group of its workspace', async
   await expect(page.getByRole('heading', { name: 'Web', level: 1 })).toBeVisible();
   await expect(current(page)).toHaveText(['Web']);
   const main = page.getByRole('main');
-  await expect(main.getByRole('list', { name: 'Web' })).toContainText('Beacon');
-  await expect(main.getByRole('list', { name: 'General' })).toHaveCount(0);
+  await expect(main.getByRole('table', { name: 'Web' })).toContainText('Beacon');
+  await expect(main.getByRole('table', { name: 'General' })).toHaveCount(0);
 });
 
 test('a project created on the page of a workspace is in that one', async ({
