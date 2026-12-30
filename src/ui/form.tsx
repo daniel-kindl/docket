@@ -28,7 +28,7 @@ interface FormState {
   isPending: boolean;
   /** Whether each problem of the error has a field. Then the form does not say it again. */
   isAtFields: (error: Error) => boolean;
-  /** Ends the errors of a row that the owner removes. */
+  /** Ends the errors of a row that the owner removes, and that of its list. */
   forget: (row: string) => void;
 }
 
@@ -78,7 +78,9 @@ const fieldsOf = (error: Error | null, names: Problems): Problems =>
   );
 
 const hasField = (form: HTMLFormElement | null, name: string): boolean =>
-  Boolean(form?.querySelector(`.field [name="${CSS.escape(name)}"]`));
+  Boolean(
+    form?.querySelector(`.field [name="${CSS.escape(name)}"], [data-list="${CSS.escape(name)}"]`),
+  );
 
 export function Form({
   error,
@@ -118,7 +120,9 @@ export function Form({
         );
       },
       forget: (row) => {
-        const own = found.map(([name]) => name).filter((name) => name.startsWith(`${row}.`));
+        const own = found
+          .map(([name]) => name)
+          .filter((name) => name.startsWith(`${row}.`) || row.startsWith(`${name}.`));
         if (own.length > 0) {
           setChanged({ error, names: [...past, ...own] });
         }
@@ -135,6 +139,22 @@ export function Form({
     setForm(element);
   }, []);
   useHold(isPending);
+  // The request has the values of its start, so what the owner changes now would be lost.
+  useLayoutEffect(() => {
+    const parts = isPending
+      ? [...(formRef.current?.children ?? [])].filter(
+          (part) => part instanceof HTMLElement && !part.matches('.buttons'),
+        )
+      : [];
+    for (const part of parts) {
+      part.toggleAttribute('inert', true);
+    }
+    return () => {
+      for (const part of parts) {
+        part.toggleAttribute('inert', false);
+      }
+    };
+  }, [isPending]);
   useEffect(() => {
     if (error !== null || half !== undefined) {
       const wrong = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');

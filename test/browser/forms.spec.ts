@@ -220,6 +220,50 @@ test('AC-086: the name that follows the agent leaves its error behind', async ({
   await expect(name).not.toHaveAttribute('aria-invalid');
 });
 
+test('AC-086: while a form sends, only its buttons are active', async ({ page }) => {
+  await page.goto(`${docket.origin}/settings`);
+  await page.getByRole('main').getByRole('button', { name: 'Connect an agent' }).click();
+  const dialog = page.getByRole('dialog');
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/api/keys', async (route) => {
+    await isLate;
+    await route.abort();
+  });
+  await dialog.getByRole('button', { name: 'Create key' }).click();
+  await expect(dialog.getByRole('button', { name: 'Create key' })).toBeDisabled();
+  const codex = dialog.getByRole('radio', { name: 'Codex', includeHidden: true });
+  await codex.click({ force: true });
+  await expect(codex).not.toBeChecked();
+  answer(undefined);
+  await expect(dialog.getByRole('alert')).toHaveText('Docket does not answer.');
+  await codex.click();
+  await expect(codex).toBeChecked();
+  await expect(dialog.getByLabel('Name')).toHaveValue('Codex laptop');
+});
+
+test('AC-086: a list with too many rows has its error until one goes away', async ({ page }) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  const links = Array.from({ length: 20 }, (_, index) => ({
+    url: `https://example.com/${index}`,
+    label: '',
+  }));
+  const saved = await owner.send('PATCH', `/api/tasks/${id}`, { changes: { links } });
+  expect(saved.status, saved.text).toBe(200);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Edit' }).click();
+  await main.getByRole('button', { name: 'Add link' }).click();
+  await main.getByLabel('Address 21').fill('https://example.com/20');
+  await main.getByRole('button', { name: 'Save' }).click();
+  const list = main.getByRole('group', { name: 'Links' });
+  await expect(list).toHaveAccessibleDescription(/20/);
+  await expect(list).toBeFocused();
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await main.getByRole('button', { name: 'Remove link 21' }).click();
+  await expect(list).toHaveAccessibleDescription('');
+  await expect(main.getByRole('alert')).toHaveCount(0);
+});
+
 test('AC-086: a conflict that the owner decided is no error of the form', async ({ page }) => {
   await owner.post('/api/ideas', { content: 'A bell' });
   await page.goto(`${docket.origin}/dump/1`);
