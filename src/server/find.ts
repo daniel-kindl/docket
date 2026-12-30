@@ -179,19 +179,33 @@ function wordAt(text: string, place: number): number {
   return place <= 0 ? 0 : space < 0 ? place : space + 1;
 }
 
+/** The words of the query that a title does not have. */
+export const missingIn = (title: string, query = ''): string =>
+  wordsOf(query)
+    .filter((word) => matchesIn(title, word).length === 0)
+    .join(' ');
+
 /** The part of a text around its first match, or null without one. */
 export function excerptOf(text: string, query?: string): Excerpt | null {
   const flat = text.replace(/\s+/g, ' ').trim();
-  const [first] = matchesIn(flat, query);
+  const [first, ...others] = matchesIn(flat, query);
   if (first === undefined) {
     return null;
   }
+  // The parts of one word, such as "a-b", are matches that follow each other.
+  let matchEnd = first[1];
+  for (const [from, to] of others) {
+    if (flat.slice(matchEnd, from).search(WORDS) !== -1) {
+      break;
+    }
+    matchEnd = to;
+  }
   const start = Math.min(wordAt(flat, first[0] - EXCERPT.before), first[0]);
   // The match is always whole, also a longer one.
-  const length = Math.max(EXCERPT.length, first[1] - start);
+  const length = Math.max(EXCERPT.length, matchEnd - start);
   const whole = flat.slice(start, start + length);
   const isCut = start + length < flat.length;
-  const end = isCut ? Math.max(whole.lastIndexOf(' '), first[1] - start) : whole.length;
+  const end = isCut ? Math.max(whole.lastIndexOf(' '), matchEnd - start) : whole.length;
   const shown = `${start > 0 ? '… ' : ''}${whole.slice(0, end)}${isCut ? ' …' : ''}`;
   return { text: shown, matches: matchesIn(shown, query) };
 }

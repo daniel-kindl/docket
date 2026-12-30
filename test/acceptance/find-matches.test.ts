@@ -115,6 +115,29 @@ it('shows a match that is longer than the part of the description', async () => 
   expect(task?.excerpt).toEqual({ text: `Before ${word} …`, matches: [[7, 177]] });
 });
 
+it('shows a long word with parts as a whole', async () => {
+  const word = `${'a'.repeat(90)}-${'b'.repeat(90)}`;
+  await owner.task('HARB', 'Plain', `Before ${word} after`);
+  const [task] = (await find(word)).tasks;
+  const text = `Before ${word} …`;
+  expect(task?.excerpt).toEqual({
+    text,
+    matches: [
+      [7, 97],
+      [98, 188],
+    ],
+  });
+});
+
+it('shows the description for a word that the title does not have', async () => {
+  await owner.task('HARB', 'Timer', 'The timer is late. Fix the delay.');
+  const [task] = (await find('timer delay')).tasks;
+  expect(task).toMatchObject({
+    matches: [[0, 5]],
+    excerpt: { text: 'The timer is late. Fix the delay.', matches: [[27, 32]] },
+  });
+});
+
 it('shows no part of the description when the title has the word', async () => {
   await owner.task('HARB', 'A needle', 'The needle is here.');
   expect((await find('needle')).tasks).toMatchObject([{ excerpt: null }]);
