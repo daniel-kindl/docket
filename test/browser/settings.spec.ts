@@ -462,6 +462,8 @@ test('a page of an older version says so', async ({ page }) => {
 
 test('a slow answer is an answer', async ({ page }) => {
   await login(page);
+  // Without its first data, the page itself says that Docket does not answer.
+  await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\./);
   await page.route('**/api/home', async (route) => route.abort());
   await owner.project('Harbor', 'HARB');
