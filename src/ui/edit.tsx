@@ -743,10 +743,13 @@ export function ChangeForm({
   save,
   fields,
   close,
+  children,
 }: {
   save: (changes: Record<string, string>) => Promise<unknown>;
   fields: ChangeField[];
   close: () => void;
+  /** What is below the form, and whether a save runs. */
+  children?: (isPending: boolean) => ReactNode;
 }): JSX.Element {
   // The page can load again while the owner writes. The form stays as it is.
   const [base] = useState(() => fields);
@@ -758,35 +761,38 @@ export function ChangeForm({
     onSuccess: close,
   });
   return (
-    <Form
-      error={error}
-      isPending={isPending}
-      onSend={() => {
-        const changed = base.filter(({ name, value }) => values[name] !== value);
-        if (changed.length === 0) {
-          close();
-        } else {
-          mutate(Object.fromEntries(changed.map(({ name }) => [name, values[name] ?? ''])));
-        }
-      }}
-    >
-      {base.map(({ name, label, value: _, isLong = false, ...input }) => {
-        const shown = {
-          name,
-          value: values[name] ?? '',
-          onChange: ({ target }: { target: { value: string } }): void => {
-            setValues({ ...values, [name]: target.value });
-          },
-        };
-        return isLong ? (
-          <Field key={name} label={label} name={name}>
-            <textarea rows={8} maxLength={input.maxLength} {...shown} />
-          </Field>
-        ) : (
-          <Field key={name} label={label} {...input} {...shown} />
-        );
-      })}
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </Form>
+    <>
+      <Form
+        error={error}
+        isPending={isPending}
+        onSend={() => {
+          const changed = base.filter(({ name, value }) => values[name] !== value);
+          if (changed.length === 0) {
+            close();
+          } else {
+            mutate(Object.fromEntries(changed.map(({ name }) => [name, values[name] ?? ''])));
+          }
+        }}
+      >
+        {base.map(({ name, label, value: _, isLong = false, ...input }) => {
+          const shown = {
+            name,
+            value: values[name] ?? '',
+            onChange: ({ target }: { target: { value: string } }): void => {
+              setValues({ ...values, [name]: target.value });
+            },
+          };
+          return isLong ? (
+            <Field key={name} label={label} name={name}>
+              <textarea rows={8} maxLength={input.maxLength} {...shown} />
+            </Field>
+          ) : (
+            <Field key={name} label={label} {...input} {...shown} />
+          );
+        })}
+        <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
+      </Form>
+      {children?.(isPending)}
+    </>
   );
 }

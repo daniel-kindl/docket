@@ -139,6 +139,22 @@ test('AC-086: a status cannot go away while its change is saved', async ({ page 
   await expect(dialog.getByRole('alert')).toHaveText('Docket does not answer.');
   await expect(dialog.getByRole('button', { name: 'Remove' })).toBeEnabled();
   await expect(dialog.getByLabel('Name')).toHaveValue('Check');
+
+  // A save ends only when the page has the new data.
+  await page.unroute('**/statuses/*');
+  const { promise: isRead, resolve: read } = Promise.withResolvers<undefined>();
+  await page.route('**/api/projects/HARB', async (route) => {
+    await isRead;
+    await route.continue();
+  });
+  const saved = page.waitForResponse(/\/statuses\/\d+$/);
+  const asked = page.waitForRequest('**/api/projects/HARB');
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  expect((await saved).status()).toBe(200);
+  await asked;
+  await expect(dialog.getByRole('button', { name: 'Remove' })).toBeDisabled();
+  read(undefined);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ page }) => {
