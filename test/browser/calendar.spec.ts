@@ -554,6 +554,7 @@ test('an error of the server is shown', async ({ page, docket, owner }) => {
 test('an error of a later load is beside the days of before', async ({ page, docket, owner }) => {
   await due(owner, 'Rope', '2027-01-06');
   await open(page, docket);
+  await expect(day(page, '6 Jan 2027')).toContainText('Rope');
   await page.route('**/api/calendar', async (route) => {
     await route.fulfill({
       status: 500,
