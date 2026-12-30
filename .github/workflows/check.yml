@@ -30,7 +30,8 @@ jobs:
   # On one machine, the kinds of tests slow each other down, and the browser tests take too long.
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The browser alone can take ten minutes to install, when its server is slow.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
