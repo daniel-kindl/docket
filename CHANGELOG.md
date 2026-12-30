@@ -1,5 +1,26 @@
 # Changes
 
+## 0.3.0
+
+A new design for the whole app. The headline of a page now says what matters: what waits for you, who is at work and what is late.
+
+- **Inbox**: decide with the proof in front of you, and add a note to an answer
+- **Undo** for 8 seconds after a wrong **Complete**, another move or a drag
+- **Keys** for the pages and the most common actions, and Ctrl+K to go to each page, project and task
+- **Board**: filters in one panel, and a move with a key or a long press
+- **At work**: who works, what they did last and who is silent
+- **Search** finds comments too, and shows the words around a match
+- **What was not tested**: an agent says it when it hands a task over
+- **Answers with a result**: an agent says what follows from each answer that it suggests
+- **New tasks** start in Ready or in Backlog
+- **Errors** stand at their field, and what you wrote stays
+
+For a program of your own that reads `get_task`: each option of `open_question` is now an object with `answer` and, if there is one, `result`. `ask_owner` still takes plain texts too.
+
+[Update](https://github.com/daniel-kindl/docket/blob/v0.3.0/docs/install.md#update) with the button or by hand, and install the skills of 0.3.0.
+
+Image: `ghcr.io/daniel-kindl/docket:0.3.0`
+
 ## 0.2.0
 
 - **Settings shows the running version**, and a new one with a link to its changes. For this, Docket asks GitHub once a day. `DOCKET_UPDATE_CHECK=off` stops it
