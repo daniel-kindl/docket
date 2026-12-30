@@ -17,7 +17,7 @@ import type { Watcher } from './watcher.ts';
 import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
-import { excerptOf, matchesIn } from './find.ts';
+import { commentExcerpt, excerptOf, matchesIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
@@ -643,7 +643,7 @@ export function createWeb(parts: Parts): Hono<Env> {
         number: comment.number,
         task: comment.task,
         by: comment.by,
-        ...(excerptOf(comment.text, query) ?? { text: '', matches: [] }),
+        ...commentExcerpt(comment.text, query),
       })),
       comments_total: comments.length,
     });
