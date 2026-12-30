@@ -2,12 +2,12 @@
 name: docket-ideas
 description: Sorts the Dump of Docket, the owner's work board, where saved ideas, links and files wait - reads them, tags and relates them, and suggests tasks. Use when the person asks to sort, read or use the Dump or their saved ideas, or to make tasks of ideas. Needs the Docket MCP server.
 metadata:
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Work with the ideas of the Dump
 
-This skill is for Docket 0.2.0. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
+This skill is for Docket 0.3.0. The instructions of the Docket server name its version. If the two differ, follow the tool descriptions of the server where they say something else. At the end, tell the owner both versions and this command, with the version of the server:
 
 ```sh
 npx skills add daniel-kindl/docket@v<version> --skill docket-ideas --global
