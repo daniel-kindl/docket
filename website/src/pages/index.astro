@@ -44,7 +44,7 @@ const pages = [
     light: planLight,
     dark: planDark,
     phone: { light: phonePlanLight, dark: phonePlanDark },
-    alt: 'A roadmap with the milestones of four projects and a line for today.',
+    alt: 'A roadmap with the milestones of each project and their progress.',
   },
   {
     name: 'Dump',
@@ -146,7 +146,7 @@ const connect = `claude mcp add --scope user --transport http \\
             light={boardLight}
             dark={boardDark}
             phone={{ light: phoneBoardLight, dark: phoneBoardDark }}
-            alt="The board of Docket. Three tasks wait for the owner, and three agents work on others."
+            alt="The board of Docket. Three tasks wait for the owner, and others are ready."
             widths={[1280, 1920, 2560]}
             sizes="(max-width: 800px) 300px, min(1136px, calc(100vw - 64px))"
             isFirst
