@@ -247,8 +247,10 @@ export function createWeb(parts: Parts): Hono<Env> {
     { request, project }: { request?: string | undefined; project?: string | undefined } = {},
   ): Promise<{ number: number; file: number }> => {
     const { number, file, isNew } = await ideaFiles.receiveAny(body, limit, (upload) =>
-      rules.addIdea(idea === undefined ? project : undefined, () =>
-        rules.ideas.addFile(idea, name, upload, doer, request),
+      rules.addIdea(
+        idea === undefined ? project : undefined,
+        rules.ideas.fileOf(request) !== undefined,
+        () => rules.ideas.addFile(idea, name, upload, doer, request),
       ),
     );
     if (!isNew) {
@@ -688,8 +690,10 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/ideas', async (c) => {
     const { content, request, project } = await readBody(c, webInputs.idea);
-    const { number, isNew } = rules.addIdea(project, () =>
-      rules.ideas.createOnce(content.text, content.links, request),
+    const { number, isNew } = rules.addIdea(
+      project,
+      rules.ideas.madeBy(request) !== undefined,
+      () => rules.ideas.createOnce(content.text, content.links, request),
     );
     if (isNew) {
       ok('create_idea', String(number));
