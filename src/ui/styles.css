@@ -928,6 +928,10 @@ dialog > .segments {
   resize: none;
 }
 
+.compose form > .field > label > :is(input, textarea):focus-visible {
+  box-shadow: inset 3px 0 0 var(--focus);
+}
+
 .compose :is(.danger, form > p) {
   padding: 0 18px 10px;
 }
