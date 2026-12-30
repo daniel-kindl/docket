@@ -61,7 +61,7 @@ SPEC.md section 4, above all: starting agents, import from GitHub, a command-lin
 - Each slice brings its own validation, errors, access rules, actor marks (R-067), log entries (R-068), keyboard use, phone layout and accessibility check.
 - Each slice that adds a kind of content also adds its deletion by the owner (R-006), from slice 5 on. Slice 5 adds the deletion of tasks.
 - A slice adds a dependency only when it uses it.
-- Slices 1 to 43 are done. Slice 44, the run on a real phone, is open. [runs.md](runs.md) has the results of the runs and measurements.
+- Slices 1 to 44 are done. [runs.md](runs.md) has the results of the runs and measurements.
 
 ## Slices
 
