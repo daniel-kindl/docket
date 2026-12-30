@@ -23,7 +23,7 @@ const inWords: z.core.$ZodErrorMap = (issue) => {
     return 'must not be empty';
   }
   if (issue.code === 'too_small' && issue.origin !== 'string' && issue.minimum === 0) {
-    return 'must be a number more than 0';
+    return issue.inclusive === true ? 'must be 0 or more' : 'must be a number more than 0';
   }
   if (issue.code === 'too_big' && issue.origin === 'string') {
     return `must have at most ${issue.maximum} characters`;
@@ -46,10 +46,13 @@ function problemOf(issue: z.core.$ZodIssue): string {
   return forms.size === 0 ? issue.message : [...forms].join(', or ');
 }
 
-/** The field of a form that has the problem. The changes of a task are in an object of their own. */
+/** What a form sends in an object of its own: the changes of a task, and the filter of a view. */
+const GROUPS = ['changes', 'filter'];
+
+/** The field of a form that has the problem. */
 function fieldOf({ path }: z.core.$ZodIssue): string {
   const [first, second] = path.map(String);
-  return (first === 'changes' ? second : first) ?? '';
+  return (GROUPS.includes(first ?? '') ? (second ?? first) : first) ?? '';
 }
 
 /** Checks an input. The refusal names each wrong field but never repeats its value. */
