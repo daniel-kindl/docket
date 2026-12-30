@@ -1,7 +1,7 @@
 # Docket on a home server. docs/install.md has the steps.
 services:
   docket:
-    image: ghcr.io/daniel-kindl/docket:0.3.0
+    image: ghcr.io/daniel-kindl/docket:0.3.1
     restart: unless-stopped
     # The owner of the folders below: id -u and id -g
     user: '1000:1000'

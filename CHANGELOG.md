@@ -1,5 +1,16 @@
 # Changes
 
+## 0.3.1
+
+Fixes for the phone.
+
+- **Dialogs**: the keyboard no longer covers the buttons
+- **Board**: after a move by touch, the page stays where it was
+
+[Update](https://github.com/daniel-kindl/docket/blob/v0.3.1/docs/install.md#update) with the button or by hand, and install the skills of 0.3.1.
+
+Image: `ghcr.io/daniel-kindl/docket:0.3.1`
+
 ## 0.3.0
 
 A new design for the whole app. The headline of a page now says what matters: what waits for you, who is at work and what is late.
