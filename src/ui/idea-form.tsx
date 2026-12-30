@@ -396,6 +396,7 @@ export function IdeaForm({
           name="content"
           autoFocus
           data-first
+          placeholder="Idea"
           rows={8}
           value={content}
           // A save has the text of its start. The text of an item that exists changes on its page.

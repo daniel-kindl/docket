@@ -397,6 +397,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
         </Dialog>
         <Dialog
           title={kind === 'task' ? 'New task' : 'Add idea'}
+          className={share === undefined ? 'compose' : undefined}
           // A share is an idea. For all else, the two names are the choice.
           isTitleHidden={share === undefined}
           isOpen={kind !== undefined}

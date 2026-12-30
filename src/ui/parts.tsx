@@ -507,7 +507,7 @@ export function Dialog({
   title: string;
   /** When the content says the same. */
   isTitleHidden?: boolean;
-  className?: string;
+  className?: string | undefined;
   /** Whether a click beside it closes it, when the page is still visible there. */
   isLight?: boolean;
   isOpen: boolean;
@@ -607,6 +607,7 @@ export function DialogButton({
   isCurrent = false,
   shortcut,
   panel,
+  isCompose = false,
   children,
 }: {
   label: ReactNode;
@@ -620,6 +621,8 @@ export function DialogButton({
   shortcut?: string | undefined;
   /** The class of a dialog that leaves the page visible beside it. */
   panel?: string;
+  /** Whether it has the look of the form for a new task. */
+  isCompose?: boolean;
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -643,7 +646,8 @@ export function DialogButton({
       </button>
       <Dialog
         title={title}
-        {...(panel === undefined ? {} : { className: panel, isLight: true })}
+        className={panel ?? (isCompose ? 'compose' : undefined)}
+        isLight={panel !== undefined}
         isOpen={isOpen}
         onChange={setIsOpen}
       >

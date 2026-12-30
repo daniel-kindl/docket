@@ -265,6 +265,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_at: '2027-01-04T09:03:00.000Z',
         minutes: 1,
         files: 0,
+        suggested_project: null,
         tasks: [],
         more_tasks: 0,
         projects: [],
@@ -280,6 +281,7 @@ describe('R-048: an item is New, Used or Archived', () => {
         created_at: '2027-01-04T09:02:00.000Z',
         minutes: 2,
         files: 0,
+        suggested_project: null,
         tasks: [],
         more_tasks: 0,
         projects: [],
@@ -925,6 +927,30 @@ describe('a database of version 16', () => {
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
+  });
+});
+
+describe('the project of a task from an item (R-049)', () => {
+  it('is the first one that is not archived, alone or with its workspace', async () => {
+    await open();
+    await owner.project('Anchor', 'ANCH');
+    await owner.project('Harbor', 'HARB');
+    const number = await add('Paint the pier');
+    for (const project of ['ANCH', 'HARB']) {
+      await ok(owner.post(`/api/ideas/${number}/projects`, { project }));
+    }
+    const suggested = async (): Promise<unknown[]> => {
+      const page = await ok<{ suggested_project: unknown }>(owner.get(`/api/ideas/${number}`));
+      const { ideas } = await ok<{ ideas: { suggested_project: unknown }[] }>(
+        owner.get('/api/ideas'),
+      );
+      return [page.suggested_project, ideas[0]?.suggested_project];
+    };
+    expect(await suggested()).toEqual(['ANCH', 'ANCH']);
+    await ok(owner.send('PATCH', '/api/projects/ANCH', { archived: true }));
+    expect(await suggested()).toEqual(['HARB', 'HARB']);
+    await ok(owner.send('PATCH', '/api/workspaces/1', { archived: true }));
+    expect(await suggested()).toEqual([null, null]);
   });
 });
 

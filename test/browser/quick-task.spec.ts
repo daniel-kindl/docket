@@ -44,6 +44,35 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
 });
 
+test('the end of a long form is in reach on a low window', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 400 });
+  await page.keyboard.press('Alt+i');
+  const dialog = page.getByRole('dialog', { name: 'Add idea' });
+  const files = [1, 2, 3].map((one) => ({
+    name: `${one}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('a'),
+  }));
+  await dialog.locator('input[type=file]').setInputFiles(files);
+  await dialog.getByRole('button', { name: 'Save' }).scrollIntoViewIfNeeded();
+  const box = await dialog.boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(400);
+});
+
+test('the choices of a new task are in one line, also with a long name', async ({ page }) => {
+  await owner.project('The lighthouse and all the piers of the old harbor'.repeat(2), 'HARB');
+  await page.keyboard.press('Alt+n');
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(dialog.getByLabel('Project')).toHaveValue('HARB');
+  const tops = await dialog
+    .locator('.task-facts :is(select, input)')
+    .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
+  expect(tops.length).toBe(4);
+  expect(new Set(tops).size).toBe(1);
+  const widths = await dialog.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(widths[0]).toBe(widths[1]);
+});
+
 test('Escape leaves the text of the quick form, and Cancel removes it', async ({ page }) => {
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');
@@ -103,6 +132,8 @@ test('the quick form takes a description, a priority and a due date', async ({ p
   await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
   await dialog.getByLabel('Priority').selectOption('high');
   await dialog.getByLabel('Due date').fill('2027-02-03');
+  await expect(dialog.getByLabel('Starts in')).toHaveValue('ready');
+  await dialog.getByLabel('Starts in').selectOption('Backlog');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(dialog).toBeHidden();
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
@@ -110,6 +141,7 @@ test('the quick form takes a description, a priority and a due date', async ({ p
     description: 'For one *week*.',
     priority: 'high',
     due: '2027-02-03',
+    category: 'backlog',
   });
 });
 

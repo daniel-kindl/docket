@@ -65,6 +65,7 @@ function Row({ idea, href }: { idea: IdeaRow; href: string }): JSX.Element {
       <MakeTask
         number={number}
         title={line}
+        project={idea.suggested_project}
         className="button"
         name={`Make a task of idea ${number}`}
       />

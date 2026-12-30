@@ -893,6 +893,104 @@ dialog > .segments {
   margin-bottom: 16px;
 }
 
+/* A new task or idea. What the owner writes has no borders, and the choices are below it. */
+.compose[open] {
+  width: min(600px, calc(100vw - 32px));
+  max-height: calc(100dvh - min(14dvh, 124px) - 16px);
+  margin: min(14dvh, 124px) auto auto;
+  padding: 0;
+  border-radius: 16px;
+}
+
+.compose > .segments {
+  margin: 12px 14px 4px;
+}
+
+.compose > h2 {
+  margin: 14px 18px 4px;
+}
+
+.compose form {
+  gap: 0;
+}
+
+.compose .field > label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.compose form > .field > label > :is(input, textarea) {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  resize: none;
+}
+
+.compose form > .field > label > :is(input, textarea):focus-visible {
+  box-shadow: inset 3px 0 0 var(--focus);
+  /* Forced colors have no shadows, but show this one. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.compose :is(.danger, form > p) {
+  padding: 0 18px 10px;
+}
+
+.compose .to-send {
+  width: 100%;
+  padding: 0 18px 10px;
+}
+
+.compose .task-facts,
+.compose form > .field:has(> label > select) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.compose .task-facts > .field {
+  width: auto;
+}
+
+.compose .task-facts > .field > .danger {
+  padding: 0;
+}
+
+/* One line, also with a long name of a project or an error. */
+@media (min-width: 801px) {
+  .compose .task-facts {
+    flex-wrap: nowrap;
+  }
+
+  .compose .task-facts > .field:not(:first-child) {
+    flex: none;
+  }
+
+  .compose .task-facts > .field > .danger {
+    width: 0;
+    min-width: 100%;
+  }
+}
+
+.compose .drop {
+  width: calc(100% - 24px);
+  margin: 0 12px 10px;
+}
+
+.compose .buttons {
+  padding: 0 12px 12px;
+}
+
 /* The field that finds a page, a project or a task. It stays at its place while its list changes. */
 .palette[open] {
   display: flex;
@@ -3041,6 +3139,11 @@ th {
 
   .palette [role='option'] {
     min-height: 44px;
+  }
+
+  /* The keyboard has the lower half. */
+  .compose[open] {
+    margin-top: 16px;
   }
 
   dialog {

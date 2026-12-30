@@ -817,8 +817,8 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
 
   app.post('/api/tasks', async (c) => {
-    const input = await readBody(c, webInputs.task);
-    const [task] = rules.createTasks({ tasks: [input] }, { kind: 'owner' });
+    const { column, ...input } = await readBody(c, webInputs.task);
+    const [task] = rules.createTasks({ tasks: [input] }, { kind: 'owner' }, column);
     ok('create_task', task?.id);
     return c.json(task, 201);
   });
