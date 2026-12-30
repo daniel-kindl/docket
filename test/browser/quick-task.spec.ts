@@ -194,7 +194,10 @@ for (const [name, viewport] of Object.entries({
       await dialog.getByRole('button', { name: 'Save as view' }).click();
       await expect(dialog.getByRole('button', { name: 'Back' })).toBeVisible();
       const found = await dialog.evaluate((element) => {
-        const row = element.querySelector('form > .buttons') ?? element;
+        const row = element.querySelector('form > .buttons');
+        if (row === null) {
+          return 'no buttons';
+        }
         const [panel, end] = [getComputedStyle(element), getComputedStyle(row)];
         return {
           isSame: panel.backgroundColor === end.backgroundColor,
