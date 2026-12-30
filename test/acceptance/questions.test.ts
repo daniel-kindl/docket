@@ -64,7 +64,10 @@ describe('AC-022 in part: a question to the owner', () => {
       by: { ...CLAUDE, claim: 1 },
       at: '2027-01-04T09:00:00.000Z',
       text: 'Which map do you want?',
-      options: ['Vector', 'Satellite'],
+      options: [
+        { answer: 'Vector', result: null },
+        { answer: 'Satellite', result: null },
+      ],
       findings: [],
     };
     expect(await read('/api/home')).toMatchObject({
