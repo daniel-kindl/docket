@@ -198,8 +198,12 @@ export function IdeaForm({
       setItem(made);
       setUnclear(undefined);
       await keepShare({ item: made, unclear: undefined });
-      // The owner can have written more in another page.
-      if (share === undefined && (localStorage.getItem(DRAFT) ?? '') === text) {
+      // The owner can have written more, or chosen another project, in another page.
+      if (
+        share === undefined &&
+        (localStorage.getItem(DRAFT) ?? '') === text &&
+        (localStorage.getItem(DRAFT_PROJECT) ?? '') === project
+      ) {
         localStorage.removeItem(DRAFT);
         localStorage.removeItem(DRAFT_PROJECT);
       }
