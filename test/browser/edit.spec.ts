@@ -193,7 +193,9 @@ test('the current text of a refused edit stays when another field is wrong', asy
   await expect(checklist).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
   await page.getByRole('button', { name: 'Save yours' }).click();
-  await expect(form.getByRole('alert').filter({ hasText: 'HARB-99' })).toBeVisible();
+  const blockedBy = form.getByLabel('Blocked by');
+  await expect(blockedBy).toHaveAccessibleDescription('There is no task HARB-99.');
+  await expect(blockedBy).toBeFocused();
   await expect(form.getByLabel('Description')).toHaveValue('Mine');
   await expect(form.getByLabel('Item 1', { exact: true })).toHaveValue('Their item');
 });
