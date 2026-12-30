@@ -79,7 +79,9 @@ describe('AC-022 in part: a question to the owner', () => {
     expect(await read('/api/projects/HARB')).toMatchObject({ tasks: [{ id, needs_you: true }] });
     const { findings: _, ...forAgents } = question;
     const seen = (await codex.use('get_task', { task: id })).data;
-    expect(seen.open_question).toEqual(forAgents);
+    // Agents get no field without a value here.
+    const options = [{ answer: 'Vector' }, { answer: 'Satellite' }];
+    expect(seen.open_question).toEqual({ ...forAgents, options });
     expect(seen.owner_reply).toBeNull();
 
     // Not startable, while an urgent task that is not returned would come first.
