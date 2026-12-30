@@ -143,10 +143,6 @@ function DatesForm({
   const [, navigate] = useLocation();
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (search: string) => client.query({ ...queries.time(search), retry: false }),
-    onSuccess: (_report, search) => {
-      close();
-      navigate(`/time?${search}`);
-    },
   });
   return (
     <Form
@@ -158,7 +154,13 @@ function DatesForm({
           const value = form.get(name);
           return typeof value === 'string' ? value : '';
         };
-        mutate(searchOf({ from: day('from'), to: day('to') }));
+        mutate(searchOf({ from: day('from'), to: day('to') }), {
+          // This does not run when the owner closed this form, so another page stays.
+          onSuccess: (_report, search) => {
+            close();
+            navigate(`/time?${search}`);
+          },
+        });
       }}
     >
       <div className="pair">
