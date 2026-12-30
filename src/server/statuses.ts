@@ -8,7 +8,7 @@ import {
   type ToolInput,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields } from './errors.ts';
 import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { categoryName, toActor } from './view.ts';
@@ -258,12 +258,12 @@ export class Statuses {
       }
       const to = others.find((other) => other.status === target);
       if (target !== undefined && to === undefined) {
-        const problem = `target: must be another status of ${categoryName(status.category)} in ${project}.`;
-        throw new Refusal('invalid_input', problem, '');
+        const problem = `must be another status of ${categoryName(status.category)} in ${project}.`;
+        throw new WrongFields([{ field: 'target', problem }], '');
       }
       if (to === undefined && status.tasks > 0) {
-        const problem = 'target: is required, because tasks have this status.';
-        throw new Refusal('invalid_input', problem, '');
+        const problem = 'is required, because tasks have this status.';
+        throw new WrongFields([{ field: 'target', problem }], '');
       }
       const tasks = this.db
         .prepare<[number], string>('SELECT id FROM tasks WHERE status = ? ORDER BY row')

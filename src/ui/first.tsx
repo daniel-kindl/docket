@@ -6,6 +6,7 @@ import type { Home, ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
 import { CopyField } from './copy.tsx';
 import { GITHUB_PROBLEMS } from './format.ts';
+import { FieldArea } from './form.tsx';
 import { Pending, ProjectOptions, SendForm } from './parts.tsx';
 import { SayContext } from './say.ts';
 import { ProjectForm } from './structure.tsx';
@@ -30,14 +31,16 @@ function FirstTask({
           say(`${id} created`, `/tasks/${id}`);
         }}
       >
-        <input
-          name="title"
-          aria-label="Title"
-          placeholder="Title of the task"
-          maxLength={200}
-          autoComplete="off"
-          required
-        />
+        <FieldArea name="title">
+          <input
+            name="title"
+            aria-label="Title"
+            placeholder="Title of the task"
+            maxLength={200}
+            autoComplete="off"
+            required
+          />
+        </FieldArea>
         <select
           name="project"
           aria-label="Project"

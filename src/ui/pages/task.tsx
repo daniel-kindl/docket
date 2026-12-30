@@ -18,6 +18,7 @@ import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useIsPhone } from '../media.ts';
 import { MoveForm, sendMove } from '../move-to.tsx';
+import { FieldArea } from '../form.tsx';
 import {
   ActorLabel,
   DeletePart,
@@ -66,7 +67,9 @@ function CommentForm({ task }: { task: string }): JSX.Element {
       tone="plain"
       draft={`comment ${task}`}
     >
-      <textarea name="text" aria-label="Comment" placeholder="Comment" rows={1} required />
+      <FieldArea name="text">
+        <textarea name="text" aria-label="Comment" placeholder="Comment" rows={1} required />
+      </FieldArea>
     </SendForm>
   );
 }
@@ -409,7 +412,7 @@ function TaskText({ task }: { task: Task }): JSX.Element {
       {question !== null && (
         <QuestionPart task={task.id} question={question}>
           <div className="actions">
-            <SendAnswer task={task.id} />
+            <SendAnswer task={task.id} question={question.number} />
           </div>
         </QuestionPart>
       )}

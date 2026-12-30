@@ -1,8 +1,8 @@
 // Another one changed a text while the owner wrote theirs (SPEC.md, R-083).
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { Actor } from '../shared/schemas.ts';
-import { useHold } from './hold.ts';
-import { ActorLabel } from './parts.tsx';
+import { Form } from './form.tsx';
+import { ActorLabel, FormProblem, sendLabel } from './parts.tsx';
 
 export interface ClashText {
   name: string;
@@ -67,14 +67,7 @@ export function Clash({
     headingRef.current?.focus();
   }, [first]);
   return (
-    <form
-      className="clash"
-      inert={useHold(isPending)}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave();
-      }}
-    >
+    <Form className="clash" error={error} isPending={isPending} inert={isPending} onSend={onSave}>
       {texts.map((text) => (
         <section key={text.name} aria-label={text.name}>
           <h2 ref={text.name === first ? headingRef : undefined} tabIndex={-1}>
@@ -102,15 +95,11 @@ export function Clash({
         </section>
       ))}
       <div className="actions">
+        <FormProblem error={error} />
         <button type="submit" className="button main" disabled={isPending}>
-          Save yours
+          {sendLabel('Save yours', error)}
         </button>
-        {error !== null && (
-          <span className="danger" role="alert">
-            {error.message}
-          </span>
-        )}
       </div>
-    </form>
+    </Form>
   );
 }

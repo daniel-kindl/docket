@@ -120,7 +120,7 @@ test('an error of the server keeps the dialog and its text', async ({ page, dock
   const dialog = dialogOf(page, 'Add idea');
   await dialog.getByLabel('Idea').fill('x'.repeat(30_001));
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('30');
+  await expect(dialog.getByLabel('Idea')).toHaveAccessibleDescription(/30.?000 characters/);
   expect((await dialog.getByLabel('Idea').inputValue()).length).toBe(30_001);
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
 });
@@ -740,7 +740,7 @@ test('AC-045: an idea says which project it belongs to, in the form and later', 
   await expect(choice.getByRole('option', { name: 'Harbor' })).toHaveCount(0);
   await expect(choice).toHaveValue('');
   await more.getByRole('button', { name: 'Add' }).click();
-  await expect(more.getByRole('alert')).toBeVisible();
+  await expect(choice).toHaveAttribute('aria-invalid', 'true');
   await owner.send('PATCH', '/api/projects/HARB', { archived: false });
   await choice.selectOption('Anchor');
   await more.getByRole('button', { name: 'Add' }).click();

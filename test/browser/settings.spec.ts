@@ -137,9 +137,10 @@ test('AC-053 in part: the owner connects an agent with a command that has its ke
   await page.getByRole('button', { name: 'Edit Cellar' }).click();
   await dialogOf('Cellar').getByLabel('Name').fill('Workshop');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  const used = 'A key named "Workshop" exists already.';
+  await expect(dialogOf('Cellar').getByLabel('Name')).toHaveAccessibleDescription(used);
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText(used)).toHaveCount(0);
   await page.getByRole('button', { name: 'Revoke key' }).click();
   await expect(page.getByText('Revoked 1')).toBeVisible();
   await expect(created).toHaveCount(0);

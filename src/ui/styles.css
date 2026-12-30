@@ -765,6 +765,17 @@ nav > :is(section, .foot) > a[aria-current] {
   gap: 8px;
 }
 
+.form-problem {
+  /* Above the buttons, also in the same row of a head or a foot. */
+  flex: 1 0 100%;
+  justify-self: stretch;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--alarm-page);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
 details > .buttons {
   margin: 8px 0;
 }
@@ -775,13 +786,18 @@ form {
   justify-items: start;
 }
 
-.field {
+.field,
+.field > label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 4px;
   width: 100%;
   font-weight: var(--medium);
+}
+
+.field > .danger {
+  font-size: var(--small);
 }
 
 .field .muted {
@@ -1271,7 +1287,7 @@ select:has(> option[value='high']:checked) {
   gap: 8px;
 }
 
-.first-task form > input {
+.first-task form > .field {
   flex: 1 1 300px;
 }
 
@@ -1282,7 +1298,6 @@ select:has(> option[value='high']:checked) {
 
 .first-task form > .danger {
   flex: 1 0 100%;
-  order: 1;
 }
 
 .first .copy {
@@ -1586,7 +1601,7 @@ progress::-moz-progress-bar {
   gap: 8px;
 }
 
-.answers label {
+.answers > [role='radiogroup'] label {
   position: relative;
   display: flex;
   align-items: center;
@@ -1629,7 +1644,7 @@ progress::-moz-progress-bar {
   cursor: pointer;
 }
 
-.answers > textarea {
+.answers textarea {
   min-height: 44px;
   field-sizing: content;
 }
@@ -2481,11 +2496,12 @@ legend {
 
 .edit-row {
   display: flex;
+  align-items: flex-start;
   gap: 4px;
   width: 100%;
 }
 
-.edit-row input {
+.edit-row > .field {
   flex: 1;
   min-width: 0;
 }
@@ -2506,6 +2522,7 @@ legend {
 .checks {
   display: flex;
   flex-wrap: wrap;
+  font-weight: var(--regular);
   /* A wrapped row must leave each checkbox its room to click (WCAG 2.2, target size). */
   gap: 8px 16px;
 }

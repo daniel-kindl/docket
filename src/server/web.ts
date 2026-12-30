@@ -14,7 +14,7 @@ import {
 import type { Access } from './access.ts';
 import type { Backup } from './backup.ts';
 import type { Watcher } from './watcher.ts';
-import { Refusal, type ErrorCode } from './errors.ts';
+import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
 import { matchesIn } from './find.ts';
@@ -343,7 +343,8 @@ export function createWeb(parts: Parts): Hono<Env> {
       const { code, message, task, current } = error;
       const actor = c.get('actor') ?? 'unknown';
       log({ actor, action: `${c.req.method} ${routePath(c)}`, id: task, result: code });
-      return c.json({ error: { code, message, task, current } }, STATUS[code] ?? 409);
+      const fields = error instanceof WrongFields ? error.fields : undefined;
+      return c.json({ error: { code, message, task, current, fields } }, STATUS[code] ?? 409);
     }
     const { status, message, entry } = describeFailure(error, `${c.req.method} ${routePath(c)}`);
     log({ actor: 'system', ...entry });

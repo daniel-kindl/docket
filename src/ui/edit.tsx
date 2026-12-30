@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { ChecklistItem, CurrentText, Task } from '../shared/schemas.ts';
 import { ApiError, send } from './api.ts';
 import { Clash, type ClashText } from './clash.tsx';
-import { useHold } from './hold.ts';
-import { Field, FormEnd, PriorityOptions } from './parts.tsx';
+import { FieldArea, Form, useForm } from './form.tsx';
+import { Field, FormEnd, FormProblem, PriorityOptions, sendLabel } from './parts.tsx';
 
 // Each value as the owner sees it in the form.
 interface Fields {
@@ -110,20 +110,36 @@ function RowButton({
 }
 
 function RowList({
+  name,
   title,
   add,
   onAdd,
   children,
 }: {
+  /** The field of the request that has the list. */
+  name: string;
   title: string;
   add: string;
   onAdd: () => void;
   children: ReactNode;
 }): JSX.Element {
+  const { problems } = useForm();
+  const problem = problems[name];
+  const id = useId();
   return (
-    <fieldset>
+    <fieldset
+      data-list={name}
+      tabIndex={-1}
+      aria-invalid={problem !== undefined}
+      aria-describedby={problem === undefined ? undefined : id}
+    >
       <legend>{title}</legend>
       {children}
+      {problem !== undefined && (
+        <p id={id} className="danger">
+          {problem}
+        </p>
+      )}
       <button type="button" className="button add" onClick={onAdd}>
         {add}
       </button>
@@ -134,6 +150,20 @@ function RowList({
 /** Keeps the focus in the list when a row goes away with its button. */
 function focusAdd(button: HTMLButtonElement): void {
   button.closest('fieldset')?.querySelector<HTMLButtonElement>('.add')?.focus();
+}
+
+/**
+ * The name of each row of a list for its errors: the place that it had when the owner sent it. So
+ * an error stays with its row when the rows get other places.
+ */
+function useSentNames(list: string, rows: { row: string }[]): (row: string) => string {
+  const { isPending } = useForm();
+  const now = rows.map(({ row }) => row);
+  const [sent, setSent] = useState(now);
+  if (isPending && now.join() !== sent.join()) {
+    setSent(now);
+  }
+  return (row) => `${list}.${sent.includes(row) ? sent.indexOf(row) : row}`;
 }
 
 /** Puts the cursor into a row that the owner adds. */
@@ -161,13 +191,12 @@ export function ValueForm({
       send('PATCH', `/api/tasks/${task.id}`, { changes: { [name]: value } }),
     onSuccess: close,
   });
-  const isHeld = useHold(isPending);
   return (
-    <form
-      inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const value = new FormData(event.currentTarget).get(name);
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(form) => {
+        const value = new FormData(form).get(name);
         mutate(value === '' ? null : value);
       }}
     >
@@ -187,7 +216,7 @@ export function ValueForm({
         />
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }
 
@@ -199,6 +228,8 @@ function ItemRows({
   items: ItemRow[];
   onChange: (items: ItemRow[]) => void;
 }): JSX.Element {
+  const { forget } = useForm();
+  const nameOf = useSentNames('checklist', items);
   const move = (from: number, to: number): void => {
     const [item] = items.slice(from, from + 1);
     if (item !== undefined) {
@@ -207,6 +238,7 @@ function ItemRows({
   };
   return (
     <RowList
+      name="checklist"
       title="Checklist"
       add="Add item"
       onAdd={() => {
@@ -215,17 +247,20 @@ function ItemRows({
     >
       {items.map((item, index) => (
         <div key={item.row} className="edit-row">
-          <input
-            ref={focusNew(item.row)}
-            aria-label={`Item ${index + 1}`}
-            value={item.text}
-            maxLength={300}
-            required
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(items.with(index, { ...item, text: target.value }));
-            }}
-          />
+          <FieldArea name={`${nameOf(item.row)}.text`}>
+            <input
+              ref={focusNew(item.row)}
+              name={`${nameOf(item.row)}.text`}
+              aria-label={`Item ${index + 1}`}
+              value={item.text}
+              maxLength={300}
+              required
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(items.with(index, { ...item, text: target.value }));
+              }}
+            />
+          </FieldArea>
           <RowButton
             label={`Move item ${index + 1} up`}
             sign="↑"
@@ -247,6 +282,7 @@ function ItemRows({
             sign="×"
             onClick={(button) => {
               focusAdd(button);
+              forget(nameOf(item.row));
               onChange(items.toSpliced(index, 1));
             }}
           />
@@ -267,8 +303,11 @@ export function LinkRows({
   /** A key for a row that the owner adds. */
   newRow: () => string;
 }): JSX.Element {
+  const { forget } = useForm();
+  const nameOf = useSentNames('links', links);
   return (
     <RowList
+      name="links"
       title="Links"
       add="Add link"
       onAdd={() => {
@@ -277,34 +316,41 @@ export function LinkRows({
     >
       {links.map((link, index) => (
         <div key={link.row} className="edit-row">
-          <input
-            ref={focusNew(link.row)}
-            aria-label={`Address ${index + 1}`}
-            type="url"
-            value={link.url}
-            placeholder="https://"
-            maxLength={2_000}
-            required
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(links.with(index, { ...link, url: target.value }));
-            }}
-          />
-          <input
-            aria-label={`Name ${index + 1}`}
-            value={link.label}
-            placeholder="Name"
-            maxLength={100}
-            autoComplete="off"
-            onChange={({ target }) => {
-              onChange(links.with(index, { ...link, label: target.value }));
-            }}
-          />
+          <FieldArea name={`${nameOf(link.row)}.url`}>
+            <input
+              ref={focusNew(link.row)}
+              name={`${nameOf(link.row)}.url`}
+              aria-label={`Address ${index + 1}`}
+              type="url"
+              value={link.url}
+              placeholder="https://"
+              maxLength={2_000}
+              required
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(links.with(index, { ...link, url: target.value }));
+              }}
+            />
+          </FieldArea>
+          <FieldArea name={`${nameOf(link.row)}.label`}>
+            <input
+              name={`${nameOf(link.row)}.label`}
+              aria-label={`Name ${index + 1}`}
+              value={link.label}
+              placeholder="Name"
+              maxLength={100}
+              autoComplete="off"
+              onChange={({ target }) => {
+                onChange(links.with(index, { ...link, label: target.value }));
+              }}
+            />
+          </FieldArea>
           <RowButton
             label={`Remove link ${index + 1}`}
             sign="×"
             onClick={(button) => {
               focusAdd(button);
+              forget(nameOf(link.row));
               onChange(links.toSpliced(index, 1));
             }}
           />
@@ -338,7 +384,7 @@ export const hasDraft = (task: string): boolean => drafts.has(task);
 export type EditStart = keyof Fields | 'links' | 'checklist';
 
 /** Somebody else changed the task, and this is what it has now. */
-const isConflict = (error: Error): error is ApiError & { current: CurrentText } =>
+const isConflict = (error: Error | null): error is ApiError & { current: CurrentText } =>
   error instanceof ApiError && error.current !== undefined && 'title' in error.current;
 
 let rows = 0;
@@ -472,8 +518,6 @@ export function EditTask({
     },
   });
 
-  const isHeld = useHold(isPending);
-
   const save = (): void => {
     // The owner can take an item of now into theirs, by its text.
     const checklist = toChecklist(withIds(items, base.items));
@@ -535,20 +579,24 @@ export function EditTask({
           texts={refusal.texts}
           yours={(name) =>
             name === 'title' ? (
-              <input aria-label="Your title" maxLength={200} required {...field('title')} />
+              <FieldArea name="title">
+                <input aria-label="Your title" maxLength={200} {...field('title')} />
+              </FieldArea>
             ) : name === 'description' ? (
-              <textarea
-                aria-label="Your description"
-                rows={8}
-                maxLength={10_000}
-                {...field('description')}
-              />
+              <FieldArea name="description">
+                <textarea
+                  aria-label="Your description"
+                  rows={8}
+                  maxLength={10_000}
+                  {...field('description')}
+                />
+              </FieldArea>
             ) : (
               <ItemRows items={items} onChange={setItems} />
             )
           }
           isPending={isPending}
-          error={error === null || isConflict(error) ? null : error}
+          error={isConflict(error) ? null : error}
           onKeep={keepNow}
           onSave={save}
         />
@@ -557,15 +605,14 @@ export function EditTask({
   }
 
   return (
-    <form
+    <Form
       ref={formRef}
       className="edit-task"
       aria-label={`Edit ${task.id}`}
-      inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
+      error={isConflict(error) ? null : error}
+      isPending={isPending}
+      inert={isPending}
+      onSend={save}
     >
       <h1 className="title">Edit {task.id}</h1>
       {refusal !== undefined && (
@@ -613,19 +660,15 @@ export function EditTask({
       />
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
       <div className="actions">
+        <FormProblem error={isConflict(error) ? null : error} />
         <button type="submit" className="button main" disabled={isPending}>
-          Save
+          {sendLabel('Save', isConflict(error) ? null : error)}
         </button>
         <button type="button" className="button" onClick={close}>
           Cancel
         </button>
-        {error !== null && !isConflict(error) && (
-          <span className="danger" role="alert">
-            {error.message}
-          </span>
-        )}
       </div>
-    </form>
+    </Form>
   );
 }
 
@@ -715,9 +758,10 @@ export function ChangeForm({
     onSuccess: close,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         const changed = base.filter(({ name, value }) => values[name] !== value);
         if (changed.length === 0) {
           close();
@@ -730,8 +774,6 @@ export function ChangeForm({
         const shown = {
           name,
           value: values[name] ?? '',
-          // The form closes after the save, so nothing that the owner writes now would stay.
-          readOnly: isPending,
           onChange: ({ target }: { target: { value: string } }): void => {
             setValues({ ...values, [name]: target.value });
           },
@@ -745,6 +787,6 @@ export function ChangeForm({
         );
       })}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }

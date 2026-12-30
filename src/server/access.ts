@@ -3,7 +3,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import type { Key, NewKey } from '../shared/schemas.ts';
 import type { Clock } from './clock.ts';
 import type { Db } from './database.ts';
-import { Refusal } from './errors.ts';
+import { Refusal, WrongFields } from './errors.ts';
 import { isDiskFull } from './failure.ts';
 import { minutesBetween } from './view.ts';
 
@@ -244,7 +244,11 @@ export class Access {
       .prepare('SELECT 1 FROM keys WHERE name = ? AND number <> ?')
       .get(name, except);
     if (used !== undefined) {
-      throw new Refusal('conflict', `A key named "${name}" exists already.`, 'Use another name.');
+      const problem = `A key named "${name}" exists already.`;
+      throw new WrongFields([{ field: 'name', problem }], 'Use another name.', {
+        code: 'conflict',
+        message: problem,
+      });
     }
   }
 

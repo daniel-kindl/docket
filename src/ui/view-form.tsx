@@ -22,6 +22,7 @@ import {
   SORT_NAMES,
   STATUS_NAMES,
 } from './format.ts';
+import { FieldArea, Form } from './form.tsx';
 import { Field, FormEnd, Pending } from './parts.tsx';
 
 const { tomorrow: _, next_week: __, next_month: ___, ...PAST_WORDS } = DAYS;
@@ -184,61 +185,76 @@ function toBody(state: State, initial: State, view: ViewPage | undefined): objec
 
 function Checks<Value extends string | number>({
   title,
+  name,
+  fills,
   options,
   chosen,
   onChange,
 }: {
   title: string;
+  /** The field of the request that has the choices. */
+  name?: string;
+  /** The field that these boxes are a part of, when they have none of their own. */
+  fills?: string;
   options: [Value, string][];
   chosen: Value[];
   onChange: (chosen: Value[]) => void;
 }): JSX.Element {
+  const checks = (
+    <div className="checks">
+      {options.map(([value, label]) => (
+        <label key={value} className="check">
+          <input
+            type="checkbox"
+            name={name}
+            data-fills={fills}
+            checked={chosen.includes(value)}
+            onChange={({ target }) => {
+              onChange(
+                target.checked ? [...chosen, value] : chosen.filter((other) => other !== value),
+              );
+            }}
+          />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <fieldset>
       <legend>{title}</legend>
-      <div className="checks">
-        {options.map(([value, label]) => (
-          <label key={value} className="check">
-            <input
-              type="checkbox"
-              checked={chosen.includes(value)}
-              onChange={({ target }) => {
-                onChange(
-                  target.checked ? [...chosen, value] : chosen.filter((other) => other !== value),
-                );
-              }}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
+      {name === undefined ? checks : <FieldArea name={name}>{checks}</FieldArea>}
     </fieldset>
   );
 }
 
 function Select({
   label,
+  name,
   value,
   options,
   onChange,
 }: {
   label: string;
+  /** The field of the request that has the choice. */
+  name: string;
   value: string;
   options: Record<string, string>;
   onChange: (value: string) => void;
 }): JSX.Element {
   return (
-    <Field label={label} name={label}>
+    <Field label={label} name={name}>
       <select
         aria-label={label}
+        name={name}
         value={value}
         onChange={({ target }) => {
           onChange(target.value);
         }}
       >
-        {Object.entries(options).map(([option, name]) => (
+        {Object.entries(options).map(([option, text]) => (
           <option key={option} value={option}>
-            {name}
+            {text}
           </option>
         ))}
       </select>
@@ -248,11 +264,13 @@ function Select({
 
 function DayFields({
   label,
+  name,
   choice,
   words,
   onChange,
 }: {
   label: string;
+  name: string;
   choice: DayChoice;
   words: Record<string, string>;
   onChange: (choice: DayChoice) => void;
@@ -260,7 +278,8 @@ function DayFields({
   const date = (end: 'from' | 'to'): JSX.Element => (
     <Field
       label={`${label} ${end}`}
-      name={`${label} ${end}`}
+      name={`${name}.${end}`}
+      data-fills={name}
       type="date"
       required={false}
       value={choice[end]}
@@ -273,6 +292,7 @@ function DayFields({
     <>
       <Select
         label={label}
+        name={name}
         value={choice.word}
         options={{ '': 'Any', ...words, [BETWEEN]: 'Between' }}
         onChange={(word) => {
@@ -302,6 +322,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
     <>
       <Select
         label="Scope"
+        name="scope"
         value={state.scope}
         options={{ all: 'All projects', workspaces: 'Workspaces', projects: 'Projects' }}
         onChange={(scope) => {
@@ -311,6 +332,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
       {state.scope === 'workspaces' && (
         <Checks
           title="Workspaces"
+          fills="scope"
           options={workspaces.map(({ workspace, name }) => [workspace, name])}
           chosen={state.workspaces}
           onChange={(chosen) => {
@@ -321,6 +343,7 @@ function ScopeFields({ state, set, data }: FieldsProps): JSX.Element {
       {state.scope === 'projects' && (
         <Checks
           title="Projects"
+          fills="scope"
           options={projects.map(({ key, name }) => [key, name])}
           chosen={state.projects}
           onChange={(chosen) => {
@@ -343,6 +366,7 @@ interface Named {
  */
 function NamedChecks({
   title,
+  name,
   own,
   projectName,
   filtered,
@@ -355,6 +379,7 @@ function NamedChecks({
   onChange,
 }: {
   title: string;
+  name: string;
   own: Named[];
   projectName: string;
   /** The ones of the filter, with their projects. */
@@ -390,6 +415,7 @@ function NamedChecks({
   return (
     <Checks
       title={title}
+      name={name}
       options={options}
       chosen={[
         ...chosen,
@@ -454,6 +480,7 @@ function FilterFields({
       />
       <Checks
         title="Category"
+        name="categories"
         options={Object.entries(STATUS_NAMES) as [keyof typeof STATUS_NAMES, string][]}
         chosen={state.categories}
         onChange={(categories) => {
@@ -462,6 +489,7 @@ function FilterFields({
       />
       <NamedChecks
         title="Status"
+        name="statuses"
         own={statuses.map(({ status, name }) => ({ number: status, name }))}
         projectName={projectName}
         filtered={(view?.filter_statuses ?? []).map(({ status, name, project }) => ({
@@ -480,6 +508,7 @@ function FilterFields({
       />
       <Checks
         title="Priority"
+        name="priorities"
         options={Object.entries(PRIORITY_NAMES) as [Priority, string][]}
         chosen={state.priorities}
         onChange={(priorities) => {
@@ -498,6 +527,7 @@ function FilterFields({
       />
       <NamedChecks
         title="Milestone"
+        name="milestones"
         own={milestones.map(({ milestone, name }) => ({ number: milestone, name }))}
         projectName={projectName}
         filtered={(view?.filter_milestones ?? []).map(({ milestone, name, project }) => ({
@@ -517,6 +547,7 @@ function FilterFields({
       />
       <DayFields
         label="Due"
+        name="due"
         choice={state.due}
         words={DUE_WORDS}
         onChange={(due) => {
@@ -525,6 +556,7 @@ function FilterFields({
       />
       <DayFields
         label="Completed"
+        name="completed"
         choice={state.completed}
         words={PAST_WORDS}
         onChange={(completed) => {
@@ -533,6 +565,7 @@ function FilterFields({
       />
       <Checks
         title="Created by"
+        name="created_by"
         options={[
           ['owner', 'Owner'],
           ...[...agents].map(([key, name]): [string, string] => [`key ${key}`, name]),
@@ -551,6 +584,7 @@ function FilterFields({
       />
       <Select
         label="Claim"
+        name="claim"
         value={state.claim}
         options={{ '': 'Any', ...CLAIM_NAMES }}
         onChange={(claim) => {
@@ -584,7 +618,6 @@ export function ViewForm({
       base.view === undefined
         ? ((await send('POST', '/api/views', body)) as { view: number }).view
         : send('PATCH', `/api/views/${base.view.view}`, body).then(() => base.view?.view ?? 0),
-    onSuccess: onDone,
   });
   if (projects.data === undefined || keys.data === undefined) {
     return <Pending error={projects.error ?? keys.error} />;
@@ -593,15 +626,16 @@ export function ViewForm({
     setState((old) => ({ ...old, ...change }));
   };
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         const body = toBody(state, base.state, base.view);
         if (base.view !== undefined && Object.keys(body).length === 0) {
           close();
         } else {
-          mutate(body);
+          // This does not run when the owner closed this form, so another page stays.
+          mutate(body, { onSuccess: onDone });
         }
       }}
     >
@@ -616,6 +650,7 @@ export function ViewForm({
       />
       <Select
         label="Layout"
+        name="layout"
         value={state.layout}
         options={{ board: 'Board', list: 'List', calendar: 'Calendar', roadmap: 'Roadmap' }}
         onChange={(layout) => {
@@ -625,6 +660,7 @@ export function ViewForm({
       {(state.layout === 'board' || state.layout === 'list') && (
         <Select
           label="Group by"
+          name="group"
           value={state.group}
           options={{ ...GROUP_NAMES, '': state.layout === 'board' ? 'Status' : 'Nothing' }}
           onChange={(group) => {
@@ -644,6 +680,7 @@ export function ViewForm({
       />
       <Select
         label="Sort"
+        name="sort"
         value={state.sort}
         options={{ '': 'Default', ...SORT_NAMES }}
         onChange={(sort) => {
@@ -653,6 +690,7 @@ export function ViewForm({
       {state.sort !== '' && (
         <Select
           label="Direction"
+          name="direction"
           value={state.direction}
           options={{ asc: 'Ascending', desc: 'Descending' }}
           onChange={(direction) => {
@@ -666,6 +704,6 @@ export function ViewForm({
         isPending={isPending}
         onCancel={close}
       />
-    </form>
+    </Form>
   );
 }

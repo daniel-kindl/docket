@@ -10,7 +10,7 @@ import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../decision.tsx';
 import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
-import { useHold } from '../hold.ts';
+import { Form } from '../form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
   ActorLabel,
@@ -135,8 +135,6 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
     },
   });
 
-  const isHeld = useHold(isPending);
-
   const save = (): void => {
     if (hasText || hasLinks) {
       const changes = {
@@ -164,6 +162,8 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
     setClashes(rest);
   };
 
+  // What is left of a conflict is in the texts.
+  const problem = isRefusal(error) ? null : error;
   if (clashes.length > 0) {
     return (
       <Clash
@@ -184,7 +184,7 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
           )
         }
         isPending={isPending}
-        error={isRefusal(error) ? null : error}
+        error={problem}
         onKeep={keepNow}
         onSave={save}
       />
@@ -192,10 +192,11 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
   }
 
   return (
-    <form
-      inert={isHeld}
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={problem}
+      isPending={isPending}
+      inert={isPending}
+      onSend={() => {
         save();
       }}
     >
@@ -210,8 +211,8 @@ function EditForm({ idea, close: onClose }: { idea: Idea; close: () => void }): 
         />
       </Field>
       <LinkRows links={links} onChange={setLinks} newRow={newRow} />
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+      <FormEnd label="Save" error={problem} isPending={isPending} onCancel={close} />
+    </Form>
   );
 }
 

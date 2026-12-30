@@ -4,6 +4,7 @@ import type { ProjectList, ProjectMilestone } from '../shared/schemas.ts';
 import { queries, send } from './api.ts';
 import { HORIZON_NAMES, milestoneWhen } from './format.ts';
 import { MoreActions, type MenuItem } from './decision.tsx';
+import { Form } from './form.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, Markdown, SendForm } from './parts.tsx';
 import { Section, useNamed } from './structure.tsx';
 
@@ -79,9 +80,10 @@ function MilestoneForm({
     }
   };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         save();
       }}
     >
@@ -93,7 +95,7 @@ function MilestoneForm({
       <div className="pair">
         <Field label="When" name="horizon">
           {/* The label around it holds the options too, so the name is given. */}
-          <select aria-label="When" {...field('horizon')}>
+          <select aria-label="When" data-fills="target" {...field('horizon')}>
             <option value="">Target date</option>
             {Object.entries(HORIZON_NAMES).map(([horizon, label]) => (
               <option key={horizon} value={horizon}>
@@ -110,7 +112,7 @@ function MilestoneForm({
         isPending={isPending}
         onCancel={close}
       />
-    </form>
+    </Form>
   );
 }
 

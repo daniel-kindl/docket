@@ -1,5 +1,5 @@
 // What the owner reads and decides about one task, in the Inbox and on the page of the task.
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useMutationState } from '@tanstack/react-query';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
@@ -9,20 +9,23 @@ import { draftOf, useDraft } from './draft.ts';
 import { useKeyName, useSingleKey } from './keys.ts';
 import { useIsPhone } from './media.ts';
 import { formatMinutes, formatWork, NOTIFICATION_NAMES } from './format.ts';
+import { FieldArea, Form } from './form.tsx';
 import {
   ActorLabel,
   Dialog,
   DialogButton,
   Field,
   findDefinitions,
+  FormProblem,
+  sendLabel,
   Inline,
   KeyCap,
   Markdown,
-  type MarkdownNode,
   Reason,
   SendForm,
   TextChange,
   Time,
+  type MarkdownNode,
   withoutBlock,
   withoutHidden,
 } from './parts.tsx';
@@ -143,12 +146,23 @@ function Findings({ findings }: { findings: string[] }): JSX.Element | null {
 
 const formOf = (task: string): string => `answer-${task}`;
 
+const answerKey = (task: string, question: number): unknown[] => ['answer', task, question];
+
 /** Sends the answer of the form on the page. The Inbox has it below the entry. */
-export function SendAnswer({ task }: { task: string }): JSX.Element {
+export function SendAnswer({ task, question }: { task: string; question: number }): JSX.Element {
   const isPhone = useIsPhone();
+  const last = useMutationState({
+    filters: { mutationKey: answerKey(task, question) },
+    select: ({ state }) => state,
+  }).at(-1);
   return (
-    <button type="submit" form={formOf(task)} className="button main">
-      Send answer
+    <button
+      type="submit"
+      form={formOf(task)}
+      className="button main"
+      disabled={last?.status === 'pending'}
+    >
+      {sendLabel('Send answer', last?.error ?? null)}
       {!isPhone && <kbd aria-hidden="true">Enter</kbd>}
     </button>
   );
@@ -158,12 +172,15 @@ function Option({
   text,
   shortcut,
   isSelected,
+  isPending,
   onSelect,
 }: {
   text: string;
   /** The single key that selects it. */
   shortcut: string | undefined;
   isSelected: boolean;
+  /** Whether an answer is on the way. Then another choice would come too late. */
+  isPending: boolean;
   onSelect: (field: HTMLInputElement) => void;
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null);
@@ -181,6 +198,7 @@ function Option({
         name="option"
         value={text}
         checked={isSelected}
+        disabled={isPending}
         aria-keyshortcuts={keyName}
         // A second press takes the selection back. The browser sends no change for it.
         onClick={({ currentTarget }) => {
@@ -247,7 +265,10 @@ function AnswerForm({
   const draft = `answer ${task} ${number}`;
   const [option, setOption] = useState(() => draftOf(draft, 'option'));
   const { keep, forget } = useDraft(formRef, draft);
-  const { mutate, isPending, error } = useMutation({
+  const { mutate, isPending, error, reset } = useMutation({
+    mutationKey: answerKey(task, number),
+    // The button of a later visit starts new.
+    gcTime: 0,
     mutationFn: async (words: string) =>
       send('POST', `/api/tasks/${task}/answer`, {
         question: number,
@@ -261,16 +282,16 @@ function AnswerForm({
   });
   const label = option === undefined ? 'Your own answer' : 'Add a note';
   return (
-    <form
+    <Form
       ref={formRef}
       id={formOf(task)}
       className="answers"
       onChange={keep}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!isPending) {
-          mutate(wordsRef.current?.value ?? '');
-        }
+      error={error}
+      isPending={isPending}
+      names={{ text: 'words', note: 'words' }}
+      onSend={() => {
+        mutate(wordsRef.current?.value ?? '');
       }}
     >
       {options.length > 0 && (
@@ -281,38 +302,39 @@ function AnswerForm({
               text={text}
               shortcut={hasKeys ? String(index + 1) : undefined}
               isSelected={text === option}
+              isPending={isPending}
               onSelect={(field) => {
                 field.checked = text !== option;
                 setOption(text === option ? undefined : text);
+                // The words mean something else now, and so does what is wrong with them.
+                reset();
                 keep();
               }}
             />
           ))}
         </div>
       )}
-      <textarea
-        ref={wordsRef}
-        name="words"
-        rows={1}
-        aria-label={label}
-        placeholder={label}
-        required={option === undefined}
-        onKeyDown={(event) => {
-          // The keyboard of a phone has no Shift and Enter for a new line.
-          const isSend = event.key === 'Enter' && !event.shiftKey && !isPhone;
-          if (isSend && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-      />
-      {error !== null && (
-        <p className="danger" role="alert">
-          {error.message}
-        </p>
-      )}
+      <FieldArea name="words">
+        <textarea
+          ref={wordsRef}
+          name="words"
+          rows={1}
+          aria-label={label}
+          placeholder={label}
+          required={option === undefined}
+          onKeyDown={(event) => {
+            // The keyboard of a phone has no Shift and Enter for a new line.
+            const isSend = event.key === 'Enter' && !event.shiftKey && !isPhone;
+            if (isSend && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+      </FieldArea>
+      <FormProblem error={error} />
       {children}
-    </form>
+    </Form>
   );
 }
 

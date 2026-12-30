@@ -3,6 +3,7 @@ import { use, useState, type JSX } from 'react';
 import type { Task, TimeEntry, TimeKind } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { formatHour, formatWork, TIME_KINDS } from './format.ts';
+import { Form } from './form.tsx';
 import { ActorLabel, DialogButton, Field, FormEnd, SendForm, Time } from './parts.tsx';
 import { SayContext } from './say.ts';
 
@@ -32,9 +33,10 @@ function CorrectForm({ entry, close }: { entry: TimeEntry; close: () => void }):
     onSuccess: close,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={() => {
         const change = {
           ...(from === entry.local_from ? {} : { from }),
           ...(to === (entry.local_to ?? '') ? {} : { to }),
@@ -67,7 +69,7 @@ function CorrectForm({ entry, close }: { entry: TimeEntry; close: () => void }):
         />
       )}
       <FormEnd label="Save" error={error} isPending={isPending} onCancel={close} />
-    </form>
+    </Form>
   );
 }
 

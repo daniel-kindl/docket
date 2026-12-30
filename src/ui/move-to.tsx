@@ -7,6 +7,7 @@ import { send } from './api.ts';
 import { useDraft } from './draft.ts';
 import { StatusCircle } from './icons.tsx';
 import { useSingleKey } from './keys.ts';
+import { Form } from './form.tsx';
 import { Field, FormEnd } from './parts.tsx';
 
 /** Moves a task. The answer can offer to take it back. */
@@ -48,12 +49,13 @@ export function MoveForm({
   });
   if (chosen !== undefined) {
     return (
-      <form
+      <Form
+        error={error}
+        isPending={isPending}
         ref={formRef}
         onChange={keep}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const comment = new FormData(event.currentTarget).get('comment');
+        onSend={(form) => {
+          const comment = new FormData(form).get('comment');
           const onSent = sending();
           mutate(
             { move: chosen, comment: typeof comment === 'string' ? comment : '' },
@@ -78,7 +80,7 @@ export function MoveForm({
             close();
           }}
         />
-      </form>
+      </Form>
     );
   }
   return (

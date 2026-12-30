@@ -257,6 +257,65 @@ for (const text of ['With a text', '']) {
   });
 }
 
+test('AC-086: an idea without a text is right again with a file', async ({ page, docket }) => {
+  await open(page, docket);
+  const dialog = await openDialog(page);
+  await save(page);
+  const text = dialog.getByLabel('Idea');
+  await expect(text).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('choose files').setInputFiles([upload('full.txt', PDF)]);
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await expect(text).toHaveAccessibleDescription('');
+  await dialog.getByRole('button', { name: 'Remove full.txt' }).click();
+
+  // The file can also come before the refusal.
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/api/ideas', async (route) => {
+    await isLate;
+    await route.continue();
+  });
+  await save(page);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.locator('form').evaluate((form) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['a'], 'late.txt'));
+    form.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  answer(undefined);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(chosen(page)).toContainText('late.txt');
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await text.pressSequentially('A');
+  await expect(text).toHaveValue('A');
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await expect(text).toHaveAccessibleDescription('');
+});
+
+test('AC-086: after a failure of the server, the same file goes again', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await open(page, docket);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Idea').fill('With a file');
+  await dialog.getByLabel('choose files').setInputFiles([upload('full.txt', PDF)]);
+  await page.route('**/api/ideas/1/files**', async (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { code: 'failed', message: 'Docket has an internal error.' } },
+    }),
+  );
+  await save(page);
+  await expect(dialog.getByRole('alert')).toHaveText('full.txt: Docket has an internal error.');
+  const again = dialog.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeFocused();
+  await page.unroute('**/api/ideas/1/files**');
+  await again.click();
+  await expect(dialog).toBeHidden();
+  expect(await ideas(owner)).toMatchObject({ total: 1, ideas: [{ files: 1 }] });
+});
+
 test('the page of an item shows its files, takes more and deletes them', async ({
   page,
   docket,

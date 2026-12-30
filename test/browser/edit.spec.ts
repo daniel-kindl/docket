@@ -193,7 +193,9 @@ test('the current text of a refused edit stays when another field is wrong', asy
   await expect(checklist).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'description' })).toContainText('Theirs');
   await page.getByRole('button', { name: 'Save yours' }).click();
-  await expect(form.getByRole('alert').filter({ hasText: 'HARB-99' })).toBeVisible();
+  const blockedBy = form.getByLabel('Blocked by');
+  await expect(blockedBy).toHaveAccessibleDescription('There is no task HARB-99.');
+  await expect(blockedBy).toBeFocused();
   await expect(form.getByLabel('Description')).toHaveValue('Mine');
   await expect(form.getByLabel('Item 1', { exact: true })).toHaveValue('Their item');
 });
@@ -452,7 +454,7 @@ test('the owner sets the priority and the due date in More', async ({ page, dock
     await route.continue();
   });
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.locator('form')).toHaveAttribute('inert');
+  await expect(dialog.locator('.field[inert]').getByText('Priority')).toBeVisible();
   resolve(undefined);
   await expect(facts).toContainText('Urgent');
   await more('Due date');

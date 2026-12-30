@@ -21,8 +21,9 @@ import type {
   TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
-import { ApiError, send } from './api.ts';
+import { ApiError, isFailure, send } from './api.ts';
 import { useDraft } from './draft.ts';
+import { FieldArea, Form, useForm } from './form.tsx';
 import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
 import {
   actorName,
@@ -299,8 +300,7 @@ export function Field({
   children?: ReactNode;
 } & JSX.IntrinsicElements['input']): JSX.Element {
   return (
-    <label className="field">
-      {label}
+    <FieldArea label={label} name={name}>
       {children ?? (
         <input
           name={name}
@@ -310,7 +310,7 @@ export function Field({
           {...input}
         />
       )}
-    </label>
+    </FieldArea>
   );
 }
 
@@ -326,7 +326,34 @@ export function PriorityOptions(): JSX.Element {
   );
 }
 
-/** What went wrong, and the buttons of a form. */
+/** What went wrong with a form, when it is not at a field. */
+export function FormProblem({
+  error,
+  children,
+}: {
+  error: Error | null;
+  /** More about the error. */
+  children?: ReactNode;
+}): ReactNode {
+  const { isAtFields } = useForm();
+  return (
+    error !== null &&
+    !isAtFields(error) && (
+      <>
+        <p className="form-problem danger" role="alert">
+          {error.message}
+        </p>
+        {children}
+      </>
+    )
+  );
+}
+
+/** What a form says on its button. After a failure of the server, the same text goes again. */
+export const sendLabel = (label: string, error: Error | null): string =>
+  isFailure(error) ? 'Try again' : label;
+
+/** What went wrong and is not at a field, and the buttons of a form. */
 export function FormEnd({
   label,
   error,
@@ -350,17 +377,10 @@ export function FormEnd({
 }): JSX.Element {
   return (
     <>
-      {error !== null && (
-        <>
-          <p className="danger" role="alert">
-            {error.message}
-          </p>
-          {children}
-        </>
-      )}
+      <FormProblem error={error}>{children}</FormProblem>
       <div className="buttons">
         <button type="submit" className={`button ${tone}`} disabled={isPending}>
-          {label}
+          {sendLabel(label, error)}
         </button>
         {onCancel !== undefined && (
           <button type="button" className="button" onClick={onCancel}>
@@ -414,15 +434,13 @@ export function SendForm({
     },
   });
   return (
-    <form
+    <Form
       ref={formRef}
+      error={error}
+      isPending={isPending}
       onChange={keep}
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutate({
-          body: Object.fromEntries(new FormData(event.currentTarget)),
-          onSent: sending(),
-        });
+      onSend={(form) => {
+        mutate({ body: Object.fromEntries(new FormData(form)), onSent: sending() });
       }}
     >
       {children}
@@ -445,7 +463,7 @@ export function SendForm({
         tone={tone}
         extra={extra}
       />
-    </form>
+    </Form>
   );
 }
 

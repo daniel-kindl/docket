@@ -12,6 +12,7 @@ import {
   SORT_NAMES,
   STATUS_NAMES,
 } from './format.ts';
+import { Form } from './form.tsx';
 import { DialogButton, Field, FormEnd } from './parts.tsx';
 
 // What the filter offers. Another value is there when the address has it.
@@ -185,13 +186,14 @@ function SaveForm({
       });
       return (answer as { view: number }).view;
     },
-    onSuccess: onSaved,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutate(new FormData(event.currentTarget).get('name'));
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(form) => {
+        // This does not run when the owner closed this form, so another page stays.
+        mutate(new FormData(form).get('name'), { onSuccess: onSaved });
       }}
     >
       <Field label="Name" name="name" maxLength={100} autoFocus />
@@ -202,7 +204,7 @@ function SaveForm({
         onCancel={onCancel}
         {...(cancelLabel === undefined ? {} : { cancelLabel })}
       />
-    </form>
+    </Form>
   );
 }
 

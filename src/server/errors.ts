@@ -31,3 +31,27 @@ export class Refusal extends Error {
     super(message);
   }
 }
+
+/** Refuses values of an input. The message for an agent names each field, as the schemas do. */
+export class WrongFields extends Refusal {
+  /** What the owner reads at each field of a form. */
+  readonly fields: Record<string, string>;
+
+  constructor(
+    problems: { field: string; problem: string }[],
+    next: string,
+    {
+      code = 'invalid_input',
+      message = problems.map(({ field, problem }) => `${field}: ${problem}`).join('; '),
+      task,
+    }: { code?: ErrorCode; message?: string; task?: string } = {},
+  ) {
+    super(code, message, next, task);
+    this.fields = Object.fromEntries(
+      problems.map(({ field, problem }) => [
+        field,
+        `${problem.charAt(0).toUpperCase()}${problem.slice(1).replace(/\.$/, '')}.`,
+      ]),
+    );
+  }
+}

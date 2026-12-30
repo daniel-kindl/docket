@@ -1,13 +1,14 @@
 // The tracked time (SPEC.md, R-033). The server says what each bar of the chart is.
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Period, TimeMinutes, TimePage as Report } from '../../shared/schemas.ts';
-import { queries } from '../api.ts';
+import { client, queries } from '../api.ts';
 import { dayFormat, formatDay, formatHours } from '../format.ts';
 import '../head.css';
+import { Form } from '../form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
-import { ActorLabel, DialogButton, Field, LaterError, Pending } from '../parts.tsx';
+import { ActorLabel, DialogButton, Field, FormEnd, LaterError, Pending } from '../parts.tsx';
 import '../time.css';
 
 /** The waiting goes on beside the work, so that a sum with it says nothing. */
@@ -129,11 +130,53 @@ function Chart({ bar, bars }: Pick<Report, 'bar' | 'bars'>): JSX.Element {
   );
 }
 
-function Head({ report }: { report: Report }): JSX.Element {
+/** Shows the days when Docket has them. Before that, the form stays, with what is wrong. */
+function DatesForm({
+  period: { from, to },
+  searchOf,
+  close,
+}: {
+  period: Period;
+  searchOf: (period: Period) => string;
+  close: () => void;
+}): JSX.Element {
   const [, navigate] = useLocation();
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async (search: string) => client.query({ ...queries.time(search), retry: false }),
+  });
+  return (
+    <Form
+      error={error}
+      isPending={isPending}
+      onSend={(element) => {
+        const form = new FormData(element);
+        const day = (name: string): string => {
+          const value = form.get(name);
+          return typeof value === 'string' ? value : '';
+        };
+        mutate(searchOf({ from: day('from'), to: day('to') }), {
+          // This does not run when the owner closed this form, so another page stays.
+          onSuccess: (_report, search) => {
+            close();
+            navigate(`/time?${search}`);
+          },
+        });
+      }}
+    >
+      <div className="pair">
+        <Field label="From" name="from" type="date" defaultValue={from} />
+        <Field label="To" name="to" type="date" defaultValue={to} />
+      </div>
+      <FormEnd label="Show" error={error} isPending={isPending} onCancel={close} />
+    </Form>
+  );
+}
+
+function Head({ report }: { report: Report }): JSX.Element {
   const project = new URLSearchParams(useSearch()).get('project');
-  const pathOf = ({ from, to }: Period): string =>
-    `/time?${new URLSearchParams({ from, to, ...(project === null ? {} : { project }) }).toString()}`;
+  const searchOf = ({ from, to }: Period): string =>
+    new URLSearchParams({ from, to, ...(project === null ? {} : { project }) }).toString();
+  const pathOf = (period: Period): string => `/time?${searchOf(period)}`;
   const { from, to, span, week, month, previous, next } = report;
   return (
     <>
@@ -155,33 +198,7 @@ function Head({ report }: { report: Report }): JSX.Element {
           Month
         </Link>
         <DialogButton label="Dates" title="Dates" className="" isCurrent={span === 'dates'}>
-          {(close) => (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const day = (name: string): string => {
-                  const value = form.get(name);
-                  return typeof value === 'string' ? value : '';
-                };
-                close();
-                navigate(pathOf({ from: day('from'), to: day('to') }));
-              }}
-            >
-              <div className="pair">
-                <Field label="From" name="from" type="date" defaultValue={from} />
-                <Field label="To" name="to" type="date" defaultValue={to} />
-              </div>
-              <div className="buttons">
-                <button type="submit" className="button main">
-                  Show
-                </button>
-                <button type="button" className="button" onClick={close}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
+          {(close) => <DatesForm period={report} searchOf={searchOf} close={close} />}
         </DialogButton>
       </div>
     </>

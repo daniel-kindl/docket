@@ -2,10 +2,11 @@
 // browser until the server has it. Chosen files do not survive a reload.
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, useRef, useState, type JSX } from 'react';
-import { ApiError, queries, send, sendFile } from './api.ts';
+import { ApiError, isFailure, queries, send, sendFile } from './api.ts';
 import { AddFiles, hasFiles, pastedFiles } from './attach.tsx';
 import { formatSize } from './format.ts';
-import { Field, FormEnd, LaterError, ProjectOptions } from './parts.tsx';
+import { Form } from './form.tsx';
+import { Field, FormEnd, LaterError, ProjectOptions, sendLabel } from './parts.tsx';
 import {
   changeShare,
   isCurrent,
@@ -63,7 +64,7 @@ interface Chosen {
   /** The ID of a file in a share. */
   request?: string | undefined;
   /** Why the server refused it. */
-  problem?: string | undefined;
+  problem?: Error | undefined;
 }
 
 /**
@@ -253,7 +254,7 @@ export function IdeaForm({
       const input = { content: text, request: shareRef.current?.request, project: belongsTo };
       await create(input.request, async () => send('POST', '/api/ideas', input));
     }
-    const problems = new Map<number, string>();
+    const problems = new Map<number, Error>();
     // The unclear file goes first. Another one could be refused, and that says nothing about it.
     const isFirst = ({ request }: Chosen): boolean => isUnclear && request === unclear;
     const inOrder = [...files.filter(isFirst), ...files.filter((one) => !isFirst(one))];
@@ -269,7 +270,7 @@ export function IdeaForm({
         }
         await takeOut(one);
       } catch (refused) {
-        problems.set(key, refused instanceof Error ? refused.message : 'It was not saved.');
+        problems.set(key, refused instanceof Error ? refused : new Error('It was not saved.'));
         // The next file must not make another item.
         if (number === undefined && (canExist || isOldRef.current)) {
           break;
@@ -285,13 +286,17 @@ export function IdeaForm({
       for (const { key, file } of files) {
         const problem = problems.get(key);
         if (problem !== undefined) {
-          onRefused(`${file.name}: ${problem}`);
+          onRefused(`${file.name}: ${problem.message}`);
         }
       }
     }
     return problems.size === 0;
   };
-  const { mutate, isPending, error } = useMutation({
+  const {
+    mutate,
+    isPending,
+    error: refusal,
+  } = useMutation({
     // Two pages can have the same share, and only one of them may save it.
     mutationFn: async (input: Input) =>
       share === undefined
@@ -333,13 +338,23 @@ export function IdeaForm({
       void endShare().then(finish);
     }
   };
+  // A file is enough, so with one an idea without a text is not wrong, also when it came later.
+  const isRight = chosen.length > 0 && content.trim() === '' && isRefusal(refusal, true);
+  const [ended, setEnded] = useState<Error | null>(null);
+  if (isRight && ended !== refusal) {
+    setEnded(refusal);
+  }
+  const error = isRight || ended === refusal ? null : refusal;
   const problems = chosen.filter(({ problem }) => problem !== undefined);
+  const failure = problems.find(({ problem }) => isFailure(problem ?? null))?.problem;
 
   return (
-    <form
+    <Form
+      error={error}
+      isPending={isPending}
+      names={{ text: 'content' }}
       ref={formRef}
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSend={() => {
         isLateRef.current = false;
         mutate(
           {
@@ -437,7 +452,7 @@ export function IdeaForm({
         <div className="danger" role="alert">
           {problems.map(({ key, file, problem }) => (
             <p key={key}>
-              {file.name}: {problem}
+              {file.name}: {problem?.message}
             </p>
           ))}
         </div>
@@ -447,7 +462,12 @@ export function IdeaForm({
           {storeProblem}
         </p>
       )}
-      <FormEnd label="Save" error={error} isPending={isPending} onCancel={cancel} />
-    </form>
+      <FormEnd
+        label={sendLabel('Save', failure ?? null)}
+        error={error}
+        isPending={isPending}
+        onCancel={cancel}
+      />
+    </Form>
   );
 }
