@@ -285,6 +285,10 @@ test('AC-086: an idea without a text is right again with a file', async ({ page,
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
   await expect(chosen(page)).toContainText('late.txt');
   await expect(text).not.toHaveAttribute('aria-invalid');
+  await text.pressSequentially('A');
+  await expect(text).toHaveValue('A');
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await expect(text).toHaveAccessibleDescription('');
 });
 
 test('AC-086: after a failure of the server, the same file goes again', async ({
