@@ -553,22 +553,26 @@ test('AC-040: the ticks of the steps count, and never prevent Complete', async (
   await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
   await sheet.getByRole('checkbox').first().click();
 
-  // Another hand-over has other steps.
+  // The page learns of all this at once, and the steps are the same.
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  await page.route('**/api/home*', async (route) => {
+    await promise;
+    await route.continue();
+  });
   expect((await owner.post(`/api/tasks/${id}/send-back`, { comment: 'Again' })).status).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
   const again = (await agent.use('next_task')).data.claim_id;
   await submit(agent, again);
   await approve(agent, id, 2);
   await agent.use('finish_task', {
     claim_id: again,
     summary: 'The map is there.',
-    how_to_check: '- Open the map',
+    how_to_check: steps,
     ui_change: false,
   });
-  await page.goto(`${docket.origin}/waiting/${id}`);
-  await expect(sheet.getByText('0 of 1 checked')).toBeVisible();
-  await sheet.getByRole('checkbox').click();
-  await expect(sheet.getByText('1 of 1 checked')).toBeVisible();
+  resolve(undefined);
+  await expect(sheet.getByText('0 of 3 checked')).toBeVisible();
+  await sheet.getByRole('checkbox').first().click();
+  await expect(sheet.getByText('1 of 3 checked')).toBeVisible();
   // After a tick, the single keys work too.
   await page.keyboard.press('c');
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();

@@ -162,9 +162,13 @@ function Entry({
   const { id, project, question, handover, description, priority, milestone } = task;
   const text = handover?.how_to_check ?? '';
   const steps = splitSteps(text);
-  // A new hand-over has other steps, and none of them is checked yet.
-  const [kept, setKept] = useState<{ of: string; places: number[] }>({ of: text, places: [] });
-  const ticked = new Set(kept.of === text ? kept.places : []);
+  // Nothing of a new hand-over is checked yet, also when its steps are the same.
+  const submission = handover?.review.submission;
+  const [kept, setKept] = useState<{ of: number | undefined; places: number[] }>({
+    of: submission,
+    places: [],
+  });
+  const ticked = new Set(kept.of === submission ? kept.places : []);
   const place = waiting.indexOf(task);
   const onDone = (): void => {
     leave(`/waiting/${id}`, '/');
@@ -197,7 +201,7 @@ function Entry({
                     ticked={ticked}
                     onTick={(at) => {
                       setKept({
-                        of: text,
+                        of: submission,
                         places: ticked.has(at)
                           ? [...ticked].filter((one) => one !== at)
                           : [...ticked, at],
