@@ -102,6 +102,11 @@ test('AC-050: the item shows them with the key, and its links work', async ({
   await expect(section(page, 'Notes').locator('strong')).toHaveText('cracked');
 
   const project = section(page, 'Belongs to').getByRole('link', { name: 'Harbor' });
+  await expect(
+    section(page, 'Belongs to')
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: 'Harbor' }) }),
+  ).toContainText('Project HARB');
   await project.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
