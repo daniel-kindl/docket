@@ -67,6 +67,7 @@ const valid: Record<string, Record<string, unknown>> = {
     claim_id: 'c',
     summary: 's',
     how_to_check: 'h',
+    not_tested: 'n',
     ui_change: false,
     request_id: 'q',
   },
