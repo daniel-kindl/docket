@@ -42,6 +42,10 @@ type Named = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const nameOf = (target: EventTarget): string => (target as Partial<Named>).name ?? '';
 
+/** The field that this input changes: another one, when it has `data-fills`. */
+const changedBy = (target: EventTarget): string =>
+  (target instanceof HTMLElement ? target.getAttribute('data-fills') : undefined) ?? nameOf(target);
+
 /** What the browser has no value for, such as a date without a year. */
 function findHalf(form: HTMLFormElement): Problems | undefined {
   const half = [...form.querySelectorAll<HTMLInputElement>('input[name]')].filter(
@@ -132,7 +136,7 @@ export function Form({
       ref={keep}
       noValidate
       onInput={(event) => {
-        const name = nameOf(event.target);
+        const name = changedBy(event.target);
         if (state.problems[name] !== undefined) {
           const past = changed?.error === error ? changed.names : [];
           setChanged({ error, names: [...past, name] });

@@ -163,6 +163,7 @@ function ConnectForm({
               type="radio"
               name="client"
               value={one.client}
+              data-fills={isOwn ? undefined : 'name'}
               defaultChecked={index === 0}
               onChange={() => {
                 if (!isOwn) {

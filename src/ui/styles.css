@@ -1369,7 +1369,6 @@ select:has(> option[value='high']:checked) {
 
 .first-task form > .danger {
   flex: 1 0 100%;
-  order: 1;
 }
 
 .first .copy {
