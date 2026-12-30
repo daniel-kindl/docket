@@ -207,8 +207,12 @@ case "$when $* " in
   "after compose"*" stop "*) [ -e ${once} ] || { touch ${once}; chmod 500 ${status}; };;
   "before compose"*" stop "*) chmod 700 ${status};;
 esac`);
-    await site.update();
-    await failed(site, 'not_started', before);
+    try {
+      await site.update();
+      await failed(site, 'not_started', before);
+    } finally {
+      chmodSync(status, 0o700);
+    }
     expect(existsSync(once)).toBe(true);
   });
 });

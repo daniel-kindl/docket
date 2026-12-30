@@ -143,7 +143,7 @@ function Choices({
                 }
               }}
             />
-            <span>{options[option] ?? option}</span>
+            <span>{nameIn(options, option)}</span>
           </label>
         ))}
       </div>
