@@ -715,7 +715,16 @@ test('AC-045: an idea says which project it belongs to, in the form and later', 
   await title(page).click();
   await main(page).getByRole('button', { name: 'Add project' }).click();
   const more = dialogOf(page, 'Add project');
-  await more.getByLabel('Project').selectOption('Anchor');
+  const choice = more.getByLabel('Project');
+  await choice.selectOption('Harbor');
+  // Another page archives it. Then no other project takes its place.
+  await owner.send('PATCH', '/api/projects/HARB', { archived: true });
+  await expect(choice.getByRole('option', { name: 'Harbor' })).toHaveCount(0);
+  await expect(choice).toHaveValue('');
+  await more.getByRole('button', { name: 'Add' }).click();
+  await expect(more.getByRole('alert')).toBeVisible();
+  await owner.send('PATCH', '/api/projects/HARB', { archived: false });
+  await choice.selectOption('Anchor');
   await more.getByRole('button', { name: 'Add' }).click();
   await expect(more).toBeHidden();
   await expect(main(page).getByRole('link', { name: 'Anchor', exact: true })).toBeVisible();
