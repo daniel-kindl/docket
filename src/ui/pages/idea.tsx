@@ -545,6 +545,8 @@ function AddProject({ number }: { number: number }): JSX.Element | null {
         >
           <Field label="Project" name="project">
             <select name="project" autoFocus data-first>
+              {/* The browser takes the first one when the chosen project is gone. */}
+              <option value="">Choose a project</option>
               <ProjectOptions projects={data.projects} />
             </select>
           </Field>
