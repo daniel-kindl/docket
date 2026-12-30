@@ -69,8 +69,14 @@ const saveView = async (input: object): Promise<number> =>
   ).view;
 
 /** The keys of the rows with the names of their milestones. */
-const shown = ({ rows }: Roadmap): [string, string[]][] =>
-  rows.map(({ project, milestones }) => [project.key, milestones.map(({ name }) => name)]);
+/** The rows, then the projects without a milestone. */
+const shown = ({ rows, without }: Roadmap): [string, string[]][] => [
+  ...rows.map(({ project, milestones }): [string, string[]] => [
+    project.key,
+    milestones.map(({ name }) => name),
+  ]),
+  ...without.map(({ key }): [string, string[]] => [key, []]),
+];
 
 const entry = ({ rows }: Roadmap, name: string): Milestone | undefined =>
   rows.flatMap(({ milestones }) => milestones).find((other) => other.name === name);
@@ -153,8 +159,11 @@ describe('the roadmap', () => {
     await use('save_project', { project: 'ANCH', archived: true });
     await use('save_workspace', { workspace, archived: true });
     const data = await roadmap();
-    expect(shown(data)).toEqual([['HARB', ['Pier']]]);
-    expect(data.without.map(({ key }) => key)).toEqual(['BUOY', 'NONE']);
+    expect(shown(data)).toEqual([
+      ['HARB', ['Pier']],
+      ['BUOY', []],
+      ['NONE', []],
+    ]);
   });
 
   it('has no rows without a milestone, with a range around today', async () => {
@@ -200,6 +209,7 @@ describe('the roadmap', () => {
     }
     const data = await roadmap();
     expect(data.rows.map(({ milestones }) => milestones.length)).toEqual([100, 100]);
+    expect(data.without.map(({ key }) => key)).toEqual(['BUOY', 'NONE']);
     expect(data.next).toMatchObject({ total: 100, names: ['Mark 0', 'Mark 1'] });
   });
 
@@ -214,7 +224,12 @@ describe('the roadmap', () => {
       horizon: 'next',
     });
     expect(wrong.status).toBe(404);
-    expect(shown(await roadmap())).toEqual([['HARB', ['Pier']]]);
+    expect(shown(await roadmap())).toEqual([
+      ['HARB', ['Pier']],
+      ['ANCH', []],
+      ['BUOY', []],
+      ['NONE', []],
+    ]);
     expect(entry(await roadmap(), 'Pier')).toMatchObject({ target: null, horizon: 'now' });
   });
 
@@ -276,6 +291,8 @@ describe('the roadmap', () => {
       expect(shown(data)).toEqual([
         ['HARB', ['Pier', 'Quay']],
         ['ANCH', ['Chain']],
+        ['BUOY', []],
+        ['NONE', []],
       ]);
       expect(entry(data, 'Pier')?.progress).toEqual({ completed: 1, total: 2 });
       const found = await use<{ tasks: { id: string }[] }>('find', { view });
