@@ -4,12 +4,20 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The release runs the same jobs, and publishes the image that they tested.
+  workflow_call:
+    inputs:
+      image:
+        description: Keeps the tested image and docket-helper as the artifact `image`
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  # In a release, the workflow is Release, so a push to main does not cancel it.
+  group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,13 +53,17 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --only-shell chromium
       - run: npm run build
-      - run: npm run test:browser -- --shard=${{ matrix.part }}/2
+      - run: npm run test:browser -- --shard=${{ matrix.part }}/4
 
   acceptance:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +74,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run test:acceptance
+      - run: npm run test:acceptance -- --shard=${{ matrix.part }}/3
 
   container:
     runs-on: ubuntu-24.04
@@ -76,6 +88,25 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run container
-      - run: npm run helper
       - run: docker compose config --quiet
+      - run: podman build --tag localhost/docket-test .
+      # Together, because one test of the helper only waits for more than 2 minutes.
+      - run: npx run-p container:test helper
+        env:
+          DOCKET_TEST_IMAGE: localhost/docket-test
+      - name: Save the tested image
+        if: inputs.image
+        shell: bash
+        run: |
+          podman save localhost/docket-test | gzip > "$RUNNER_TEMP/image.tar.gz"
+          gzip --stdout dist/docket-helper > "$RUNNER_TEMP/docket-helper.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.image
+        with:
+          name: image
+          path: |
+            ${{ runner.temp }}/image.tar.gz
+            ${{ runner.temp }}/docket-helper.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

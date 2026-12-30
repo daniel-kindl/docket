@@ -33,6 +33,8 @@ const MAIN = join(import.meta.dirname, '../../dist/server/main.js');
 const IMAGE = process.env['DOCKET_TEST_IMAGE'];
 export const CONTAINER_CLI = process.env['DOCKET_TEST_CONTAINER_CLI'] ?? 'podman';
 const START = Date.parse('2027-01-04T09:00:00Z');
+/** The new database after `set-password`, which this process made once for all its tests. */
+let withPassword: Buffer | undefined;
 
 /**
  * The pretended internet of a server (DOCKET_TEST_NET). No lookup and no connection leave it.
@@ -162,13 +164,32 @@ export class Docket {
       docket.loadDatabase(options.database, options.statements);
     }
     if (options.password !== false) {
-      const result = docket.command(['set-password'], `${PASSWORD}\n`);
-      if (result.status !== 0) {
-        throw new Error(`set-password failed: ${result.stderr}`);
-      }
+      docket.setFirstPassword();
     }
     await docket.run();
     return docket;
+  }
+
+  /**
+   * The command takes half of the time of a start. So a new database is a copy of what it made for
+   * the first test. Data that a test brings gets the command itself.
+   */
+  private setFirstPassword(): void {
+    const database = join(this.data, 'docket.db');
+    const isNew = !existsSync(this.data);
+    if (isNew && withPassword !== undefined) {
+      mkdirSync(this.data, { mode: 0o700 });
+      writeFileSync(database, withPassword);
+      return;
+    }
+    const result = this.command(['set-password'], `${PASSWORD}\n`);
+    if (result.status !== 0) {
+      throw new Error(`set-password failed: ${result.stderr}`);
+    }
+    // Only when the database is all that the command left.
+    if (isNew && readdirSync(this.data).join() === 'docket.db') {
+      withPassword = readFileSync(database);
+    }
   }
 
   /**
