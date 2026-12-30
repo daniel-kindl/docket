@@ -176,7 +176,9 @@ const EXCERPT = { before: 40, length: 160 };
 /** The start of a word at this place or after it, so that an excerpt does not cut one. */
 function wordAt(text: string, place: number): number {
   const space = text.indexOf(' ', Math.max(place - 1, 0));
-  return place <= 0 ? 0 : space < 0 ? place : space + 1;
+  // Without a space, the place can be inside of a character with two units, such as an emoji.
+  const whole = /[\uDC00-\uDFFF]/.test(text.charAt(place)) ? place + 1 : place;
+  return place <= 0 ? 0 : space < 0 ? whole : space + 1;
 }
 
 /** The words of the query that a title does not have. */
