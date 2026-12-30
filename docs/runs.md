@@ -207,3 +207,27 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Scroll down and open another page                                                | Failed: the other page kept the position. Fixed, and right in a second run |
 
 - Not run: the installed app and a share, which the quiet design does not change.
+
+## 2026-12-30: version 0.3.0 on the phone
+
+- Docket: commit `67a1589`, the code of version 0.3.0, a local server with invented data, with a login.
+- Phone: Galaxy A14, Android 15, Chrome 159, dark theme. An agent did this run.
+
+| Step                                                                                                   | Result                                                                       |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Log in, with the keyboard open                                                                         | Works                                                                        |
+| Answer a question with a suggested answer and a note, with the keyboard open                           | Works. The agent gets both                                                   |
+| Read a hand-over with "Not tested" and complete the task                                               | Works. The entry leaves the Inbox                                            |
+| Undo                                                                                                   | Works. The entry is in the Inbox again                                       |
+| Add an idea, and a task in Backlog, with the keyboard open                                             | Works. The keyboard covers Save and "Create task" until the page is moved up |
+| Hold a card, on its title and beside it                                                                | Works. The Move dialog opens                                                 |
+| Move a card to Backlog in this dialog                                                                  | Works. The page then scrolls down to Backlog                                 |
+| Filter the board by priority                                                                           | Works                                                                        |
+| Search while typing                                                                                    | Works. It finds a task by its comment and shows the comment                  |
+| Open Board, List, At work, Projects, a project, Plan, Calendar, Time, More, Settings, About and a task | Works                                                                        |
+| Scroll down and open another page                                                                      | Works. The other page starts at the top                                      |
+| An agent writes a comment while its task is open                                                       | Works. It shows without a reload                                             |
+| The connection to the server breaks                                                                    | The page stays, with the time of its state. It recovers by itself            |
+| Board and Inbox in the light theme                                                                     | Works                                                                        |
+
+- Not run: dragging with a finger, which the long press replaces, and the installed app and a share, which the new design does not change.
