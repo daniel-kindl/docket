@@ -795,7 +795,7 @@ export function RoadmapPage(): JSX.Element {
     <>
       <PlanHead
         layout="roadmap"
-        {...(data === undefined ? {} : { title: toHeadline(data) })}
+        {...(data === undefined ? {} : { title: toHeadline(data), error })}
         action={<NewMilestone />}
       >
         <ScaleLinks />

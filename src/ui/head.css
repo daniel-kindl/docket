@@ -1,5 +1,10 @@
 /* What a head has beside its title: the choice of a layout, and the way to another period. */
 
+/* What it holds are parts of the frame. */
+.plan {
+  display: contents;
+}
+
 .segments {
   display: flex;
   gap: 2px;
@@ -78,7 +83,7 @@
     flex: none;
   }
 
-  .way > .segments > a {
+  .way > .segments > :is(a, button) {
     padding-inline: 10px;
   }
 }
