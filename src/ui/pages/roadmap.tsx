@@ -6,6 +6,7 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
+import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview';
 import { useQuery } from '@tanstack/react-query';
 import {
   useCallback,
@@ -44,11 +45,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const LAST_DAY = Date.parse('9999-12-31');
 const HORIZONS = Object.keys(HORIZON_NAMES) as Horizon[];
 
-const MONTH = new Intl.DateTimeFormat('en-GB', {
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
 
 /** The address keeps the scale. */
 function useScale(): Scale {
@@ -82,6 +79,9 @@ type When = { target: string } | { horizon: Horizon };
 
 const nameOf = (when: When): string =>
   'target' in when ? formatDay(when.target) : HORIZON_NAMES[when.horizon];
+
+const whenOf = ({ target, horizon }: RoadmapMilestone): When =>
+  target === null ? { horizon: horizon ?? 'later' } : { target };
 
 const isSame = (milestone: RoadmapMilestone, when: When): boolean =>
   'target' in when ? when.target === milestone.target : when.horizon === milestone.horizon;
@@ -122,23 +122,30 @@ function lanesOf(starts: number[]): number[] {
 function Milestone({
   project,
   milestone,
+  goesTo,
   style,
+  isBefore = false,
   canDrag,
   onMove,
 }: {
   project: string;
   milestone: RoadmapMilestone;
+  /** Where a drag would put it now. */
+  goesTo?: When | undefined;
   style?: { gridRow: number; marginLeft: number } | undefined;
+  /** The card is before its date, because there is no room after it. */
+  isBefore?: boolean;
   canDrag: boolean;
   onMove: () => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const [isDragged, setIsDragged] = useState(false);
-  const { name, state, target, horizon, open, actions } = milestone;
+  const { name, state, target, progress, actions } = milestone;
   const number = milestone.milestone;
   const canMove = actions.includes('move');
   const isDraggable = canMove && canDrag;
+  const hasDate = target !== null;
   const href = `/projects/${project}#milestone-${number}`;
   useEffect(() => {
     const element = ref.current;
@@ -147,6 +154,19 @@ function Milestone({
       : draggable({
           element,
           getInitialData: () => ({ milestone: number, project }),
+          // On the time line, the card itself follows the pointer.
+          onGenerateDragPreview: ({ nativeSetDragImage }) => {
+            if (hasDate) {
+              setCustomNativeDragPreview({
+                nativeSetDragImage,
+                // The empty picture of the library is a data address, which the page refuses.
+                render: ({ container }) => {
+                  container.style.width = '1px';
+                  container.style.height = '1px';
+                },
+              });
+            }
+          },
           onDragStart: () => {
             setIsDragged(true);
           },
@@ -154,11 +174,11 @@ function Milestone({
             setIsDragged(false);
           },
         });
-  }, [number, project, isDraggable]);
+  }, [number, project, isDraggable, hasDate]);
   return (
     <li
       ref={ref}
-      className={`goal-card${isDraggable ? ' movable' : ''}${isDragged ? ' dragged' : ''}`}
+      className={`goal-card${isDraggable ? ' movable' : ''}${isDragged ? ' dragged' : ''}${isBefore ? ' before' : ''}`}
       {...(style === undefined ? {} : { style })}
       onClick={({ target: clicked }) => {
         // The whole card opens the milestone. Its link and its button do their own.
@@ -172,11 +192,19 @@ function Milestone({
         {name}
       </Link>
       <span className="goal-facts muted">
-        <span>
-          {horizon === null ? target !== null && formatDay(target) : HORIZON_NAMES[horizon]}
-        </span>
+        {goesTo === undefined ? (
+          <span>{nameOf(whenOf(milestone))}</span>
+        ) : (
+          <output className="strong" aria-label={'target' in goesTo ? 'New date' : 'New group'}>
+            {nameOf(goesTo)}
+          </output>
+        )}
         {state === 'reached' && <span className="success">Reached</span>}
-        {open > 0 && <span>{open} open</span>}
+        {progress.total > 0 && (
+          <span>
+            {progress.completed} of {progress.total} done
+          </span>
+        )}
       </span>
       {canMove && (
         <button
@@ -199,11 +227,14 @@ function Target({
   horizon,
   className,
   label,
+  coming,
   children,
 }: {
   project: string;
   /** Without it, the time line. */
   horizon?: Horizon;
+  /** The name of a milestone that a drop would put here. */
+  coming?: string | undefined;
   className: string;
   label: string;
   children: ReactNode;
@@ -231,7 +262,12 @@ function Target({
     });
   }, [project, horizon]);
   return (
-    <ul ref={ref} className={`${className}${isOver ? ' over' : ''}`} aria-label={label}>
+    <ul
+      ref={ref}
+      className={`${className}${isOver ? ' over' : ''}`}
+      aria-label={label}
+      data-coming={coming}
+    >
       {children}
     </ul>
   );
@@ -309,12 +345,12 @@ function dayAt({ from, day, width }: Line, x: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
-/** The month or the quarter of a day. */
+/** The month or the quarter of a day, and the year at its start. */
 function nameOfTick(day: string, scale: Scale): string {
   const date = new Date(day);
-  return scale === 'month'
-    ? MONTH.format(date)
-    : `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+  const name =
+    scale === 'month' ? MONTH.format(date) : `Q${Math.floor(date.getUTCMonth() / 3) + 1}`;
+  return date.getUTCMonth() === 0 ? `${name} ${date.getUTCFullYear()}` : name;
 }
 
 /** The first days of the months, or of the quarters, between two places. */
@@ -374,7 +410,7 @@ export function RoadmapView({
   /** The roadmap as it was when the drag began. A card that leaves the page would end the drag. */
   const [held, setHeld] = useState<Roadmap>();
   const [asked, setAsked] = useState<{ project: string; milestone: RoadmapMilestone }>();
-  const [dropDay, setDropDay] = useState<{ project: string; day: string }>();
+  const [drop, setDrop] = useState<{ project: string; milestone: number; when: When }>();
   const [seen, setSeen] = useState<Seen>({ left: 0, width: window.innerWidth });
   /** The part of the time line between the names and the groups. */
   const measure = useCallback((area: HTMLElement): void => {
@@ -385,7 +421,7 @@ export function RoadmapView({
   const focusRef = useMoveFocus(areaRef, asked !== undefined);
 
   const shown = place(held ?? roadmap, moves);
-  const { range, today, rows } = shown;
+  const { range, today, rows, without } = shown;
   const day = DAY_WIDTH[scale];
   const from = Date.parse(range.from);
   const days = (Date.parse(range.to) - from) / DAY + 1;
@@ -400,7 +436,7 @@ export function RoadmapView({
 
   // It opens at today. A new first day moves nothing that the owner looks at.
   const shownRef = useRef<{ scale: Scale; from: number }>(undefined);
-  const isEmpty = rows.length === 0;
+  const isEmpty = rows.length === 0 && without.length === 0;
   useLayoutEffect(() => {
     const area = areaRef.current;
     if (area === null || isNarrow) {
@@ -476,16 +512,16 @@ export function RoadmapView({
     (number: unknown, target: Parameters<typeof under>[0], clientX: number): void => {
       const when = under(target, clientX);
       const found = find(number);
-      setDropDay(
-        found === undefined || when === undefined || !('target' in when)
+      setDrop(
+        found === undefined || when === undefined
           ? undefined
-          : { project: found.project, day: when.target },
+          : { project: found.project, milestone: found.milestone.milestone, when },
       );
     },
   );
-  const drop = useEffectEvent(
+  const release = useEffectEvent(
     (number: unknown, target: Parameters<typeof under>[0], clientX: number): void => {
-      setDropDay(undefined);
+      setDrop(undefined);
       setHeld(undefined);
       const when = under(target, clientX);
       const found = find(number);
@@ -524,7 +560,7 @@ export function RoadmapView({
         },
         onDrop: ({ source, location }) => {
           const { dropTargets, input } = location.current;
-          drop(source.data['milestone'], dropTargets[0], input.clientX);
+          release(source.data['milestone'], dropTargets[0], input.clientX);
         },
       }),
     [],
@@ -534,6 +570,8 @@ export function RoadmapView({
     project: string,
     milestone: RoadmapMilestone,
     style?: { gridRow: number; marginLeft: number },
+    goesTo?: When,
+    isBefore?: boolean,
   ): JSX.Element => (
     <Milestone
       key={milestone.milestone}
@@ -541,12 +579,31 @@ export function RoadmapView({
       milestone={milestone}
       canDrag={!isNarrow}
       style={style}
+      goesTo={goesTo}
+      isBefore={isBefore === true}
       onMove={() => {
         setAsked({ project, milestone });
       }}
     />
   );
+  const dropDay = drop !== undefined && 'target' in drop.when ? drop.when.target : undefined;
   const todayAt = xOf(line, today);
+  /** A card there does not reach under the groups. */
+  const hasRoom = (x: number): boolean => x + CARD <= seen.left + seen.width;
+  const others = without.length > 0 && (
+    <section className="without" aria-label="No milestone">
+      <h2>No milestone</h2>
+      <ul>
+        {without.map(({ key, name }) => (
+          <li key={key}>
+            <Link href={`/projects/${key}`} className="button">
+              {name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   const ticks = isNarrow
     ? []
     : ticksOf(line, scale, seen.left - seen.width, seen.left + 2 * seen.width);
@@ -570,23 +627,26 @@ export function RoadmapView({
           tabIndex={isNarrow ? -1 : 0}
         >
           {isNarrow ? (
-            rows.map(({ project, milestones }) => (
-              <section key={project.key} className="road" aria-label={project.name}>
-                <ProjectName project={project} />
-                {milestones.length === 0 && <p className="muted">No milestones</p>}
-                {PARTS.map((horizon) => {
-                  const own = milestones.filter((milestone) => milestone.horizon === horizon);
-                  return own.length === 0 ? null : (
-                    <ul
-                      key={horizon}
-                      aria-label={horizon === null ? 'Time line' : HORIZON_NAMES[horizon]}
-                    >
-                      {own.map((milestone) => card(project.key, milestone))}
-                    </ul>
-                  );
-                })}
-              </section>
-            ))
+            <>
+              {rows.map(({ project, milestones }) => (
+                <section key={project.key} className="road" aria-label={project.name}>
+                  <ProjectName project={project} />
+                  {PARTS.map((horizon) => {
+                    const own = milestones.filter((milestone) => milestone.horizon === horizon);
+                    return own.length === 0 ? null : (
+                      <ul
+                        key={horizon}
+                        className={horizon === null ? undefined : 'undated'}
+                        aria-label={horizon === null ? 'Time line' : HORIZON_NAMES[horizon]}
+                      >
+                        {own.map((milestone) => card(project.key, milestone))}
+                      </ul>
+                    );
+                  })}
+                </section>
+              ))}
+              {others}
+            </>
           ) : (
             <div className="roadmap-canvas" style={{ width: NAMES + width + GROUPS }}>
               <div className="axis muted">
@@ -621,24 +681,40 @@ export function RoadmapView({
                     <section key={key} className="road" aria-label={name}>
                       <ProjectName project={project} />
                       <div className="road-line">
-                        {milestones.length === 0 && <p className="hidden-text">No milestones</p>}
                         <Target project={key} className="dated" label="Time line">
-                          {dated.map((milestone, index) =>
-                            card(key, milestone, {
-                              gridRow: (lanes[index] ?? 0) + 1,
-                              marginLeft: starts[index] ?? 0,
-                            }),
-                          )}
+                          {dated.map((milestone, index) => {
+                            const when =
+                              drop?.milestone === milestone.milestone ? drop.when : undefined;
+                            const goesTo =
+                              when !== undefined && 'target' in when ? when.target : undefined;
+                            const x =
+                              goesTo === undefined ? (starts[index] ?? 0) : xOf(line, goesTo);
+                            const isBefore = goesTo !== undefined && !hasRoom(x);
+                            return card(
+                              key,
+                              milestone,
+                              {
+                                gridRow: (lanes[index] ?? 0) + 1,
+                                marginLeft: isBefore ? x - CARD : x,
+                              },
+                              when,
+                              isBefore,
+                            );
+                          })}
                         </Target>
-                        {dropDay?.project === key && (
-                          <output
-                            className="drop-day"
-                            aria-label="Drop date"
-                            style={{ left: xOf(line, dropDay.day) }}
-                          >
-                            {formatDay(dropDay.day)}
-                          </output>
-                        )}
+                        {dropDay !== undefined &&
+                          drop?.project === key &&
+                          dated.every(({ milestone }) => milestone !== drop.milestone) && (
+                            <output
+                              className={
+                                hasRoom(xOf(line, dropDay)) ? 'drop-day' : 'drop-day before'
+                              }
+                              aria-label="New date"
+                              style={{ left: xOf(line, dropDay) }}
+                            >
+                              {formatDay(dropDay)}
+                            </output>
+                          )}
                       </div>
                       <div className="groups">
                         {HORIZONS.map((horizon) => (
@@ -648,6 +724,13 @@ export function RoadmapView({
                             horizon={horizon}
                             className="horizon"
                             label={HORIZON_NAMES[horizon]}
+                            coming={
+                              drop !== undefined &&
+                              'horizon' in drop.when &&
+                              drop.when.horizon === horizon
+                                ? dated.find(({ milestone }) => milestone === drop.milestone)?.name
+                                : undefined
+                            }
                           >
                             {milestones
                               .filter((milestone) => milestone.horizon === horizon)
@@ -658,6 +741,9 @@ export function RoadmapView({
                     </section>
                   );
                 })}
+              </div>
+              <div className="others" style={{ width: NAMES + seen.width + GROUPS }}>
+                {others}
               </div>
             </div>
           )}
@@ -687,11 +773,31 @@ interface Move {
   when: When;
 }
 
+/** What comes next, or what is late (SPEC.md, R-084). */
+function toHeadline({ next, rows }: Roadmap): string {
+  if (next === null) {
+    return rows.length === 0 ? 'No milestones yet' : 'No open milestone has a date';
+  }
+  const { days, total, names } = next;
+  const subject = total > 2 ? `${total} milestones` : names.join(' and ');
+  if (days === 0) {
+    return `${subject}, today`;
+  }
+  const count = Math.abs(days) === 1 ? '1 day' : `${Math.abs(days)} days`;
+  return days > 0
+    ? `${subject}, in ${count}`
+    : `${subject} ${total === 1 ? 'is' : 'are'} ${count} late`;
+}
+
 export function RoadmapPage(): JSX.Element {
   const { data, error, dataUpdatedAt } = useQuery(queries.roadmap);
   return (
     <>
-      <PlanHead layout="roadmap" action={<NewMilestone />}>
+      <PlanHead
+        layout="roadmap"
+        {...(data === undefined ? {} : { title: toHeadline(data) })}
+        action={<NewMilestone />}
+      >
         <ScaleLinks />
       </PlanHead>
       {data === undefined ? (

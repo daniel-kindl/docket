@@ -60,14 +60,19 @@
   z-index: 2;
   right: 0;
   background: var(--page);
-  align-content: start;
+  align-content: center;
   min-width: 0;
   padding: 8px;
-  border-left: 1px solid var(--line);
 }
 
+.axis > .groups {
+  align-content: start;
+}
+
+/* Three free places are beside each other, and each group with a milestone has its own line. */
 .road > .groups {
-  padding-inline: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px 0;
 }
 
 .roads {
@@ -88,24 +93,20 @@
 }
 
 .tick-lines > .today {
-  border-left: 2px solid var(--alarm);
+  border-left: 1px solid var(--alarm);
 }
 
 .road {
-  min-height: 112px;
+  min-height: 53px;
 }
 
 .road + .road {
   border-top: 1px solid var(--line);
 }
 
-.road:has(.road-line > p) {
-  min-height: 56px;
-}
-
 .road > h2 > a {
   display: block;
-  padding: 18px 12px 16px 0;
+  padding: 16px 12px 14px 0;
   font-size: var(--body);
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -128,11 +129,11 @@
   grid-template-columns: 100%;
   gap: 4px 0;
   align-content: start;
-  padding: 8px 0 16px;
+  padding: 7px 0;
 }
 
 /* What has the focus scrolls out from under the axis, the names and the groups. */
-.road :is(li, a, button) {
+:is(.road, .without) :is(li, a, button) {
   scroll-margin-block: 64px 8px;
 }
 
@@ -142,20 +143,20 @@
 
 .horizon {
   display: grid;
+  grid-column: 1 / -1;
   gap: 4px;
   align-content: center;
-  min-height: 28px;
-  /* From edge to edge, so that each place beside the time line takes a card. */
-  padding: 2px 8px;
+  min-height: 24px;
 }
 
 /* The free places come after the cards, and say their name while a card moves. */
 .horizon:empty {
+  grid-column: auto;
   order: 1;
 }
 
 .moving .horizon:empty::before {
-  padding: 0 14px;
+  padding: 0 8px;
   color: var(--mid);
   content: attr(aria-label);
   font-size: var(--small);
@@ -186,13 +187,28 @@
   display: grid;
   position: relative;
   align-content: start;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--card);
+  padding: 0 8px 0 20px;
+  border-radius: 8px;
   cursor: pointer;
   overflow-wrap: anywhere;
 
-  --card: var(--side);
+  --card: var(--page);
+}
+
+/* The mark on the date */
+.goal-card:not(:is(.horizon, .undated) > *)::before {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  content: '';
+  transform: rotate(45deg);
+}
+
+.horizon > .goal-card {
+  padding-left: 8px;
 }
 
 .goal-card.movable {
@@ -213,8 +229,83 @@
   }
 }
 
+/* On the time line, the milestone itself is what moves. */
 .goal-card.dragged {
+  z-index: 1;
+}
+
+.dated > .goal-card.dragged {
+  background: var(--card);
+}
+
+/* Near the groups, a card that moves is before its date, so that the owner sees the date. */
+.goal-card.before {
+  padding: 0 0 0 8px;
+  text-align: right;
+}
+
+.goal-card.before > .goal-facts {
+  justify-content: flex-end;
+}
+
+.goal-card.before:not(:is(.horizon, .undated) > *)::before {
+  right: -16px;
+  left: auto;
+}
+
+.drop-day.before {
+  transform: translateX(-100%);
+}
+
+/* A group shows the milestone that comes from the time line. */
+.horizon[data-coming]::after {
+  overflow: hidden;
+  padding: 0 8px;
+  content: attr(data-coming);
+  font-weight: var(--medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-card.dragged > .move {
+  display: none;
+}
+
+.horizon > .goal-card.dragged {
   opacity: 0.4;
+}
+
+.others {
+  position: sticky;
+  left: 0;
+  max-width: 100%;
+}
+
+.without {
+  padding: 24px 0 8px;
+}
+
+.without > h2 {
+  margin-bottom: 8px;
+  color: var(--mid);
+  font-size: var(--small);
+  font-weight: var(--medium);
+}
+
+.without > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.without li,
+.without .button {
+  max-width: 100%;
+}
+
+.without .button {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .goal-name {
@@ -243,9 +334,8 @@
 .stacked > .road {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
   min-height: 0;
-  padding: 4px 0 20px;
+  padding: 4px 0 12px;
   border-top: 1px solid var(--line);
 }
 
@@ -260,7 +350,7 @@
   padding: 0;
 }
 
-.stacked ul {
+.stacked > .road ul {
   display: grid;
   gap: 8px;
 }
@@ -274,8 +364,8 @@
     padding: 0 16px 8px;
   }
 
-  .goal-card {
-    padding: 0 14px;
+  .goal-card:not(:is(.horizon, .undated) > *)::before {
+    top: 18px;
   }
 
   .goal-name {

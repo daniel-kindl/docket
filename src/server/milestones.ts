@@ -6,6 +6,7 @@ import type {
   MilestoneState,
   Period,
   ProjectMilestone,
+  Roadmap,
   RoadmapMilestone,
   TaskMilestone,
   ToolInput,
@@ -30,6 +31,26 @@ export const MILESTONE_ORDER = MILESTONE_KEYS.join(', ');
 const QUARTER_ENDS = ['03-31', '06-30', '09-30', '12-31'];
 const FIRST_QUARTER = 1 * 4;
 const LAST_QUARTER = 9999 * 4 + 3;
+
+/** What the headline of the roadmap names. */
+export function nextOf(
+  milestones: Pick<TaskMilestone, 'name' | 'state' | 'target'>[],
+  today: string,
+): Roadmap['next'] {
+  const dated = milestones.flatMap(({ name, state, target }) =>
+    state === 'open' && target !== null ? [{ name, target }] : [],
+  );
+  const earliest = dated.map(({ target }) => target).sort()[0];
+  if (earliest === undefined) {
+    return null;
+  }
+  const names = dated.flatMap(({ name, target }) => (target === earliest ? [name] : []));
+  return {
+    days: Math.round((Date.parse(earliest) - Date.parse(today)) / 86_400_000),
+    total: names.length,
+    names: names.slice(0, 2),
+  };
+}
 
 /**
  * Whole quarters around these days, with room to drag a milestone to an earlier or a later one.
@@ -147,7 +168,7 @@ export class Milestones {
     const options = { order: TIME_KEYS.join(', '), ...(counted === undefined ? {} : { counted }) };
     return this.select('project', projects, options).map((stored) => {
       const { created_by: _, ...listed } = toListed(stored);
-      return { ...listed, open: stored.total - stored.completed, actions: ['move'] };
+      return { ...listed, actions: ['move'] };
     });
   }
 

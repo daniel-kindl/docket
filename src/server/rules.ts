@@ -104,7 +104,7 @@ import {
 import { readAbout } from './about.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
-import { rangeOf, type MilestoneEdit } from './milestones.ts';
+import { nextOf, rangeOf, type MilestoneEdit } from './milestones.ts';
 import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
@@ -1849,15 +1849,18 @@ export class Rules {
       counted,
     );
     const today = this.days.toLocal(this.now().toISOString()).slice(0, 10);
+    const rows = projects.map(({ key, name }) => ({
+      project: { key, name },
+      milestones: milestones
+        .filter(({ project }) => project === key)
+        .map(({ project: _, ...milestone }) => milestone),
+    }));
     return {
       today,
       range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
-      rows: projects.map(({ key, name }) => ({
-        project: { key, name },
-        milestones: milestones
-          .filter(({ project }) => project === key)
-          .map(({ project: _, ...milestone }) => milestone),
-      })),
+      next: nextOf(milestones, today),
+      without: rows.flatMap((row) => (row.milestones.length === 0 ? [row.project] : [])),
+      rows: rows.filter((row) => row.milestones.length > 0),
     };
   }
 

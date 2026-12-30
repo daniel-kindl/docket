@@ -130,8 +130,10 @@ async function middle(locator: Locator): Promise<{ x: number; y: number }> {
 test('AC-039: milestones of three projects are in their places on both scales', async ({
   page,
   docket,
+  owner,
   agent,
 }) => {
+  await owner.project('Mole', 'MOLE');
   const pier = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await save(agent, 'ANCH', 'Chain', { target: '2027-05-20', state: 'reached' });
@@ -140,8 +142,11 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await open(page, docket, '/board');
   await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan`);
-  await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible();
-  await expect(roadmap(page).getByRole('heading', { level: 2 })).toHaveText([
+  await expect(page.getByRole('heading', { name: 'Pier, in 42 days', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'No milestone' }).getByRole('link')).toHaveText([
+    'Mole',
+  ]);
+  await expect(roadmap(page).locator('.road').getByRole('heading', { level: 2 })).toHaveText([
     'Harbor',
     'Anchor',
     'Buoy',
@@ -186,11 +191,15 @@ test('AC-039: a drag to another month says the date and survives a reload', asyn
   await open(page, docket);
   const box = await part(page, 'Harbor', 'Time line').boundingBox();
   await hold(page, 'Pier', { x: await marchDay(page, 10), y: (box?.y ?? 0) + 10 });
-  await expect(page.getByRole('status', { name: 'Drop date' })).toHaveText('10 Mar 2027');
+  await expect(card(page, 'Pier').getByRole('status', { name: 'New date' })).toHaveText(
+    '10 Mar 2027',
+  );
+  // The milestone itself is at the pointer.
+  await expectBetween(page, 'Pier', '2027-03-01', '2027-04-01');
   await page.mouse.up();
   await expect(card(page, 'Pier')).toContainText('10 Mar 2027');
   await expect(announced(page, 'Pier moved to 10 Mar 2027')).toBeAttached();
-  await expect(page.getByRole('status', { name: 'Drop date' })).toHaveCount(0);
+  await expect(page.getByRole('status', { name: 'New date' })).toHaveCount(0);
   await page.reload();
   await expect(card(page, 'Pier')).toContainText('10 Mar 2027');
   await expectBetween(page, 'Pier', '2027-03-01', '2027-04-01');
@@ -327,7 +336,7 @@ test('a change of an agent appears, and an empty roadmap says so', async ({
   agent,
 }) => {
   await open(page, docket);
-  await expect(page.getByRole('main')).toContainText('No milestones');
+  await expect(page.getByRole('heading', { name: 'No milestones yet' })).toBeVisible();
   const number = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
   await agent.use('save_milestone', { milestone: number, target: '2027-05-03' });
@@ -488,6 +497,45 @@ test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent 
   await expect(page).toHaveURL(`${docket.origin}/views/1?scale=quarter`);
 });
 
+for (const [from, more] of [
+  ['the time line', { target: '2027-02-15' }],
+  ['a group', { horizon: 'now' }],
+] as const) {
+  test(`AC-039: a drag from ${from} to the last visible day shows the date`, async ({
+    page,
+    docket,
+    agent,
+  }) => {
+    await save(agent, 'HARB', 'Pier', more);
+    await save(agent, 'HARB', 'Far', { target: '2028-12-01' });
+    await open(page, docket);
+    const line = await part(page, 'Harbor', 'Time line').boundingBox();
+    const groups = await left(part(page, 'Harbor', 'Now'));
+    await hold(page, 'Pier', { x: groups - 12, y: (line?.y ?? 0) + 10 });
+    const date = page.getByRole('status', { name: 'New date' });
+    await expect(date).toBeVisible();
+    const box = await date.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(groups);
+    await page.mouse.up();
+  });
+}
+
+test('a milestone from the time line shows in the group where it would go', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await open(page, docket);
+  const group = part(page, 'Harbor', 'Next');
+  await hold(page, 'Pier', await middle(group));
+  await expect(group).toHaveAttribute('data-coming', 'Pier');
+  await expect(card(page, 'Pier').getByRole('status', { name: 'New group' })).toHaveText('Next');
+  await page.mouse.up();
+  await expect(group.getByRole('listitem')).toContainText('Pier');
+  await expect(group).not.toHaveAttribute('data-coming');
+});
+
 test('a name from an agent is text, not markup', async ({ page, docket, agent }) => {
   const hostile = '<img src=x onerror=alert(1)> "quoted" </li>';
   await save(agent, 'HARB', hostile, { target: '2027-02-15' });
@@ -503,14 +551,15 @@ for (const [width, scheme] of [
   [1280, 'light'],
   [1280, 'dark'],
 ] as const) {
-  test(`the roadmap fits at ${width} px, ${scheme}`, async ({ page, docket, agent }) => {
+  test(`the roadmap fits at ${width} px, ${scheme}`, async ({ page, docket, owner, agent }) => {
+    await owner.project('z'.repeat(100), 'LONG');
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width, height: 800 });
     await save(agent, 'HARB', 'x'.repeat(100), { target: '2027-02-15' });
     await save(agent, 'HARB', 'y'.repeat(100), { horizon: 'now' });
     await save(agent, 'ANCH', 'Chain', { horizon: 'later', state: 'reached' });
     await open(page, docket);
-    await expect(roadmap(page).getByRole('listitem')).toHaveCount(3);
+    await expect(roadmap(page).locator('.goal-card')).toHaveCount(3);
     const overflow = await page.evaluate(() =>
       [...document.querySelectorAll('html, main')].map(
         (element) => element.scrollWidth - element.clientWidth,
@@ -728,7 +777,7 @@ test('without room for the time line, the milestones are a list', async ({
   await expect(page.getByRole('group', { name: 'Scale' })).toHaveCount(0);
   const cards = row(page, 'Harbor').getByRole('listitem');
   await expect(cards).toHaveText([
-    /Pier15 Feb 20271 open/,
+    /Pier15 Feb 20270 of 1 done/,
     /Mole20 Feb 2027/,
     /Slip1 Mar 2027/,
     /QuayLater/,
@@ -794,11 +843,27 @@ test('a drag works on a small desktop too', async ({ page, docket, agent }) => {
   await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
 });
 
-test('a project without a milestone has a row with its name', async ({ page, docket, agent }) => {
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+test('AC-084: the headline names what comes next, or what is late', async ({
+  page,
+  docket,
+  agent,
+}) => {
   await open(page, docket);
-  await expect(row(page, 'Anchor')).toContainText('No milestones');
-  await expect(row(page, 'Harbor')).not.toContainText('No milestones');
+  const headline = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('No milestones yet');
+  for (const [name, more, text] of [
+    ['Quay', { horizon: 'later' }, 'No open milestone has a date'],
+    ['Pier', { target: '2027-01-21' }, 'Pier, in 17 days'],
+    ['Slip', { target: '2027-01-21' }, 'Pier and Slip, in 17 days'],
+    ['Mole', { target: '2027-01-21' }, '3 milestones, in 17 days'],
+    ['Rope', { target: '2027-01-05' }, 'Rope, in 1 day'],
+    ['Lamp', { target: '2027-01-04' }, 'Lamp, today'],
+    ['Chain', { target: '2027-01-01' }, 'Chain is 3 days late'],
+    ['Buoy', { target: '2027-01-01' }, 'Chain and Buoy are 3 days late'],
+  ] as const) {
+    await save(agent, 'HARB', name, more);
+    await expect(headline).toHaveText(text);
+  }
 });
 
 // The styles of the board are loaded on a view, and after a board was open.
