@@ -673,7 +673,11 @@ test('a long title of an item is a headline, and fits on a phone', async ({
   expect(overflow).toEqual([0, 0]);
 });
 
-test('a draft keeps the project that another tab chose', async ({ page, docket, owner }) => {
+test('a draft of two tabs has the text and the project of one of them', async ({
+  page,
+  docket,
+  owner,
+}) => {
   await open(page, docket, '/dump');
   await page.keyboard.press('Alt+i');
   const dialog = dialogOf(page, 'Add idea');
@@ -690,6 +694,16 @@ test('a draft keeps the project that another tab chose', async ({ page, docket, 
   await other.keyboard.press('Alt+i');
   await expect(later.getByLabel('Project')).toHaveValue('HARB');
   expect((await owner.get('/api/ideas/1')).json()).toMatchObject({ projects: [] });
+
+  // The first tab still has its form of before: no project, and another text.
+  await page.keyboard.press('Alt+i');
+  await dialog.getByLabel('Project').selectOption('');
+  await later.getByLabel('Project').selectOption('Anchor');
+  await dialog.getByLabel('Idea').fill('A flag');
+  await other.reload();
+  await other.keyboard.press('Alt+i');
+  await expect(later.getByLabel('Idea')).toHaveValue('A flag');
+  await expect(later.getByLabel('Project')).toHaveValue('');
 });
 
 test('AC-045: an idea says which project it belongs to, in the form and later', async ({
