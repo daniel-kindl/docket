@@ -659,11 +659,15 @@ export class Rules {
 
   /**
    * Adds an item of the owner, with the project that they named (SPEC.md, R-045). `add` stores it.
-   * All or nothing.
+   * All or nothing. A request that came before changes nothing, also not with another project.
    */
-  addIdea<Added extends { number: number }>(project: string | undefined, add: () => Added): Added {
+  addIdea<Added extends { number: number }>(
+    project: string | undefined,
+    isRepeated: boolean,
+    add: () => Added,
+  ): Added {
     return this.change(() => {
-      if (project === undefined) {
+      if (project === undefined || isRepeated) {
         return add();
       }
       // First, because a file that is stored already would stay on the disk.
