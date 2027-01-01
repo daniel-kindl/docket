@@ -1,4 +1,12 @@
-import { closeSync, fsyncSync, openSync, renameSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 
@@ -851,7 +859,7 @@ const MIGRATIONS = [
 
 /** The last version of the database that 0.3 wrote. */
 const LAST_OF_0_3 = 27;
-const COPY_OF_0_3 = 'docket-0.3.db';
+const COPY_OF_0_3 = 'docket-0.3';
 
 const BUSY_TIMEOUT = 5_000;
 const CLEAR_AGAIN = 1_000;
@@ -887,17 +895,25 @@ export function clearLog(db: Db): boolean {
 
 /**
  * Saves the database of 0.3 before the first change, for what the new one does not have (SPEC.md,
- * R-090). It gets its name when it is complete. A database that is still of 0.3 writes it again,
- * because the last update did not happen.
+ * R-090). It gets its name when it is complete. Nothing replaces a complete one: when the last
+ * update stopped after it, or another database of 0.3 came, the next one gets a number.
  */
 function saveOld(db: Db, folder: string): void {
-  const copy = join(folder, COPY_OF_0_3);
-  const unfinished = `${copy}-unfinished`;
+  const unfinished = join(folder, `${COPY_OF_0_3}.db-unfinished`);
   rmSync(unfinished, { force: true });
   // The copy has the text of the owner, and only they can read the original.
   closeSync(openSync(unfinished, 'w', 0o600));
   db.prepare('VACUUM INTO ?').run(unfinished);
   sync(unfinished);
+  let copy = join(folder, `${COPY_OF_0_3}.db`);
+  for (let number = 2; existsSync(copy); number += 1) {
+    // An update that stops again and again does not fill the disk with equal copies.
+    if (readFileSync(copy).equals(readFileSync(unfinished))) {
+      rmSync(unfinished);
+      return;
+    }
+    copy = join(folder, `${COPY_OF_0_3}-${number}.db`);
+  }
   renameSync(unfinished, copy);
   sync(folder);
 }

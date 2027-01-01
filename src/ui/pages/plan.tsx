@@ -443,7 +443,7 @@ function PlanView({ plan: saved }: { plan: Plan }): JSX.Element {
 }
 
 export function PlanPage(): JSX.Element {
-  const { data: home } = use(InboxContext);
+  const { data: home, error: homeError } = use(InboxContext);
   const { data, error } = useQuery(queries.plan);
   const isLoaded = data !== undefined && home !== undefined;
   return (
@@ -456,7 +456,7 @@ export function PlanPage(): JSX.Element {
         <h1 tabIndex={-1}>{data === undefined ? 'Plan' : toHeadline(data)}</h1>
       </header>
       {isLoaded && <LaterError error={error} />}
-      {!isLoaded && <Pending error={error} />}
+      {!isLoaded && <Pending error={error ?? homeError} />}
       {isLoaded && (home.has_tasks ? <PlanView plan={data} /> : <First home={home} />)}
     </>
   );

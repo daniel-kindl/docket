@@ -39,7 +39,8 @@ export type Spot<Id> = { before: Id } | { after: Id } | { position: number };
 
 /**
  * The list with one entry at another place. `counted` are the entries that a place counts, in
- * their order: the others keep their places between them. A larger number means the end.
+ * their order: the others keep their places between them. A larger number means the end. A place
+ * that changes nothing among the counted ones changes nothing at all.
  */
 function putAt<Id>(all: Id[], counted: Id[], id: Id, spot: Spot<Id>): Id[] {
   const order = all.filter((other) => other !== id);
@@ -56,7 +57,10 @@ function putAt<Id>(all: Id[], counted: Id[], id: Id, spot: Spot<Id>): Id[] {
   } else {
     index = 'before' in spot ? order.indexOf(spot.before) : order.indexOf(spot.after) + 1;
   }
-  return order.toSpliced(index, 0, id);
+  const moved = order.toSpliced(index, 0, id);
+  const shown = new Set(counted);
+  const isSame = moved.filter((other) => shown.has(other)).join() === counted.join();
+  return shown.has(id) && isSame ? all : moved;
 }
 
 const numberAll = (db: Db, update: string, order: string[]): void => {

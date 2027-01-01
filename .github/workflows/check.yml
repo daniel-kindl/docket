@@ -73,6 +73,8 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # One test builds the last release of 0.3 from its tag.
+      - run: git fetch --depth=1 origin tag v0.3.1
       - run: npm run build
       - run: npm run test:acceptance -- --shard=${{ matrix.part }}/3
 

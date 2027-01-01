@@ -1,10 +1,11 @@
 // Slice 45: the owner and agents set one order, and next_task, find and the Plan have it.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Plan, PlanProject, PlanTask } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
+import { buildRelease } from '../support/release.ts';
 import { code } from '../support/steps.ts';
 
 let docket: Docket;
@@ -181,6 +182,20 @@ describe('AC-087: one order', () => {
       projects: { key: string }[];
     };
     expect(projects.map(({ key }) => key)).toEqual(['AAA', 'BBB', 'DDD', 'CCC']);
+    // The same place again is no change, so the archived one stays where it is.
+    await archive(true);
+    for (const [project, position] of [
+      ['AAA', 1],
+      ['DDD', 2],
+      ['CCC', 3],
+      ['CCC', 9],
+    ] as const) {
+      expect(code(await claude.use('save_project', { project, position }))).toBe('ok');
+    }
+    expect(await post('/api/projects/AAA/place', { before: 'DDD' })).toBe(200);
+    expect(await post('/api/projects/DDD/place', { after: 'AAA' })).toBe(200);
+    await archive(false);
+    expect(await keys()).toEqual(['AAA', 'BBB', 'DDD', 'CCC']);
     // The workspace archives its projects too.
     await owner.post('/api/workspaces', { name: 'Side' });
     await owner.post('/api/projects', { name: 'Side', key: 'SIDE', workspace: 2 });
@@ -190,6 +205,42 @@ describe('AC-087: one order', () => {
     expect(await keys()).toEqual(['AAA', 'BBB', 'DDD', 'CCC']);
     await owner.send('PATCH', '/api/workspaces/2', { archived: false });
     expect(await keys()).toEqual(['AAA', 'SIDE', 'BBB', 'DDD', 'CCC']);
+  });
+
+  it('changes the order of one of two mixed milestone groups and not the one of the other', async () => {
+    await start();
+    await owner.project('Harbor', 'HARB');
+    const add = async (name: string): Promise<number> => {
+      const { data } = await claude.use('save_milestone', {
+        project: 'HARB',
+        name,
+        horizon: 'now',
+      });
+      return (data as unknown as { milestone: number }).milestone;
+    };
+    const pier = await add('Pier');
+    const lamp = await add('Lamp');
+    for (const milestone of [pier, lamp, pier, lamp, pier, lamp]) {
+      const tasks = [{ project: 'HARB', title: 'For later' }];
+      const created = (await claude.use('create_tasks', { tasks })).data as unknown as {
+        tasks: { id: string }[];
+      };
+      const task = created.tasks[0]?.id;
+      expect(code(await claude.use('update_task', { task, changes: { milestone } }))).toBe('ok');
+    }
+    const group = async (milestone: number): Promise<string[]> => {
+      const filter = { categories: ['backlog'], milestones: [milestone] };
+      return (await claude.use('find', { filter })).data.tasks.map(({ id }) => id);
+    };
+    expect(await group(pier)).toEqual(['HARB-1', 'HARB-3', 'HARB-5']);
+    expect(await group(lamp)).toEqual(['HARB-2', 'HARB-4', 'HARB-6']);
+    // A drag on another one of the group, and one below the last one of it.
+    expect(await post('/api/tasks/HARB-5/place', { before: 'HARB-3' })).toBe(200);
+    expect(await group(pier)).toEqual(['HARB-1', 'HARB-5', 'HARB-3']);
+    expect(await group(lamp)).toEqual(['HARB-2', 'HARB-4', 'HARB-6']);
+    expect(await post('/api/tasks/HARB-2/place', { after: 'HARB-6' })).toBe(200);
+    expect(await group(pier)).toEqual(['HARB-1', 'HARB-5', 'HARB-3']);
+    expect(await group(lamp)).toEqual(['HARB-4', 'HARB-6', 'HARB-2']);
   });
 
   it('refuses a place beside a task of another state or project, and one of a finished task', async () => {
@@ -221,34 +272,45 @@ describe('AC-087: one order', () => {
   it('loses no change of several that come at the same moment', async () => {
     await start();
     await owner.project('Harbor', 'HARB');
-    const ids = await make('HARB', 12);
-    const claimed = await Promise.all([
-      ...Array.from({ length: 4 }, async (_, index) => {
-        const agent = index % 2 === 0 ? claude : codex;
-        return (await agent.use('next_task')).data.task?.id ?? '';
-      }),
-      ...['HARB-9', 'HARB-10', 'HARB-11', 'HARB-12'].map(async (id, index) => {
-        const answer =
-          index % 2 === 0
-            ? await post(`/api/tasks/${id}/place`, { before: 'HARB-5' })
-            : code(await codex.use('update_task', { task: id, changes: { position: 1 } }));
-        expect([200, 'ok', 409, 'not_allowed']).toContain(answer);
-        return '';
-      }),
-      claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'Another' }] }).then(() => ''),
+    await make('HARB', 12);
+    // Four calls of next_task never reach HARB-8 and those after it before a move puts one first. So
+    // each move must work, in each order of the calls.
+    const first = async (agent: Agent, task: string): Promise<string> =>
+      code(await agent.use('update_task', { task, changes: { position: 1 } }));
+    const [taken, dragged, numbered, created] = await Promise.all([
+      Promise.all(
+        [claude, codex, claude, codex].map(
+          async (agent) => (await agent.use('next_task')).data.task?.id ?? '',
+        ),
+      ),
+      Promise.all(
+        ['HARB-9', 'HARB-11'].map(async (id) =>
+          post(`/api/tasks/${id}/place`, { after: 'HARB-12' }),
+        ),
+      ),
+      Promise.all([first(codex, 'HARB-10'), first(claude, 'HARB-8')]),
+      claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'Another' }] }),
     ]);
-    const taken = claimed.filter((id) => id !== '');
     expect(new Set(taken).size).toBe(4);
+    expect(dragged).toEqual([200, 200]);
+    expect(code(created)).toBe('ok');
+    expect(await found('backlog')).toEqual(['HARB-13']);
+    expect(numbered).toEqual(['ok', 'ok']);
     const order = await found('ready');
-    expect([...order, ...taken].toSorted()).toEqual(ids.toSorted());
-    // Those that nobody moved keep their order to each other.
-    const still = ids.slice(0, 8).filter((id) => !taken.includes(id));
-    expect(order.filter((id) => still.includes(id))).toEqual(still);
-    for (const id of ['HARB-9', 'HARB-11'].filter((moved) => !taken.includes(moved))) {
-      if (!taken.includes('HARB-5')) {
-        expect(order.indexOf(id)).toBeLessThan(order.indexOf('HARB-5'));
-      }
-    }
+    const has = (id: string): boolean => order.includes(id);
+    const tail = order.slice(-3);
+    expect([
+      ['HARB-12', 'HARB-9', 'HARB-11'],
+      ['HARB-12', 'HARB-11', 'HARB-9'],
+    ]).toContainEqual(tail);
+    // The ones that a number put first are first, unless an agent took them.
+    const top = ['HARB-10', 'HARB-8'].filter(has);
+    expect(order.slice(0, top.length).toSorted()).toEqual(top.toSorted());
+    // Those that nobody moved went in their order, and the others of them keep it.
+    const still = ['HARB-1', 'HARB-2', 'HARB-3', 'HARB-4', 'HARB-5', 'HARB-6', 'HARB-7'];
+    const gone = taken.filter((id) => still.includes(id));
+    expect(gone.toSorted()).toEqual(still.slice(0, gone.length));
+    expect(order.slice(top.length, -3)).toEqual(still.slice(gone.length));
     for (const id of order) {
       expect((await claude.use('next_task')).data.task?.id).toBe(id);
     }
@@ -378,8 +440,58 @@ describe('AC-090 in part: a database that 0.3.1 wrote', () => {
     expect(existsSync(copyIn(docket.data))).toBe(true);
   });
 
-  it('writes none for a new database', async () => {
+  it('opens in 0.3.1 with all its work', async () => {
+    await start({ database: 'version-27.sql', backup: true });
+    await docket.crash();
+    const old = await Docket.start({
+      main: buildRelease('v0.3.1'),
+      restoreFile: copyIn(docket.backup),
+    });
+    try {
+      const before = await old.login();
+      const read = async (path: string): Promise<string> => {
+        const answer = await before.get(path);
+        expect(answer.status).toBe(200);
+        return answer.text;
+      };
+      expect(await read('/api/views/1')).toContain('Only the owner');
+      expect(await read('/api/projects/HARB')).toContain('Soon');
+      expect(await read('/api/tasks/HARB-6')).toContain('"owner"');
+      expect(await read('/api/home')).toContain('"timer":{');
+      // It takes new work too, so it is a way back.
+      expect((await before.post('/api/tasks', { project: 'HARB', title: 'One more' })).status).toBe(
+        201,
+      );
+    } finally {
+      await old.stop();
+    }
+  });
+
+  it('is never replaced, also when another database of 0.3 comes later', async () => {
+    await start({ database: 'version-27.sql', backup: true });
+    const first = readFileSync(copyIn(docket.backup));
+    const copies = (): string[] =>
+      readdirSync(docket.backup).filter((name) => name.startsWith('docket-0.3'));
+    // The update stopped after the copy, so the start makes the same copy again.
+    await docket.crash();
+    docket.loadDatabase('version-27.sql');
+    await docket.resume();
+    expect(copies()).toEqual(['docket-0.3.db']);
+    await docket.crash();
+    docket.loadDatabase('version-27.sql', `UPDATE tasks SET title = 'Changed in 0.3'`);
+    await docket.resume();
+    expect(copies().toSorted()).toEqual(['docket-0.3-2.db', 'docket-0.3.db']);
+    expect(readFileSync(copyIn(docket.backup)).equals(first)).toBe(true);
+    const db = new Database(join(docket.backup, 'docket-0.3-2.db'), { readonly: true });
+    expect(db.prepare('SELECT DISTINCT title FROM tasks').pluck().all()).toEqual([
+      'Changed in 0.3',
+    ]);
+    db.close();
+  });
+
+  it('writes none for a new database, also at its next start', async () => {
     await start({ backup: true });
+    await docket.restart();
     expect(existsSync(copyIn(docket.backup))).toBe(false);
   });
 

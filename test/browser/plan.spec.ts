@@ -212,3 +212,20 @@ test('AC-040 in part: an empty Docket leads to the first task, and the Plan then
   await expect(headline(page)).toHaveText('1 next');
   await expect(rows(page, 'Next in Harbor')).toHaveText(['Show tide times']);
 });
+
+test('the Plan says why it cannot open when only the Inbox fails', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  await owner.task('HARB', 'Show tide times');
+  await page.route('**/api/home', async (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Not now.' } } }),
+  );
+  await page.goto(docket.origin);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Not now.');
+  await page.unroute('**/api/home');
+  await page.reload();
+  await expect(rows(page, 'Next in Harbor')).toHaveText(['Show tide times']);
+});
