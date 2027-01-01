@@ -590,7 +590,7 @@ test('AC-022 and AC-025 in part: an answer has its result, and a hand-over its g
   const options = [{ answer: 'Vector', result: 'It stays sharp' }, { answer: 'Satellite' }];
   await agent.use('ask_owner', { claim_id: claimId, question: 'Which map?', options });
   await login(page, docket);
-  for (const path of ['/', `/tasks/${id}`]) {
+  for (const path of ['/inbox', `/tasks/${id}`]) {
     await page.goto(docket.origin + path);
     const answers = page.getByRole('radiogroup', { name: 'Suggested answers' }).locator('label');
     await expect(answers).toHaveCount(2);

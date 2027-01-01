@@ -276,7 +276,7 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
   await nav.getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Move Quay' });
   await dialog.getByLabel('When').selectOption({ label: 'Now' });
@@ -889,7 +889,7 @@ for (const from of ['view', 'board'] as const) {
       await open(page, docket, '/board');
       await expect(page.getByRole('region', { name: 'Ready', exact: true })).toBeVisible();
       await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-      await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+      await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
     }
     for (const name of ['Pier', 'Quay']) {
       const own = await card(page, name).boundingBox();

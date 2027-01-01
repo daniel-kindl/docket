@@ -172,7 +172,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await owner.send('PATCH', '/api/projects/HARB', { agents_complete: true });
   const id = await owner.task('HARB', 'Work');
   await claude.use('ask_owner', { claim_id: await claimOf(), question: 'Blue?' });
-  await see('/', '.task-head .meta', ['Claude']);
+  await see('/inbox', '.task-head .meta', ['Claude']);
   await see(`/tasks/${id}`, '.task-head > .meta', ['Claude']);
   await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
 
@@ -185,8 +185,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await approve(codex, id, 2);
   await finish(claude, claim);
   docket.advance(5);
-  await see('/', '.task-head .meta', ['Claude']);
-  await see('/', '.proved', ['Codex']);
+  await see('/inbox', '.task-head .meta', ['Claude']);
+  await see('/inbox', '.proved', ['Codex']);
   await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
   await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
   await page.getByRole('button', { name: 'Start timer' }).click();

@@ -137,7 +137,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   docket.advance(15);
   await owner.post('/api/tasks/HARB-1/stop-timer');
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
   await expect(title(page)).toHaveText('January 2027');
@@ -257,7 +257,7 @@ test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async
   const page = await context.newPage();
   await open(page, docket, '/');
   await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).tap();
   for (const [name, to] of [
     ['HARB-1', '2027-01-15'],

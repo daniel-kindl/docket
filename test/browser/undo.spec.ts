@@ -73,7 +73,7 @@ test('AC-078: the offer is above the bar of the phone', async ({ page, docket, o
   await page.goto(`${docket.origin}/waiting/HARB-1`);
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
   const button = await offer(page).getByRole('button', { name: 'Undo' }).boundingBox();
-  const bar = await page.getByRole('link', { name: 'Inbox' }).first().boundingBox();
+  const bar = await page.getByRole('link', { name: 'Plan', exact: true }).boundingBox();
   expect(button?.height).toBeGreaterThanOrEqual(44);
   expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
 });

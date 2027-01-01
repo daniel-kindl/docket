@@ -425,7 +425,7 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   await page.keyboard.press('Escape');
   await expect(places).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('button', { name: 'Harbor' })).toBeFocused();
-  for (const name of ['Plan', 'Dump', 'Time', 'Settings']) {
+  for (const name of ['Plan', 'Inbox', 'Roadmap', 'Dump', 'Time', 'Settings']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole('button', { name: 'New' })).toBeVisible();
@@ -525,7 +525,7 @@ test('AC-035: a phone moves a card with taps', async ({ browser, docket, owner }
   const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
-  await expect(nav.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Plan', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Board', exact: true }).tap();
   await holdOn(page, card(page, 'Ready', 'Show tide times'));
