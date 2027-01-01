@@ -74,7 +74,7 @@ function withMove(tasks: ProjectTasks, { id, spot, to }: Move): ProjectTasks {
     own === state ? putInto(list, idOf, item, spot) : without(list);
   return {
     ...tasks,
-    doing: place('doing', doing, task),
+    doing: place('doing', doing, { ...task, startable: false }),
     next: place('next', next, task),
     later: place('later', later, task),
     done:

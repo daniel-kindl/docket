@@ -131,16 +131,24 @@ export function useArrange<Data>(
   );
   useEffect(() => {
     if (movedRef.current !== undefined && document.activeElement === document.body) {
-      const button = rootRef.current?.querySelector<HTMLElement>(
-        `[data-place="${movedRef.current}"]`,
-      );
-      button?.focus({ preventScroll: true });
-      // With the keyboard, the page follows the focus. With a pointer, it stays.
-      if (button?.matches(':focus-visible') === true) {
-        button.scrollIntoView({ block: 'nearest' });
-      }
+      rootRef.current
+        ?.querySelector<HTMLElement>(`[data-place="${movedRef.current}"]`)
+        ?.focus({ preventScroll: true });
     }
   });
+  const moves = waiting.length;
+  useEffect(() => {
+    // The place changes when a move starts and when a refused one ends. With the keyboard, the page
+    // follows the focus. With a pointer, it stays.
+    const button = document.activeElement;
+    if (
+      button instanceof HTMLElement &&
+      button.dataset['place'] === movedRef.current &&
+      button.matches('[data-place]:focus-visible')
+    ) {
+      button.scrollIntoView({ block: 'nearest' });
+    }
+  }, [moves]);
   useEffect(() => {
     // The newer data can move the row once more, so only the owner ends this.
     const forget = ({ target }: Event): void => {

@@ -229,6 +229,15 @@ test('AC-035: a move with the keyboard keeps the task in view', async ({
   const moved = page.getByRole('button', { name: 'Move HARB-38' });
   await expect(moved).toBeFocused();
   await expect(moved).toBeInViewport();
+  // In the same list, the row stays the same element.
+  await titles(page, 'Later in No milestone').last().focus();
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Move to the top' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(titles(page, 'Later in No milestone').first()).toHaveText('Filler 28');
+  const first = page.getByRole('button', { name: 'Move HARB-37' });
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
 });
 
 test('AC-035: Done takes tasks of the other states and has no order to change', async ({
@@ -259,6 +268,29 @@ test('AC-035: Done takes tasks of the other states and has no order to change', 
   await expect(trips).toContainText('31 Mar 2027 · 0 of 1');
   await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
   await expect(trips).toContainText('Reached · 31 Mar 2027 · 0 of 1');
+});
+
+test('AC-089: a task on its way to Doing has no prompt to copy', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const copy = page.getByRole('button', { name: 'Copy for T3: HARB-2' });
+  await expect(copy).toBeAttached();
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/state', async (route) => {
+    await isLate;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Move HARB-2' }).click();
+  await page.getByRole('button', { name: 'Doing', exact: true }).click();
+  await expect(titles(page, 'Doing')).toHaveText(['Read the sensor', 'Paint the pier']);
+  await expect(copy).toHaveCount(0);
+  answer(undefined);
+  await expect(copy).toHaveCount(0);
 });
 
 test('AC-035: a refused move puts the task back and says why', async ({
