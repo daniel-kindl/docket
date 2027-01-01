@@ -15,22 +15,22 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.note' },
   '/work': { path: '/work', mark: 'create_tasks.title' },
   '/about': { path: '/about', mark: 'This Docket' },
-  '/more': { path: '/more', mark: 'save_view.name' },
-  '/board': { path: '/board', mark: 'create_tasks.title' },
+  '/more': { path: '/more', mark: 'save_project.name' },
   '/plan': { path: '/plan', mark: 'save_milestone.name' },
   '/plan/calendar': { path: '/plan/calendar', mark: 'create_tasks.title' },
   // The addresses of before, which lead to the two above.
   '/roadmap': { path: '/roadmap', mark: 'save_milestone.name' },
   '/calendar': { path: '/calendar', mark: 'create_tasks.title' },
-  '/views/:number': { path: '/views/1', mark: 'save_view.name' },
   '/search': { path: '/search?q=onerror', mark: 'create_tasks.title' },
   '/dump': { path: '/dump?state=used', mark: 'save_idea.text' },
   '/dump/:number': { path: '/dump/1', mark: 'annotate_idea.note' },
   '/projects': { path: '/projects', mark: 'save_project.name' },
-  '/projects/:key/board': { path: '/projects/HARB/board', mark: 'create_tasks.title' },
   '/projects/:key': { path: '/projects/HARB', mark: 'create_tasks.title' },
   '/projects/:key/settings': { path: '/projects/HARB/settings', mark: 'save_project.description' },
   // Addresses of before
+  '/board': { path: '/board', mark: 'create_tasks.title' },
+  '/views/:number': { path: '/views/1', mark: 'create_tasks.title' },
+  '/projects/:key/board': { path: '/projects/HARB/board', mark: 'create_tasks.title' },
   '/projects/:key/milestones': { path: '/projects/HARB/milestones', mark: 'save_milestone.name' },
   '/tasks/:id': { path: '/tasks/HARB-1', mark: 'comment.text' },
   '/time': { path: '/time', mark: 'create_tasks.title' },
@@ -45,7 +45,6 @@ const MORE = [
   { path: '/tasks/HARB-2', mark: 'release_task.note' },
   { path: '/tasks/HARB-3', mark: 'update_task.changes.title' },
   { path: '/tasks/HARB-4', mark: 'cancel_task.reason' },
-  { path: '/views/2', mark: 'save_view.name' },
 ];
 
 const VISITS = [...Object.values(PAGES), ...MORE];
@@ -57,13 +56,10 @@ const NOT_KEPT = new Set([
   'find.filter.text',
   'find.filter.labels',
   'find.filter.created_by.name',
-  'save_view.filter.created_by.name',
   'report_time.from',
   'report_time.to',
 ]);
 const NO_TEXT = /\.(?:claim_id|request_id|cursor)$/;
-/** A saved filter, which only the form of its view shows. */
-const IN_FORM = { 'save_view.filter.text': 'Text', 'save_view.filter.labels': 'Labels' };
 
 interface Schema {
   type?: string;
@@ -152,13 +148,6 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
     }),
   );
   await must(
-    agent.use('save_status', {
-      project: 'HARB',
-      state: 'next',
-      name: attack.short('save_status.name'),
-    }),
-  );
-  await must(
     agent.use('save_milestone', {
       project: 'HARB',
       name: attack.line('save_milestone.name'),
@@ -180,25 +169,6 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
   for (const id of ['HARB-1', 'HARB-2', 'HARB-3']) {
     await must(agent.use('move_task', { task: id, to: 'next' }));
   }
-  await must(
-    agent.use('save_view', {
-      name: attack.line('save_view.name'),
-      scope: { projects: ['HARB'] },
-      layout: 'list',
-    }),
-  );
-  await must(
-    agent.use('save_view', {
-      name: attack.line('save_view.name'),
-      scope: 'all',
-      layout: 'list',
-      filter: {
-        text: attack.short('save_view.filter.text'),
-        labels: [attack.short('save_view.filter.labels')],
-      },
-    }),
-  );
-
   // HARB-1 is done.
   const claim = await start(agent, 'HARB-1');
   await must(
@@ -367,13 +337,6 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
       seen += await main.innerText();
       const active = main.locator('script, iframe, [onerror], a[href^="javascript"]');
       expect(await active.count(), path).toBe(0);
-    }
-    await page.goto(`${docket.origin}/views/2`);
-    await page.getByRole('button', { name: 'Edit view' }).click();
-    for (const [field, label] of Object.entries(IN_FORM)) {
-      const input = page.getByRole('dialog').getByLabel(label, { exact: true });
-      await expect(input).toHaveValue(new RegExp(attack.marks.get(field) ?? 'no such mark'));
-      seen += attack.marks.get(field) ?? '';
     }
     const hidden = [...attack.marks].filter(([, mark]) => !seen.includes(mark));
     expect(hidden.map(([field]) => field)).toEqual([]);

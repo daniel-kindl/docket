@@ -1,24 +1,6 @@
 // The ways through the frame of the UI.
 import { expect, type Locator, type Page } from '@playwright/test';
 
-const HAS_PLACES = /^\/(?:board|projects\/[^/]+\/board|views\/\d+)$/;
-
-/** Opens the menu of the projects and the saved views on the board. */
-export async function openPlaces(page: Page): Promise<Locator> {
-  const button = page.getByRole('main').locator('.project-menu > button');
-  // A board that still loads has no menu yet.
-  if (!HAS_PLACES.test(new URL(page.url()).pathname)) {
-    await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
-  }
-  await expect(button).toBeVisible();
-  if ((await button.getAttribute('aria-expanded')) === 'false') {
-    await button.click();
-  }
-  const places = page.locator('.project-menu > .popup');
-  await expect(places).toBeVisible();
-  return places;
-}
-
 /** A menu that passes an edge of the page is cut off there. */
 export async function expectInPage(page: Page, menu: Locator): Promise<void> {
   const main = page.getByRole('main');
@@ -29,9 +11,10 @@ export async function expectInPage(page: Page, menu: Locator): Promise<void> {
   expect(await main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 }
 
+/** Opens the first workspace from the sidebar, without a new document. */
 export async function openProjects(page: Page): Promise<void> {
-  await (await openPlaces(page)).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /projects?$/i, level: 1 })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'General', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'General', level: 1 })).toBeVisible();
 }
 
 /** A finger that stays on this for a while. `touchscreen` has only taps. */

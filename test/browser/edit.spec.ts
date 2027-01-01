@@ -228,8 +228,8 @@ test('an edit that is not saved is still there after another page', async ({
   await form.getByRole('button', { name: 'Save' }).click();
   const yours = page.getByLabel('Your description');
   await expect(yours).toHaveValue('Mine');
-  await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '1 task' })).toBeVisible();
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '1 next' })).toBeVisible();
   await page.goBack();
   await expect(yours).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
@@ -238,8 +238,8 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Keep this' }).click();
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
-  await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '1 task' })).toBeVisible();
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '1 next' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -539,7 +539,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Edit' }).click();
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
-      await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+      await page.goto(`${docket.origin}/projects/HARB`);
       await expect(page.getByText('Blocked by HARB-1')).toBeVisible();
       await check();
     });
@@ -577,7 +577,7 @@ test('the focus stays on the page of a task when an action takes its button away
 
   const remove = page.getByRole('button', { name: /^Delete comment/ });
   // As high as a button, not as its comment.
-  expect((await remove.boundingBox())?.height).toBeLessThan(50);
+  await expect.poll(async () => (await remove.boundingBox())?.height ?? 99).toBeLessThan(50);
   await remove.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete comment' }).click();
   await expect(remove).toHaveCount(0);

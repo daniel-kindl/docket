@@ -111,16 +111,11 @@ test('the owner adds, edits, reaches and deletes a milestone', async ({ page }) 
   await expect(page.getByRole('list', { name: 'Deleted' })).toContainText('Milestone');
 });
 
-test('AC-002: a task has its milestone on the page and in both forms', async ({ page }) => {
+test('AC-002: a task has its milestone on the page and in its form', async ({ page }) => {
   await save({ name: 'Pier', horizon: 'now' });
   await save({ name: 'Quay', horizon: 'later' });
-  await page.goto(`${docket.origin}/projects/HARB/board`);
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).first().click();
-  const add = page.getByRole('dialog', { name: 'New task' });
-  await add.getByLabel('Title').fill('Show tide times');
-  await add.getByLabel('Milestone').selectOption({ label: 'Quay' });
-  await add.getByRole('button', { name: 'Create task' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const task = { project: 'HARB', title: 'Show tide times', milestone: 2 };
+  expect((await owner.post('/api/tasks', task)).status).toBe(201);
   await page.goto(`${docket.origin}/tasks/HARB-1`);
   const facts = page.getByRole('complementary', { name: 'Facts' });
   await expect(facts).toContainText('Quay');

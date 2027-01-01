@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeGitHub, TOKEN } from '../support/github.ts';
-import { connectionState, openPlaces, openProjects } from '../support/frame.ts';
+import { connectionState, openProjects } from '../support/frame.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -43,15 +43,13 @@ async function checkPage(page: Page, name: string): Promise<void> {
 test('the first pages lead to a project, a task and a key', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
-  await (await openPlaces(page)).getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await dialog.getByLabel('Name').fill('Harbor');
   await dialog.getByLabel('Key').fill('HARB');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
-  const places = await openPlaces(page);
-  await expect(places.getByRole('link', { name: 'Harbor' })).toBeVisible();
-  await expect(places.getByRole('button', { name: 'New project' })).toHaveCount(0);
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Harbor' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   const main = page.getByRole('main');
@@ -322,7 +320,7 @@ test('without an answer, each page says so and of when it is, until Docket is ba
   await owner.project('Harbor', 'HARB');
   await owner.task('HARB', 'Show tide times');
   await login(page);
-  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  await page.goto(`${docket.origin}/projects/HARB`);
   await expect(page.locator('main [data-task]')).toBeVisible();
   const banner = page.getByText(/^Docket does not answer\. This is the state of \d\d:\d\d\.$/);
   await expect(banner).toHaveCount(0);
@@ -639,15 +637,7 @@ test('a touched control does not keep the look of a pointer', async ({ page }) =
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   // The pages load their styles when they open.
-  for (const path of [
-    '/board',
-    '/plan',
-    '/plan/calendar',
-    '/dump',
-    '/projects',
-    '/time',
-    '/settings',
-  ]) {
+  for (const path of ['/', '/plan', '/plan/calendar', '/dump', '/projects', '/time', '/settings']) {
     await page.goto(docket.origin + path);
     await expect(page.locator('main h1').first()).toBeVisible();
     const outside = await page.evaluate(() => {

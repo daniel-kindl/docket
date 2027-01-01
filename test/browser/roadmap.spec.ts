@@ -2,7 +2,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -139,7 +138,7 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await save(agent, 'ANCH', 'Chain', { target: '2027-05-20', state: 'reached' });
   await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
   await save(agent, 'BUOY', 'Lamp', { horizon: 'next' });
-  await open(page, docket, '/board');
+  await open(page, docket, '/');
   await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan`);
   await expect(page.getByRole('heading', { name: 'Pier, in 42 days', level: 1 })).toBeVisible();
@@ -474,27 +473,6 @@ test('a year with five digits is refused in the dialog of the roadmap', async ({
   await expect(dialog).toBeVisible();
   await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
   expect(sent).toEqual([]);
-});
-
-test('AC-034: the form saves a view as a roadmap', async ({ page, docket, agent }) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await save(agent, 'ANCH', 'Chain', { horizon: 'now' });
-  await open(page, docket, '/board');
-  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New view' });
-  await dialog.getByLabel('Name').fill('Harbor plan');
-  await dialog.getByLabel('Layout').selectOption({ label: 'Roadmap' });
-  await expect(dialog.getByLabel('Group by')).toHaveCount(0);
-  await dialog.getByLabel('Scope').selectOption({ label: 'Projects' });
-  await dialog.getByRole('checkbox', { name: 'Harbor' }).check();
-  await dialog.getByRole('button', { name: 'Create view' }).click();
-  await expect(page).toHaveURL(/\/views\/1$/);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Harbor plan' })).toBeVisible();
-  await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
-  await expect(card(page, 'Chain')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/views/1?scale=quarter`);
 });
 
 for (const [from, more] of [
@@ -866,28 +844,26 @@ test('AC-084: the headline names what comes next, or what is late', async ({
   }
 });
 
-// The styles of the board are loaded on a view, and after a board was open.
-for (const from of ['view', 'board'] as const) {
+// The styles of the Plan are loaded only after it was open.
+for (const from of ['roadmap', 'Plan'] as const) {
   test(`on a phone, each move button is on its card, coming from a ${from}`, async ({
     browser,
     docket,
-    owner,
     agent,
   }) => {
     await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
     await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-    await owner.post('/api/views', { name: 'Goals', scope: 'all', layout: 'roadmap' });
     const context = await browser.newContext({
       viewport: { width: 360, height: 800 },
       hasTouch: true,
       isMobile: true,
     });
     const page = await context.newPage();
-    if (from === 'view') {
-      await open(page, docket, '/views/1');
+    if (from === 'roadmap') {
+      await open(page, docket, '/plan');
     } else {
-      await open(page, docket, '/board');
-      await expect(page.getByRole('region', { name: 'Next', exact: true })).toBeVisible();
+      await open(page, docket, '/');
+      await expect(page.getByRole('region', { name: 'Harbor' })).toBeVisible();
       await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
       await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
     }

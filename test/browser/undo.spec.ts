@@ -51,7 +51,7 @@ test('AC-078: Undo brings the task back', async ({ page, docket, owner }) => {
 
 test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
   const id = await complete(page, docket, owner);
-  await owner.post(`/api/tasks/${id}/column`, { column: 'later' });
+  await owner.post(`/api/tasks/${id}/state`, { to: 'later' });
   await offer(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('This cannot be taken back. HARB-1 changed again.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
@@ -76,23 +76,11 @@ test('AC-078: a move that ends a claim has no Undo, and ends the offer from befo
   await agent.use('start_task', { task: claimed });
   await agent.close();
   await complete(page, docket, owner);
-  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
   await page.getByRole('link', { name: 'Show tide times' }).click();
   await page.getByRole('button', { name: 'Later', exact: true }).click();
   await expect(taskState(page)).toHaveText('Later');
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 2_000 });
-});
-
-test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'Show tide times');
-  await page.goto(`${docket.origin}/board`);
-  const column = (name: string): Locator => page.getByRole('region', { name, exact: true });
-  const card = page.getByRole('link', { name: 'Show tide times' });
-  await column('Next').locator(card).dragTo(column('Active'));
-  await expect(offer(page)).toContainText('HARB-1 moved to Doing');
-  await expect(column('Active').locator(card)).toBeVisible();
-  await offer(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(column('Next').locator(card)).toBeVisible();
 });
 
 test('AC-078: a long name keeps Undo on the phone', async ({ page, docket, owner }) => {

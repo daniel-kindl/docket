@@ -113,7 +113,7 @@ test('unsent text stays with its task', async ({ page, docket, owner }) => {
   const comment = page.getByRole('textbox', { name: 'Comment' });
   // The router, because a new document has no text of the one before.
   const openTask = async (title: string): Promise<void> => {
-    await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Plan', exact: true }).click();
     await page.getByRole('main').getByRole('link', { name: title }).first().click();
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   };

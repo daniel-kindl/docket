@@ -32,13 +32,11 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   const id = await owner.task('HARB', 'Paint the pier');
   await owner.task('HARB', `Move the sign of ${id}`);
   await owner.post('/api/workspaces', { name: 'Coast' });
-  await owner.post('/api/views', { name: 'Late work', scope: 'all', layout: 'list' });
   await page.goto(`${docket.origin}/dump`);
   await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   for (const [text, name, path] of [
     ['search', 'Search Page', '/search'],
     ['road', 'Roadmap Page', '/plan'],
-    ['late', 'Late work View', '/views/1'],
     ['coast', 'Coast Workspace', '/projects?workspace=2'],
     ['calen', 'Calendar Page', '/plan/calendar'],
     ['an', 'Anchor Project', '/projects/ANCH'],
@@ -59,7 +57,7 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await option(page, 'Anchor Settings of the project').click();
   await expect(page).toHaveURL(`${docket.origin}/projects/ANCH/settings`);
   // An ID opens its task, also before the list has it.
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/`);
   await page.keyboard.press('Control+k');
   await expect(field(page)).toBeFocused();
   await page.keyboard.type(id.toLowerCase());
@@ -95,7 +93,7 @@ test('AC-080: the palette selects with the arrows and leads to the whole search'
   owner,
 }) => {
   await owner.task('HARB', 'Paint the pier');
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/`);
   await menu(page).getByRole('button', { name: 'Search' }).click();
   await field(page).fill('pier');
   await expect(marked(page)).toHaveAccessibleName('Paint the pier Harbor');
@@ -119,7 +117,7 @@ test('AC-080: the palette creates a task, and shows only that before typing', as
   owner,
 }) => {
   await owner.task('HARB', 'Paint the pier');
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/`);
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('option')).toHaveCount(1);
   await page.keyboard.type('new');
@@ -208,13 +206,13 @@ test('AC-080: the switch turns the single keys off, also in another browser', as
   await expect(single).not.toBeChecked();
   const other = await (await browser.newContext()).newPage();
   for (const one of [page, other]) {
-    await one.goto(`${docket.origin}/board`);
+    await one.goto(`${docket.origin}/`);
     await expect(one.getByRole('link', { name: 'Paint the pier' })).toBeVisible();
     await one.keyboard.press('/');
     // The next key still works, and nothing came before it.
     await one.keyboard.press('Control+k');
     await expect(field(one)).toBeFocused();
-    await expect(one).toHaveURL(`${docket.origin}/board`);
+    await expect(one).toHaveURL(`${docket.origin}/`);
     await one.keyboard.press('Escape');
     await one.keyboard.press('Alt+n');
     await expect(one.getByRole('dialog', { name: 'New task' })).toBeVisible();

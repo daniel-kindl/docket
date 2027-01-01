@@ -83,10 +83,10 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
 
-  await page.goto(`${docket.origin}/projects/HARB/board`);
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
   await page.getByLabel('Title').fill('Show tide times');
   await page.getByLabel('Description').fill('For the selected harbor');
+  await page.getByLabel('Starts in').selectOption('Next');
   await page.getByRole('button', { name: 'Create task' }).click();
   await page
     .locator('main')
@@ -123,11 +123,12 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
 }) => {
   await owner.project('Harbor', 'HARB');
   await login(page, docket);
-  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click();
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
   await page.getByLabel('Title').fill('Before the storm');
   await page.getByLabel('Priority').selectOption('Urgent');
   await page.getByLabel('Due date').fill('2027-01-06');
+  await page.getByLabel('Starts in').selectOption('Next');
   await page.getByRole('button', { name: 'Create task' }).click();
   const row = page.locator('main [data-task]').filter({ hasText: 'Before the storm' });
   await expect(row).toContainText('Urgent');
@@ -269,7 +270,7 @@ test('a wrong password and a lost session are clear', async ({ page, docket }) =
   // A part of the page that still loads can also find it before the click.
   await page
     .getByRole('navigation')
-    .getByRole('link', { name: 'Board' })
+    .getByRole('link', { name: 'Dump' })
     .click({ timeout: 2_000 })
     .catch(() => undefined);
   await expect(page.getByLabel('Password')).toBeVisible();
@@ -480,7 +481,7 @@ for (const [name, width] of [
       const nav = page.getByRole('navigation', { name: 'Main' });
       const goTo = async (link: string): Promise<void> => {
         await nav.getByRole('link', { name: link, exact: true }).click();
-        await expect(page).toHaveURL(`${docket.origin}/${link.toLowerCase()}`);
+        await expect(page).toHaveURL(`${docket.origin}/${link === 'Plan' ? '' : 'dump'}`);
       };
       const first = page.getByRole('link', { name: 'Idea with a title 20', exact: true });
       const last = page.getByRole('link', { name: 'Idea with a title 1', exact: true });
@@ -488,14 +489,14 @@ for (const [name, width] of [
       await last.scrollIntoViewIfNeeded();
       const before = await position(page);
       expect(before).toBeGreaterThan(400);
-      await goTo('Board');
+      await goTo('Plan');
       await expect.poll(async () => position(page)).toBe(0);
       await page.goBack();
       await expect(last).toBeInViewport();
       expect(await position(page)).toBe(before);
 
       // After five minutes, the page does not have the list any more and loads it again.
-      await goTo('Board');
+      await goTo('Plan');
       await page.clock.fastForward(400_000);
       await page.goBack();
       await expect(last).toBeInViewport();
@@ -505,7 +506,7 @@ for (const [name, width] of [
       await last.click();
       await expect(page.getByRole('heading', { name: 'Idea with a title 1' })).toBeVisible();
       expect(await position(page)).toBe(0);
-      await goTo('Board');
+      await goTo('Plan');
       await goTo('Dump');
       await expect(first).toBeInViewport();
       await first.click();

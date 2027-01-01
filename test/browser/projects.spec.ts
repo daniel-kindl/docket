@@ -206,8 +206,16 @@ test('a row shows what the project is, who works and the next milestone', async 
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
   await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB/settings`);
-  await page.goto(`${docket.origin}/projects/HARB/board`);
-  await expect(page.locator(`main [data-move="${next}"]`)).toBeAttached();
+  // So do the addresses of the board that Docket had.
+  for (const [old, address] of [
+    ['/projects/HARB/board?layout=list', '/projects/HARB'],
+    ['/board', '/'],
+    ['/views/1', '/'],
+  ] as const) {
+    await page.goto(docket.origin + old);
+    await expect(page).toHaveURL(docket.origin + address);
+    await expect(page.locator(`main [data-task="${next}"]`)).toBeVisible();
+  }
 });
 
 test('the form keeps what the owner writes while an agent changes the project', async ({
@@ -245,30 +253,6 @@ test('the form keeps what the owner writes while an agent changes the project', 
   await expect(page.getByRole('region', { name: 'About' })).toContainText('Tides first');
 });
 
-test('the phone has the whole form of a new task on the board of a project', async ({ page }) => {
-  await owner.project('Harbor', 'HARB');
-  await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto(`${docket.origin}/projects/HARB/board`);
-  const button = page.getByRole('main').getByRole('button', { name: 'New task' }).first();
-  expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  await button.click();
-  const dialog = page.getByRole('dialog', { name: 'New task' });
-  await dialog.getByLabel('Title').fill('Show tide times');
-  await dialog.getByLabel('Description').fill('For the harbor');
-  await dialog.getByLabel('Priority').selectOption({ label: 'High' });
-  await dialog.getByLabel('Due').fill('2027-01-08');
-  await dialog.getByLabel('Milestone').selectOption({ label: 'Pier' });
-  await dialog.getByRole('button', { name: 'Create task' }).click();
-  await expect(dialog).toHaveCount(0);
-  expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
-    description: 'For the harbor',
-    priority: 'high',
-    due: '2027-01-08',
-    milestone: { name: 'Pier' },
-  });
-});
-
 test('a saved change shows also when the page cannot load again', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
   await page.goto(`${docket.origin}/projects/HARB/settings`);
@@ -296,10 +280,9 @@ test('the list of a project has each of more than 1,000 tasks', async ({ page })
     }));
     await claude.use('create_tasks', { tasks });
   }
-  await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
+  await page.goto(`${docket.origin}/projects/HARB`);
   // Tasks of an agent start in Later.
-  await page.getByRole('main').getByRole('button', { name: /Later/ }).click();
-  await expect(page.locator('main tr[data-task]')).toHaveCount(1_001);
+  await expect(page.locator('main [data-task]')).toHaveCount(1_001);
 });
 
 test('a refused change of a project says why and keeps the text', async ({ page }) => {
@@ -327,7 +310,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.post('/api/projects/HARB/milestones', { name: 'Pier', target: '2027-02-01' });
       for (const [path, text] of [
         ['/projects', 'Pier'],
-        ['/projects/HARB/settings', 'Statuses'],
+        ['/projects/HARB/settings', 'Milestones'],
       ] as const) {
         await page.goto(docket.origin + path);
         await expect(page.getByRole('main')).toContainText(text);
@@ -370,18 +353,11 @@ test('the longest names fit on a small phone', async ({ page }) => {
   }
 });
 
-test('the focus goes to the title when a status or a workspace leaves', async ({ page }) => {
+test('the focus goes to the title when a workspace leaves', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
-  await claude.use('save_status', { project: 'HARB', state: 'next', name: 'Low tide' });
   await owner.post('/api/workspaces', { name: 'Port' });
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog');
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  await main.getByRole('button', { name: 'Edit status Low tide' }).press('Enter');
-  await dialog.getByRole('button', { name: 'Remove' }).press('Enter');
-  await dialog.getByRole('button', { name: 'Remove status' }).press('Enter');
-  await expect(main.getByRole('heading', { name: 'Harbor', level: 1 })).toBeFocused();
-
   await page.goto(`${docket.origin}/projects`);
   await main.getByRole('button', { name: 'Actions of Port' }).press('Enter');
   await main.getByRole('button', { name: 'Delete', exact: true }).press('Enter');

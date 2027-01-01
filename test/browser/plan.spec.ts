@@ -59,8 +59,8 @@ async function prepare(docket: Docket, owner: Owner, agent: Agent): Promise<void
   for (let count = 1; count <= 6; count += 1) {
     await owner.task('FERR', `Ferry task ${count}`);
   }
-  await owner.post('/api/tasks', { project: 'FERR', title: 'A later one', column: 'later' });
-  await owner.post('/api/tasks', { project: 'BEAC', title: 'Light the lamp', column: 'later' });
+  await owner.post('/api/tasks', { project: 'FERR', title: 'A later one', state: 'later' });
+  await owner.post('/api/tasks', { project: 'BEAC', title: 'Light the lamp', state: 'later' });
   await docket.call('/health');
 }
 

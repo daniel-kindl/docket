@@ -37,19 +37,19 @@ test('AC-085: Back on a task goes to the page before and names it', async ({
   await back(page).click();
   await expect(page).toHaveURL(`${docket.origin}/search?q=pier`);
 
-  await menu.getByRole('link', { name: 'Board' }).click();
+  await menu.getByRole('link', { name: 'Plan' }).click();
   await main(page).getByRole('link', { name: 'Paint the pier' }).click();
-  await expect(back(page)).toHaveText('Board');
+  await expect(back(page)).toHaveText('Plan');
   // The browser keeps the way with the page.
   await page.reload();
-  await expect(back(page)).toHaveText('Board');
+  await expect(back(page)).toHaveText('Plan');
   await path(page).getByRole('link', { name: 'General' }).click();
   await expect(back(page)).toHaveText(id);
   await back(page).click();
   await expect(headline(page, 'Paint the pier')).toBeVisible();
-  await expect(back(page)).toHaveText('Board');
+  await expect(back(page)).toHaveText('Plan');
   await back(page).click();
-  await expect(headline(page, '1 task')).toBeVisible();
+  await expect(headline(page, '1 next')).toBeVisible();
 });
 
 test('AC-085: Back on a workspace goes to the workspace before', async ({
@@ -59,14 +59,14 @@ test('AC-085: Back on a workspace goes to the workspace before', async ({
 }) => {
   await owner.post('/api/workspaces', { name: 'Coast' });
   const menu = page.getByRole('navigation', { name: 'Main' });
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/`);
   await menu.getByRole('link', { name: 'General' }).click();
-  await expect(back(page)).toHaveText('Board');
+  await expect(back(page)).toHaveText('Plan');
   await menu.getByRole('link', { name: 'Coast' }).click();
   await expect(back(page)).toHaveText('General');
   await back(page).click();
   await expect(headline(page, 'General')).toBeVisible();
-  await expect(back(page)).toHaveText('Board');
+  await expect(back(page)).toHaveText('Plan');
 });
 
 test('AC-085: Back shows its name only when it leads to another page than the one above', async ({
@@ -141,7 +141,7 @@ test('AC-085: the path of an archived project has its workspace, unless that is 
 }) => {
   await owner.post('/api/workspaces', { name: 'Coast' });
   await owner.send('PATCH', '/api/projects/HARB', { archived: true });
-  await page.goto(`${docket.origin}/projects/HARB/board`);
+  await page.goto(`${docket.origin}/projects/HARB`);
   await expect(path(page).getByRole('listitem')).toHaveText(['General', 'Harbor']);
   await expect(back(page)).toHaveAccessibleName('Back to General');
   await owner.send('PATCH', '/api/workspaces/1', { archived: true });

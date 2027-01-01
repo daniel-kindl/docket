@@ -39,8 +39,8 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
 const PAGES: Record<string, number> = {
   // Workspaces.
   '/projects': 1,
-  // Milestones, statuses.
-  '/projects/HARB/settings': 2,
+  // Milestones.
+  '/projects/HARB/settings': 1,
   // Comments, images.
   '/tasks/HARB-1': 2,
   // Items of the Dump.
@@ -69,14 +69,10 @@ test('AC-067: each page names the maker, also after a key got another name', asy
   claude,
   codex,
 }) => {
-  const views = await makeThings(docket, owner, [
+  await makeThings(docket, owner, [
     ['Claude', claude],
     ['Codex', codex],
   ]);
-  const created = { created_by: [{ kind: 'agent', name: 'Codex' }] };
-  const view = { name: 'Of one key', scope: 'all', layout: 'list', filter: created };
-  const { data: saved } = await claude.use('save_view', view);
-  const ofKey = (saved as unknown as { view: number }).view;
   const id = await owner.task('HARB', 'Two claims');
   const { claim_id: first } = (await claude.use('start_task', { task: id })).data;
   await claude.use('comment', { task: id, text: 'In the first', claim_id: first });
@@ -110,18 +106,9 @@ test('AC-067: each page names the maker, also after a key got another name', asy
     await see('/dump?state=used', { Owner: 1 });
     // Files, tags, notes, tasks, projects and other items. The owner made one of the tasks.
     await see('/dump/1', { Owner: 1, Claude: 6, Codex: 6 });
-    for (const [index, view] of views.entries()) {
-      await see(`/views/${view}`, { [NAMES[index] ?? '']: 1 });
-    }
     const ofItem = page.locator('.idea-page .meta .actor').first();
     await page.goto(`${docket.origin}/dump/1`);
     await expect(ofItem).toHaveText('You');
-    // The view of one key.
-    await page.goto(`${docket.origin}/views/${ofKey}`);
-    await expect(page.getByRole('main').getByText('Task by Codex')).toBeVisible();
-    await expect(
-      page.getByRole('main').getByText(/Task by (Owner|Claude)|another key/),
-    ).toHaveCount(0);
     // The three tasks and the three projects of makeThings.
     for (const [index, maker] of NAMES.entries()) {
       for (const path of [`/tasks/HARB-${index + 1}`, `/projects/${KEYS[maker]}/settings`]) {
