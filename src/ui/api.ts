@@ -19,6 +19,7 @@ import type {
   Plan,
   ProjectList,
   ProjectPage,
+  ProjectTasks,
   Roadmap,
   Task,
   TaskChoices,
@@ -436,6 +437,22 @@ export const queries = {
       queryKey: ['projects', key],
       queryFn: async () =>
         (await send('GET', `/api/projects/${encodeURIComponent(key)}`)) as ProjectPage,
+    }),
+  projectTasks: (key: string, milestone: number | undefined, hasAllDone: boolean) =>
+    queryOptions({
+      queryKey: ['project-tasks', key, milestone ?? null, hasAllDone],
+      queryFn: async () => {
+        const search = new URLSearchParams({
+          ...(milestone === undefined ? {} : { milestone: String(milestone) }),
+          ...(hasAllDone ? { done: 'all' } : {}),
+        });
+        const path = `/api/projects/${encodeURIComponent(key)}/tasks?${search.toString()}`;
+        return (await send('GET', path)) as ProjectTasks;
+      },
+      // The page stays while it loads another part of the same project.
+      placeholderData: (before) => (before?.key === key ? before : undefined),
+      // A claim gets stale and a date comes without a change.
+      refetchInterval: 60_000,
     }),
   task: (id: string) =>
     queryOptions({

@@ -855,6 +855,18 @@ const MIGRATIONS = [
   WHERE ranked.id = tasks.id;
   ALTER TABLE tasks DROP COLUMN returned;
   `,
+  `
+  -- The mark "You" (SPEC.md, R-002). Before, the label "owner" said it. A saved view that has only
+  -- this label keeps its tasks. One with more labels selects any of them, which no filter can say.
+  ALTER TABLE tasks ADD COLUMN for_owner INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET for_owner = 1, labels = (
+      SELECT coalesce(json_group_array(value ORDER BY key), '[]') FROM json_each(tasks.labels)
+      WHERE lower(value) <> 'owner')
+    WHERE EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE lower(value) = 'owner');
+  UPDATE views SET filter = json_set(json_remove(filter, '$.labels'), '$.for_owner', json('true'))
+    WHERE json_array_length(filter, '$.labels') = 1
+      AND lower(json_extract(filter, '$.labels[0]')) = 'owner';
+  `,
 ];
 
 /** The last version of the database that 0.3 wrote. */

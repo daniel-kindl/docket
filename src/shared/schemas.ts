@@ -6,6 +6,10 @@ import type { Failure } from './update.ts';
 /** The name of a column in the web API. No category has it. */
 export const WAITING = 'waiting';
 
+/** The states of SPEC.md, Table 1, in the order of a page. */
+const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
+export type TaskState = (typeof TASK_STATES)[number];
+
 export const CATEGORIES = [
   'backlog',
   'ready',
@@ -279,12 +283,15 @@ function checkStatus(
   }
 }
 
+const FOR_OWNER = 'True for work that only the owner can do. Nobody can start such a task';
+
 const newTask = z.strictObject({
   project: projectKey,
   title: name(200),
   description: limited(text(10_000), 10_000).optional().describe('Markdown'),
   checklist: fitting(newItem).optional().describe('What must be true before the task is done'),
   priority: z.enum(PRIORITIES).optional().describe('Default: normal'),
+  for_owner: z.boolean().optional().describe(FOR_OWNER),
   labels: labels.optional(),
   due: dueDate.optional(),
   milestone: milestoneNumber.optional().describe('A milestone of the same project'),
@@ -340,6 +347,7 @@ const changes = z.strictObject({
     .optional()
     .describe('The whole list. An item keeps its tick with its id and the same text'),
   priority: z.enum(PRIORITIES).nullable().optional(),
+  for_owner: z.boolean().nullable().optional().describe(FOR_OWNER),
   labels: labels.nullable().optional().describe('The whole list'),
   due: dueDate.nullable().optional(),
   milestone: milestoneNumber.nullable().optional().describe('A milestone of the same project'),
@@ -580,6 +588,7 @@ const filter = z.strictObject({
     .enum(CLAIM_STATES)
     .optional()
     .describe('none: nobody holds it. stale: no activity for two hours. held: else'),
+  for_owner: z.boolean().optional().describe('Whether only the owner can do it'),
 });
 export type Filter = z.output<typeof filter>;
 
@@ -1339,6 +1348,13 @@ export const webInputs = {
     position: position.optional(),
   }),
   placeTask: spotOf(taskId),
+  /** A move to a state, to its end or directly beside one of its tasks. */
+  state: z.strictObject({ to: z.enum(TASK_STATES), beside: spotOf(taskId).optional() }),
+  projectTasks: z.strictObject({
+    milestone: z.preprocess(fromForm, milestoneNumber.optional()),
+    /** All of Done, and not only the last ones. */
+    done: z.literal('all').optional(),
+  }),
   placeProject: spotOf(projectKey),
   /**
    * A category, the number of a status, or the column that only agents fill, to refuse it. A drag
@@ -1397,6 +1413,8 @@ export interface TaskRow {
   needs_you: boolean;
   /** An unfinished task must be finished first. */
   blocked: boolean;
+  /** Only the owner can do it, so it has the mark "You". */
+  for_owner: boolean;
   /** The claim had no activity for two hours, so another agent may take it over. */
   stale: boolean;
   /** The whole minutes since the last sign of life of the claim. */
@@ -1678,6 +1696,7 @@ export interface FieldChange {
     | 'description'
     | 'checklist'
     | 'priority'
+    | 'for_owner'
     | 'labels'
     | 'due'
     | 'milestone'
@@ -1912,6 +1931,8 @@ export interface Task extends TaskRow {
   images: Image[];
   /** The oldest first. */
   comments: Comment[];
+  /** An agent can start it now, so the owner can copy the prompt for it (SPEC.md, R-089). */
+  startable: boolean;
   actions: OwnerAction[];
   forms: OwnerForm[];
   /** Where the owner can move the task. */
@@ -2002,6 +2023,33 @@ export interface PlanTask {
   silent: number | null;
   /** What it waits for in the flow of 0.3, until that is gone. */
   waits: 'question' | 'review' | 'accept' | null;
+  /** Only the owner can do it. */
+  for_owner: boolean;
+  /** An agent can start it now, so the owner can copy the prompt for it (SPEC.md, R-089). */
+  startable: boolean;
+}
+
+/** The tasks of one project by state, in the order of the owner (SPEC.md, R-035). */
+export interface ProjectTasks {
+  key: string;
+  name: string;
+  archived: boolean;
+  doing: PlanTask[];
+  next: PlanTask[];
+  later: (PlanTask & { milestone: number | null })[];
+  /** The newest first. */
+  done: DoneTask[];
+  /** How many there are in Done. */
+  done_total: number;
+  milestones: ListedMilestone[];
+}
+
+export interface DoneTask {
+  id: string;
+  title: string;
+  /** When it ended. */
+  at: string;
+  cancelled: boolean;
 }
 
 export interface PlanProject {

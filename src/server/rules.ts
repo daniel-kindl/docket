@@ -27,6 +27,7 @@ import {
   PRIORITIES,
   type FinishedDay,
   type Home,
+  type ProjectTasks,
   type Startable,
   type IdeaFile,
   type IdeaState,
@@ -42,6 +43,7 @@ import {
   type PullChecks,
   type PullRequest,
   type PullState,
+  type TaskState,
   type Reasoned,
   type Review,
   type Submission,
@@ -113,11 +115,12 @@ import {
   listBeside,
   OPEN_BLOCKERS,
   placeTask,
+  CATEGORY_OF,
   STATE_OF,
   WORK_ORDER,
   type Spot,
 } from './order.ts';
-import { readPlan } from './plan.ts';
+import { readPlan, readProjectTasks } from './plan.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
 import type { TimeLog } from './time.ts';
@@ -179,6 +182,7 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   links: string;
   /** Whether an unfinished task must be finished first. */
   blocked: 0 | 1;
+  for_owner: 0 | 1;
 };
 
 interface Claim {
@@ -193,7 +197,7 @@ const TASKS = `
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name, priority,
     due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
     claims.number AS holder_claim, claims.active_at, questions.number AS question,
-    version, checklist, last_item, labels, links, milestone,
+    version, checklist, last_item, labels, links, milestone, for_owner,
     (SELECT name FROM milestones WHERE number = tasks.milestone) AS milestone_name, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
   FROM tasks
   JOIN projects ON projects.key = tasks.project
@@ -210,7 +214,7 @@ const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.
   ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
 
 /** What `next_task` can give to an agent. */
-const STARTABLE = `tasks.category = 'ready' AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+const STARTABLE = `tasks.category = 'ready' AND for_owner = 0 AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
   AND NOT EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
   AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS})`;
 
@@ -328,6 +332,7 @@ function toRow(row: TaskColumns, moment: Moment): TaskRow {
     blocked: row.blocked === 1 && !['completed', 'cancelled'].includes(row.category),
     stale: isStale(row.active_at, now),
     silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
+    for_owner: row.for_owner === 1,
     late: daysLate(row, todayOf(moment)),
     since: row.since,
     minutes: minutesBetween(row.since, now),
@@ -616,8 +621,8 @@ export class Rules {
           .prepare(
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
-                actor, key, checklist, last_item, labels, links, milestone, status, position)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')},
+                actor, key, checklist, last_item, labels, links, milestone, for_owner, status, position)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')},
                ${LAST_PLACE})`,
           )
           .run(
@@ -637,6 +642,7 @@ export class Rules {
             JSON.stringify(this.spellLabels(task.project, task.labels ?? [])),
             JSON.stringify(uniqueLinks(task.links ?? [])),
             task.milestone ?? null,
+            task.for_owner === true ? 1 : 0,
             task.project,
             category,
             task.project,
@@ -908,7 +914,14 @@ export class Rules {
     const save = (
       field: Exclude<
         FieldChange['field'],
-        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests' | 'milestone' | 'position'
+        | 'category'
+        | 'status'
+        | 'blocked_by'
+        | 'ideas'
+        | 'pull_requests'
+        | 'milestone'
+        | 'position'
+        | 'for_owner'
       >,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
@@ -957,6 +970,14 @@ export class Rules {
     }
     if (due !== undefined) {
       save('due', due);
+    }
+    if (changes.for_owner !== undefined) {
+      const isFor = changes.for_owner ?? false;
+      if (isFor !== (row.for_owner === 1)) {
+        this.db.prepare('UPDATE tasks SET for_owner = ? WHERE id = ?').run(isFor ? 1 : 0, id);
+        const [old, now] = isFor ? ['', 'You'] : ['You', ''];
+        this.recordChange(id, { field: 'for_owner', old, new: now }, doer, claim, at);
+      }
     }
     if (labels !== undefined) {
       save('labels', JSON.stringify(this.spellLabels(row.project, labels ?? [])), (old, now) => ({
@@ -1327,6 +1348,11 @@ export class Rules {
       text_changed: this.findTextChange(row),
       images,
       comments,
+      startable:
+        ['backlog', 'ready'].includes(row.category) &&
+        row.blocked + row.for_owner === 0 &&
+        row.question === null &&
+        !this.projects.isArchived(row.project),
       actions: ownerActions(row.category),
       forms: ownerForms(row.category),
       moves: movesFrom(this.listPlaces(row.project), {
@@ -1529,6 +1555,25 @@ export class Rules {
     return readPlan(this.db, projects, open, this.momentOf(this.now().toISOString()));
   }
 
+  getProjectTasks(
+    key: string,
+    only: { milestone?: number | undefined; done?: 'all' | undefined },
+  ): ProjectTasks {
+    const { milestones } = this.projects;
+    const { name, archived } = this.projects.page(key);
+    if (only.milestone !== undefined) {
+      milestones.require(key, only.milestone);
+    }
+    const moment = this.momentOf(this.now().toISOString());
+    return {
+      key,
+      name,
+      archived,
+      ...readProjectTasks(this.db, key, only, moment),
+      milestones: milestones.list([key]),
+    };
+  }
+
   listStartable(): Startable {
     const now = this.now().toISOString();
     return {
@@ -1669,6 +1714,26 @@ export class Rules {
         throw new Refusal('conflict', problem, 'Load the page again.', id);
       }
       this.changePlace(id, spot, { kind: 'owner' }, null, at);
+    });
+  }
+
+  /** The owner moves a task to another state, to its end or beside one of its tasks (R-035). */
+  moveToState(
+    id: string,
+    to: TaskState,
+    beside?: Exclude<Spot<string>, { position: number }>,
+  ): Undo | null {
+    return this.change((at) => {
+      const { category } = this.findRow(id);
+      const isSame = STATE_OF[category] === to;
+      return this.offerPlace(id, at, () => {
+        if (!isSame) {
+          this.moveAsOwner(id, CATEGORY_OF[to], at);
+        }
+        if (beside !== undefined) {
+          this.placeTask(id, beside);
+        }
+      });
     });
   }
 
@@ -2606,7 +2671,7 @@ export class Rules {
     const { where, values } = this.selection(limit, { claim: 'stale' }, now);
     const stale = this.db
       .prepare<(string | number)[], TaskColumns>(
-        `${TASKS} WHERE ${where} AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
+        `${TASKS} WHERE ${where} AND for_owner = 0 AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
          ORDER BY ${WORK_ORDER}`,
       )
       .all(...values);
@@ -2616,18 +2681,17 @@ export class Rules {
     };
   }
 
-  /** Claims a Ready task, or continues the work of an agent that is silent. */
+  /** Claims a task of Backlog or Ready, or continues the work of an agent that is silent. */
   startTask(input: ToolInput<'start_task'>, key: AgentKey): NewClaim {
     return this.change((at) => {
       const row = this.findRow(input.task);
       const { id, category, holder } = row;
-      if (category !== 'ready' && category !== 'active' && category !== 'review') {
+      const isWaiting = category === 'backlog' || category === 'ready';
+      if (!isWaiting && category !== 'active' && category !== 'review') {
         throw new Refusal(
           'not_startable',
           `${id} is in ${categoryName(category)}, so nobody can start it.`,
-          category === 'backlog'
-            ? 'Call move_task to make it Ready, if it is clear what to do.'
-            : 'Call next_task for another task.',
+          'Call next_task for another task.',
           id,
         );
       }
@@ -2639,7 +2703,7 @@ export class Rules {
           id,
         );
       }
-      if (category === 'ready' && row.blocked === 1) {
+      if (isWaiting && row.blocked === 1) {
         const open = this.openBlockers(id);
         throw new Refusal(
           'not_startable',
@@ -2669,6 +2733,14 @@ export class Rules {
           id,
         );
       }
+      if (row.for_owner === 1) {
+        throw new Refusal(
+          'not_startable',
+          `${id} is for the owner only, so nobody can start it.`,
+          'If the owner asks you to do it, call update_task with for_owner: false first.',
+          id,
+        );
+      }
       if (holder !== null) {
         this.endClaim(id, 'taken_over', at);
       }
@@ -2688,7 +2760,7 @@ export class Rules {
         )
         .pluck()
         .get(id, id, hashSecret(claimId), key.number, at, at, category) ?? 0;
-    if (category === 'ready') {
+    if (category === 'backlog' || category === 'ready') {
       this.move(id, 'active', { kind: 'agent', key }, claim, at);
     } else {
       // A takeover changes who works, not where the task is.

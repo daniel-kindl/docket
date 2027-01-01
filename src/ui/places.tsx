@@ -33,7 +33,7 @@ function ProjectLink({
   ];
   return (
     <Link
-      href={`/projects/${key}/board`}
+      href={`/projects/${key}`}
       aria-current={isCurrent ? 'true' : undefined}
       aria-describedby={facts.length === 0 ? undefined : id}
     >

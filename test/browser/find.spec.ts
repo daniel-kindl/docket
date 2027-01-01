@@ -226,7 +226,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   await expect(group(page, 'Milestones').locator('mark')).toHaveText(['Přístav']);
   await expect(group(page, 'Ideas').locator('mark')).toHaveText(['pristav']);
   await group(page, 'Milestones').getByRole('link').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-1`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB?milestone=1`);
 
   await pressSlash(page);
   await expect(field(page)).toHaveValue('');
@@ -287,33 +287,33 @@ test('R-044: the arrow keys go through the results, and Enter opens one', async 
   await expect(field(page)).toHaveValue('needle');
 });
 
-test('a found milestone gets the focus on the page of its project, each time', async ({
+test('a found milestone is the selected one on the page of its project, each time', async ({
   page,
   docket,
   owner,
 }) => {
-  for (let count = 1; count <= 30; count++) {
-    const goal = { name: `Goal ${count}x`, horizon: 'now' };
-    expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
+  for (const name of ['First goal', 'Second goal']) {
+    const made = await owner.post('/api/projects/HARB/milestones', { name, horizon: 'now' });
+    expect(made.status).toBe(201);
   }
   await open(page, docket, '/projects/HARB');
-  const row = page.locator('#milestone-30');
-  await expect(row).toBeAttached();
-  for (const time of ['click', 'click again', 'Enter', 'Enter again']) {
-    await page.getByRole('main').evaluate((main) => {
-      main.scrollTo(0, 0);
-    });
-    await expect(row, time).not.toBeInViewport();
+  for (const [name, key] of [
+    ['First goal', 'click'],
+    ['Second goal', 'click'],
+    ['First goal', 'Enter'],
+    ['First goal', 'Enter'],
+  ] as const) {
     await pressSlash(page);
-    await field(page).fill('goal 30x');
-    await expect(results(page).first()).toContainText('Goal 30x');
-    if (time.startsWith('Enter')) {
+    await field(page).fill(name);
+    await expect(results(page).first()).toContainText(name);
+    if (key === 'Enter') {
       await page.keyboard.press('Enter');
     } else {
       await results(page).first().getByRole('link').click();
     }
-    await expect(row, time).toBeFocused();
-    await expect(row, time).toBeInViewport();
+    const selected = page.getByRole('main').getByRole('button', { pressed: true });
+    await expect(selected).toContainText(name);
+    await expect(selected).toHaveCount(1);
   }
 });
 

@@ -92,7 +92,7 @@ function groupsOf(data: FindPage): Group[] {
       words: ['milestone', 'milestones'],
       results: milestones.map(({ milestone, project, project_name, name, matches, ...when }) => ({
         key: String(milestone),
-        href: `/projects/${project}#milestone-${milestone}`,
+        href: `/projects/${project}?milestone=${milestone}`,
         title: marked(name, matches),
         detail: `${project_name}, ${when.state === 'reached' ? 'Reached' : milestoneWhen(when)}`,
       })),

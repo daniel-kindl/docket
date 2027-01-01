@@ -1,5 +1,5 @@
 // The order of work and the open blockers, as SQL for the queries of the tasks.
-import { PRIORITIES, type Category } from '../shared/schemas.ts';
+import { PRIORITIES, type Category, type TaskState } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 
 /** The unfinished tasks that must be finished before the task of the outer query. */
@@ -14,8 +14,7 @@ export const PRIORITY_ORDER = `${PRIORITY_RANK},
   due IS NULL, due, tasks.created_at, tasks.row`;
 
 /** The states of SPEC.md, Table 1. Until they are stored, they come from the categories. */
-export type State = 'doing' | 'next' | 'later' | 'done';
-export const STATE_OF: Record<Category, State> = {
+export const STATE_OF: Record<Category, TaskState> = {
   backlog: 'later',
   ready: 'next',
   active: 'doing',
@@ -23,6 +22,14 @@ export const STATE_OF: Record<Category, State> = {
   done: 'doing',
   completed: 'done',
   cancelled: 'done',
+};
+
+/** Where a move to a state puts the task. */
+export const CATEGORY_OF: Record<TaskState, Category> = {
+  later: 'backlog',
+  next: 'ready',
+  doing: 'active',
+  done: 'completed',
 };
 
 const STATE = `CASE category ${Object.entries(STATE_OF)

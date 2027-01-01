@@ -27,10 +27,10 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/dump/:number': { path: '/dump/1', mark: 'annotate_idea.note' },
   '/projects': { path: '/projects', mark: 'save_project.name' },
   '/projects/:key/board': { path: '/projects/HARB/board', mark: 'create_tasks.title' },
-  '/projects/:key': { path: '/projects/HARB', mark: 'save_project.description' },
+  '/projects/:key': { path: '/projects/HARB', mark: 'create_tasks.title' },
+  '/projects/:key/settings': { path: '/projects/HARB/settings', mark: 'save_project.description' },
   // Addresses of before
   '/projects/:key/milestones': { path: '/projects/HARB/milestones', mark: 'save_milestone.name' },
-  '/projects/:key/settings': { path: '/projects/HARB/settings', mark: 'save_status.name' },
   '/tasks/:id': { path: '/tasks/HARB-1', mark: 'comment.text' },
   '/time': { path: '/time', mark: 'create_tasks.title' },
   '/settings': { path: '/settings', mark: 'key.name' },

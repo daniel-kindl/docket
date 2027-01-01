@@ -253,6 +253,7 @@ const CHANGED: Record<FieldChange['field'], string> = {
   description: 'Changed the description',
   checklist: 'Changed the checklist',
   priority: 'Changed the priority',
+  for_owner: 'Changed who can do it',
   labels: 'Changed the labels',
   due: 'Changed the due date',
   milestone: 'Changed the milestone',

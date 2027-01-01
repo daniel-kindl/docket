@@ -58,6 +58,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 | `src/ui/public/`                         | The manifest and the icons of the installed app                                                                                                                              |
 | `website/`                               | The website, with its own packages and [design](website/DESIGN.md). A push of it to `main` publishes it                                                                      |
 | `src/ui/`                                | React pages                                                                                                                                                                  |
+| `src/ui/arrange.tsx`                     | The rows of the Plan and of the page of a project, and how a task moves between states                                                                                       |
 | `src/ui/nav.tsx`, `pages/board.tsx`      | The sidebar and the bar on the phone; the board with its dragging                                                                                                            |
 | `test/support/docket.ts`                 | Starts the built server on a free port with an empty data folder, a clock that the test moves and an empty pretended internet                                                |
 

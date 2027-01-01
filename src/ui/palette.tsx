@@ -147,7 +147,7 @@ export function Palette({
             .map(({ name, key }) => ({
               name,
               detail: 'Project',
-              href: `/projects/${key}/board`,
+              href: `/projects/${key}`,
             })),
           ...(projects?.workspaces ?? [])
             .filter(({ name }) => has(name))
@@ -165,15 +165,15 @@ export function Palette({
             .map(({ name, key }) => ({
               name,
               detail: 'Archived project',
-              href: `/projects/${key}/board`,
+              href: `/projects/${key}`,
             })),
-          // The name of a project leads to its board first.
+          // The name of a project leads to its tasks first.
           ...[...(projects?.projects ?? []), ...(archived?.projects ?? [])]
             .filter(({ name, key }) => has(name) || has(key))
             .map(({ name, key }) => ({
               name,
-              detail: 'Project page',
-              href: `/projects/${key}`,
+              detail: 'Settings of the project',
+              href: `/projects/${key}/settings`,
             })),
         ],
       },

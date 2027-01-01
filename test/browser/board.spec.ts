@@ -354,9 +354,7 @@ test('the board of a project takes new tasks and links to the project', async ({
 }) => {
   await owner.project('Lantern', 'LANT');
   await owner.task('LANT', 'Elsewhere');
-  await open(page, docket, '/projects/HARB');
-  await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
-  await expect(page).toHaveURL(/\/projects\/HARB\/board$/);
+  await open(page, docket, '/projects/HARB/board');
   await page.getByRole('main').getByRole('button', { name: 'New task', exact: true }).click();
   const title = 'Zed <img src=x onerror=alert(1)> **bold**';
   await page.getByRole('dialog').getByLabel('Title').fill(title);
@@ -384,7 +382,7 @@ test('the form of a project keeps its text apart from another project', async ({
   const openForm = async (project: string): Promise<void> => {
     await openProjects(page);
     await main.getByRole('link', { name: project }).first().click();
-    await main.getByRole('button', { name: 'New task' }).first().click();
+    await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
   };
   await openForm('Harbor');
   await dialog.getByLabel('Title').fill('Show tide times');

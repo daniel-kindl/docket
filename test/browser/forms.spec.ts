@@ -106,7 +106,7 @@ test('AC-086: a comment and an edit have their error at the field too', async ({
   const comment = page.getByRole('main').getByLabel('Comment');
   await expect(comment).toHaveAccessibleDescription('Must not be empty.');
   await expect(comment).toBeFocused();
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
   await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click();
   const dialog = dialogOf(page, 'Edit Harbor');
   await dialog.getByLabel('Repository').fill('ftp://harbor');
@@ -353,7 +353,7 @@ test('AC-086: each row of a list has its own error', async ({ page }) => {
 });
 
 test('AC-086: a milestone with a horizon needs no date any more', async ({ page }) => {
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
   await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Open the harbor');

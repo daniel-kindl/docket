@@ -91,7 +91,7 @@ export function ProjectWay({
     group === undefined
       ? { name: 'Projects', href: '/projects' }
       : { name: group.name, href: `/projects?workspace=${group.workspace}` };
-  const own = { name: project.name, href: `/projects/${project.key}/board` };
+  const own = { name: project.name, href: `/projects/${project.key}` };
   return here === undefined ? (
     <Way steps={[first]} here={project.name}>
       {children}

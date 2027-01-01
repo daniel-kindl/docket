@@ -41,7 +41,8 @@ async function save(input: Record<string, unknown>): Promise<number> {
   return (saved.data as unknown as { milestone: number }).milestone;
 }
 
-const project = async (page: Page): Promise<unknown> => page.goto(`${docket.origin}/projects/HARB`);
+const project = async (page: Page): Promise<unknown> =>
+  page.goto(`${docket.origin}/projects/HARB/settings`);
 
 /** Opens the menu of a milestone and takes an entry. */
 async function act(page: Page, name: string, entry: string): Promise<void> {
@@ -155,10 +156,9 @@ test('AC-043: a found milestone leads to its place on the project page', async (
   await expect(link).toBeVisible();
   await link.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB#milestone-${last}`);
-  const row = page.locator(`#milestone-${last}`);
-  await expect(row).toBeFocused();
-  await expect(row).toBeInViewport();
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB?milestone=${last}`);
+  const row = page.getByRole('main').getByRole('button', { name: 'Lantern' });
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('names from an agent are text, not markup', async ({ page }) => {

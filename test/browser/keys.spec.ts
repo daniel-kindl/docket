@@ -41,7 +41,7 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
     ['late', 'Late work View', '/views/1'],
     ['coast', 'Coast Workspace', '/projects?workspace=2'],
     ['calen', 'Calendar Page', '/plan/calendar'],
-    ['an', 'Anchor Project', '/projects/ANCH/board'],
+    ['an', 'Anchor Project', '/projects/ANCH'],
     ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],
   ] as const) {
     await page.keyboard.press('Control+k');
@@ -52,12 +52,12 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
     await expect(page).toHaveURL(docket.origin + path);
     await expect(field(page)).toHaveCount(0);
   }
-  // The page of a project comes after its board.
+  // The settings of a project come after its page.
   await page.keyboard.press('Control+k');
   await field(page).fill('anch');
   await expect(marked(page)).toHaveAccessibleName('Anchor Project');
-  await option(page, 'Anchor Project page').click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH`);
+  await option(page, 'Anchor Settings of the project').click();
+  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH/settings`);
   // An ID opens its task, also before the list has it.
   await page.goto(`${docket.origin}/board`);
   await page.keyboard.press('Control+k');
@@ -86,7 +86,7 @@ test('AC-080: the palette finds what is in the archive, and the archive only wit
     await expect(marked(page)).toHaveAccessibleName('Anchor Archived project');
   }
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH/board`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/ANCH`);
 });
 
 test('AC-080: the palette selects with the arrows and leads to the whole search', async ({
@@ -186,7 +186,7 @@ test('Enter does not ask again for an answer that is there', async ({ page, dock
 test('a switch shows whether it is on also with forced colors', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Paint the pier');
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
   const complete = page.getByRole('switch', { name: 'May complete tasks' });
   await expect(complete).not.toBeChecked();
   const seen = async (): Promise<string> => {

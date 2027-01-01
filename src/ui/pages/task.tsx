@@ -2,7 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
 import type { LinkedTask, Task } from '../../shared/schemas.ts';
-import { ApiError, leave, queries, sendFile } from '../api.ts';
+import { ApiError, leave, queries, send, sendFile } from '../api.ts';
+import { promptOf, YouMark } from '../arrange.tsx';
+import { CopyPrompt } from '../copy.tsx';
 import {
   Ending,
   MoreActions,
@@ -162,6 +164,11 @@ function Facts({
             <ActorLabel actor={holder} />
           </Fact>
         )}
+        {task.for_owner && (
+          <Fact name="For">
+            <YouMark />
+          </Fact>
+        )}
         <Fact name="Priority">
           <PriorityMark priority={task.priority} />
         </Fact>
@@ -174,7 +181,7 @@ function Facts({
           <Fact name="Milestone">
             <Link
               className="goal-link"
-              href={`/projects/${task.project.key}#milestone-${milestone.milestone}`}
+              href={`/projects/${task.project.key}?milestone=${milestone.milestone}`}
             >
               {milestone.name}
             </Link>{' '}
@@ -317,6 +324,11 @@ function Actions({
 }): JSX.Element {
   const timer = useTimer(task);
   const isPhone = useIsPhone();
+  const setForOwner = useMutation({
+    mutationFn: async (isFor: boolean) =>
+      send('PATCH', `/api/tasks/${task.id}`, { changes: { for_owner: isFor } }),
+  });
+  const error = timer.error ?? setForOwner.error;
   const timerName = task.timer_runs ? 'Stop timer' : 'Start timer';
   const items: MenuItem[] = [
     // The line of the phone has room for the menu and the next step.
@@ -356,6 +368,12 @@ function Actions({
       dialog: (close: () => void) => <ValueForm task={task} name="due" close={close} />,
     },
     {
+      label: task.for_owner ? 'Let agents do it' : 'Only you can do it',
+      onSelect: () => {
+        setForOwner.mutate(!task.for_owner);
+      },
+    },
+    {
       label: 'Delete',
       isLast: true,
       title: `Delete ${task.id}: ${task.title}`,
@@ -364,6 +382,9 @@ function Actions({
   ];
   return (
     <div className="actions">
+      {task.startable && (
+        <CopyPrompt text={promptOf(task)} label="Copy for T3" className="button main" />
+      )}
       <TaskActions task={task} items={items}>
         {!isPhone && (
           <>
@@ -395,9 +416,9 @@ function Actions({
           </>
         )}
       </TaskActions>
-      {timer.error !== null && (
+      {error !== null && (
         <span className="danger" role="alert">
-          {timer.error.message}
+          {error.message}
         </span>
       )}
     </div>

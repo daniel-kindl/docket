@@ -16,7 +16,7 @@ function ProjectRow({ project }: { project: Project }): JSX.Element {
   return (
     <tr>
       <th scope="row">
-        <Link href={`/projects/${key}/board`}>{name}</Link>
+        <Link href={`/projects/${key}`}>{name}</Link>
       </th>
       <td className="goal muted">
         {next !== null && [next.name, milestoneWhen(next)].filter((part) => part !== '').join(', ')}

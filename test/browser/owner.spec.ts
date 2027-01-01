@@ -487,6 +487,7 @@ for (const scheme of ['light', 'dark'] as const) {
         '/inbox',
         '/projects',
         '/projects/HARB',
+        '/projects/HARB/settings',
         `/tasks/${id}`,
         '/settings',
       ]) {

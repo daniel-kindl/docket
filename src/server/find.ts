@@ -384,7 +384,7 @@ function milestoneCondition(db: Db, choices: NonNullable<ViewFilter['milestones'
 /** All fields of a filter. It does not leave out the tasks of archived projects. */
 export function filterCondition(db: Db, filter: Filter, moment: Moment): Condition {
   const { workspaces, projects, statuses, text, categories, priorities } = filter;
-  const { labels, milestones, due, completed, created_by, claim } = filter;
+  const { labels, milestones, due, completed, created_by, claim, for_owner } = filter;
   const conditions: Condition[] = [];
   if (workspaces !== undefined) {
     const sql = 'SELECT 1 FROM workspaces WHERE number = ?';
@@ -431,6 +431,9 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
   }
   if (claim !== undefined) {
     conditions.push(claimCondition(claim, moment));
+  }
+  if (for_owner !== undefined) {
+    conditions.push({ where: 'tasks.for_owner = ?', values: [for_owner ? 1 : 0] });
   }
   return join(conditions, 'AND');
 }

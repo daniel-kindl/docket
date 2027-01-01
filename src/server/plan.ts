@@ -1,11 +1,13 @@
 // What is next in all projects, for the home page (SPEC.md, R-038 and R-040).
 import type {
   Category,
+  DoneTask,
   ListedMilestone,
   Plan,
   PlanProject,
   PlanTask,
   Priority,
+  ProjectTasks,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { daysLate, isStale, todayOf, type Moment } from './find.ts';
@@ -30,23 +32,25 @@ interface Row {
   claim: number | null;
   active_at: string | null;
   has_question: 0 | 1;
+  for_owner: 0 | 1;
+  archived: 0 | 1;
 }
 
-function readRows(db: Db): Row[] {
+/** The open tasks of the condition, in the order of work. */
+function readRows(db: Db, where: string, ...values: (string | number)[]): Row[] {
   return db
-    .prepare<[], Row>(
+    .prepare<(string | number)[], Row>(
       `SELECT tasks.id, project, title, category, priority, due, milestone,
          (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
          keys.name AS holder, claims.number AS claim, claims.active_at,
-         EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL) AS has_question
+         EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL) AS has_question,
+         for_owner, project IN (${ARCHIVED_PROJECTS}) AS archived
        FROM tasks
        LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
        LEFT JOIN keys ON keys.number = claims.key
-       WHERE category IN ('ready', 'active', 'review', 'done')
-         AND project NOT IN (${ARCHIVED_PROJECTS})
-       ORDER BY ${WORK_ORDER}`,
+       WHERE ${where} ORDER BY ${WORK_ORDER}`,
     )
-    .all();
+    .all(...values);
 }
 
 function waitsFor({ has_question, category }: Row): PlanTask['waits'] {
@@ -61,6 +65,7 @@ function waitsFor({ has_question, category }: Row): PlanTask['waits'] {
 
 function toTask(row: Row, moment: Moment): PlanTask {
   const { id, title, priority, due, holder, claim, active_at } = row;
+  const blockers = JSON.parse(row.blocked_by) as string[];
   const isSilent = active_at !== null && isStale(active_at, moment.now);
   return {
     id,
@@ -68,10 +73,15 @@ function toTask(row: Row, moment: Moment): PlanTask {
     priority: priority === 'urgent' || priority === 'high' ? priority : null,
     due,
     late: daysLate(row, todayOf(moment)),
-    blocked_by: JSON.parse(row.blocked_by) as string[],
+    blocked_by: blockers,
     holder: holder === null || claim === null ? null : { kind: 'agent', name: holder, claim },
     silent: isSilent ? minutesBetween(active_at, moment.now) : null,
     waits: waitsFor(row),
+    for_owner: row.for_owner === 1,
+    startable:
+      ['later', 'next'].includes(STATE_OF[row.category]) &&
+      blockers.length === 0 &&
+      row.for_owner + row.has_question + row.archived === 0,
   };
 }
 
@@ -105,7 +115,10 @@ export function readPlan(
   milestones: ListedMilestone[],
   moment: Moment,
 ): Plan {
-  const rows = readRows(db);
+  const rows = readRows(
+    db,
+    `category IN ('ready', 'active', 'review', 'done') AND project NOT IN (${ARCHIVED_PROJECTS})`,
+  );
   const later = new Map(
     db
       .prepare<[], { project: string; total: number }>(
@@ -141,5 +154,42 @@ export function readPlan(
     quiet: all
       .filter((project) => !hasWork(project))
       .map(({ key, name, later: total }) => ({ key, name, later: total })),
+  };
+}
+
+/** How many tasks of Done the page of a project shows first. */
+const LAST_DONE = 10;
+
+/** The tasks of one project by state, or only those of one milestone. */
+export function readProjectTasks(
+  db: Db,
+  project: string,
+  { milestone, done }: { milestone?: number | undefined; done?: 'all' | undefined },
+  moment: Moment,
+): Pick<ProjectTasks, 'doing' | 'next' | 'later' | 'done' | 'done_total'> {
+  const where = `project = ?${milestone === undefined ? '' : ' AND milestone = ?'}`;
+  const values = [project, ...(milestone === undefined ? [] : [milestone])];
+  const ended = `category IN ('completed', 'cancelled')`;
+  const rows = readRows(db, `${where} AND NOT ${ended}`, ...values);
+  const inState = (state: string): Row[] =>
+    rows.filter(({ category }) => STATE_OF[category] === state);
+  const toTasks = (own: Row[]): PlanTask[] => own.map((row) => toTask(row, moment));
+  const finished = db
+    .prepare<(string | number)[], Omit<DoneTask, 'cancelled'> & { category: Category }>(
+      `SELECT id, title, since AS at, category FROM tasks WHERE ${where} AND ${ended}
+       ORDER BY since DESC, row DESC`,
+    )
+    .all(...values);
+  return {
+    doing: toTasks(inState('doing')),
+    next: toTasks(inState('next')),
+    later: inState('later').map((row) => ({
+      ...toTask(row, moment),
+      milestone: row.milestone,
+    })),
+    done: (done === 'all' ? finished : finished.slice(0, LAST_DONE)).map(
+      ({ category, ...task }) => ({ ...task, cancelled: category === 'cancelled' }),
+    ),
+    done_total: finished.length,
   };
 }

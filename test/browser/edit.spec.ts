@@ -435,6 +435,7 @@ test('a page shows that another one deleted the task', async ({ page, docket, ow
   await owner.send('DELETE', `/api/tasks/${id}`);
   await expect(page.getByRole('alert')).toContainText(id);
   await expect(page.getByText('Wrong one')).toHaveCount(0);
+  await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
 });
 
 test('the owner sets the priority and the due date in More', async ({ page, docket, owner }) => {

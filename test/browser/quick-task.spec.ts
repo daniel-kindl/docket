@@ -22,7 +22,15 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');
   const id = await owner.task('HARB', 'Show tide times');
-  const paths = ['/', '/projects', '/projects/ANCH', `/tasks/${id}`, '/time', '/settings'];
+  const paths = [
+    '/',
+    '/projects',
+    '/projects/ANCH',
+    '/projects/ANCH/settings',
+    `/tasks/${id}`,
+    '/time',
+    '/settings',
+  ];
   for (const [index, path] of paths.entries()) {
     await page.goto(docket.origin + path);
     const add = page.getByRole('navigation').getByRole('button', { name: 'New' });
@@ -127,7 +135,7 @@ test.describe('above the keyboard of a phone', () => {
 
   test('the last field of a long dialog is not behind its buttons', async ({ page }) => {
     await owner.project('Harbor', 'HARB');
-    await page.goto(`${docket.origin}/projects/HARB`);
+    await page.goto(`${docket.origin}/projects/HARB/settings`);
     await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
     const dialog = page.getByRole('dialog', { name: 'New milestone' });
     const button = dialog.getByRole('button', { name: 'Add milestone' });
@@ -161,7 +169,7 @@ for (const [name, viewport] of Object.entries({
       // The only status of a category has no Remove.
       const later = { name: 'Later', category: 'ready' };
       expect((await owner.post('/api/projects/HARB/statuses', later)).status).toBe(201);
-      await page.goto(`${docket.origin}/projects/HARB`);
+      await page.goto(`${docket.origin}/projects/HARB/settings`);
       await page.getByRole('button', { name: 'Edit status Later' }).click();
       const dialog = page.getByRole('dialog', { name: 'Edit status Later' });
       await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
