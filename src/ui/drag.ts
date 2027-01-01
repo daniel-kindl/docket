@@ -1,4 +1,4 @@
-// What the board and the roadmap have in common when the owner drags.
+// What the lists of tasks and the roadmap have in common when the owner drags.
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 

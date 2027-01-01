@@ -1,6 +1,6 @@
 // The icons of the frame. Each stands next to a word, or its button has a name.
 import type { JSX } from 'react';
-import type { Category } from '../shared/schemas.ts';
+import type { TaskState } from '../shared/schemas.ts';
 
 const SHAPES = {
   back: <path d="M12 5l-5 5 5 5" />,
@@ -25,16 +25,19 @@ export function Icon({ name }: { name: IconName }): JSX.Element {
 const ring = <circle cx="7" cy="7" r="5.6" />;
 const full = <circle className="full" cx="7" cy="7" r="6.4" />;
 
-const CIRCLES: Record<Category, JSX.Element> = {
-  backlog: <circle cx="7" cy="7" r="5.6" strokeDasharray="2 2.4" />,
-  ready: ring,
-  active: (
+/** A task in Done can be there because nobody should do it. */
+type Circle = TaskState | 'cancelled';
+
+const CIRCLES: Record<Circle, JSX.Element> = {
+  later: <circle cx="7" cy="7" r="5.6" strokeDasharray="2 2.4" />,
+  next: ring,
+  doing: (
     <>
       {ring}
       <path className="full" d="M7 7V3.4a3.6 3.6 0 0 1 0 7.2z" />
     </>
   ),
-  completed: (
+  done: (
     <>
       {full}
       <path className="sign" d="M4.3 7.2l1.9 1.9 3.6-3.9" />
@@ -48,8 +51,12 @@ const CIRCLES: Record<Category, JSX.Element> = {
   ),
 };
 
+/** The circle of a task. */
+export const circleOf = ({ state, cancelled }: { state: TaskState; cancelled: boolean }): Circle =>
+  cancelled ? 'cancelled' : state;
+
 /** The state of a task as a circle. The word for it is beside it. */
-export function StatusCircle({ of }: { of: Category }): JSX.Element {
+export function StatusCircle({ of }: { of: Circle }): JSX.Element {
   return (
     <svg className={`circle ${of}`} viewBox="0 0 14 14" aria-hidden="true">
       {CIRCLES[of]}

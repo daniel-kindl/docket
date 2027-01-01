@@ -1,6 +1,5 @@
 // What is next in all projects, for the home page (SPEC.md, R-038 and R-040).
 import type {
-  Category,
   DoneTask,
   ListedMilestone,
   Plan,
@@ -10,10 +9,11 @@ import type {
   ProjectTask,
   ProjectTasks,
   PullWarning,
+  TaskState,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { daysLate, isStale, todayOf, type Moment } from './find.ts';
-import { OPEN_BLOCKERS, STATE_OF, WORK_ORDER } from './order.ts';
+import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 import { minutesBetween, pullWarnings } from './view.ts';
 
@@ -24,7 +24,7 @@ interface Row {
   id: string;
   project: string;
   title: string;
-  category: Category;
+  state: TaskState;
   priority: Priority;
   due: string | null;
   milestone: number | null;
@@ -44,10 +44,10 @@ interface Row {
 function readRows(db: Db, where: string, ...values: (string | number)[]): Row[] {
   return db
     .prepare<(string | number)[], Row>(
-      `SELECT tasks.id, project, title, category, priority, due, milestone,
+      `SELECT tasks.id, project, title, state, priority, due, milestone,
          (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
          keys.name AS holder, claims.number AS claim, claims.active_at,
-         waits, (SELECT json_group_array(json_object('state', state, 'checks', checks))
+         waits, (SELECT json_group_array(json_object('state', pulls.state, 'checks', checks))
            FROM task_pulls JOIN pulls ON number = pull WHERE task = tasks.id) AS pulls,
          for_owner, project IN (${ARCHIVED_PROJECTS}) AS archived
        FROM tasks
@@ -81,7 +81,7 @@ function toTask(row: Row, moment: Moment): PlanTask {
     warnings: warningsOf(row),
     for_owner: row.for_owner === 1,
     startable:
-      ['later', 'next'].includes(STATE_OF[row.category]) &&
+      (row.state === 'later' || row.state === 'next') &&
       blockers.length === 0 &&
       row.for_owner + row.archived === 0,
   };
@@ -117,19 +117,16 @@ export function readPlan(
   milestones: ListedMilestone[],
   moment: Moment,
 ): Plan {
-  const rows = readRows(
-    db,
-    `category IN ('ready', 'active') AND project NOT IN (${ARCHIVED_PROJECTS})`,
-  );
+  const rows = readRows(db, `state IN ('next', 'doing') AND project NOT IN (${ARCHIVED_PROJECTS})`);
   const later = new Map(
     db
       .prepare<[], { project: string; total: number }>(
-        `SELECT project, count(*) AS total FROM tasks WHERE category = 'backlog' GROUP BY project`,
+        `SELECT project, count(*) AS total FROM tasks WHERE state = 'later' GROUP BY project`,
       )
       .all()
       .map(({ project, total }) => [project, total]),
   );
-  const isNext = ({ category }: Row): boolean => STATE_OF[category] === 'next';
+  const isNext = ({ state }: Row): boolean => state === 'next';
   const all = projects.map(({ key, name }) => {
     const own = rows.filter(({ project }) => project === key);
     const doing = own.filter((row) => !isNext(row));
@@ -171,15 +168,13 @@ export function readProjectTasks(
 ): Pick<ProjectTasks, 'doing' | 'next' | 'later' | 'done' | 'done_total'> {
   const where = `project = ?${milestone === undefined ? '' : ' AND milestone = ?'}`;
   const values = [project, ...(milestone === undefined ? [] : [milestone])];
-  const ended = `category IN ('completed', 'cancelled')`;
-  const rows = readRows(db, `${where} AND NOT ${ended}`, ...values);
-  const inState = (state: string): Row[] =>
-    rows.filter(({ category }) => STATE_OF[category] === state);
+  const rows = readRows(db, `${where} AND state <> 'done'`, ...values);
+  const inState = (state: TaskState): Row[] => rows.filter((row) => row.state === state);
   const toTasks = (own: Row[]): ProjectTask[] =>
     own.map((row) => ({ ...toTask(row, moment), milestone: row.milestone }));
   const finished = db
-    .prepare<(string | number)[], Omit<DoneTask, 'cancelled'> & { category: Category }>(
-      `SELECT id, title, milestone, since AS at, category FROM tasks WHERE ${where} AND ${ended}
+    .prepare<(string | number)[], Omit<DoneTask, 'cancelled'> & { cancelled: 0 | 1 }>(
+      `SELECT id, title, milestone, since AS at, cancelled FROM tasks WHERE ${where} AND state = 'done'
        ORDER BY since DESC, row DESC`,
     )
     .all(...values);
@@ -188,7 +183,7 @@ export function readProjectTasks(
     next: toTasks(inState('next')),
     later: toTasks(inState('later')),
     done: (done === 'all' ? finished : finished.slice(0, LAST_DONE)).map(
-      ({ category, ...task }) => ({ ...task, cancelled: category === 'cancelled' }),
+      ({ cancelled, ...task }) => ({ ...task, cancelled: cancelled === 1 }),
     ),
     done_total: finished.length,
   };

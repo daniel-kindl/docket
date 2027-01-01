@@ -43,16 +43,16 @@ describe('AC-018: one call creates linked tasks', () => {
       { ref: 'b', title: 'B', blocked_by: ['ref:a'] },
     ]);
     expect(created.data.tasks).toMatchObject([
-      { ref: 'c', id: 'HARB-1', category: 'backlog' },
-      { ref: 'a', id: 'HARB-2', category: 'backlog' },
-      { ref: 'b', id: 'HARB-3', category: 'backlog' },
+      { ref: 'c', id: 'HARB-1', state: 'later' },
+      { ref: 'a', id: 'HARB-2', state: 'later' },
+      { ref: 'b', id: 'HARB-3', state: 'later' },
     ]);
     expect((await codex.use('get_task', { task: 'HARB-1' })).data.blocked_by).toEqual([
-      { id: existing, title: 'Exists', category: 'ready' },
-      { id: 'HARB-3', title: 'B', category: 'backlog' },
+      { id: existing, title: 'Exists', state: 'next', cancelled: false },
+      { id: 'HARB-3', title: 'B', state: 'later', cancelled: false },
     ]);
     expect((await codex.use('get_task', { task: 'HARB-3' })).data.blocked_by).toEqual([
-      { id: 'HARB-2', title: 'A', category: 'backlog' },
+      { id: 'HARB-2', title: 'A', state: 'later', cancelled: false },
     ]);
   });
 
@@ -214,7 +214,7 @@ describe('AC-016 in part: a repeated call', () => {
     const other = await create([{ title: 'Other' }], more);
     expect(code(other)).toBe('request_id_reused');
     // Another tool and another key have their own request IDs.
-    const move = { task: 'HARB-1', to: 'ready', request_id: 'r-1' };
+    const move = { task: 'HARB-1', to: 'next', request_id: 'r-1' };
     expect(code(await claude.use('move_task', move))).toBe('ok');
     const theirs = await codex.use('create_tasks', {
       tasks: [{ project: 'HARB', title: 'T' }],
@@ -246,9 +246,9 @@ describe('AC-016 in part: a repeated call', () => {
 
   it('is a new call when the first one was refused', async () => {
     const id = await owner.task('HARB', 'A task');
-    const move = { task: id, to: 'ready', request_id: 'm' };
+    const move = { task: id, to: 'next', request_id: 'm' };
     expect(code(await claude.use('move_task', move))).toBe('not_allowed');
-    await claude.use('move_task', { task: id, to: 'backlog' });
+    await claude.use('move_task', { task: id, to: 'later' });
     expect(code(await claude.use('move_task', move))).toBe('ok');
   });
 

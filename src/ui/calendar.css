@@ -300,7 +300,7 @@
   }
 }
 
-/* As on the board: Android opens its menu for a link that is held, and then there is no drag. The
+/* Android opens its menu for a link that is held, and then there is no drag. The
    card opens what it is on a tap. */
 @media (pointer: coarse) {
   .movable .cal-name {

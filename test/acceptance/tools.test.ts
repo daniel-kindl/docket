@@ -21,12 +21,11 @@ afterAll(async () => {
 });
 
 const valid: Record<string, Record<string, unknown>> = {
-  next_task: { project: 'HARB', label: 'l', view: 1 },
+  next_task: { project: 'HARB', label: 'l' },
   find: {
     query: 'q',
     kinds: ['task', 'milestone'],
     filter: { milestones: [1, 'none'], created_by: [{ kind: 'agent' }] },
-    view: 1,
     limit: 1,
     cursor: 'c',
   },
@@ -45,9 +44,9 @@ const valid: Record<string, Record<string, unknown>> = {
     request_id: 'q',
   },
   start_task: { task: 'HARB-1', take_over: true },
-  move_task: { task: 'HARB-1', to: 'backlog', position: 1, reason: 'r', request_id: 'q' },
+  move_task: { task: 'HARB-1', to: 'later', position: 1, reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
-  release_task: { claim_id: 'c', note: 'n', to: 'backlog', request_id: 'q' },
+  release_task: { claim_id: 'c', note: 'n', to: 'later', request_id: 'q' },
   finish_task: {
     task: 'HARB-1',
     claim_id: 'c',
@@ -73,24 +72,6 @@ const valid: Record<string, Record<string, unknown>> = {
     request_id: 'q',
   },
   save_workspace: { workspace: 1, name: 'N', position: 1, archived: false, request_id: 'q' },
-  save_status: {
-    project: 'HARB',
-    status: 1,
-    category: 'active',
-    name: 'N',
-    position: 1,
-    request_id: 'q',
-  },
-  save_view: {
-    view: 1,
-    name: 'N',
-    scope: 'all',
-    filter: { milestones: [1, 'none'], created_by: [{ kind: 'agent' }] },
-    group: 'milestone',
-    sort: { by: 'due' },
-    layout: 'list',
-    request_id: 'q',
-  },
   update_task: {
     task: 'HARB-1',
     changes: { priority: 'low', milestone: 1, ideas: [1] },
@@ -137,8 +118,6 @@ const required: Record<string, string[]> = {
   list_projects: [],
   save_project: [],
   save_workspace: [],
-  save_status: ['project'],
-  save_view: [],
   get_idea: ['idea'],
   annotate_idea: ['idea'],
   save_idea: [],
@@ -215,9 +194,7 @@ describe('AC-009: the tools of this version', () => {
         'create_tasks.tasks.0.checklist.0.text',
         'find.filter.due.from',
         'find.filter.created_by.0.name',
-        'save_view.sort.by',
-        'save_view.scope.workspaces',
-        'save_view.filter.completed.to',
+        'find.filter.completed.to',
         'update_task.changes.links.0.url',
       ]),
     );
@@ -251,7 +228,7 @@ describe('AC-009: the tools of this version', () => {
       expect(wrong.data.error.message).toContain(field);
     }
     const task = (await owner.get(`/api/tasks/${id}`)).json();
-    expect(task).toMatchObject({ category: 'ready' });
+    expect(task).toMatchObject({ state: 'next' });
   });
 
   it.each(Object.keys(valid))(
@@ -306,7 +283,7 @@ describe('AC-009: the tools of this version', () => {
   });
 
   it('explains the flow in the server instructions', () => {
-    for (const word of ['next_task', 'finish_task', 'conversation', 'to: backlog']) {
+    for (const word of ['next_task', 'finish_task', 'conversation', 'to: later']) {
       expect(agent.instructions).toContain(word);
     }
     expect(agent.instructions).toMatch(/merge/i);

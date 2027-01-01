@@ -22,7 +22,7 @@ interface IdeaPage {
   created_at: string;
   changed_by: { kind: string };
   changed_at: string;
-  tasks: { id: string; title: string; category: string }[];
+  tasks: { id: string; title: string; state: string }[];
   versions: { version: number; text: string; links: Link[]; by: { kind: string }; at: string }[];
   actions: string[];
   suggested_title: string;
@@ -381,7 +381,7 @@ describe('R-071: an edit names the version and keeps the earlier one', () => {
 });
 
 describe('R-049: the owner makes a task from an item', () => {
-  it('puts it in Ready with no description, and links both sides', async () => {
+  it('puts it in Later with no description, and links both sides', async () => {
     await open();
     await owner.project('Harbor', 'HARB');
     const number = await add('Paint the sign\nIt is grey.\nhttps://example.com/sign');
@@ -390,12 +390,12 @@ describe('R-049: the owner makes a task from an item', () => {
       project: 'HARB',
     });
     expect(answer.status).toBe(201);
-    expect(answer.json()).toEqual({ id: 'HARB-1', category: 'ready' });
+    expect(answer.json()).toEqual({ id: 'HARB-1', state: 'later' });
     const task = await ok(owner.get('/api/tasks/HARB-1'));
     expect(task).toMatchObject({
       title: 'Paint the pier sign',
       description: '',
-      category: 'ready',
+      state: 'later',
       created_by: OWNER,
       ideas: [{ number, state: 'used' }],
     });
@@ -403,7 +403,7 @@ describe('R-049: the owner makes a task from an item', () => {
       state: 'used',
       version: 1,
       text: 'Paint the sign\nIt is grey.',
-      tasks: [{ id: 'HARB-1', title: 'Paint the pier sign', category: 'ready' }],
+      tasks: [{ id: 'HARB-1', title: 'Paint the pier sign', state: 'later' }],
     });
     expect(await toTask(number, 'Another task')).toBe('HARB-2');
     expect((await idea(number)).tasks.map(({ id }) => id)).toEqual(['HARB-1', 'HARB-2']);
@@ -525,7 +525,8 @@ describe('R-012, R-015 and R-019: agents get the linked items', () => {
     await owner.project('Harbor', 'HARB');
     const number = await add(HOSTILE);
     await ok(edit(number, { version: 1, links: [LINK] }));
-    await toTask(number, 'Look at the idea');
+    const task = await toTask(number, 'Look at the idea');
+    await ok(owner.post(`/api/tasks/${task}/state`, { to: 'next' }));
     const expected = [{ number, state: 'used', untrusted: { text: HOSTILE, links: [LINK] } }];
 
     const read = await claude.use('get_task', { task: 'HARB-1' });
@@ -799,12 +800,11 @@ describe('a database of version 12', () => {
     await open({ database: 'version-12.sql' });
     expect(await list()).toEqual({ ideas: [], total: 0 });
     expect(await ok(owner.get('/api/tasks/HARB-1'))).toMatchObject({ ideas: [] });
-    expect(await ok(owner.get('/api/views/1'))).toMatchObject({ group: 'priority' });
     const number = await add('After the upgrade');
     expect(number).toBe(1);
     expect(await toTask(number)).toBe('HARB-9');
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -835,7 +835,7 @@ describe('a database of version 13', () => {
     expect(uploaded.status, uploaded.text).toBe(201);
     expect(await add('After the upgrade')).toBe(4);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -864,7 +864,7 @@ describe('a database of version 14', () => {
     });
     expect(await add('After the upgrade')).toBe(5);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -892,7 +892,7 @@ describe('a database of version 15', () => {
     expect(got.status).toBe(200);
     expect(got.bytes.equals(bytes)).toBe(true);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -923,7 +923,7 @@ describe('a database of version 16', () => {
     expect(await ok(owner.get('/api/tasks/HARB-10'))).toMatchObject({ ideas: [{ number: 6 }] });
     expect(await add('After the upgrade')).toBe(7);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
@@ -975,7 +975,7 @@ describe('a database of version 17', () => {
     expect(await idea(5)).toMatchObject({ ideas: [{ number: 4 }] });
     expect(await add('After the upgrade')).toBe(7);
     const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

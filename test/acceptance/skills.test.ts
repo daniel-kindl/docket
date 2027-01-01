@@ -60,7 +60,7 @@ it.each([
   ],
   [
     'a missing C-010',
-    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    (text: string) => text.replace(/A task in Next is the OK to do that work/, 'Work'),
     'C-010',
   ],
   ['another name', (text: string) => text.replace('name: docket-work', 'name: work'), 'name'],
@@ -186,7 +186,7 @@ it.each([
   ],
   [
     'a missing C-010',
-    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    (text: string) => text.replace(/A task in Next is the OK to do that work/, 'Work'),
     'C-010',
   ],
   ['another name', (text: string) => text.replace('name: docket-ideas', 'name: ideas'), 'name'],
@@ -239,7 +239,7 @@ it.each([
   ],
   [
     'a missing C-010',
-    (text: string) => text.replace(/A task in Ready is the OK to do that work/, 'Work'),
+    (text: string) => text.replace(/A task in Next is the OK to do that work/, 'Work'),
     'C-010',
   ],
   ['another name', (text: string) => text.replace('name: docket-plan', 'name: plan'), 'name'],
@@ -295,7 +295,7 @@ async function done(
   return data;
 }
 
-it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a milestone', async () => {
+it('AC-065: the calls of docket-plan leave tasks in Later with blockers and a milestone', async () => {
   await withPlanner(async (agent) => {
     await done(agent, 'list_projects', {});
     await done(agent, 'find', example('"filter": {"projects"'));
@@ -307,13 +307,13 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
     });
     const call = { ...example('"tasks"'), request_id: 'plan-tasks' };
     const { tasks } = await done(agent, 'create_tasks', call);
-    expect(tasks.map(({ category }) => category)).toEqual(['backlog', 'backlog']);
+    expect(tasks.map(({ state }) => state)).toEqual(['later', 'later']);
     expect((await done(agent, 'create_tasks', call)).tasks).toEqual(tasks);
 
     const found = await done(agent, 'find', example('"filter": {"milestones"'));
     expect(found.tasks).toMatchObject([
-      { id: 'HARB-2', category: 'backlog', holder: null, blocked: false },
-      { id: 'HARB-3', category: 'backlog', holder: null, blocked: true },
+      { id: 'HARB-2', state: 'later', holder: null, blocked: false },
+      { id: 'HARB-3', state: 'later', holder: null, blocked: true },
     ]);
     const second = await done(agent, 'get_task', { task: 'HARB-3' });
     expect(second.blocked_by).toMatchObject([{ id: 'HARB-1' }, { id: 'HARB-2' }]);
@@ -323,10 +323,10 @@ it('AC-065: the calls of docket-plan leave tasks in Backlog with blockers and a 
     expect(changed.blocked_by).toMatchObject([{ id: 'HARB-2' }]);
     await done(agent, 'save_milestone', { ...example('"milestone":'), state: 'open' });
     expect(await done(agent, 'move_task', { task: 'HARB-2', ...example('"to"') })).toMatchObject({
-      category: 'ready',
+      state: 'next',
     });
 
-    // A task that is Ready already takes no second move.
+    // A task that is Next already takes no second move.
     const again = await agent.use('move_task', { task: 'HARB-2', ...example('"to"') });
     expect(again.data.error.code).toBe('not_allowed');
 
@@ -413,16 +413,16 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
     await done(agent, 'update_task', change);
 
     const { claim_id } = await done(agent, 'start_task', { task: 'HARB-4' });
-    await refused('already_claimed', 'move_task', { task: 'HARB-4', to: 'ready' });
-    await done(agent, 'release_task', { claim_id, note: 'Not now.', to: 'backlog' });
+    await refused('already_claimed', 'move_task', { task: 'HARB-4', to: 'next' });
+    await done(agent, 'release_task', { claim_id, note: 'Not now.', to: 'later' });
     await done(agent, 'cancel_task', { task: 'HARB-4', reason: 'It is there already.' });
     const listed = await done(agent, 'find', example('"filter": {"projects"'));
     expect(listed.tasks).toContainEqual(
-      expect.objectContaining({ id: 'HARB-4', category: 'cancelled' }),
+      expect.objectContaining({ id: 'HARB-4', state: 'done', cancelled: true }),
     );
     await refused('not_allowed', 'cancel_task', { task: 'HARB-4', reason: 'Twice.' });
     await done(agent, 'update_task', { task: 'HARB-4', changes: { priority: 'low' } });
-    await refused('invalid_input', 'move_task', { task: 'HARB-4', to: 'backlog' });
+    await refused('invalid_input', 'move_task', { task: 'HARB-4', to: 'later' });
 
     const waiting = (blocker: string): object => ({ tasks: [task({ blocked_by: [blocker] })] });
     const unknownRef = await refused('invalid_input', 'create_tasks', { ...waiting('ref:sea') });
@@ -480,7 +480,7 @@ it('AC-066: the server instructions name the version, and have the same C-010 as
   try {
     const agent = await Agent.connect(docket, (await (await docket.login()).key('Claude')).key);
     expect(agent.instructions).toContain(`Docket ${version}`);
-    const sentence = /A task in Ready is the OK to do that work[^\n]*/;
+    const sentence = /A task in Next is the OK to do that work[^\n]*/;
     const inSkill = sentence.exec(readFileSync(join(ROOT, SKILL), 'utf8'))?.[0];
     expect(inSkill).toBeDefined();
     expect(sentence.exec(agent.instructions)?.[0]).toBe(inSkill);

@@ -530,7 +530,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('update_settings');
     return c.json({});
   });
-  app.get('/api/projects', (c) => c.json({ ...rules.projects.list(), views: rules.views.names() }));
+  app.get('/api/projects', (c) => c.json(rules.projects.list()));
   app.post('/api/projects', async (c) => {
     const input = await readBody(c, webInputs.project);
     rules.projects.create(input, { kind: 'owner' });
@@ -557,28 +557,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('delete_project', key);
     return gone(c, isGone, { undo: null });
   });
-  app.post('/api/projects/:key/statuses', async (c) => {
-    const key = c.req.param('key');
-    const input = await readBody(c, webInputs.newStatus);
-    const status = rules.projects.statuses.add(key, input, { kind: 'owner' });
-    ok('create_status', key, `status-${status}`);
-    return c.json({ status }, 201);
-  });
-  app.patch('/api/projects/:key/statuses/:number', async (c) => {
-    const key = c.req.param('key');
-    const number = pathNumber(c);
-    rules.projects.statuses.edit(key, number, await readBody(c, webInputs.statusEdit));
-    ok('update_status', key, `status-${number}`);
-    return c.json({});
-  });
-  app.delete('/api/projects/:key/statuses/:number', async (c) => {
-    const key = c.req.param('key');
-    const number = pathNumber(c);
-    const { target } = await readBody(c, webInputs.statusRemoval);
-    rules.removeStatus(key, number, target);
-    ok('delete_status', key, `status-${number}`);
-    return c.json({ undo: null });
-  });
   app.post('/api/projects/:key/milestones', async (c) => {
     const key = c.req.param('key');
     const input = await readBody(c, webInputs.newMilestone);
@@ -603,8 +581,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     return gone(c, isGone, { undo: null });
   });
   app.get('/api/find', (c) => {
-    const { query, kinds, filter, limit, sort } = readInput(webInputs.find, c.req.query());
-    const found = rules.find({ query, kinds, filter, sort });
+    const { query, kinds, filter, limit } = readInput(webInputs.find, c.req.query());
+    const found = rules.find({ query, kinds, filter });
     const { ids, opens, milestones, ideas, archived, comments } = found;
     const tasks = rules.listRows(ids.slice(0, limit));
     const descriptions = rules.listDescriptions(ids.slice(0, limit));
@@ -621,7 +599,6 @@ export function createWeb(parts: Parts): Hono<Env> {
       }),
       total: ids.length,
       opens,
-      sort: sort ?? null,
       milestones: rules.projects.milestones.rows(milestones.slice(0, limit)).map((row) => ({
         ...row,
         project_name: names.get(row.project) ?? '',
@@ -643,17 +620,11 @@ export function createWeb(parts: Parts): Hono<Env> {
       comments_total: comments.length,
     });
   });
-  app.get('/api/board', (c) =>
-    c.json(rules.getBoard(undefined, readInput(webInputs.board, c.req.query()))),
-  );
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
   app.get('/api/projects/:key/tasks', (c) =>
     c.json(
       rules.getProjectTasks(c.req.param('key'), readInput(webInputs.projectTasks, c.req.query())),
     ),
-  );
-  app.get('/api/projects/:key/board', (c) =>
-    c.json(rules.getBoard(c.req.param('key'), readInput(webInputs.board, c.req.query()))),
   );
   app.get('/api/calendar', (c) =>
     c.json(rules.getCalendar(readInput(webInputs.calendar, c.req.query()))),
@@ -672,27 +643,6 @@ export function createWeb(parts: Parts): Hono<Env> {
       ok('update_milestone', project, `milestone-${move.milestone}`);
     }
     return c.json({ undo });
-  });
-  app.post('/api/views', async (c) => {
-    const view = rules.views.save(await readBody(c, webInputs.view), { kind: 'owner' });
-    ok('create_view', String(view));
-    return c.json({ view }, 201);
-  });
-  app.get('/api/views/:number', (c) => {
-    return c.json(rules.getView(pathNumber(c), readInput(webInputs.viewPage, c.req.query())));
-  });
-  app.patch('/api/views/:number', async (c) => {
-    const view = pathNumber(c);
-    const edit = await readBody(c, webInputs.viewEdit);
-    rules.views.save({ ...edit, view }, { kind: 'owner' });
-    ok('update_view', String(view));
-    return c.json({});
-  });
-  app.delete('/api/views/:number', (c) => {
-    const view = pathNumber(c);
-    const isGone = rules.views.remove(view);
-    ok('delete_view', String(view));
-    return gone(c, isGone);
   });
   // The Dump. Only the owner has these addresses.
 
@@ -815,29 +765,10 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
 
   app.post('/api/tasks', async (c) => {
-    const { column, ...input } = await readBody(c, webInputs.task);
-    const [task] = rules.createTasks({ tasks: [input] }, { kind: 'owner' }, column);
+    const { state, ...input } = await readBody(c, webInputs.task);
+    const [task] = rules.createTasks({ tasks: [input] }, { kind: 'owner' }, state);
     ok('create_task', task?.id);
     return c.json(task, 201);
-  });
-  app.post('/api/tasks/choices', async (c) => {
-    const { tasks } = await readBody(c, webInputs.choices);
-    return c.json(rules.getChoices(tasks));
-  });
-  app.post('/api/tasks/changes', async (c) => {
-    const { tasks, changes } = await readBody(c, webInputs.changes);
-    const done = rules.changeTasks(tasks, changes);
-    // Each task has the lines of the changes of one task.
-    for (const { id, isMoved, isEdited } of done) {
-      if (isMoved) {
-        ok('move_task', id);
-      }
-      if (isEdited) {
-        ok('update_task', id);
-      }
-    }
-    const changed = done.filter(({ isMoved, isEdited }) => isMoved || isEdited);
-    return c.json({ changed: changed.map(({ id }) => id), undo: null });
   });
   app.get('/api/tasks/:id', (c) => c.json(rules.getTask(c.req.param('id'))));
   app.patch('/api/tasks/:id', async (c) => {
@@ -847,8 +778,8 @@ export function createWeb(parts: Parts): Hono<Env> {
     const reads = await readPulls(parts, rules.listPullsToLink({ task, ...edit }, doer));
     const { version } = rules.updateTask({ task, ...edit }, doer, reads);
     ok('update_task', task);
-    const { status, priority, due, pull_requests: pulls } = edit.changes;
-    const hasValue = [status, priority, due, pulls].some((value) => value !== undefined);
+    const { priority, due, pull_requests: pulls } = edit.changes;
+    const hasValue = [priority, due, pulls].some((value) => value !== undefined);
     return c.json({ version, ...(hasValue ? { undo: null } : {}) });
   });
   app.delete('/api/tasks/:id', (c) => {
@@ -856,13 +787,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     const isGone = rules.deleteTask(task);
     ok('delete_task', task);
     return gone(c, isGone, { undo: null });
-  });
-  app.post('/api/tasks/:id/group', async (c) => {
-    const task = c.req.param('id');
-    const { to } = await readBody(c, webInputs.group);
-    const undo = rules.moveToPriority(task, to);
-    ok('update_task', task);
-    return c.json({ undo });
   });
   app.post('/api/tasks/:id/place', async (c) => {
     const task = c.req.param('id');
@@ -875,12 +799,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { to, beside } = await readBody(c, webInputs.state);
     const undo = rules.moveToState(task, to, beside);
     ok('move_task', task);
-    return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/column', async (c) => {
-    const { column } = await readBody(c, webInputs.column);
-    const undo = rules.moveToColumn(c.req.param('id'), column);
-    ok('move_task', c.req.param('id'));
     return c.json({ undo });
   });
   app.post('/api/tasks/:id/start-timer', (c) => {

@@ -15,7 +15,6 @@ import { Refusal, WrongFields } from './errors.ts';
 import type { Doer } from './rules.ts';
 import { Milestones, type DescribedMilestone } from './milestones.ts';
 import { placeProject, type Spot } from './order.ts';
-import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
 import { toActor } from './view.ts';
 
 /** Runs a change completely or not at all, as the rules do it. */
@@ -59,6 +58,16 @@ interface StoredProject extends Creator {
   used: 0 | 1;
 }
 
+/** Puts one entry of a list at this place, from 1. A larger number means the end. */
+function placeAt(db: Db, update: string, all: number[], id: number, position: number): void {
+  const order = all.filter((other) => other !== id);
+  order.splice(position - 1, 0, id);
+  const statement = db.prepare(update);
+  order.forEach((other, index) => {
+    statement.run(index + 1, other);
+  });
+}
+
 const WORKSPACES = `
   SELECT workspaces.number, workspaces.name, archived_at IS NOT NULL AS archived, actor,
     keys.name AS key_name
@@ -72,7 +81,7 @@ const PROJECTS = `
     projects.archived_at IS NOT NULL AS archived,
     workspaces.archived_at IS NOT NULL AS workspace_archived,
     (SELECT count(*) FROM tasks
-     WHERE project = projects.key AND category NOT IN ('completed', 'cancelled')) AS open_tasks,
+     WHERE project = projects.key AND state <> 'done') AS open_tasks,
     EXISTS (SELECT 1 FROM tasks WHERE project = projects.key) AS used
   FROM projects JOIN workspaces ON workspaces.number = projects.workspace
   LEFT JOIN keys AS creator ON creator.number = projects.actor_key
@@ -108,7 +117,6 @@ export interface WorkspaceEdit {
 /** What an agent sees of the workspaces and the projects. */
 export interface Structure {
   workspaces: { workspace: number; name: string; archived: boolean; created_by: Actor }[];
-  statuses: ListedStatus[];
   projects: {
     key: string;
     name: string;
@@ -135,14 +143,12 @@ function actions(archived: 0 | 1, canDelete: boolean): StructureAction[] {
 }
 
 export class Projects {
-  readonly statuses: Statuses;
   readonly milestones: Milestones;
 
   constructor(
     private readonly db: Db,
     private readonly change: Change,
   ) {
-    this.statuses = new Statuses(db, change, (key) => this.find(key));
     this.milestones = new Milestones(db, change, (key) => this.find(key));
   }
 
@@ -200,7 +206,7 @@ export class Projects {
   }
 
   /** What the page of the projects shows. */
-  list(): Omit<ProjectList, 'views'> {
+  list(): ProjectList {
     const workspaces = this.listWorkspaces();
     const projects = this.listStored();
     const shown = (archived: 0 | 1): Workspace[] => {
@@ -218,11 +224,11 @@ export class Projects {
     };
     const counts = new Map(
       this.db
-        .prepare<[], { project: string; ready: number }>(
-          `SELECT project, sum(category = 'ready') AS ready FROM tasks GROUP BY project`,
+        .prepare<[], { project: string; planned: number }>(
+          `SELECT project, sum(state = 'next') AS planned FROM tasks GROUP BY project`,
         )
         .all()
-        .map(({ project, ready }) => [project, ready]),
+        .map(({ project, planned }) => [project, planned]),
     );
     const holders = this.db
       .prepare<[], { project: string; name: string }>(
@@ -251,7 +257,7 @@ export class Projects {
           description,
           workspace,
           open_tasks,
-          ready: counts.get(key) ?? 0,
+          planned: counts.get(key) ?? 0,
           agents: holders
             .filter(({ project }) => project === key)
             .map((holder) => ({ kind: 'agent', name: holder.name })),
@@ -301,7 +307,6 @@ export class Projects {
       archived: isArchived(project),
       created_by: toActor(project),
       actions: actions(project.archived, project.used === 0 && !this.hasMilestones(key)),
-      statuses: this.statuses.page(key),
       milestones: this.milestones.page(key),
       deleted: this.listDeleted(`project = ? AND kind IN ('task', 'milestone')`, key),
     };
@@ -329,7 +334,6 @@ export class Projects {
           archived: archived === 1,
           created_by: toActor(creator),
         })),
-      statuses: projects.flatMap(({ key }) => this.statuses.list(key)),
       milestones: this.milestones.list(projects.map(({ key }) => key)),
       projects: projects.map((project) => ({
         key: project.key,
@@ -448,7 +452,6 @@ export class Projects {
           doer.kind,
           doer.kind === 'agent' ? doer.key.number : null,
         );
-      addFirstStatuses(this.db, key);
       if (position !== undefined) {
         this.place(key, { position });
       }
@@ -591,17 +594,7 @@ export class Projects {
            SELECT ? FROM projects WHERE key = ? AND last_number > 0`,
         )
         .run(hashSecret(key), key);
-      this.db.prepare('DELETE FROM statuses WHERE project = ?').run(key);
       this.db.prepare('DELETE FROM idea_projects WHERE project = ?').run(key);
-      // The key leaves the scopes of the views. A scope without a project selects nothing.
-      this.db
-        .prepare(
-          `UPDATE views SET scope = json_object('projects', json((
-             SELECT json_group_array(value) FROM json_each(views.scope, '$.projects')
-             WHERE value <> ?)))
-           WHERE EXISTS (SELECT 1 FROM json_each(views.scope, '$.projects') WHERE value = ?)`,
-        )
-        .run(key, key);
       this.db.prepare('DELETE FROM projects WHERE key = ?').run(key);
       this.db.prepare('UPDATE deletions SET project = NULL WHERE project = ?').run(key);
       this.recordDeletion('project', at);

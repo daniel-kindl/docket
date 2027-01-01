@@ -108,24 +108,14 @@ const complete = async (id: string): Promise<void> => {
 const milestone = async (name: string, more: object, project = 'HARB'): Promise<number> =>
   (await use<{ milestone: number }>('save_milestone', { project, name, ...more })).milestone;
 
-const saveView = async (input: object): Promise<number> =>
-  (
-    await use<{ view: number }>('save_view', {
-      name: 'When',
-      scope: 'all',
-      layout: 'calendar',
-      ...input,
-    })
-  ).view;
-
 const move = async (body: object): Promise<Answer> => owner.post('/api/calendar/move', body);
 
 const taskData = async (
   id: string,
-): Promise<{ due: string | null; category: string; activity: unknown[] }> =>
+): Promise<{ due: string | null; state: string; activity: unknown[] }> =>
   (await ok(owner.get(`/api/tasks/${id}`))) as {
     due: string | null;
-    category: string;
+    state: string;
     activity: unknown[];
   };
 
@@ -143,13 +133,12 @@ async function fill(sql: string): Promise<void> {
   await docket.resume();
 }
 
-/** Tasks of HARB in Ready with numbers from 1000, all from one statement. */
+/** Tasks of HARB in Next with numbers from 1000, all from one statement. */
 const many = (count: number, due: string): string => `
   WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${count - 1})
-  INSERT INTO tasks (id, project, title, description, category, since, created_at, actor, due, status)
-  SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', 'ready', '2027-01-04T09:00:00.000Z',
-    '2027-01-04T09:00:00.000Z', 'owner', ${due},
-    (SELECT number FROM statuses WHERE project = 'HARB' AND category = 'ready' LIMIT 1) FROM n;`;
+  INSERT INTO tasks (id, project, title, description, state, since, created_at, actor, due, position)
+  SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', 'next', '2027-01-04T09:00:00.000Z',
+    '2027-01-04T09:00:00.000Z', 'owner', ${due}, 1000 + i FROM n;`;
 
 describe('AC-037: the days of the two layouts', () => {
   it('has the month of today in whole weeks from Monday', async () => {
@@ -235,7 +224,7 @@ describe('AC-037: the days of the two layouts', () => {
         project_name: 'Harbor',
         task: open,
         title: 'Open',
-        category: 'ready',
+        state: 'next',
         late: null,
         actions: ['move'],
       },
@@ -245,7 +234,7 @@ describe('AC-037: the days of the two layouts', () => {
         project_name: 'Harbor',
         task: started,
         title: 'Started',
-        category: 'active',
+        state: 'doing',
         late: null,
         actions: ['move'],
       },
@@ -401,8 +390,6 @@ describe('the ends of months, years and dates', () => {
   ])('refuses the address with %s', async (query) => {
     await openWithProjects();
     expect(code(await owner.get(`/api/calendar?${query}`))).toEqual([400, 'invalid_input']);
-    const view = await saveView({});
-    expect(code(await owner.get(`/api/views/${view}?${query}`))).toEqual([400, 'invalid_input']);
   });
 });
 
@@ -497,10 +484,6 @@ describe('R-033: the tracked time of each day', () => {
     expect(shown(data)).toEqual({});
     expect(byDay(data, '2027-01-04')).toEqual([['ANCH', { ...nothing, timer: 15 }]]);
     await expectAsTimePage('?span=week');
-    // A view that names the project has its tasks, as a board does.
-    const view = await saveView({ scope: { projects: ['ANCH'] } });
-    const named = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
-    expect(shown(named)).toEqual({ '2027-01-04': [`due ${id}`, `completed ${finished}`] });
   });
 });
 
@@ -584,118 +567,6 @@ describe('the move of a due date or a target', () => {
   });
 });
 
-describe('AC-034: a view with the layout calendar', () => {
-  async function prepare(): Promise<{ urgent: string; normal: string; done: string }> {
-    await openWithProjects();
-    const urgent = await owner.task('HARB', 'Urgent', '', {
-      due: '2027-01-06',
-      priority: 'urgent',
-    });
-    const normal = await task('Normal', '2027-01-06');
-    const done = await task('Done', undefined, 'ANCH');
-    await complete(done);
-    await milestone('Pier', { target: '2027-01-07' });
-    await milestone('Chain', { target: '2027-01-08' }, 'ANCH');
-    await ok(owner.post(`/api/tasks/${normal}/start-timer`));
-    docket.advance(10);
-    await ok(owner.post(`/api/tasks/${normal}/stop-timer`));
-    return { urgent, normal, done };
-  }
-
-  it('selects the tasks with the filter, and the projects with the scope', async () => {
-    const { urgent, done } = await prepare();
-    const view = await saveView({ filter: { priorities: ['urgent'] } });
-    const data = (await ok(owner.get(`/api/views/${view}`))) as Calendar & { layout: string };
-    expect(data).toMatchObject({ layout: 'calendar', span: 'month', date: '2027-01-04' });
-    // The filter selects tasks only. Milestones and time are those of the projects of the scope.
-    expect(shown(data)).toEqual({
-      '2027-01-06': [`due ${urgent}`],
-      '2027-01-07': ['target Pier'],
-      '2027-01-08': ['target Chain'],
-    });
-    expect(day(data, '2027-01-04').time.map(({ key }) => key)).toEqual(['HARB']);
-    const found = await use<{ tasks: { id: string }[] }>('find', { view });
-    expect(found.tasks.map(({ id }) => id)).toEqual([urgent]);
-
-    await use('save_view', { view, filter: null, scope: { projects: ['ANCH'] } });
-    const anchor = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
-    expect(shown(anchor)).toEqual({
-      '2027-01-04': [`completed ${done}`],
-      '2027-01-08': ['target Chain'],
-    });
-    expect(days(anchor).flatMap(({ time }) => time)).toEqual([]);
-  });
-
-  it('has the tasks, targets and time of the projects of a workspace', async () => {
-    await prepare();
-    const { workspace } = await use<{ workspace: number }>('save_workspace', { name: 'Sea' });
-    await use('save_project', { workspace, name: 'Buoy', key: 'BUOY' });
-    const id = await task('Light', '2027-01-09', 'BUOY');
-    await milestone('Lamp', { target: '2027-01-10' }, 'BUOY');
-    const read = async (number: number): Promise<Calendar> => {
-      const view = await saveView({ scope: { workspaces: [number] } });
-      return (await ok(owner.get(`/api/views/${view}`))) as Calendar;
-    };
-    const sea = await read(workspace);
-    expect(shown(sea)).toEqual({ '2027-01-09': [`due ${id}`], '2027-01-10': ['target Lamp'] });
-    expect(days(sea).flatMap(({ time }) => time)).toEqual([]);
-    const rest = await read(1);
-    expect(shown(rest)).toMatchObject({
-      '2027-01-07': ['target Pier'],
-      '2027-01-08': ['target Chain'],
-    });
-    expect(shown(rest)['2027-01-09']).toBeUndefined();
-    expect(shown(rest)['2027-01-10']).toBeUndefined();
-    expect(day(rest, '2027-01-04').time.map(({ key }) => key)).toEqual(['HARB']);
-  });
-
-  it.each(['UTC', 'America/New_York', 'Europe/Prague'])(
-    'selects completions up to the last date in %s',
-    async (zone) => {
-      await openWithProjects(undefined, { DOCKET_TIME_ZONE: zone });
-      const id = await task('Finished');
-      await complete(id);
-      const completed = { from: '2027-01-01', to: '9999-12-31' };
-      const view = await saveView({ filter: { completed } });
-      const data = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
-      expect(shown(data)).toEqual({ '2027-01-04': [`completed ${id}`] });
-      const found = await use<{ tasks: { id: string }[] }>('find', { view });
-      expect(found.tasks.map((other) => other.id)).toEqual([id]);
-    },
-  );
-
-  it('shows nothing for a text without a letter or a digit', async () => {
-    await prepare();
-    const view = await saveView({ filter: { text: '---' } });
-    const data = (await ok(owner.get(`/api/views/${view}`))) as Calendar;
-    // The targets follow the scope.
-    expect(shown(data)).toEqual({
-      '2027-01-07': ['target Pier'],
-      '2027-01-08': ['target Chain'],
-    });
-    const found = await use<{ tasks: unknown[] }>('find', { view });
-    expect(found.tasks).toEqual([]);
-  });
-
-  it('keeps the span and the date of the address, and the order of its sort', async () => {
-    const { urgent, normal } = await prepare();
-    const view = await saveView({ sort: { by: 'title' } });
-    const data = (await ok(owner.get(`/api/views/${view}?span=week&date=2027-01-06`))) as Calendar;
-    expect(data).toMatchObject({ span: 'week', date: '2027-01-06' });
-    expect(day(data, '2027-01-06').entries.map(word)).toEqual([`due ${normal}`, `due ${urgent}`]);
-  });
-
-  it('can be made by the owner, and is named to agents', async () => {
-    await openWithProjects();
-    const { view } = (await ok(
-      owner.post('/api/views', { name: 'Mine', scope: 'all', layout: 'calendar' }),
-    )) as { view: number };
-    const listed = await use<{ views: { view: number; layout: string }[] }>('list_projects', {});
-    expect(listed.views).toMatchObject([{ view, layout: 'calendar' }]);
-    expect(claude.instructions).toContain('A calendar view');
-  });
-});
-
 describe('much that is stored', () => {
   it('has 5,000 tasks of one month, and 300 of them on one day', async () => {
     await openWithProjects();
@@ -717,9 +588,7 @@ describe('much that is stored', () => {
         .map(({ detail }) => detail)
         .join(' ');
     expect(plan(`due >= '2027-01-01' AND due <= '2027-01-31'`)).toContain('due>');
-    expect(plan(`category = 'completed' AND since >= '2027' AND since < '2028'`)).toContain(
-      'since>',
-    );
+    expect(plan(`state = 'done' AND since >= '2027' AND since < '2028'`)).toContain('since>');
     db.close();
   });
 

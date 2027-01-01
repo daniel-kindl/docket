@@ -1,15 +1,16 @@
 // What happened to a task: who did it, when, and what changed.
 import type { JSX } from 'react';
-import type { FieldChange, PastCategory, Priority, Task } from '../shared/schemas.ts';
-import { formatDay, PAST_NAMES, PRIORITY_NAMES } from './format.ts';
+import type { FieldChange, Priority, Task } from '../shared/schemas.ts';
+import { formatDay, PRIORITY_NAMES } from './format.ts';
 import { ActorLabel, DeletePart, Markdown, Time } from './parts.tsx';
 
 function shortValue(field: FieldChange['field'], value: string): string {
   if (value === '') {
     return 'None';
   }
-  if (field === 'category') {
-    return PAST_NAMES[value as PastCategory];
+  if (field === 'state') {
+    // The history keeps the names that 0.3 had.
+    return value.charAt(0).toUpperCase() + value.slice(1);
   }
   if (field === 'priority') {
     return PRIORITY_NAMES[value as Priority];

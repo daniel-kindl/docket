@@ -17,12 +17,20 @@ const REPLACED = [
   'tasks.failed_reviews',
   'tasks.status',
 ];
-const GONE = ['handovers', 'questions', 'reviews', 'submission_pulls', 'submissions'];
+const GONE = [
+  'handovers',
+  'questions',
+  'reviews',
+  'statuses',
+  'submission_pulls',
+  'submissions',
+  'views',
+];
 /** A part of the rows is left, or there are more. */
 const KEPT_IN_PART: Record<string, string> = {
+  changes: "field <> 'status'",
   moves: "actor <> 'system'",
   notes: "kind = 'progress' OR kind = 'release'",
-  statuses: "category NOT IN ('review', 'done')",
   time_entries: "kind <> 'waiting'",
 };
 

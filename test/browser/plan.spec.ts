@@ -59,8 +59,8 @@ async function prepare(docket: Docket, owner: Owner, agent: Agent): Promise<void
   for (let count = 1; count <= 6; count += 1) {
     await owner.task('FERR', `Ferry task ${count}`);
   }
-  await owner.post('/api/tasks', { project: 'FERR', title: 'A later one', column: 'backlog' });
-  await owner.post('/api/tasks', { project: 'BEAC', title: 'Light the lamp', column: 'backlog' });
+  await owner.post('/api/tasks', { project: 'FERR', title: 'A later one', state: 'later' });
+  await owner.post('/api/tasks', { project: 'BEAC', title: 'Light the lamp', state: 'later' });
   await docket.call('/health');
 }
 
@@ -135,7 +135,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Move down' })).toBeFocused();
+    // The page shows the new order before Docket has it, and a reload would stop the request.
+    const saved = page.waitForResponse('**/api/projects/HARB/place');
     await page.keyboard.press('Enter');
+    expect((await saved).status()).toBe(200);
     await expect(names(page)).toHaveText(['Ferry', 'Harbor', 'Nothing next']);
     await expect(page.getByRole('button', { name: 'Move Harbor' })).toBeFocused();
     await expect(page.getByRole('status').filter({ hasText: 'Harbor is after Ferry' })).toHaveCount(
@@ -264,4 +267,26 @@ test('the Plan says why it cannot open when only its counts fail', async ({
   await page.unroute('**/api/home');
   await page.reload();
   await expect(rows(page, 'Next in Harbor')).toContainText(['Show tide times']);
+});
+
+test('R-040: a late task and a silent agent say so on the Plan and on the project', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await owner.project('Harbor', 'HARB');
+  await owner.task('HARB', 'Paint the pier', '', { due: '2027-01-04' });
+  await owner.task('HARB', 'Count the boats', '', { due: '2027-01-08' });
+  docket.advance(4 * 24 * 60);
+  await agent.use('start_task', { task: await owner.task('HARB', 'Oil the crane') });
+  docket.advance(180);
+  for (const path of ['/', '/projects/HARB']) {
+    await page.goto(docket.origin + path);
+    const row = (title: string): Locator =>
+      page.locator('main [data-task]').filter({ hasText: title });
+    await expect(row('Paint the pier')).toContainText('4 days late');
+    await expect(row('Count the boats')).toContainText('8 Jan 2027');
+    await expect(row('Oil the crane')).toContainText('Stale, 3 h');
+  }
 });

@@ -12,7 +12,7 @@ import { SingleKeysContext, useSingleKey } from './keys.ts';
 import { useIsPhone } from './media.ts';
 import { Brand, Dialog, useShortcut } from './parts.tsx';
 import { usePlace } from './place.ts';
-import { Projects, SavedViews } from './places.tsx';
+import { Projects } from './places.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
 import { Running } from './running.tsx';
@@ -96,9 +96,9 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'about', 'views'];
+const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'about'];
 
-/** The entry of a page. In the sidebar, a project and a view have their own. */
+/** The entry of a page. In the sidebar, a project has its own. */
 function entryOf(path: string, isPhone: boolean): string {
   const [first = ''] = path.split('/').slice(1);
   if (first === '') {
@@ -107,10 +107,10 @@ function entryOf(path: string, isPhone: boolean): string {
   if (!isPhone) {
     return first;
   }
-  if (IN_MORE.includes(first) || path === '/projects') {
+  if (IN_MORE.includes(first)) {
     return 'more';
   }
-  return ['tasks', 'projects'].includes(first) ? 'board' : first;
+  return first === 'tasks' ? 'projects' : first;
 }
 
 /** The bar at the bottom of the phone. */
@@ -122,8 +122,8 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
       <NavLink href="/" isCurrent={entry === 'next'}>
         Plan
       </NavLink>
-      <NavLink href="/board" isCurrent={entry === 'board'}>
-        Board
+      <NavLink href="/projects" isCurrent={entry === 'projects'}>
+        Projects
       </NavLink>
       <button type="button" className="plus" aria-label="New" onClick={onNew}>
         <Icon name="plus" />
@@ -139,7 +139,7 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
   );
 }
 
-const ENTRIES = { board: 'Board', plan: 'Roadmap', dump: 'Dump', time: 'Time' };
+const ENTRIES = { plan: 'Roadmap', dump: 'Dump', time: 'Time' };
 
 /** All but the end of the sidebar. */
 function Entries({
@@ -180,7 +180,6 @@ function Entries({
         ))}
       </section>
       <Projects />
-      <SavedViews />
     </>
   );
 }

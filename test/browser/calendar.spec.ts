@@ -4,7 +4,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -136,7 +135,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   await owner.post('/api/tasks/HARB-1/start-timer');
   docket.advance(15);
   await owner.post('/api/tasks/HARB-1/stop-timer');
-  await open(page, docket, '/board');
+  await open(page, docket, '/');
   await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
@@ -781,29 +780,16 @@ test('a date in the address that does not exist says so, and leads to today', as
   await expect(title(page)).toHaveText('January 2027');
 });
 
-test('a view leads to today only after a wrong date', async ({ page, docket, owner }) => {
-  for (const layout of ['calendar', 'list']) {
-    const made = await owner.post('/api/views', { name: layout, scope: 'all', layout });
-    expect(made.status, made.text).toBe(201);
-  }
-  await open(page, docket, '/views/1?date=2027-02-30');
-  const today = page.getByRole('main').getByRole('link', { name: 'Today' });
-  await expect(today).toBeVisible();
-  await page.goto(`${docket.origin}/views/2?sort=harbor`);
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(today).toHaveCount(0);
-});
-
 test('each of 300 entries of one day is in reach', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'First', '', { due: '2027-01-06' });
   await docket.crash();
   const db = new Database(join(docket.data, 'docket.db'));
   db.exec(`
     WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 298)
-    INSERT INTO tasks (id, project, title, description, category, since, created_at, actor, due,
-      status)
-    SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', category, since, created_at, actor,
-      due, status FROM n, tasks WHERE tasks.id = 'HARB-1';`);
+    INSERT INTO tasks (id, project, title, description, state, since, created_at, actor, due,
+      position)
+    SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', state, since, created_at, actor,
+      due, 1000 + i FROM n, tasks WHERE tasks.id = 'HARB-1';`);
   db.close();
   await docket.resume();
   await open(page, docket);
@@ -816,30 +802,6 @@ test('each of 300 entries of one day is in reach', async ({ page, docket, owner 
   await expect(items.last()).toBeInViewport();
   await items.last().getByRole('link').click();
   await expect(page).toHaveURL(/\/tasks\/HARB-\d+$/);
-});
-
-test('AC-034: the form saves a view as a calendar', async ({ page, docket, owner }) => {
-  await due(owner, 'Open', '2027-01-06');
-  await due(owner, 'Other', '2027-01-06', 'ANCH');
-  await open(page, docket, '/board');
-  await (await openPlaces(page)).getByRole('button', { name: 'New view' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New view' });
-  await dialog.getByLabel('Name').fill('Harbor days');
-  await dialog.getByLabel('Layout').selectOption({ label: 'Calendar' });
-  await expect(dialog.getByLabel('Group by')).toHaveCount(0);
-  await dialog.getByLabel('Scope').selectOption({ label: 'Projects' });
-  await dialog.getByRole('checkbox', { name: 'Harbor' }).check();
-  await dialog.getByRole('button', { name: 'Create view' }).click();
-  await expect(page).toHaveURL(/\/views\/1$/);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Harbor days' })).toBeVisible();
-  await expect(day(page, '6 Jan 2027').getByRole('listitem')).toContainText(['HARB-1 Open']);
-  await expect(entry(page, 'ANCH-1 Other')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Week', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/views/1?span=week`);
-  await expect(day(page, '13 Jan 2027')).toHaveCount(0);
-  await drag(page, 'HARB-1 Open', day(page, '8 Jan 2027'));
-  await expect(announced(page, 'HARB-1 moved to 8 Jan 2027')).toBeAttached();
 });
 
 test('targets with one name say their project and number', async ({

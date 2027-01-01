@@ -3,7 +3,7 @@ import { createContext, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
-import { CATEGORY_NAMES } from './format.ts';
+import { STATE_NAMES } from './format.ts';
 import {
   Field,
   Pending,
@@ -15,10 +15,10 @@ import {
 
 function StartChoice(): JSX.Element {
   return (
-    <Field label="Starts in" name="column">
-      <select name="column" defaultValue="ready">
-        <option value="ready">{CATEGORY_NAMES.ready}</option>
-        <option value="backlog">{CATEGORY_NAMES.backlog}</option>
+    <Field label="Starts in" name="state">
+      <select name="state" defaultValue="later">
+        <option value="later">{STATE_NAMES.later}</option>
+        <option value="next">{STATE_NAMES.next}</option>
       </select>
     </Field>
   );

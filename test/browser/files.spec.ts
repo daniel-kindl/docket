@@ -208,7 +208,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await agent.use('comment', { task: id, text: 'An answer' });
       await agent.use('update_task', { task: id, version: 1, changes: { title: 'Changed' } });
       const back = await finished(docket, owner, agent, 'Came back');
-      await agent.use('move_task', { task: back, to: 'ready', reason: 'It fails' });
+      await agent.use('move_task', { task: back, to: 'next', reason: 'It fails' });
       await login(page, docket);
       const check = async (): Promise<void> => {
         const { violations } = await new AxeBuilder({ page })

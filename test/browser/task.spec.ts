@@ -41,8 +41,8 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
   await page.goto(docket.origin + path);
 }
 
-const categoryOf = async (owner: Owner, id: string): Promise<string> =>
-  ((await owner.get(`/api/tasks/${id}`)).json() as { category: string }).category;
+const stateOf = async (owner: Owner, id: string): Promise<string> =>
+  ((await owner.get(`/api/tasks/${id}`)).json() as { state: string }).state;
 
 test('AC-004: the owner sets the state with one press, and the page says it after a reload', async ({
   page,
@@ -56,14 +56,14 @@ test('AC-004: the owner sets the state with one press, and the page says it afte
   await expect(taskState(page)).toHaveText('Next');
   const copy = page.getByRole('button', { name: 'Copy for T3' });
   await expect(copy).toBeVisible();
-  for (const [name, category] of [
-    ['Later', 'backlog'],
-    ['Doing', 'active'],
-    ['Done', 'completed'],
-    ['Next', 'ready'],
+  for (const [name, state] of [
+    ['Later', 'later'],
+    ['Doing', 'doing'],
+    ['Done', 'done'],
+    ['Next', 'next'],
   ] as const) {
     await states.getByRole('button', { name }).click();
-    await expect.poll(async () => categoryOf(owner, id)).toBe(category);
+    await expect.poll(async () => stateOf(owner, id)).toBe(state);
     await page.reload();
     await expect(taskState(page)).toHaveText(name);
     // R-089: only at what an agent can start
@@ -104,7 +104,10 @@ test('the owner cancels a task, and the reason waits until it is sent', async ({
   await dialog.getByRole('button', { name: 'Cancel task' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('region', { name: id })).toContainText('Not this year');
-  expect(await categoryOf(owner, id)).toBe('cancelled');
+  expect((await owner.get(`/api/tasks/${id}`)).json()).toMatchObject({
+    state: 'done',
+    cancelled: true,
+  });
 });
 
 test('unsent text stays with its task', async ({ page, docket, owner }) => {
@@ -113,7 +116,7 @@ test('unsent text stays with its task', async ({ page, docket, owner }) => {
   const comment = page.getByRole('textbox', { name: 'Comment' });
   // The router, because a new document has no text of the one before.
   const openTask = async (title: string): Promise<void> => {
-    await page.getByRole('navigation').getByRole('link', { name: 'Board', exact: true }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Plan', exact: true }).click();
     await page.getByRole('main').getByRole('link', { name: title }).first().click();
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   };

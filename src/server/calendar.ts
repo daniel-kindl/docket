@@ -1,16 +1,17 @@
 // The days of the calendar (SPEC.md, R-037): which ones a month or a week shows, and the due dates
 // and completions on them. The rules add the targets and the tracked time.
 import type {
+  TaskState,
   Calendar,
   CalendarDay,
   CalendarEntry,
   CalendarSpan,
-  Category,
   Period,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
-import { daysLate, listOrder, type Condition } from './find.ts';
+import { daysLate, type Condition } from './find.ts';
+import { PRIORITY_ORDER } from './order.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The first and the last day that a date can have. */
@@ -79,11 +80,7 @@ interface TaskRow {
   project: string;
   project_name: string;
   day: string;
-}
-
-interface DueRow extends TaskRow {
-  category: Category;
-  waits: number;
+  state: TaskState;
 }
 
 /** An entry and the day that it is on. */
@@ -93,24 +90,18 @@ const PROJECT_NAME =
   '(SELECT name FROM projects WHERE projects.key = tasks.project) AS project_name';
 
 /** The tasks that are due on the shown days. A finished one is not due any more. */
-export function readDue(
-  db: Db,
-  { from, to }: Period,
-  today: string,
-  chosen: Condition,
-  order: string | null,
-): Placed[] {
+export function readDue(db: Db, { from, to }: Period, today: string, chosen: Condition): Placed[] {
   return db
-    .prepare<(string | number)[], DueRow>(
-      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, tasks.category,
-         ${PROJECT_NAME}
+    .prepare<(string | number)[], TaskRow>(
+      `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day,
+         tasks.state, ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
-         AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
-       ORDER BY ${listOrder(order)}`,
+         AND tasks.state <> 'done' AND ${chosen.where}
+       ORDER BY ${PRIORITY_ORDER}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, project_name, day, category }) => [
+    .map(({ id, title, project, project_name, day, state }) => [
       day,
       {
         kind: 'due',
@@ -118,21 +109,15 @@ export function readDue(
         project_name,
         task: id,
         title,
-        category,
-        late: daysLate({ due: day, category }, today),
+        state,
+        late: daysLate({ due: day, state }, today),
         actions: ['move'],
       },
     ]);
 }
 
 /** The completed tasks, each on the day of its completion in the time zone of Docket. */
-export function readCompleted(
-  db: Db,
-  days: Days,
-  recorded: string[],
-  chosen: Condition,
-  order: string | null,
-): Placed[] {
+export function readCompleted(db: Db, days: Days, recorded: string[], chosen: Condition): Placed[] {
   const [first, last] = [recorded[0], recorded.at(-1)];
   if (first === undefined || last === undefined) {
     return [];
@@ -142,9 +127,9 @@ export function readCompleted(
     .prepare<(string | number)[], TaskRow>(
       `SELECT tasks.id, tasks.title, tasks.project, tasks.since AS day, ${PROJECT_NAME}
        FROM tasks
-       WHERE tasks.category = 'completed' AND tasks.since >= ? AND tasks.since < ?
+       WHERE tasks.state = 'done' AND tasks.cancelled = 0 AND tasks.since >= ? AND tasks.since < ?
          AND ${chosen.where}
-       ORDER BY ${listOrder(order)}`,
+       ORDER BY tasks.since DESC, tasks.row DESC`,
     )
     .all(start(first), start(days.add(last, 1)), ...chosen.values)
     .map(({ id, title, project, project_name, day }) => [

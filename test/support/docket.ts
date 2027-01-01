@@ -643,13 +643,15 @@ export class Owner {
     }
   }
 
+  /** A new task in Next, so that an agent can start it. */
   async task(
     project: string,
     title: string,
     description = '',
-    more: { priority?: string; due?: string } = {},
+    more: { priority?: string; due?: string; state?: string; milestone?: number } = {},
   ): Promise<string> {
-    const answer = await this.post('/api/tasks', { project, title, description, ...more });
+    const task = { project, title, description, state: 'next', ...more };
+    const answer = await this.post('/api/tasks', task);
     if (answer.status !== 201) {
       throw new Error(`Task failed: ${answer.status} ${answer.text}`);
     }
@@ -673,7 +675,7 @@ export function setCookie(answer: Answer): string {
 
 interface TaskData {
   id: string;
-  category: string;
+  state: string;
   description: string;
   priority: string;
   due: string | null;
@@ -711,7 +713,7 @@ interface ToolData {
   task: TaskData | null;
   tasks: [TaskData, ...TaskData[]];
   claim_id: string;
-  category: string;
+  state: string;
   version: number;
   checklist: Item[];
   labels: string[];

@@ -426,8 +426,8 @@ test('a conflict of an edit shows the current text and keeps the own one', async
   await expect(edit.getByLabel('Your text')).toHaveValue('Mine');
   // The choice still waits after another page.
   await page.keyboard.press('Escape');
-  await sidebar(page).getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page).toHaveTitle('Board · Docket');
+  await sidebar(page).getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page).toHaveTitle('Plan · Docket');
   await page.goBack();
   await choose(page, 'Edit');
   await expect(edit).toContainText('Theirs');

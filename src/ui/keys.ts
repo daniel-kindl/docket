@@ -37,3 +37,14 @@ export function useSingleKey(key: string, onPress: (() => void) | undefined): vo
     };
   }, [key, isOn, onPress]);
 }
+
+/** M opens the menu of the state for the task with the focus. */
+export function useMoveKey(open: (id: string) => void): void {
+  useSingleKey('m', () => {
+    const row = document.activeElement?.closest<HTMLElement>('[data-task]');
+    const id = row?.dataset['task'];
+    if (id !== undefined) {
+      open(id);
+    }
+  });
+}

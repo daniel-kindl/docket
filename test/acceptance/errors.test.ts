@@ -87,7 +87,7 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
     'not_allowed',
     'finish_task',
     { task: done },
-    { message: 'Completed', next: 'move_task' },
+    { message: 'Done', next: 'move_task' },
   );
   const note = { claim_id: claim, request_id: 'one' };
   await claude.use('log_progress', { ...note, note: 'Read one tide' });
@@ -159,11 +159,6 @@ it('AC-086: a refused form names each wrong field, in words for the owner', asyn
   expect(Object.keys((await rows) as object).toSorted()).toEqual(
     ['checklist.0.text', ...wrong.links.map((_, row) => `links.${row}.url`)].toSorted(),
   );
-  // And so is the filter of a view.
-  const view = { name: 'Night', scope: 'all', layout: 'board', filter: { text: 'x'.repeat(201) } };
-  expect(await fields(owner.post('/api/views', view))).toEqual({
-    text: 'Must have at most 200 characters.',
-  });
   const milestone = await owner.post('/api/projects/HARB/milestones', { name: 'Pier' });
   expect(await fields(Promise.resolve(milestone))).toEqual({
     target: 'A target or a horizon is required for a new milestone.',

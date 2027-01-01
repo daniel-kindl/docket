@@ -31,6 +31,7 @@ function FirstTask({
           say(`${id} created`, `/tasks/${id}`);
         }}
       >
+        <input type="hidden" name="state" value="next" />
         <FieldArea name="title">
           <input
             name="title"

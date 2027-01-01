@@ -36,9 +36,9 @@ async function projectOf(key: string): Promise<PlanProject> {
   return found;
 }
 
-/** What `find` has for one category, in its order. */
-async function found(category: string, by = claude): Promise<string[]> {
-  const { data } = await by.use('find', { filter: { categories: [category] }, limit: 200 });
+/** What `find` has for one state, in its order. */
+async function found(state: string, by = claude): Promise<string[]> {
+  const { data } = await by.use('find', { filter: { states: [state] }, limit: 200 });
   return data.tasks.map(({ id }) => id);
 }
 
@@ -62,7 +62,7 @@ describe('AC-087: one order', () => {
     await make('HARB', 3);
     await make('FERR', 2);
     await owner.task('HARB', 'An urgent one', '', { priority: 'urgent', due: '2027-01-05' });
-    expect(await found('ready')).toEqual([
+    expect(await found('next')).toEqual([
       'HARB-1',
       'HARB-2',
       'HARB-3',
@@ -76,7 +76,7 @@ describe('AC-087: one order', () => {
     expect(code(moved)).toBe('ok');
     expect(await post('/api/projects/FERR/place', { before: 'HARB' })).toBe(200);
     const order = ['FERR-1', 'FERR-2', 'HARB-3', 'HARB-4', 'HARB-1', 'HARB-2'];
-    expect(await found('ready')).toEqual(order);
+    expect(await found('next')).toEqual(order);
     const { projects, next, doing } = await plan();
     expect({ next, doing }).toEqual({ next: 6, doing: 0 });
     expect(projects.flatMap((project) => idsOf(project.next))).toEqual(order);
@@ -113,23 +113,23 @@ describe('AC-087: one order', () => {
     for (const title of ['A', 'B', 'C']) {
       await claude.use('create_tasks', { tasks: [{ project: 'HARB', title }] });
     }
-    await claude.use('move_task', { task: 'HARB-5', to: 'ready' });
-    expect(await found('ready')).toEqual(['HARB-1', 'HARB-2', 'HARB-3', 'HARB-5']);
-    await claude.use('move_task', { task: 'HARB-6', to: 'ready', position: 2 });
-    expect(await found('ready')).toEqual(['HARB-1', 'HARB-6', 'HARB-2', 'HARB-3', 'HARB-5']);
+    await claude.use('move_task', { task: 'HARB-5', to: 'next' });
+    expect(await found('next')).toEqual(['HARB-1', 'HARB-2', 'HARB-3', 'HARB-5']);
+    await claude.use('move_task', { task: 'HARB-6', to: 'next', position: 2 });
+    expect(await found('next')).toEqual(['HARB-1', 'HARB-6', 'HARB-2', 'HARB-3', 'HARB-5']);
     expect(
       await post('/api/tasks/HARB-3/state', { to: 'later', beside: { before: 'HARB-4' } }),
     ).toBe(200);
-    expect(await found('backlog')).toEqual(['HARB-3', 'HARB-4']);
+    expect(await found('later')).toEqual(['HARB-3', 'HARB-4']);
     // A place beyond the end is the end.
     await claude.use('update_task', { task: 'HARB-1', changes: { position: 99 } });
-    expect(await found('ready')).toEqual(['HARB-6', 'HARB-2', 'HARB-5', 'HARB-1']);
-    // A move of the old board goes to the end too, and its Undo to the place from before.
-    const answer = await owner.post('/api/tasks/HARB-2/column', { column: 'backlog' });
-    expect(await found('backlog')).toEqual(['HARB-3', 'HARB-4', 'HARB-2']);
+    expect(await found('next')).toEqual(['HARB-6', 'HARB-2', 'HARB-5', 'HARB-1']);
+    // A move without a place goes to the end, and its Undo to the place from before.
+    const answer = await owner.post('/api/tasks/HARB-2/state', { to: 'later' });
+    expect(await found('later')).toEqual(['HARB-3', 'HARB-4', 'HARB-2']);
     const { undo } = answer.json() as { undo: { word: string } };
     expect(await post('/api/undo', { undo: undo.word })).toBe(200);
-    expect(await found('ready')).toEqual(['HARB-6', 'HARB-2', 'HARB-5', 'HARB-1']);
+    expect(await found('next')).toEqual(['HARB-6', 'HARB-2', 'HARB-5', 'HARB-1']);
   });
 
   it('gives a task that waits for its merge no other place', async () => {
@@ -231,7 +231,7 @@ describe('AC-087: one order', () => {
       expect(code(await claude.use('update_task', { task, changes: { milestone } }))).toBe('ok');
     }
     const group = async (milestone: number): Promise<string[]> => {
-      const filter = { categories: ['backlog'], milestones: [milestone] };
+      const filter = { states: ['later'], milestones: [milestone] };
       return (await claude.use('find', { filter })).data.tasks.map(({ id }) => id);
     };
     expect(await group(pier)).toEqual(['HARB-1', 'HARB-3', 'HARB-5']);
@@ -263,7 +263,7 @@ describe('AC-087: one order', () => {
     }
     const finished = { task: 'HARB-3', changes: { position: 1 } };
     expect(code(await claude.use('update_task', finished))).toBe('not_allowed');
-    const completed = { task: 'HARB-1', to: 'completed', position: 1 };
+    const completed = { task: 'HARB-1', to: 'done', position: 1 };
     expect(code(await claude.use('move_task', completed))).toBe('invalid_input');
     for (const position of [0, -1, 1.5, '1']) {
       const input = { task: 'HARB-1', changes: { position } };
@@ -296,9 +296,9 @@ describe('AC-087: one order', () => {
     expect(new Set(taken).size).toBe(4);
     expect(dragged).toEqual([200, 200]);
     expect(code(created)).toBe('ok');
-    expect(await found('backlog')).toEqual(['HARB-13']);
+    expect(await found('later')).toEqual(['HARB-13']);
     expect(numbered).toEqual(['ok', 'ok']);
-    const order = await found('ready');
+    const order = await found('next');
     // Each task is taken or still there, and none is both.
     expect([...taken, ...order].toSorted()).toEqual(ids.toSorted());
     const tail = order.slice(-3);
@@ -414,7 +414,7 @@ describe('AC-090 in part: a database that 0.3.1 wrote', () => {
     const { projects } = await plan();
     expect(projects.map(({ key }) => key)).toEqual(['FERR', 'HARB', 'LITE']);
     // The returned one first, then by priority, date and age.
-    const ready = await found('ready');
+    const ready = await found('next');
     expect(ready.filter((id) => id.startsWith('HARB'))).toEqual([
       'HARB-9',
       'HARB-6',
@@ -424,7 +424,7 @@ describe('AC-090 in part: a database that 0.3.1 wrote', () => {
       'HARB-8',
     ]);
     // HARB-10, which is urgent, and HARB-13 had an open question.
-    expect(await found('backlog')).toEqual(['HARB-2', 'HARB-10', 'HARB-3', 'HARB-13', 'HARB-1']);
+    expect(await found('later')).toEqual(['HARB-2', 'HARB-10', 'HARB-3', 'HARB-13', 'HARB-1']);
     const copy = copyIn(docket.backup);
     expect(statSync(copy).mode & 0o077).toBe(0);
     const db = new Database(copy, { readonly: true });

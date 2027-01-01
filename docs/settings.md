@@ -18,7 +18,7 @@ The image sets `DOCKET_DATA` to `/data` and `DOCKET_LISTEN` to `0.0.0.0:8420`. I
 
 ## Connect GitHub
 
-An agent can link the pull requests of its task. Docket reads each one once a minute and shows its state and its checks. A finished task waits for the merge of its pull requests. When you merged each one, with any commit, the task is Completed. Docket never writes to GitHub.
+An agent can link the pull requests of its task. Docket reads each one once a minute and shows its state and its checks. A finished task waits for the merge of its pull requests. When you merged each one, with any commit, the task is Done. Docket never writes to GitHub.
 
 1. On GitHub, open **Settings > Developer settings > Personal access tokens > Fine-grained tokens** and create a token for the repositories that you use, with read-only access to **Actions**, **Commit statuses** and **Pull requests**.
 2. Save it in a file that only you can read, and start Docket with `DOCKET_GITHUB_TOKEN_FILE`.

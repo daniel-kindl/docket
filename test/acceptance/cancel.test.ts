@@ -1,4 +1,4 @@
-// What the owner and the agents cancel, and the order of Ready after moves.
+// What the owner and the agents cancel, and the order of Next after moves.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { code, finish } from '../support/steps.ts';
@@ -40,7 +40,7 @@ describe('a cancellation', () => {
     const id = await owner.task('HARB', 'Old idea');
     expect(code(await codex.use('cancel_task', { task: id, reason: ' ' }))).toBe('invalid_input');
     const cancelled = await codex.use('cancel_task', { task: id, reason: 'HARB-9 does it' });
-    expect(cancelled.data).toMatchObject({ task: id, category: 'cancelled' });
+    expect(cancelled.data).toMatchObject({ task: id, state: 'done', cancelled: true });
     expect((await codex.use('next_task')).data.task).toBeNull();
     const cancellation = { by: CODEX, at: '2027-01-04T09:00:00.000Z', reason: 'HARB-9 does it' };
     expect((await claude.use('get_task', { task: id })).data).toMatchObject({ cancellation });
@@ -48,13 +48,13 @@ describe('a cancellation', () => {
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       activity: [
         { by: CODEX, text: 'Cancelled the task', details: ['HARB-9 does it'] },
-        { text: 'Created in Ready' },
+        { text: 'Created in Next' },
       ],
     });
 
     expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(200);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'ready',
+      state: 'next',
       cancellation: null,
       activity: [{ by: OWNER, text: 'Reopened the task' }, {}, {}],
     });
@@ -69,11 +69,12 @@ describe('a cancellation', () => {
     expect(await cancel(claude, {})).toBe('already_claimed');
     expect(await cancel(codex, { claim_id: claim })).toBe('claim_ended');
     expect(await cancel(claude, { claim_id: claim, task: other })).toBe('claim_ended');
-    expect(await read(`/api/tasks/${id}`)).toMatchObject({ category: 'active' });
-    expect(await read(`/api/tasks/${other}`)).toMatchObject({ category: 'ready' });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ state: 'doing' });
+    expect(await read(`/api/tasks/${other}`)).toMatchObject({ state: 'next' });
     expect(await cancel(claude, { claim_id: claim })).toBe('ok');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'cancelled',
+      state: 'done',
+      cancelled: true,
       holder: null,
       activity: [{ by: { ...CLAUDE, claim: 1 }, text: 'Cancelled the task' }, {}, {}],
     });
@@ -94,9 +95,9 @@ describe('a cancellation', () => {
   });
 
   it('by an agent works in each state before the end, and not in a finished task', async () => {
-    const backlog = await owner.task('HARB', 'In Backlog');
+    const backlog = await owner.task('HARB', 'In Later');
     await owner.post(`/api/tasks/${backlog}/state`, { to: 'later' });
-    const active = await owner.task('HARB', 'In Active');
+    const active = await owner.task('HARB', 'In Doing');
     await owner.post(`/api/tasks/${active}/state`, { to: 'doing' });
     for (const task of [backlog, active]) {
       expect(code(await codex.use('cancel_task', { task, reason: 'R' }))).toBe('ok');
@@ -113,9 +114,10 @@ describe('a cancellation', () => {
     expect((await owner.post(`/api/tasks/${id}/cancel`, { reason: 'Not now' })).status).toBe(200);
     const ended = await claude.use('log_progress', { claim_id: claim });
     expect(code(ended)).toBe('claim_ended');
-    expect(ended.data.error.message).toContain('Cancelled');
+    expect(ended.data.error.message).toContain('cancelled');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'cancelled',
+      state: 'done',
+      cancelled: true,
       cancellation: { by: OWNER, reason: 'Not now' },
     });
     expect((await owner.post(`/api/tasks/${id}/cancel`)).status).toBe(409);
@@ -125,7 +127,7 @@ describe('a cancellation', () => {
   });
 });
 
-it('AC-087 in part: each task that comes back into Ready goes to the end', async () => {
+it('AC-087 in part: each task that comes back into Next goes to the end', async () => {
   const [low, normal] = [await owner.task('HARB', 'Low'), await owner.task('HARB', 'Normal')];
   const released = await claimNew('Released');
   for (const id of [low, normal]) {
@@ -134,9 +136,9 @@ it('AC-087 in part: each task that comes back into Ready goes to the end', async
   const urgent = await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
   await claude.use('release_task', { claim_id: released.claim, note: 'I stop' });
   await owner.post(`/api/tasks/${normal}/state`, { to: 'next' });
-  await codex.use('move_task', { task: low, to: 'ready', reason: 'More work' });
-  await codex.use('move_task', { task: low, to: 'backlog' });
-  await codex.use('move_task', { task: low, to: 'ready' });
+  await codex.use('move_task', { task: low, to: 'next', reason: 'More work' });
+  await codex.use('move_task', { task: low, to: 'later' });
+  await codex.use('move_task', { task: low, to: 'next' });
 
   const first = await codex.use('next_task');
   expect(first.data.task?.id).toBe(urgent);
@@ -159,7 +161,7 @@ it('AC-015 in part: the longest task and its note fit into one answer and its re
     'invalid_input',
   );
   expect(code(await claude.use('finish_task', { ...input, note: long }))).toBe('ok');
-  await codex.use('move_task', { task: id, to: 'ready', reason: quotes(1_000) });
+  await codex.use('move_task', { task: id, to: 'next', reason: quotes(1_000) });
   let answer = (await codex.use('start_task', { task: id })).data;
   const texts: string[] = [];
   for (;;) {

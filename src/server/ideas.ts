@@ -344,21 +344,14 @@ export class Ideas {
 
   private listTasks(number: number): IdeaPage['tasks'] {
     return this.db
-      .prepare<
-        [number],
-        Omit<LinkedTask, 'status'> & AddedRow & { status: number; status_name: string }
-      >(
-        `SELECT tasks.id, tasks.title, tasks.category, tasks.status, statuses.name AS status_name,
+      .prepare<[number], Omit<LinkedTask, 'cancelled'> & AddedRow & { cancelled: 0 | 1 }>(
+        `SELECT tasks.id, tasks.title, tasks.state, tasks.cancelled,
            ${addedBy('idea_tasks')}
          JOIN tasks ON tasks.id = idea_tasks.task
-         JOIN statuses ON statuses.number = tasks.status
          WHERE idea = ? ORDER BY tasks.row`,
       )
       .all(number)
-      .map(({ status, status_name, ...task }) => ({
-        ...toAdded(task),
-        status: { status, name: status_name },
-      }));
+      .map(({ cancelled, ...task }) => ({ ...toAdded(task), cancelled: cancelled === 1 }));
   }
 
   private listTags(number: number): IdeaPage['tags'] {

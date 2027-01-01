@@ -1,4 +1,4 @@
-// Slice 2: what an agent leaves for the next one, the moves between Backlog and Ready, and the
+// Slice 2: what an agent leaves for the next one, the moves between Later and Next, and the
 // update of the database.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
@@ -51,7 +51,7 @@ describe('AC-012 in part: notes for the next agent', () => {
       claim_id: claim,
       note: 'I have no access to the chart',
     });
-    expect(released.data).toMatchObject({ task: id, category: 'ready' });
+    expect(released.data).toMatchObject({ task: id, state: 'next' });
 
     const next = await codex.use('next_task');
     expect(next.data.notes).toEqual([
@@ -103,7 +103,7 @@ describe('AC-012 in part: notes for the next agent', () => {
     const long = { ...task, description: quotes(5_000) };
     const created = await claude.use('create_tasks', { tasks: [long] });
     const { id } = created.data.tasks[0];
-    await claude.use('move_task', { task: id, to: 'ready' });
+    await claude.use('move_task', { task: id, to: 'next' });
     const { claim_id: claim } = (await claude.use('next_task')).data;
     await claude.use('log_progress', { claim_id: claim, note: quotes(1_000) });
     docket.advance(120);
@@ -146,8 +146,8 @@ describe('AC-012 in part: notes for the next agent', () => {
   });
 });
 
-describe('AC-070 in part: agents decide what is Ready', () => {
-  it('moves a task to Ready for another agent, and back to Backlog', async () => {
+describe('AC-070 in part: agents decide what is Next', () => {
+  it('moves a task to Next for another agent, and back to Later', async () => {
     const created = await claude.use('create_tasks', {
       tasks: [
         { project: 'HARB', title: 'One' },
@@ -155,18 +155,18 @@ describe('AC-070 in part: agents decide what is Ready', () => {
       ],
     });
     expect(created.data.next).toContain('move_task');
-    const moved = await claude.use('move_task', { task: 'HARB-1', to: 'ready' });
-    expect(moved.data).toMatchObject({ task: 'HARB-1', category: 'ready' });
-    await claude.use('move_task', { task: 'HARB-2', to: 'ready' });
+    const moved = await claude.use('move_task', { task: 'HARB-1', to: 'next' });
+    expect(moved.data).toMatchObject({ task: 'HARB-1', state: 'next' });
+    await claude.use('move_task', { task: 'HARB-2', to: 'next' });
     expect((await codex.use('next_task')).data.task?.id).toBe('HARB-1');
-    const back = await codex.use('move_task', { task: 'HARB-2', to: 'backlog' });
-    expect(back.data).toMatchObject({ task: 'HARB-2', category: 'backlog' });
+    const back = await codex.use('move_task', { task: 'HARB-2', to: 'later' });
+    expect(back.data).toMatchObject({ task: 'HARB-2', state: 'later' });
     expect((await codex.use('next_task')).data.task).toBeNull();
     expect(await read('/api/tasks/HARB-2')).toMatchObject({
       activity: [
-        { by: CODEX, text: 'Moved to Backlog' },
-        { by: CLAUDE, text: 'Moved to Ready' },
-        { by: CLAUDE, text: 'Created in Backlog' },
+        { by: CODEX, text: 'Moved to Later' },
+        { by: CLAUDE, text: 'Moved to Next' },
+        { by: CLAUDE, text: 'Created in Later' },
       ],
     });
   });
@@ -174,19 +174,19 @@ describe('AC-070 in part: agents decide what is Ready', () => {
   it('refuses each other move', async () => {
     const { id, claim } = await claimNew('Moves');
     const both = async (): Promise<string[]> => [
-      code(await codex.use('move_task', { task: id, to: 'ready' })),
-      code(await claude.use('move_task', { task: id, to: 'backlog' })),
+      code(await codex.use('move_task', { task: id, to: 'next' })),
+      code(await claude.use('move_task', { task: id, to: 'later' })),
     ];
     const refused = ['already_claimed', 'already_claimed'];
     expect(await both()).toEqual(refused);
     await finish(claude, id, claim);
     // R-064: a reason reopens a finished task.
     expect(await both()).toEqual(['invalid_input', 'invalid_input']);
-    expect(await read(`/api/tasks/${id}`)).toMatchObject({ category: 'completed' });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ state: 'done' });
 
-    const ready = await owner.task('HARB', 'Is Ready');
-    expect(code(await codex.use('move_task', { task: ready, to: 'ready' }))).toBe('not_allowed');
-    for (const to of ['active', 'review', 'done', 'completed', 'cancelled']) {
+    const ready = await owner.task('HARB', 'Is Next');
+    expect(code(await codex.use('move_task', { task: ready, to: 'next' }))).toBe('not_allowed');
+    for (const to of ['doing', 'done', 'backlog', 'ready', 'cancelled']) {
       expect(code(await codex.use('move_task', { task: ready, to }))).toBe('invalid_input');
     }
   });
@@ -203,7 +203,7 @@ it('shows a takeover, a note and a release in the activity and in the log', asyn
   await codex.use('release_task', { claim_id: second, note: 'Needs a chart' });
   docket.advance(3);
   expect(await read(`/api/tasks/${id}`)).toMatchObject({
-    category: 'ready',
+    state: 'next',
     holder: null,
     stale: false,
     activity: [
@@ -211,7 +211,7 @@ it('shows a takeover, a note and a release in the activity and in the log', asyn
       { by: { ...CODEX, claim: 2 }, text: 'Took the task over', details: [] },
       { by: { ...CLAUDE, claim: 1 }, text: 'Progress', details: ['Half of it works'] },
       { by: { ...CLAUDE, claim: 1 }, text: 'Started the work', details: [] },
-      { text: 'Created in Ready' },
+      { text: 'Created in Next' },
     ],
   });
   const third = (await claude.use('start_task', { task: id })).data.claim_id;
@@ -241,7 +241,7 @@ it('AC-060 in part: updates a database of version 1 and keeps its data', async (
   await open({ database: 'version-1.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
   expect(await read('/api/tasks/HARB-1')).toMatchObject({
-    category: 'active',
+    state: 'doing',
     priority: 'normal',
     due: null,
   });

@@ -4,7 +4,6 @@ import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
   About,
-  Board,
   Calendar,
   Connections,
   RefusedIdea,
@@ -21,12 +20,9 @@ import type {
   ProjectTasks,
   Roadmap,
   Task,
-  TaskChoices,
   TimePage,
   Undo,
-  ViewPage,
 } from '../shared/schemas.ts';
-import { FIRST_TASKS } from './more.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -58,7 +54,7 @@ export const LATE = 15_000;
 const LATE_END = 60_000;
 
 /** These store nothing that the owner could lose, so they have the limit of a read. */
-const LIKE_READS = ['/api/login', '/api/tasks/choices'];
+const LIKE_READS = ['/api/login'];
 
 export async function send(method: string, path: string, body?: unknown): Promise<unknown> {
   const request = {
@@ -387,34 +383,6 @@ export function followChanges(): () => void {
   };
 }
 
-/** The sort of a list as the address has it, for the server to check. */
-export function sortIn(search: string): Record<string, string> {
-  const params = new URLSearchParams(search);
-  return Object.fromEntries(
-    ['sort', 'descending'].flatMap((name) => {
-      const value = params.get(name);
-      return value === null ? [] : [[name, value]];
-    }),
-  );
-}
-
-const BOARD_FIELDS = ['priorities', 'categories', 'due', 'claim', 'group', 'sort', 'descending'];
-
-/**
- * The filter, the columns and the sort that the address of a board has: in one order, each list
- * without spaces, and nothing for a sort that is ascending.
- */
-export function boardIn(search: string): string {
-  const params = new URLSearchParams(search);
-  const own = BOARD_FIELDS.flatMap((name) => {
-    const values = (params.get(name) ?? '').split(',').map((value) => value.trim());
-    const value = values.filter((entry) => entry !== '').join(',');
-    const isDefault = value === '' || (name === 'descending' && value === 'false');
-    return isDefault ? [] : [[name, value]];
-  });
-  return new URLSearchParams(own).toString();
-}
-
 export const queries = {
   login: queryOptions({
     queryKey: ['login'],
@@ -491,24 +459,6 @@ export const queries = {
       queryFn: async () =>
         (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
     }),
-  board: (project: string | undefined, address: string, more: number) =>
-    queryOptions({
-      queryKey: ['board', project ?? '', address, more],
-      queryFn: async () => {
-        const path =
-          project === undefined
-            ? '/api/board'
-            : `/api/projects/${encodeURIComponent(project)}/board`;
-        const search = new URLSearchParams(address);
-        if (more > 0) {
-          search.set('more', String(more));
-        }
-        const query = search.toString();
-        return (await send('GET', query === '' ? path : `${path}?${query}`)) as Board;
-      },
-      // The times of the cards go on.
-      refetchInterval: 60_000,
-    }),
   calendar: (search: string) =>
     queryOptions({
       queryKey: ['calendar', search],
@@ -533,29 +483,6 @@ export const queries = {
         const search = new URLSearchParams({ query, limit: String(limit), ...kinds });
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
       },
-    }),
-  /** `more` entries besides the first ones of a list, or of each column with finished tasks. */
-  view: (number: string, more: number, sort: Record<string, string> = {}) =>
-    queryOptions({
-      queryKey: ['view', number, more, sort],
-      queryFn: async () => {
-        const search = new URLSearchParams({
-          limit: String(FIRST_TASKS + more),
-          more: String(more),
-          ...sort,
-        });
-        const path = `/api/views/${encodeURIComponent(number)}?${search.toString()}`;
-        return (await send('GET', path)) as ViewPage;
-      },
-      // The times of the cards go on.
-      refetchInterval: 60_000,
-    }),
-  choices: (tasks: string[]) =>
-    queryOptions({
-      queryKey: ['choices', tasks],
-      queryFn: async () => (await send('POST', '/api/tasks/choices', { tasks })) as TaskChoices,
-      // The next dialog asks again.
-      gcTime: 0,
     }),
   connections: queryOptions({
     queryKey: ['connections'],

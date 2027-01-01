@@ -64,7 +64,7 @@ interface Page {
 }
 
 interface WebTask {
-  category: string;
+  state: string;
   milestone: Milestone | null;
   milestone_choices: { milestone: number; name: string; state: string }[];
   activity: {
@@ -545,7 +545,7 @@ describe('milestones', () => {
       await ok(owner.post(`/api/tasks/${id}/state`, { to: 'done' }));
       expect((await assign(id, null)).ok).toBe(true);
       expect((await assign(id, number)).ok).toBe(true);
-      expect((await task(id)).category).toBe('completed');
+      expect((await task(id)).state).toBe('done');
     });
 
     it('is in the history by number and current name', async () => {
@@ -723,7 +723,7 @@ describe('milestones', () => {
       await ok(owner.send('DELETE', `/api/projects/HARB/milestones/${number}`));
 
       expect((await task(id)).milestone).toBeNull();
-      expect((await task(finished)).category).toBe('completed');
+      expect((await task(finished)).state).toBe('done');
       expect(await taskMilestone(finished)).toBeNull();
       expect(await milestoneChanges(id)).toEqual([
         ['agent', '', `#${number}`],

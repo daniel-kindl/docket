@@ -268,7 +268,11 @@ describe('AC-019: a page title for an agent', () => {
     await world.read(number, 2);
     await world.owner.project('Harbor', 'HARB');
     const { id } = await ok<{ id: string }>(
-      world.owner.post(`/api/ideas/${number}/task`, { title: 'A task', project: 'HARB' }),
+      world.owner.post(`/api/ideas/${number}/task`, {
+        title: 'A task',
+        project: 'HARB',
+        state: 'next',
+      }),
     );
     await ok(
       world.owner.send('PATCH', `/api/tasks/${id}`, {
@@ -316,7 +320,11 @@ describe('AC-019: a page title for an agent', () => {
     await world.read(number, 20);
     await world.owner.project('Harbor', 'HARB');
     const { id } = await ok<{ id: string }>(
-      world.owner.post(`/api/ideas/${number}/task`, { title: 'A task', project: 'HARB' }),
+      world.owner.post(`/api/ideas/${number}/task`, {
+        title: 'A task',
+        project: 'HARB',
+        state: 'next',
+      }),
     );
     const key = await world.owner.key('Claude');
     const claude = await Agent.connect(world.docket, key.key);
@@ -411,7 +419,7 @@ describe('the upgrade and the settings', () => {
     const first = await world.idea(1);
     expect(first.version).toBe(3);
     const db = new Database(join(world.docket.data, 'docket.db'), { readonly: true });
-    expect(db.pragma('user_version', { simple: true })).toBe(30);
+    expect(db.pragma('user_version', { simple: true })).toBe(31);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();

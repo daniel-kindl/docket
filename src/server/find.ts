@@ -1,23 +1,19 @@
 // Which tasks a filter and a search select, as SQL (SPEC.md, R-034, R-043). Each value of a caller
 // is bound, so none of it is read as SQL or as the query syntax of the index.
 import {
-  CATEGORIES,
   isTaskId,
-  PRIORITIES,
-  type Category,
   type DayWord,
   type Filter,
   type FindKind,
   type Period,
   type Excerpt,
-  type ViewFilter,
-  type ViewSort,
+  type TaskState,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
-import { MILESTONE_KEYS, MILESTONE_ORDER } from './milestones.ts';
-import { PRIORITY_ORDER, WORK_ORDER } from './order.ts';
+import { MILESTONE_ORDER } from './milestones.ts';
+import { WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
 /** A claim without activity for this long is stale (SPEC.md, R-021). */
@@ -30,7 +26,6 @@ export const fold = (label: string): string => label.toLowerCase();
 export const isStale = (activeAt: string | null, now: string): boolean =>
   activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
 
-const ENDED = `tasks.category IN ('completed', 'cancelled')`;
 /** A part of a WHERE clause about the table `tasks`, and the values of its placeholders. */
 export interface Condition {
   where: string;
@@ -51,19 +46,19 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
 export const todayOf = ({ now, days }: Moment): string => days.toLocal(now).slice(0, 10);
 
 /** The live tasks (SPEC.md, section 5) with a due date before this day. */
-export const LATE = `(tasks.due < ? AND tasks.category NOT IN ('completed', 'cancelled'))`;
+const LATE = `(tasks.due < ? AND tasks.state <> 'done')`;
 
 /** How many days a live task is past its due date, or null when it is not. */
 export function daysLate(
-  { due, category }: { due: string | null; category: Category },
+  { due, state }: { due: string | null; state: TaskState },
   today: string,
 ): number | null {
-  return due === null || due >= today || category === 'completed' || category === 'cancelled'
+  return due === null || due >= today || state === 'done'
     ? null
     : Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
 }
 
-export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
+const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
   where:
     conditions.length === 0
       ? '1'
@@ -277,7 +272,7 @@ function completedCondition(
   const end = to === undefined || to === '9999-12-31' ? undefined : start(days.add(to, 1));
   return join(
     [
-      { where: `tasks.category = 'completed'`, values: [] },
+      { where: `tasks.state = 'done' AND tasks.cancelled = 0`, values: [] },
       ...(from === undefined ? [] : [{ where: 'tasks.since >= ?', values: [start(from)] }]),
       ...(end === undefined ? [] : [{ where: 'tasks.since < ?', values: [end] }]),
     ],
@@ -315,7 +310,7 @@ function checkNamed(db: Db, field: string, thing: string, sql: string, list: unk
 }
 
 /** The number of the key that a creator names. A number counts more than a name. */
-export function keyOf(
+function keyOf(
   db: Db,
   { key, name }: { key?: number | undefined; name?: string | undefined },
 ): number | undefined {
@@ -346,10 +341,7 @@ function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): 
   );
 }
 
-/**
- * Each label in a spelling that a task has. The label "owner" of 0.3 is the mark "You" now, and a
- * saved view can still name it.
- */
+/** Each label in a spelling that a task has. */
 function labelCondition(db: Db, labels: string[]): Condition {
   const wanted = new Set(labels.map(fold));
   const spellings = db
@@ -358,15 +350,14 @@ function labelCondition(db: Db, labels: string[]): Condition {
     .all()
     .filter((label) => wanted.has(fold(label)));
   const own = inList('value', spellings);
-  const where = `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`;
   return {
-    where: wanted.has('owner') ? `(${where} OR tasks.for_owner = 1)` : where,
+    where: `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`,
     values: own.values,
   };
 }
 
-/** The tasks with one of these milestones, or without one. An empty list selects nothing. */
-function milestoneCondition(db: Db, choices: NonNullable<ViewFilter['milestones']>): Condition {
+/** The tasks with one of these milestones, or without one. */
+function milestoneCondition(db: Db, choices: NonNullable<Filter['milestones']>): Condition {
   const numbers = choices.filter((choice) => choice !== 'none');
   const sql = 'SELECT 1 FROM milestones WHERE number = ?';
   checkNamed(db, 'milestones', 'milestone', sql, numbers);
@@ -378,8 +369,8 @@ function milestoneCondition(db: Db, choices: NonNullable<ViewFilter['milestones'
 
 /** All fields of a filter. It does not leave out the tasks of archived projects. */
 export function filterCondition(db: Db, filter: Filter, moment: Moment): Condition {
-  const { workspaces, projects, statuses, text, categories, priorities } = filter;
-  const { labels, milestones, due, completed, created_by, claim, for_owner } = filter;
+  const { workspaces, projects, text, states, priorities } = filter;
+  const { labels, milestones, due, completed, created_by, claim, for_owner, cancelled } = filter;
   const conditions: Condition[] = [];
   if (workspaces !== undefined) {
     const sql = 'SELECT 1 FROM workspaces WHERE number = ?';
@@ -394,15 +385,11 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
     checkNamed(db, 'projects', 'project', 'SELECT 1 FROM projects WHERE key = ?', projects);
     conditions.push(inList('tasks.project', projects));
   }
-  if (statuses !== undefined) {
-    checkNamed(db, 'statuses', 'status', 'SELECT 1 FROM statuses WHERE number = ?', statuses);
-    conditions.push(inList('tasks.status', statuses));
-  }
   if (text !== undefined) {
     conditions.push(searchCondition(text));
   }
-  if (categories !== undefined) {
-    conditions.push(inList('tasks.category', categories));
+  if (states !== undefined) {
+    conditions.push(inList('tasks.state', states));
   }
   if (priorities !== undefined) {
     conditions.push(inList('tasks.priority', priorities));
@@ -428,11 +415,14 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
   if (for_owner !== undefined) {
     conditions.push({ where: 'tasks.for_owner = ?', values: [for_owner ? 1 : 0] });
   }
+  if (cancelled !== undefined) {
+    conditions.push({ where: 'tasks.cancelled = ?', values: [cancelled ? 1 : 0] });
+  }
   return join(conditions, 'AND');
 }
 
 /** A task of an archived project is left out, unless its project is one of these. */
-export const unlessArchived = (named: string[]): Condition =>
+const unlessArchived = (named: string[]): Condition =>
   join(
     [
       { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] },
@@ -441,66 +431,10 @@ export const unlessArchived = (named: string[]): Condition =>
     'OR',
   );
 
-const rankOf = (column: string, values: readonly string[]): string =>
-  `CASE ${column} ${values.map((value, rank) => `WHEN '${value}' THEN ${rank}`).join(' ')} END`;
-
-/** The order of the lists of the projects, over `projects` joined with `workspaces`. */
-export const PROJECT_ORDER = `workspaces.archived_at IS NOT NULL, workspaces.position,
-  workspaces.number, projects.archived_at IS NOT NULL, projects.position, projects.key`;
-
-/** The place of the project of a task in the lists of the projects. */
-const PROJECT_PLACE = `(
-  SELECT place FROM (
-    SELECT projects.key AS project, row_number() OVER (ORDER BY ${PROJECT_ORDER}) AS place
-    FROM projects JOIN workspaces ON workspaces.number = projects.workspace)
-  WHERE project = tasks.project)`;
-
-/**
- * The order of a list after its first terms: the unfinished in their order, then the finished with
- * the newest first. `find` has the order of the owner.
- */
-const listIn = (first: string | null, finished: string, order: string): string =>
-  `${first === null ? '' : `${first},`} ${finished},
-     CASE WHEN ${finished} THEN tasks.since END DESC,
-     CASE WHEN ${finished} THEN tasks.row END DESC, ${order}`;
-
-/** The order of the board and the calendar, on which a Done task is finished. */
-export const listOrder = (first: string | null): string => listIn(first, ENDED, PRIORITY_ORDER);
-
-/** The order of `find` (SPEC.md, R-087), in which a task that waits for the owner is in Doing. */
-const findOrder = (first: string): string => listIn(first, ENDED, WORK_ORDER);
-
-/** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
-export function orderOf({ by, descending }: ViewSort): string {
-  const direction = descending ? 'DESC' : 'ASC';
-  const terms: Record<ViewSort['by'], string[]> = {
-    priority: [rankOf('tasks.priority', PRIORITIES)],
-    due: ['tasks.due'],
-    created: ['tasks.created_at'],
-    since: ['tasks.since'],
-    title: ['title_key(tasks.title)'],
-    status: [
-      rankOf('tasks.category', CATEGORIES),
-      '(SELECT position FROM statuses WHERE statuses.number = tasks.status)',
-    ],
-    project: [PROJECT_PLACE],
-    // A lookup by number for each key, so that the cost does not grow with all milestones.
-    milestone: MILESTONE_KEYS.map(
-      (key) => `(SELECT ${key} FROM milestones WHERE number = tasks.milestone)`,
-    ),
-  };
-  // A task without the value is last in both directions.
-  const last = by === 'due' || by === 'milestone' ? [`tasks.${by} IS NULL`] : [];
-  return [...last, ...terms[by].map((term) => `${term} ${direction}`)].join(', ');
-}
-
-/** The tasks of a saved view. */
-export interface Selection {
-  /** Its scope and its filter, without the tasks of archived projects. */
-  condition: Condition;
-  /** The order of its sort, before the order of `find` for ties. */
-  order: string | null;
-}
+/** The open tasks in the order of the owner, then the finished ones, the newest first (R-087). */
+const FIND_ORDER = `tasks.state = 'done',
+  CASE WHEN tasks.state = 'done' THEN tasks.since END DESC,
+  CASE WHEN tasks.state = 'done' THEN tasks.row END DESC, ${WORK_ORDER}`;
 
 export interface Found {
   /** The IDs of all found tasks, in their order. */
@@ -512,28 +446,24 @@ export interface Found {
 /**
  * The named task first, then the unfinished ones in the order of work, then the finished ones with
  * the newest first. A task of an archived project is found only when the filter names the project,
- * or the query is its ID. A view with a sort has its own order, and keeps its own rule for
- * archived projects. A given sort counts instead of the one of the view.
+ * or the query is its ID.
  */
 export function findTasks(
   db: Db,
   {
     query,
     filter = {},
-    view,
-    sort,
   }: {
     query?: string | undefined;
     filter?: Filter | undefined;
-    view?: Selection | undefined;
-    sort?: ViewSort | undefined;
   },
   moment: Moment,
 ): Found {
   const named = namedBy(query) ?? '';
-  const shown =
-    view?.condition ??
-    join([unlessArchived(filter.projects ?? []), { where: 'tasks.id = ?', values: [named] }], 'OR');
+  const shown = join(
+    [unlessArchived(filter.projects ?? []), { where: 'tasks.id = ?', values: [named] }],
+    'OR',
+  );
   const { where, values } = join(
     [
       ...(query === undefined ? [] : [searchCondition(query)]),
@@ -542,14 +472,13 @@ export function findTasks(
     ],
     'AND',
   );
-  const sorted = sort === undefined ? (view?.order ?? null) : orderOf(sort);
   const ids = db
     .prepare<(string | number)[], string>(
       `SELECT tasks.id FROM tasks WHERE ${where}
-       ORDER BY ${findOrder(sorted ?? 'tasks.id = ? DESC')}`,
+       ORDER BY tasks.id = ? DESC, ${FIND_ORDER}`,
     )
     .pluck()
-    .all(...values, ...(sorted === null ? [named] : []));
+    .all(...values, named);
   return { ids, opens: ids.includes(named) ? named : null };
 }
 

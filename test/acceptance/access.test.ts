@@ -194,9 +194,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['DELETE', '/api/projects/HARB'],
     ['GET', '/api/projects/HARB/tasks'],
     ['POST', '/api/projects/HARB/place'],
-    ['POST', '/api/projects/HARB/statuses'],
-    ['PATCH', '/api/projects/HARB/statuses/1'],
-    ['DELETE', '/api/projects/HARB/statuses/1'],
     ['POST', '/api/projects/HARB/milestones'],
     ['PATCH', '/api/projects/HARB/milestones/1'],
     ['DELETE', '/api/projects/HARB/milestones/1'],
@@ -204,17 +201,12 @@ describe('AC-054 and AC-055: the login', () => {
     ['PATCH', '/api/workspaces/1'],
     ['DELETE', '/api/workspaces/1'],
     ['POST', '/api/tasks'],
-    ['POST', '/api/tasks/choices'],
-    ['POST', '/api/tasks/changes'],
     ['GET', '/api/tasks/HARB-1'],
     ['PATCH', '/api/tasks/HARB-1'],
     ['DELETE', '/api/tasks/HARB-1'],
     ['POST', '/api/tasks/HARB-1/cancel'],
     ['POST', '/api/tasks/HARB-1/place'],
     ['POST', '/api/tasks/HARB-1/state'],
-    ['POST', '/api/tasks/HARB-1/column'],
-    ['POST', '/api/tasks/HARB-1/group'],
-    ['GET', '/api/board'],
     ['GET', '/api/roadmap'],
     ['GET', '/api/calendar'],
     ['POST', '/api/calendar/move'],
@@ -222,11 +214,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['PATCH', '/api/settings'],
     ['POST', '/api/undo'],
     ['GET', '/api/find'],
-    ['POST', '/api/views'],
-    ['GET', '/api/views/1'],
-    ['PATCH', '/api/views/1'],
-    ['DELETE', '/api/views/1'],
-    ['GET', '/api/projects/HARB/board'],
     ['POST', '/api/tasks/HARB-1/start-timer'],
     ['POST', '/api/tasks/HARB-1/stop-timer'],
     ['GET', '/api/time'],
@@ -270,7 +257,7 @@ describe('AC-054 and AC-055: the login', () => {
     const served = [...source.matchAll(/\bapp\.(\w+)\(\s*'(\/api\/[^'*]+)'/g)].map(
       ([, method = '', path = '']) => ({ method: method.toUpperCase(), path }),
     );
-    expect(served.length).toBeGreaterThan(70);
+    expect(served.length).toBeGreaterThan(60);
     const missing = served.filter(({ method, path }) => {
       const pattern = new RegExp(`^${path.replaceAll(/:\w+/g, '[^/]+')}(\\?.*)?$`);
       return !routes.some(([verb, address]) => verb === method && pattern.test(address));

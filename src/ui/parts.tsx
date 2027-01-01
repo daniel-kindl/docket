@@ -449,7 +449,9 @@ export function SendForm({
 }
 
 /** Runs an action only while its part of the page is there. A late answer must not do it. */
-export function useWhileShown(action: () => void): () => void {
+export function useWhileShown<Given extends unknown[]>(
+  action: (...given: Given) => void,
+): (...given: Given) => void {
   const isShownRef = useRef(false);
   useLayoutEffect(() => {
     isShownRef.current = true;
@@ -457,9 +459,9 @@ export function useWhileShown(action: () => void): () => void {
       isShownRef.current = false;
     };
   }, []);
-  return () => {
+  return (...given) => {
     if (isShownRef.current) {
-      action();
+      action(...given);
     }
   };
 }
@@ -678,49 +680,6 @@ export function StaleMark({
       Stale, {!isShort && 'silent for '}
       {formatMinutes(silent)}
     </span>
-  );
-}
-
-/** What is special about a task. A normal task has none of these. */
-export function TaskMarks({
-  task,
-}: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'late' | 'stale' | 'silent' | 'blocked'>;
-}): JSX.Element | null {
-  const { priority, due, stale, silent, blocked } = task;
-  if (priority === 'normal' && due === null && !stale && !blocked) {
-    return null;
-  }
-  return (
-    <span className="marks muted">
-      {stale && silent !== null && <StaleMark silent={silent} />}
-      {blocked && <span className="strong">Blocked</span>}
-      {priority !== 'normal' && <PriorityMark priority={priority} />}
-      <DueMark task={task} />
-    </span>
-  );
-}
-
-/** A task in one line, with its marks. */
-export function TaskRowContent({
-  task,
-  withMilestone = false,
-}: {
-  task: TaskRow;
-  /** For a list, which has the milestone as a field. */
-  withMilestone?: boolean;
-}): JSX.Element {
-  return (
-    <>
-      <span className="muted id">{task.id}</span>
-      <span className="strong wide">{task.title}</span>
-      <TaskMarks task={task} />
-      {withMilestone && task.milestone !== null && (
-        <span className="muted goal">{task.milestone.name}</span>
-      )}
-      {task.holder !== null && <ActorIcon actor={task.holder} />}
-      <span className="muted state">{task.status.name}</span>
-    </>
   );
 }
 

@@ -32,7 +32,6 @@ const PAGES: [string, number][] = [
   ['/api/tasks/STAY-2', 404],
   ['/api/ideas/1', 200],
   ['/api/ideas/2', 404],
-  ['/api/views/1', 404],
 ];
 const READS: [string, Record<string, unknown>][] = [
   ['list_projects', {}],
@@ -77,7 +76,6 @@ it('AC-006: leaves no text of any kind in the data, the pages and the repeated c
     name: 'zzmprojectx9',
     description: 'zzmprojecttextx9',
   });
-  await write('save_status', { project: 'GONE', name: 'zzmstatusx9', category: 'ready' });
   await write('save_milestone', { project: 'STAY', name: 'zzmmilestoneoldx9', horizon: 'now' });
   await write('save_milestone', {
     milestone: 1,
@@ -98,8 +96,6 @@ it('AC-006: leaves no text of any kind in the data, the pages and the repeated c
   const stays = { task: 'STAY-1', version: 1 };
   await write('update_task', { ...stays, changes: { milestone: 1, blocked_by: ['STAY-2'] } });
   await write('comment', { task: 'STAY-1', text: 'zzmcommentx9' });
-  await write('save_view', { name: 'zzmviewoldx9', scope: 'all', layout: 'list' });
-  await write('save_view', { view: 1, name: 'zzmviewx9', filter: { text: 'zzmviewfilterx9' } });
   await write('save_idea', { text: 'Stays' });
   await write('save_idea', { text: 'zzmideaoldx9' });
   await write('save_idea', { idea: 2, version: 1, text: 'zzmideax9' });
@@ -114,7 +110,6 @@ it('AC-006: leaves no text of any kind in the data, the pages and the repeated c
   await remove('/api/ideas/notes/1');
   await remove('/api/ideas/2');
   await remove('/api/tasks/STAY-2');
-  await remove('/api/views/1');
   await remove('/api/projects/STAY/milestones/1');
   await remove('/api/projects/GONE');
   await remove('/api/workspaces/2');

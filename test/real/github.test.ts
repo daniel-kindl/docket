@@ -54,7 +54,7 @@ describe('the real GitHub', () => {
           head: expect.stringMatching(MERGED_HEAD) as string,
         },
       ],
-      category: 'completed',
+      state: 'done',
     });
   });
 

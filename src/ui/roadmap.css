@@ -381,7 +381,7 @@
   }
 }
 
-/* A finger always sees "Move", so nothing is below it. And as on the board: Android opens its menu
+/* A finger always sees "Move", so nothing is below it. And Android opens its menu
    for a link that is held, and then there is no drag. The card opens the milestone on a tap. */
 @media (pointer: coarse) {
   .goal-card > :is(.goal-name, .goal-facts) {

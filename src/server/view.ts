@@ -6,17 +6,24 @@ import type {
   FieldChange,
   Image,
   Note,
-  PastCategory,
   PullChecks,
   PullState,
   PullWarning,
+  TaskState,
 } from '../shared/schemas.ts';
+
+/** The categories of 0.3. */
+export type PastCategory =
+  'backlog' | 'ready' | 'active' | 'review' | 'done' | 'completed' | 'cancelled';
 
 /** One entry of the stored history. */
 export interface Move {
   /** Its place in the history of all tasks. */
   row: number;
-  to: PastCategory;
+  to: TaskState;
+  cancelled: boolean;
+  /** What 0.3 called it. Its history keeps these names (SPEC.md, R-090). */
+  category: PastCategory | null;
   by: Actor;
   at: string;
   /** The reason of a cancellation or of a reopening. */
@@ -54,9 +61,9 @@ interface History {
   deletions: { kind: 'comment' | 'image'; by: Actor; at: string }[];
 }
 
-/** Also Done of 0.3. An agent needs a reason to open such a task again (SPEC.md, R-064). */
-export function isFinished(category: PastCategory): boolean {
-  return category === 'done' || category === 'completed' || category === 'cancelled';
+/** Also Done of 0.3, from which an agent needed a reason to open a task again. */
+export function isFinished({ to, category }: Pick<Move, 'to' | 'category'>): boolean {
+  return to === 'done' || category === 'done';
 }
 
 export function toActor({
@@ -74,9 +81,17 @@ export function toActor({
   return { kind: 'agent', name: key_name ?? '', ...(claim === null ? {} : { claim }) };
 }
 
-export function categoryName(category: PastCategory): string {
-  return category.charAt(0).toUpperCase() + category.slice(1);
-}
+const capital = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
+
+export const stateName = (state: TaskState): string => capital(state);
+
+/** Where a task is, as the end of a sentence. */
+export const whereIs = ({ state, cancelled }: { state: TaskState; cancelled: boolean }): string =>
+  cancelled ? 'is cancelled' : `is in ${stateName(state)}`;
+
+/** The name that the history has for the target of a move. */
+const nameOf = ({ to, cancelled, category }: Move): string =>
+  category ?? (cancelled ? 'cancelled' : to);
 
 export function minutesBetween(from: string, to: string): number {
   return Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 60_000));
@@ -101,9 +116,14 @@ export function pullWarnings({
   ];
 }
 
+/** Whether only who works changed. The names of 0.3 and of now can be two for one state. */
+const isTakeover = (move: Move, previous: Move): boolean =>
+  nameOf(previous) === nameOf(move) ||
+  (previous.to === move.to && move.category === null && move.by.kind === 'agent');
+
 function moveText(move: Move, previous: Move | undefined): string {
   if (previous === undefined) {
-    return `Created in ${categoryName(move.to)}`;
+    return `Created in ${capital(nameOf(move))}`;
   }
   if (move.undone === 2) {
     return 'Took the change back';
@@ -111,32 +131,54 @@ function moveText(move: Move, previous: Move | undefined): string {
   if (move.waits) {
     return 'Finished the work, which waits for its merge';
   }
-  if (previous.to === move.to) {
+  if (isTakeover(move, previous)) {
     return 'Took the task over';
   }
-  if (move.to === 'completed') {
-    return move.by.kind === 'agent' ? 'Finished the work' : 'Completed the task';
-  }
-  if (move.to === 'cancelled') {
+  if (move.cancelled) {
     return 'Cancelled the task';
   }
-  if (isFinished(previous.to)) {
+  if (move.to === 'done') {
+    return move.by.kind === 'agent' ? 'Finished the work' : 'Completed the task';
+  }
+  // Docket opens no task again. It moved some of 0.3 that nobody had accepted (SPEC.md, R-090).
+  if (isFinished(previous) && move.by.kind !== 'system') {
     return 'Reopened the task';
   }
-  return move.to === 'active' && move.by.kind === 'agent'
+  const isStart = move.to === 'doing' && (move.category ?? 'active') === 'active';
+  return isStart && move.by.kind === 'agent'
     ? 'Started the work'
-    : `Moved to ${categoryName(move.to)}`;
+    : `Moved to ${capital(nameOf(move))}`;
 }
 
 /** Only a change has both values. */
 type Entry = Omit<Activity, 'number' | 'change' | 'comment'> & {
   change?: FieldChange | undefined;
   comment?: number;
+  /** The move that the entry shows, by its place among all moves. */
+  move?: number | undefined;
 };
 
+/** The oldest entry first. Moves of the same millisecond keep the order in which they happened. */
+function inOrder(entries: Entry[]): Entry[] {
+  const sorted = entries.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const places = [...sorted.keys()].filter((place) => sorted[place]?.move !== undefined);
+  const moves = places
+    .flatMap((place) => sorted[place] ?? [])
+    .sort((a, b) => {
+      const time = Date.parse(a.at) - Date.parse(b.at);
+      return time === 0 ? (a.move ?? 0) - (b.move ?? 0) : time;
+    });
+  for (const [index, place] of places.entries()) {
+    const move = moves[index];
+    if (move !== undefined) {
+      sorted[place] = move;
+    }
+  }
+  return sorted;
+}
+
 const CHANGED: Record<FieldChange['field'], string> = {
-  category: 'Moved the task',
-  status: 'Changed the status',
+  state: 'Moved the task',
   title: 'Changed the title',
   description: 'Changed the description',
   checklist: 'Changed the checklist',
@@ -153,16 +195,16 @@ const CHANGED: Record<FieldChange['field'], string> = {
 };
 
 function moveChange(move: Move, previous: Move | undefined): FieldChange | undefined {
-  return previous === undefined || previous.to === move.to
+  return previous === undefined || isTakeover(move, previous)
     ? undefined
-    : { field: 'category', old: previous.to, new: move.to };
+    : { field: 'state', old: nameOf(previous), new: nameOf(move) };
 }
 
 /** What the activity calls a note, and the moves that the same call made with it. */
-const NOTES: Record<StoredNote['kind'], { text: string; moves: PastCategory[] }> = {
+const NOTES: Record<StoredNote['kind'], { text: string; moves: string[] }> = {
   progress: { text: 'Progress', moves: [] },
-  release: { text: 'Gave the task back', moves: ['backlog', 'ready'] },
-  finish: { text: 'Finished the work', moves: ['active', 'completed'] },
+  release: { text: 'Gave the task back', moves: ['later', 'next', 'backlog', 'ready'] },
+  finish: { text: 'Finished the work', moves: ['doing', 'done', 'active', 'completed'] },
   submission: { text: 'Submitted the work', moves: ['review'] },
   review: { text: 'Reviewed the work', moves: [] },
   handover: { text: 'Handed the task over', moves: ['done'] },
@@ -183,12 +225,12 @@ function moveOf(
       move.by.kind === by.kind &&
       move.by.claim === by.claim &&
       move.undone === 0 &&
-      NOTES[kind].moves.includes(move.to) &&
+      NOTES[kind].moves.includes(nameOf(move)) &&
       !taken.has(move) &&
       // The first one created the task or started the work.
       move !== moves[0] &&
       (kind !== 'send_back' || text === `Sent back: ${move.note}`) &&
-      (kind !== 'finish' || move.to === 'completed' || move.waits),
+      (kind !== 'finish' || move.to === 'done' || move.waits),
   );
   if (found !== undefined) {
     taken.add(found);
@@ -200,6 +242,7 @@ function moveOf(
 export function toActivity(history: History, moves: Move[]): Activity[] {
   const { notes, changes } = history;
   const before = new Map(moves.map((move, index) => [move, moves[index - 1]]));
+  const placeOf = new Map(moves.map((move, index) => [move, index]));
   const taken = new Set<Move>();
   const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
     entries.map(({ by, at }) => ({ by, at, text, details: [] }));
@@ -221,6 +264,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
         text: move?.waits === true ? moveText(move, before.get(move)) : NOTES[kind].text,
         details: [text],
         change: move === undefined ? undefined : moveChange(move, before.get(move)),
+        move: move === undefined ? undefined : placeOf.get(move),
       };
     }),
     ...history.deletions.flatMap((deletion) =>
@@ -235,9 +279,9 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
       text: moveText(move, before.get(move)),
       details: move.note === '' ? [] : [move.note],
       change: moveChange(move, before.get(move)),
+      move: placeOf.get(move),
       last:
-        move.to === 'completed' ||
-        move.to === 'cancelled' ||
+        move.to === 'done' ||
         move.waits ||
         move.undone !== 0 ||
         // Docket moves a task because of something, such as a review in 0.3.
@@ -260,8 +304,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
     ...work,
     ...own.filter((entry) => entry.last),
   ];
-  return entries
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  return inOrder(entries)
     .map(({ by, at, text, details, change, comment = null }, index) => ({
       number: index + 1,
       by,

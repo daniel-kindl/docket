@@ -85,7 +85,7 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await field(page).pressSequentially('pristavni', { delay: 30 });
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Přístavní světlo');
-  await expect(rows(page)).toContainText(/^Ready.*Harbor$/);
+  await expect(rows(page)).toContainText(/^Next.*Harbor$/);
   await expect(main(page)).toContainText('1 task');
   await expect(page).toHaveURL(`${docket.origin}/search?q=pristavni`);
   expect(await page.evaluate(() => history.length)).toBe(length);
@@ -179,7 +179,7 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   owner,
 }) => {
   await owner.task('HARB', 'First');
-  await open(page, docket, '/board');
+  await open(page, docket, '/dump');
   await pressSlash(page);
   await expect(page).toHaveURL(`${docket.origin}/search`);
   await expect(field(page)).toBeFocused();
@@ -194,12 +194,12 @@ test('R-044: the key / opens the search, and on its page it goes to the field', 
   await pressSlash(page);
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue('first');
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/dump`);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).focus();
   await page.keyboard.press('/');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page).toHaveURL(`${docket.origin}/board`);
+  await expect(page).toHaveURL(`${docket.origin}/dump`);
 });
 
 test('R-043: the search finds each kind from each page, and marks the match', async ({
@@ -212,7 +212,7 @@ test('R-043: the search finds each kind from each page, and marks the match', as
   const goal = { name: 'Přístav is open', horizon: 'now' };
   expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
   expect((await owner.post('/api/ideas', { content: 'Old pristav maps' })).status).toBe(201);
-  await open(page, docket, '/board');
+  await open(page, docket, '/dump');
   await pressSlash(page);
   await expect(field(page)).toBeFocused();
   await expect(results(page)).toHaveCount(0);
@@ -247,7 +247,7 @@ test('R-043: a comment shows who wrote it, and leads to its task', async ({
   await expect(comments).toHaveText(['Which tide?HARB-1', /^… .*The tide is late\.HARB-1$/]);
   await expect(comments.getByRole('img')).toHaveCount(2);
   await expect(comments.last().getByRole('img')).toHaveAccessibleName('Agent Claude');
-  await expect(rows(page)).toHaveText(/^ReadyPlainHarbor$/);
+  await expect(rows(page)).toHaveText(/^NextPlainHarbor$/);
   await expectClean(page, 'two columns');
   await comments.last().getByRole('link').click();
   await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);

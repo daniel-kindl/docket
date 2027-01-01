@@ -74,7 +74,7 @@ test('the sidebar says who works in a project', async ({ page, docket, owner }) 
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   await owner.task('HARB', 'Pick a map');
   await agent.use('next_task', {});
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/dump`);
   const link = menu(page).getByRole('link', { name: 'Harbor' });
   await expect(link).toHaveAccessibleDescription('Claude at work');
   const { violations } = await new AxeBuilder({ page }).include('nav').analyze();
@@ -143,12 +143,12 @@ test('New makes a task or an idea, and keeps the text of both', async ({ page, d
 });
 
 test('the bar of the phone leads to each page', async ({ page, docket, owner }) => {
-  await owner.post('/api/views', { name: 'Late tasks', scope: 'all', layout: 'list' });
+  await owner.get('/api/projects');
   await page.setViewportSize(PHONE);
   await page.goto(docket.origin);
   for (const [entry, heading] of [
-    ['Board', 'No tasks yet'],
     ['Plan', 'Nothing planned'],
+    ['Projects', '2 projects'],
     ['Dump', 'No new ideas'],
     ['More', 'More'],
   ] as const) {
@@ -160,9 +160,6 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
     ['Roadmap', 'No milestones yet'],
     ['Time', 'No work'],
     ['Settings', 'No agent connected'],
-    ['Late tasks', 'Late tasks'],
-    ['Projects', 'Projects'],
-    ['Web', 'Web'],
   ] as const) {
     await page.goto(`${docket.origin}/more`);
     await page.getByRole('main').getByRole('link', { name: entry, exact: true }).click();
@@ -172,7 +169,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   await page.goto(`${docket.origin}/more`);
   await page.getByRole('main').getByRole('link', { name: 'Harbor' }).click();
   await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
-  await expect(current(page)).toHaveText(['Board']);
+  await expect(current(page)).toHaveText(['Projects']);
   await menu(page).getByRole('button', { name: 'New' }).click();
   await expect(page.getByRole('dialog').getByLabel('Title')).toBeFocused();
 });
@@ -185,7 +182,7 @@ for (const isWritten of [true, false]) {
     owner,
   }) => {
     await owner.project('Anchor', 'ANCH');
-    await page.goto(`${docket.origin}/board`);
+    await page.goto(`${docket.origin}/dump`);
     const open = page
       .getByRole('navigation', { name: 'Main' })
       .getByRole('button', { name: 'New' });
@@ -232,7 +229,7 @@ test('a late answer to one form keeps the other one open, with its files', async
   owner,
 }) => {
   await owner.project('Anchor', 'ANCH');
-  await page.goto(`${docket.origin}/board`);
+  await page.goto(`${docket.origin}/dump`);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Title').fill('Paint the pier');

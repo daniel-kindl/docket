@@ -46,7 +46,7 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
     const created = `HARB-${index + 2}`;
     await expect(page.getByRole('navigation').getByRole('status')).toHaveText(`${created} created`);
     const task = (await owner.get(`/api/tasks/${created}`)).json();
-    expect(task).toMatchObject({ title: `Quick ${index}`, category: 'ready' });
+    expect(task).toMatchObject({ title: `Quick ${index}`, state: 'later' });
   }
   await page.getByRole('navigation').getByRole('status').getByRole('link').click();
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
@@ -157,67 +157,6 @@ test.describe('above the keyboard of a phone', () => {
   });
 });
 
-for (const [name, viewport] of Object.entries({
-  desktop: { width: 1280, height: 800 },
-  phone: { width: 384, height: 354 },
-})) {
-  test.describe(`the buttons of a form on a ${name}`, () => {
-    test.use({ viewport });
-
-    test('cover nothing that follows the form', async ({ page }) => {
-      await owner.project('Harbor', 'HARB');
-      // The only status of a category has no Remove.
-      const later = { name: 'Later', category: 'ready' };
-      expect((await owner.post('/api/projects/HARB/statuses', later)).status).toBe(201);
-      await page.goto(`${docket.origin}/projects/HARB/settings`);
-      await page.getByRole('button', { name: 'Edit status Later' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Edit status Later' });
-      await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
-      const remove = dialog.getByRole('button', { name: 'Remove' });
-      await remove.scrollIntoViewIfNeeded();
-      const top = await remove.evaluate((element) => element.getBoundingClientRect().top);
-      const end = await dialog
-        .locator('form > .buttons')
-        .evaluate((element) => element.getBoundingClientRect().bottom);
-      expect(end).toBeLessThanOrEqual(top);
-    });
-
-    test('are as wide as the panel of the filter', async ({ page }) => {
-      await owner.project('Harbor', 'HARB');
-      await page.goto(`${docket.origin}/projects/HARB/board`);
-      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Filter' });
-      const lost = await dialog.evaluate(
-        (element) => element.clientWidth - (element.querySelector('.filter-end')?.clientWidth ?? 0),
-      );
-      expect(Math.abs(lost)).toBeLessThan(1);
-    });
-
-    test('have the color and the end of the panel in its second step', async ({ page }) => {
-      await owner.project('Harbor', 'HARB');
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await page.goto(`${docket.origin}/projects/HARB/board`);
-      await page.getByRole('main').getByRole('button', { name: 'Filter' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Filter' });
-      await dialog.getByRole('button', { name: 'Save as view' }).click();
-      await expect(dialog.getByRole('button', { name: 'Back' })).toBeVisible();
-      const found = await dialog.evaluate((element) => {
-        const row = element.querySelector('form > .buttons');
-        if (row === null) {
-          return 'no buttons';
-        }
-        const [panel, end] = [getComputedStyle(element), getComputedStyle(row)];
-        return {
-          isSame: panel.backgroundColor === end.backgroundColor,
-          left: element.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom,
-          room: end.paddingBottom,
-        };
-      });
-      expect(found).toEqual({ isSame: true, left: 0, room: '18px' });
-    });
-  });
-}
-
 test('the choices of a new task are in one line, also with a long name', async ({ page }) => {
   await owner.project('The lighthouse and all the piers of the old harbor'.repeat(2), 'HARB');
   await page.keyboard.press('Alt+n');
@@ -291,8 +230,8 @@ test('the quick form takes a description, a priority and a due date', async ({ p
   await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
   await dialog.getByLabel('Priority').selectOption('high');
   await dialog.getByLabel('Due date').fill('2027-02-03');
-  await expect(dialog.getByLabel('Starts in')).toHaveValue('ready');
-  await dialog.getByLabel('Starts in').selectOption('Backlog');
+  await expect(dialog.getByLabel('Starts in')).toHaveValue('later');
+  await dialog.getByLabel('Starts in').selectOption('Next');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(dialog).toBeHidden();
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
@@ -300,7 +239,7 @@ test('the quick form takes a description, a priority and a due date', async ({ p
     description: 'For one *week*.',
     priority: 'high',
     due: '2027-02-03',
-    category: 'backlog',
+    state: 'next',
   });
 });
 

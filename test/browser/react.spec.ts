@@ -37,7 +37,7 @@ test('React has no warning on any page', async ({ page }) => {
     const owner = await docket.login();
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     await owner.project('Harbor', 'HARB');
-    for (const title of ['Done', 'In work', 'Ready', 'Also ready']) {
+    for (const title of ['Done', 'In work', 'Next', 'Also ready']) {
       await owner.task('HARB', title, 'Text');
     }
     // All of this happens at one moment of the test clock, with repeated text.
@@ -78,40 +78,6 @@ test('React has no warning on any page', async ({ page }) => {
         }
       }
     }
-    // The selection of the list and each of its dialogs.
-    await owner.post('/api/views', { name: 'list', scope: 'all', layout: 'list' });
-    await page.goto(`${docket.origin}/views/1`);
-    await page.getByRole('checkbox', { name: 'Select all' }).check();
-    for (const name of ['Status', 'Priority', 'Due']) {
-      await page.getByRole('button', { name, exact: true }).first().click();
-      await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-    }
-    for (const path of ['/board', '/projects/HARB/board']) {
-      await page.goto(docket.origin + path);
-      await page.getByRole('button', { name: 'Unfold Completed' }).click();
-      await page.getByRole('button', { name: 'Move HARB-2' }).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-    }
-    // A grouped board, where one task is in two columns, also after a move from one of them.
-    await owner.send('PATCH', '/api/tasks/HARB-2', { changes: { labels: ['one', 'two'] } });
-    await owner.send('PATCH', '/api/tasks/HARB-3', { changes: { labels: ['three'] } });
-    for (const group of ['priority', 'project', 'label']) {
-      await owner.post('/api/views', { name: group, scope: 'all', layout: 'board', group });
-    }
-    for (const view of [2, 3, 4]) {
-      await page.goto(`${docket.origin}/views/${view}`);
-      await expect(page.getByRole('listitem').filter({ hasText: 'In work' }).first()).toBeVisible();
-    }
-    await page
-      .getByRole('region', { name: 'two', exact: true })
-      .getByRole('button', { name: 'Move HARB-2' })
-      .click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Backlog' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'moved to Backlog' })).toBeVisible();
     // The roadmap and the dialog of a move.
     await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
     await page.goto(`${docket.origin}/plan`);

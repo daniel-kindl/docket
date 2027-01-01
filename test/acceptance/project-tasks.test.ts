@@ -1,4 +1,4 @@
-// Slice 46: the tasks of one project by state, the mark "You", and the start of a task in Backlog.
+// Slice 46: the tasks of one project by state, the mark "You", and the start of a task in Later.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PlanTask, ProjectTasks } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
@@ -200,26 +200,32 @@ describe('the mark "You"', () => {
     ]);
   });
 
-  it('AC-090 in part: comes from the label "owner" of 0.3, also in a saved view', async () => {
+  it('is named when an agent moves such a task to Next', async () => {
+    await start();
+    await owner.project('Harbor', 'HARB');
+    const tasks = [
+      { project: 'HARB', title: 'A playtest', for_owner: true },
+      { project: 'HARB', title: 'Work' },
+    ];
+    await claude.use('create_tasks', { tasks });
+    const moved = async (task: string): Promise<string> =>
+      (await claude.use('move_task', { task, to: 'next' })).data.next;
+    expect(await moved('HARB-1')).toContain('no agent can start it');
+    expect(await moved('HARB-2')).toContain('An agent can take it');
+  });
+
+  it('AC-090 in part: comes from the label "owner" of 0.3', async () => {
     await start({
       database: 'version-27.sql',
       statements: `
         UPDATE tasks SET labels = '["Urgent","Owner","ui"]' WHERE id = 'HARB-7';
-        UPDATE tasks SET labels = '["ui"]' WHERE id = 'HARB-5';
-        INSERT INTO views (name, scope, filter, layout, actor)
-          VALUES ('Two', '"all"', '{"labels":["OWNER","ui"]}', 'list', 'owner');`,
+        UPDATE tasks SET labels = '["ui"]' WHERE id = 'HARB-5';`,
     });
     expect((await find({ for_owner: true })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
-    // The label in a filter selects the mark, as one of several labels too.
-    expect((await find({ labels: ['owner'] })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
     const labels = (await claude.use('get_task', { task: 'HARB-7' })).data as unknown as {
       labels: string[];
     };
     expect(labels.labels).toEqual(['Urgent', 'ui']);
-    const shown = async (view: number): Promise<string[]> =>
-      ids((await claude.use('find', { view })).data.tasks).toSorted();
-    expect(await shown(1)).toEqual(['HARB-6', 'HARB-7']);
-    expect(await shown(2)).toEqual(['HARB-5', 'HARB-6', 'HARB-7']);
     await docket.restart();
     claude = await Agent.connect(docket, (await owner.key('Later')).key);
     expect(await find({ for_owner: true })).toHaveLength(2);
@@ -227,7 +233,7 @@ describe('the mark "You"', () => {
 });
 
 describe('what can start', () => {
-  it('AC-020 in part: start_task takes a task of Backlog, and refuses a blocked one', async () => {
+  it('AC-020 in part: start_task takes a task of Later, and refuses a blocked one', async () => {
     await start();
     await owner.project('Harbor', 'HARB');
     const tasks = [

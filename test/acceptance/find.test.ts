@@ -13,8 +13,8 @@ import { code } from '../support/steps.ts';
 interface Row {
   id: string;
   title: string;
-  category: string;
-  status: { status: number; name: string };
+  state: string;
+  cancelled: boolean;
   priority: string;
   due: string | null;
   holder: { kind: string; name?: string; claim?: number } | null;
@@ -311,12 +311,11 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
  */
 const ALL = ['HARB-3', 'HARB-1', 'HARB-4', 'ANCH-2', 'ANCH-1', 'HARB-5', 'HARB-2'];
 
-async function prepareSet(): Promise<{ playtest: number; claim: string }> {
+async function prepareSet(): Promise<{ claim: string }> {
   await open();
   await send('POST', '/api/workspaces', { name: 'Port' });
   await owner.project('Harbor', 'HARB');
   await send('POST', '/api/projects', { name: 'Anchor', key: 'ANCH', workspace: 2 });
-  await send('POST', '/api/projects/ANCH/statuses', { category: 'ready', name: 'Playtest' });
   await owner.task('HARB', 'Alpha lantern', '', { priority: 'urgent', due: '2027-01-03' });
   await send('PATCH', '/api/tasks/HARB-1', { changes: { labels: ['Light'] } });
   await owner.task('HARB', 'Bravo', '', { priority: 'high', due: '2027-01-03' });
@@ -328,13 +327,6 @@ async function prepareSet(): Promise<{ playtest: number; claim: string }> {
   await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'Echo' }] });
   await owner.task('ANCH', 'Foxtrot', '', { due: '2027-01-05' });
   await owner.task('ANCH', 'Golf');
-  const listing = (await claude.use('list_projects')).data as unknown as {
-    statuses: { project: string; name: string; status: number }[];
-  };
-  const playtest =
-    listing.statuses.find(({ project, name }) => project === 'ANCH' && name === 'Playtest')
-      ?.status ?? 0;
-  await claude.use('update_task', { task: 'ANCH-1', changes: { status: playtest } });
   docket.advance(10);
   await send('POST', '/api/tasks/HARB-2/state', { to: 'done' });
   docket.advance(1);
@@ -344,7 +336,7 @@ async function prepareSet(): Promise<{ playtest: number; claim: string }> {
   await send('POST', '/api/tasks/ANCH-2/state', { to: 'doing' });
   docket.advance(1);
   const claim = (await claude.use('start_task', { task: 'HARB-3' })).data.claim_id;
-  return { playtest, claim };
+  return { claim };
 }
 
 describe('AC-034 in part: the filter', () => {
@@ -355,14 +347,13 @@ describe('AC-034 in part: the filter', () => {
     const { tasks, total, entries_left_out, cursor } = await found(codex);
     expect([total, entries_left_out, cursor]).toEqual([7, 0, null]);
     expect(Object.keys(tasks[0] ?? {}).sort()).toEqual(
-      'blocked category created_by due for_owner holder id late milestone priority silent since stale status title waits_for_merge'
+      'blocked cancelled created_by due for_owner holder id late milestone priority silent since stale state title waits_for_merge'
         .split(' ')
         .sort(),
     );
     expect(tasks.find((task) => task.id === 'HARB-3')).toMatchObject({
       title: 'Charlie',
-      category: 'active',
-      status: { name: 'Active' },
+      state: 'doing',
       priority: 'low',
       due: '2027-01-04',
       holder: { kind: 'agent', name: 'Claude', claim: 1 },
@@ -379,15 +370,17 @@ describe('AC-034 in part: the filter', () => {
   });
 
   it('selects by each field alone', async () => {
-    const { playtest } = await prepareSet();
+    await prepareSet();
     expect(await by({ workspaces: [2] })).toEqual(['ANCH-2', 'ANCH-1']);
     expect(await by({ workspaces: [1, 2] })).toEqual(ALL);
     expect(await by({ projects: ['ANCH'] })).toEqual(['ANCH-2', 'ANCH-1']);
     expect(await by({ text: 'lantern' })).toEqual(['HARB-1']);
     expect(await by({ text: '"' })).toEqual([]);
-    expect(await by({ categories: ['ready'] })).toEqual(['HARB-1', 'ANCH-1']);
-    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'HARB-4', 'ANCH-2']);
-    expect(await by({ statuses: [playtest] })).toEqual(['ANCH-1']);
+    expect(await by({ states: ['next'] })).toEqual(['HARB-1', 'ANCH-1']);
+    expect(await by({ states: ['later', 'doing'] })).toEqual(['HARB-3', 'HARB-4', 'ANCH-2']);
+    expect(await by({ states: ['done'] })).toEqual(['HARB-5', 'HARB-2']);
+    expect(await by({ states: ['done'], cancelled: false })).toEqual(['HARB-2']);
+    expect(await by({ cancelled: true })).toEqual(['HARB-5']);
     expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-3', 'HARB-1']);
     expect(await by({ labels: ['LIGHT'] })).toEqual(['HARB-1', 'HARB-2']);
     expect(await by({ labels: ['údržba'] })).toEqual(['HARB-4']);
@@ -474,6 +467,7 @@ describe('AC-034 in part: the filter', () => {
     ['a future word for completed', { completed: 'tomorrow' }, 'completed'],
     ['a name of the owner', { created_by: [{ kind: 'owner', name: 'x' }] }, 'name'],
     ['a name of the system', { created_by: [{ kind: 'system', name: 'x' }] }, 'name'],
+    ['a category of 0.3', { states: ['backlog'] }, 'states'],
     ['a claim state that does not exist', { claim: 'free' }, 'claim'],
     ['a text of 201 characters', { text: 'x'.repeat(201) }, 'text'],
   ])('refuses %s', async (_name, filter, field) => {
@@ -490,7 +484,7 @@ describe('AC-034 in part: the filter', () => {
   it.each([
     ['projects', { projects: ['HARB', 'NOPE'] }],
     ['workspaces', { workspaces: [99] }],
-    ['statuses', { statuses: [999] }],
+    ['milestones', { milestones: [999] }],
     ['created_by', { created_by: [{ kind: 'agent', name: 'Nobody' }] }],
   ])('names %s when the named thing does not exist', async (field, filter) => {
     await open();
@@ -530,6 +524,80 @@ describe('AC-034 in part: the filter', () => {
       expect(answer.text).toContain('invalid_input');
     }
     expect((await owner.get('/api/find?limit=100000')).status).toBe(200);
+  });
+});
+
+describe('the filter by milestone', () => {
+  const byNumber = async (milestones: unknown[], more: object = {}): Promise<string[]> =>
+    (await by({ milestones, ...more })).toSorted();
+
+  async function save(input: Record<string, unknown>): Promise<number> {
+    const result = await claude.use('save_milestone', { horizon: 'now', ...input });
+    expect(result.ok, JSON.stringify(result.data)).toBe(true);
+    return (result.data as unknown as { milestone: number }).milestone;
+  }
+
+  it('selects exactly the expected tasks, also those without one', async () => {
+    await open();
+    await owner.project('Harbor', 'HARB');
+    await owner.project('Anchor', 'ANCH');
+    const pier = await save({ project: 'HARB', name: 'Pier' });
+    const dock = await save({ project: 'HARB', name: 'Dock' });
+    // The same name in another project is another milestone.
+    const other = await save({ project: 'ANCH', name: 'Pier' });
+    await owner.task('HARB', 'Alpha', '', { milestone: pier });
+    await owner.task('HARB', 'Bravo', '', { milestone: dock });
+    await owner.task('HARB', 'Charlie');
+    await owner.task('ANCH', 'Delta', '', { milestone: other });
+    await owner.task('ANCH', 'Echo');
+    expect(await byNumber([pier])).toEqual(['HARB-1']);
+    expect(await byNumber([pier, other])).toEqual(['ANCH-1', 'HARB-1']);
+    expect(await byNumber(['none'])).toEqual(['ANCH-2', 'HARB-3']);
+    expect(await byNumber([dock, 'none'])).toEqual(['ANCH-2', 'HARB-2', 'HARB-3']);
+    expect(await byNumber([pier, 'none'], { projects: ['ANCH'] })).toEqual(['ANCH-2']);
+    for (const milestones of [[], ['Pier'], [0], 'none']) {
+      const [refused, message] = error(await claude.use('find', { filter: { milestones } }));
+      expect(refused, JSON.stringify(milestones)).toBe('invalid_input');
+      expect(message).toContain('milestones');
+    }
+
+    await save({ milestone: pier, name: 'Quay' });
+    const { tasks } = await found(claude, { filter: { milestones: [pier] } });
+    expect(tasks[0]).toMatchObject({ milestone: { milestone: pier, name: 'Quay' } });
+    expect((await webFound({ filter: { milestones: ['none'] } })).tasks[0]).toMatchObject({
+      milestone: null,
+    });
+    await send('PATCH', '/api/projects/ANCH', { archived: true });
+    expect(await byNumber([other])).toEqual([]);
+  });
+
+  it('R-015: keeps each answer below the limit with a long name', async () => {
+    await open();
+    await owner.project('Harbor', 'HARB');
+    const milestone = await save({ project: 'HARB', name: 'n'.repeat(100) });
+    for (let batch = 0; batch < 3; batch += 1) {
+      const tasks = Array.from({ length: 40 }, (_, index) => ({
+        project: 'HARB',
+        title: `Task ${batch}-${index}`,
+        milestone,
+      }));
+      expect((await claude.use('create_tasks', { tasks })).ok).toBe(true);
+    }
+    const all = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const part = await found(claude, {
+        limit: 200,
+        filter: { milestones: [milestone] },
+        ...(cursor === null ? {} : { cursor }),
+      });
+      expect(JSON.stringify(part).length).toBeLessThanOrEqual(20_000);
+      for (const { id } of part.tasks) {
+        all.add(id);
+      }
+      cursor = part.cursor;
+    } while (cursor !== null);
+    expect(all.size).toBe(120);
   });
 });
 
@@ -778,7 +846,6 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     const [refused, message] = error(await codex.use('next_task', { project: 'NOPE' }));
     expect(refused).toBe('not_found');
     expect(message).toContain('NOPE');
-    expect(error(await codex.use('next_task', { view: 1 }))[0]).toBe('not_found');
     await send('PATCH', '/api/projects/HARB', { archived: false });
     expect(await next({ project: 'HARB', label: 'x' })).toBe('HARB-1');
   });

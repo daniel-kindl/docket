@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'wouter';
-import type { Category, LinkedTask, Note, Task, TaskState } from '../../shared/schemas.ts';
+import type { LinkedTask, Note, Task, TaskState } from '../../shared/schemas.ts';
 import { ApiError, leave, queries, send, sendFile } from '../api.ts';
-import { MergeMark, promptOf, STATE_NAMES, YouMark } from '../arrange.tsx';
+import { MergeMark, promptOf, YouMark } from '../arrange.tsx';
 import { CopyPrompt } from '../copy.tsx';
 import { MoreActions, type MenuItem } from '../more-actions.tsx';
 import { Checklist, EditTask, hasDraft, ValueForm, type EditStart } from '../edit.tsx';
-import { CATEGORY_NAMES, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
+import { IDEA_STATE_NAMES, milestoneWhen, STATE_NAMES, stateName } from '../format.ts';
 import { ActivityList } from '../activity.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import { useIsPhone } from '../media.ts';
@@ -128,9 +128,7 @@ function Linked({ tasks }: { tasks: LinkedTask[] }): JSX.Element {
           <Link href={`/tasks/${task.id}`}>
             {task.id} {task.title}
           </Link>{' '}
-          <span className="muted">
-            {task.category === 'cancelled' ? 'Cancelled' : STATE_NAMES[stateOf(task)]}
-          </span>
+          <span className="muted">{stateName(task)}</span>
         </li>
       ))}
     </ul>
@@ -145,13 +143,10 @@ function Facts({
   task: Task;
   onEdit: ((start: EditStart) => void) | undefined;
 }): JSX.Element {
-  const { milestone, holder, status, category, priority } = task;
+  const { milestone, holder, priority } = task;
   return (
     <aside aria-label="Facts">
       <dl>
-        <Fact name="Status" isShown={status.name !== CATEGORY_NAMES[category]}>
-          {status.name}
-        </Fact>
         {holder !== null && (
           <Fact name="Agent">
             <ActorLabel actor={holder} />
@@ -347,7 +342,7 @@ function Actions({
         setForOwner.mutate(!task.for_owner);
       },
     },
-    ...(stateOf(task) === 'done'
+    ...(task.state === 'done'
       ? []
       : [
           {
@@ -398,21 +393,12 @@ function Actions({
   );
 }
 
-const STATE_OF: Record<Category, TaskState> = {
-  backlog: 'later',
-  ready: 'next',
-  active: 'doing',
-  completed: 'done',
-  cancelled: 'done',
-};
-const stateOf = ({ category }: Pick<Task, 'category'>): TaskState => STATE_OF[category];
-
 /** The state of the task, and the owner's way to another one. */
 function StateChoice({ task }: { task: Task }): JSX.Element {
   const { mutate, isPending, variables, error } = useMutation({
     mutationFn: async (to: TaskState) => send('POST', `/api/tasks/${task.id}/state`, { to }),
   });
-  const current = isPending ? variables : stateOf(task);
+  const current = isPending ? variables : task.state;
   return (
     <>
       <div className="segments" role="group" aria-label="State">

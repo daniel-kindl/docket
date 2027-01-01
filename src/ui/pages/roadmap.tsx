@@ -53,7 +53,7 @@ function useScale(): Scale {
 }
 
 /** Of the time line. The list on a narrow page has none. */
-export function ScaleLinks(): JSX.Element | null {
+function ScaleLinks(): JSX.Element | null {
   const scale = useScale();
   const [path] = useLocation();
   if (useIsNarrow()) {
@@ -390,7 +390,7 @@ interface Seen {
   width: number;
 }
 
-export function RoadmapView({
+function RoadmapView({
   roadmap,
   updatedAt,
 }: {

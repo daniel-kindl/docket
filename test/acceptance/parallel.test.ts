@@ -52,7 +52,7 @@ describe('the order of work', () => {
       tasks: specs.map(([title, more]) => ({ project: 'HARB', title, ...more })),
     });
     for (const { id } of created.data.tasks) {
-      expect(code(await claude.use('move_task', { task: id, to: 'ready' }))).toBe('ok');
+      expect(code(await claude.use('move_task', { task: id, to: 'next' }))).toBe('ok');
       docket.advance(1);
     }
     const order: unknown[] = [];
@@ -117,7 +117,7 @@ describe('the order of work', () => {
     expect(new Set(given.map((answer) => answer.data.claim_id)).size).toBe(10);
   });
 
-  it('AC-011 in part: without a Ready task, it lists at most 10 stale tasks and counts all', async () => {
+  it('AC-011 in part: without a Next task, it lists at most 10 stale tasks and counts all', async () => {
     for (let number = 1; number <= 12; number++) {
       await claimNew(`Task ${number}`);
       docket.advance(1);
@@ -131,7 +131,7 @@ describe('the order of work', () => {
     expect(data.stale[0]).toMatchObject({
       id: 'HARB-1',
       title: 'Task 1',
-      category: 'active',
+      state: 'doing',
       holder: { ...CLAUDE, claim: 1 },
     });
     expect(data.stale_total).toBe(12);
@@ -142,12 +142,12 @@ describe('the order of work', () => {
 });
 
 describe('AC-020 in part: start_task', () => {
-  it('claims a named Ready task, also when it is not the first one', async () => {
+  it('claims a named Next task, also when it is not the first one', async () => {
     await owner.task('HARB', 'First');
     const second = await owner.task('HARB', 'Second', 'Its text');
     const started = await claude.use('start_task', { task: second });
     expect(started.data).toMatchObject({
-      task: { id: second, category: 'active', description: 'Its text' },
+      task: { id: second, state: 'doing', description: 'Its text' },
       notes: [],
     });
     expect(started.data.claim_id).toMatch(/^clm_/);
@@ -166,7 +166,7 @@ describe('AC-020 in part: start_task', () => {
     expect(loser?.data.error.message).toContain(winner);
   });
 
-  it('starts a task in Backlog, and refuses one in Completed', async () => {
+  it('starts a task in Later, and refuses one in Done', async () => {
     const created = await claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'B' }] });
     const backlog = created.data.tasks[0].id;
     expect((await codex.use('start_task', { task: backlog })).ok).toBe(true);
@@ -174,13 +174,13 @@ describe('AC-020 in part: start_task', () => {
     await finish(claude, id, claim);
     const refused = await takeOver(codex, id);
     expect(code(refused)).toBe('not_startable');
-    expect(refused.data.error.message).toContain('Completed');
+    expect(refused.data.error.message).toContain('Done');
     expect(code(await codex.use('start_task', { task: 'HARB-99' }))).toBe('not_found');
   });
 });
 
 describe('AC-021 in part: stale claims and takeovers', () => {
-  it('permits a takeover at two hours, not one second before, in Active', async () => {
+  it('permits a takeover at two hours, not one second before, in Doing', async () => {
     const { id, claim } = await claimNew('Left alone');
     docket.advance(120 - SECOND);
     const early = await takeOver(codex, id);
@@ -197,7 +197,7 @@ describe('AC-021 in part: stale claims and takeovers', () => {
 
     const taken = await takeOver(codex, id);
     expect(taken.data).toMatchObject({
-      task: { id, category: 'active', holder: { ...CODEX, claim: 2 }, stale: false },
+      task: { id, state: 'doing', holder: { ...CODEX, claim: 2 }, stale: false },
     });
     const old = await claude.use('log_progress', { claim_id: claim, note: 'Late' });
     expect(code(old)).toBe('claim_ended');

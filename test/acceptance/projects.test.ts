@@ -133,7 +133,7 @@ describe('a database of version 7', () => {
       tasks: [{ id: 'HARB-4' }, { id: 'HARB-3' }, { id: 'HARB-2' }, { id: 'HARB-1' }],
       deleted: [{ kind: 'task', by: { kind: 'owner' } }],
     });
-    expect(await read('/api/tasks/HARB-1')).toMatchObject({ category: 'active' });
+    expect(await read('/api/tasks/HARB-1')).toMatchObject({ state: 'doing' });
     // The numbers of the deleted tasks stay used.
     expect(await owner.task('HARB', 'Next')).toBe('HARB-6');
   });
@@ -319,7 +319,7 @@ describe('an archived project', () => {
   async function prepare(): Promise<Record<string, string>> {
     const reopened = await owner.task('HARB', 'Reopened');
     expect(code(await finish(claude, reopened))).toBe('ok');
-    const reason = { task: reopened, to: 'ready', reason: 'Again' };
+    const reason = { task: reopened, to: 'next', reason: 'Again' };
     expect(code(await claude.use('move_task', reason))).toBe('ok');
     const held = await owner.task('HARB', 'Held');
     const claim = await claimed(held);
@@ -422,11 +422,11 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
       const { projects } = (await read('/api/projects')) as { projects: { key: string }[] };
       return projects.find((project) => project.key === key);
     };
-    expect(await row('HARB')).toMatchObject({ ready: 0, agents: [], next: null });
+    expect(await row('HARB')).toMatchObject({ planned: 0, agents: [], next: null });
 
     const asked = await owner.task('HARB', 'Pick a color');
     const { claim_id: claim } = (await claude.use('start_task', { task: asked })).data;
-    await claude.use('release_task', { claim_id: claim, note: 'Which?', to: 'backlog' });
+    await claude.use('release_task', { claim_id: claim, note: 'Which?', to: 'later' });
     await claude.use('start_task', { task: await owner.task('HARB', 'Draw the map') });
     await owner.task('HARB', 'List the boats');
     // The nearest one that is not reached.
@@ -442,7 +442,7 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     await saveProject({ project: 'HARB', description: 'The guests' });
     expect(await row('HARB')).toMatchObject({
       description: 'The guests',
-      ready: 1,
+      planned: 1,
       agents: [{ kind: 'agent', name: 'Antigravity' }],
       next: {
         milestone: 3,
