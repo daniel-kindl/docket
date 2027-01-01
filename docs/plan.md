@@ -50,17 +50,18 @@ SPEC.md section 4, above all: a link that opens a new conversation in T3 Code, n
 ### 45. The owner sees what is next in all projects and sets the order
 Depends on: none
 
-Evidence first: an acceptance test of the order (R-087) over HTTP and MCP, with a drag inside a group, a move of the old board, a returned task, a Ready task with an open question, an archived project and parallel moves with `next_task`; a test of the first values on a database of 0.3.1; and a browser test of the part of AC-040 that this slice has.
+Evidence first: an acceptance test of the order (R-087) over HTTP and MCP, with a drag inside a group, a move of the old board, a returned task, a Ready task with an open question, an archived project and parallel moves with `next_task`; a test of the first values and of the saved file on a database of 0.3.1, which 0.3.1 opens again; and a browser test of the part of AC-040 that this slice has.
 
 Work:
 
+- Before the first change, also before `VACUUM`, the start saves the database of 0.3 as a file that stays (R-090). The slices after this one do not replace it.
 - The database gets one place for each project in the order of all projects, and one for each open task in its project and state. The first values for the projects are the order of the workspaces and then the one inside each. Those for the tasks are the returned ones first, then the order of work of today.
 - Each way of today that creates, moves or returns a task keeps the order true: the rule is in one function, which the creation and each move call. A move between Active, Review and Done stays in Doing and keeps the place. A project that is created, or moved inside its workspace on the old page, gets its place in the one order too.
 - The server maps the categories of today to the four states for the page: Backlog is Later, Ready is Next, Active, Review and Done are Doing, Completed and Cancelled are Done.
 - `GET /api/plan` answers the rows of the Plan. The owner can set the place of a project and of a task, also together with a move to another state. `save_project`, `update_task` and `move_task` take `position`.
 - What can be started does not change in this slice. A Ready task with an open question is on the Plan with the mark "Question" and is not startable, and the label `owner` is only a label until slice 46.
 - `next_task`, `find` and the Plan use this order. Inside Next, a returned task no longer comes first, and the tests of today that say so, or that say that the priority is an order, change with R-087 and R-011.
-- The page Plan is at `/`, with drag, the keyboard and the phone layout. The Inbox moves to `/inbox` and stays in the menu until slice 47.
+- The page Plan is at `/`, with drag, the keyboard and the phone layout. The Inbox moves to `/inbox` and stays in the menu until slice 47. The roadmap and the calendar keep their addresses, and their entry in the menu is "Roadmap".
 
 Verification: the tests above in the full gate, and a look at the page beside the mockup in both themes and on the phone size.
 
@@ -72,7 +73,7 @@ Done when: the owner changes the order on the Plan, and `next_task` follows it.
 The page of a project by state with its milestones (R-035, R-038), the mark "You" with the conversion of the label `owner`, and "Copy for T3" in all its places (R-089).
 
 ### 47. An agent finishes work that the owner accepted in the conversation
-The new `finish_task`, the merge with any commit, `release_task` with a target, the page of a task, the instructions and the skills. The Inbox, "At work", reviews, questions and notifications go away. Its migration saves the database of 0.3, turns their texts into notes, and moves the tasks in Review and Done and those with an open question (R-090). Changes stored data, so it is reviewed twice. A recorded run in Claude Code.
+The new `finish_task`, the merge with any commit, `release_task` with a target, the page of a task, the instructions and the skills. The Inbox, "At work", reviews, questions and notifications go away. Its migration turns their texts into notes and moves the tasks in Review and Done and those with an open question (R-090). Changes stored data, so it is reviewed twice. A recorded run in Claude Code.
 
 ### 48. The owner updates from 0.3 and keeps all work in four states
 The states in the database and in each tool (Tables 1 to 4), and the proof of the whole update (R-090). The board, the list, the saved views and the statuses go away. Changes stored data, so it is reviewed twice.
