@@ -18,7 +18,6 @@ import {
 } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import {
-  WAITING,
   type Board,
   type BoardBy,
   type BoardCard,
@@ -99,18 +98,15 @@ function place(board: Columns, moves: Placed[]): Columns {
 
 /** What is known about a task, in one line. */
 function CardFacts({ card, hasProject }: { card: BoardCard; hasProject: boolean }): JSX.Element {
-  const { project, status, needs_you, state, blocked_by, priority, checked, waiting, minutes } =
-    card;
+  const { project, status, state, blocked_by, priority, checked } = card;
   return (
     <span className="meta">
       {hasProject && <span>{project}</span>}
-      {(waiting || status !== null) && <span>{state}</span>}
-      {needs_you && status !== null && <span>{status.name}</span>}
+      {status !== null && <span>{state}</span>}
       {blocked_by.length > 0 && <span className="strong">Blocked by {blocked_by.join(', ')}</span>}
       {priority !== null && <PriorityMark priority={priority} />}
       <DueMark task={card} isNamed />
-      {waiting && minutes !== null && <span>{formatMinutes(minutes)}</span>}
-      {!waiting && checked !== null && (
+      {checked !== null && (
         <span>
           {checked.done} of {checked.total}
         </span>
@@ -136,7 +132,7 @@ function Card({
   const ref = useRef<HTMLLIElement>(null);
   const moveKey = useKeyName('m');
   const [isDragged, setIsDragged] = useState(false);
-  const { id, title, holder, waiting, minutes, silent, moves } = card;
+  const { id, title, holder, minutes, silent, moves } = card;
   useEffect(() => {
     const element = ref.current;
     return element === null || !canDrag
@@ -164,7 +160,7 @@ function Card({
       ref={ref}
       {...hold}
       data-card={id}
-      className={`card${waiting ? ' waiting' : ''}${isDragged ? ' dragged' : ''}`}
+      className={`card${isDragged ? ' dragged' : ''}`}
       onClick={({ target }) => {
         // The whole card opens the task. Its link and its button do their own.
         if (target instanceof Element && target.closest('a, button') === null) {
@@ -177,7 +173,7 @@ function Card({
         {title}
       </Link>
       <CardFacts card={card} hasProject={hasProject} />
-      {!waiting && (holder !== null || minutes !== null) && (
+      {(holder !== null || minutes !== null) && (
         <span className="meta">
           {holder !== null && <ActorLabel actor={holder} />}
           {silent === null ? (
@@ -261,14 +257,12 @@ function Column({
   return (
     <section
       ref={ref}
-      className={`board-column${isOver ? ' over' : ''}${column.waits ? ' waits' : ''}`}
+      className={`board-column${isOver ? ' over' : ''}`}
       aria-label={name}
       data-column={column.column}
     >
       <h2>
-        {(column.waits || column.category !== null) && (
-          <StatusCircle of={column.category ?? 'waiting'} />
-        )}
+        {column.category !== null && <StatusCircle of={column.category} />}
         {name} <span className="muted">{total}</span>
       </h2>
       <ul ref={cardsRef}>
@@ -322,13 +316,11 @@ function FoldedColumn({
   );
 }
 
-/** A move that the owner makes in a dialog: from its button, or after a drop that needs words. */
+/** A move that the owner makes in a dialog. */
 interface Asked {
   card: BoardCard;
   /** The column that the card was taken from. */
   from: ColumnId;
-  /** Where the card was dropped. */
-  dropped?: BoardMove;
 }
 
 /** A board of a page or of a saved view. */
@@ -361,9 +353,6 @@ export function BoardView({
   const shown = [...placed.values()].filter(
     ({ until }) => until === undefined || query.dataUpdatedAt <= until,
   );
-  if (asked?.dropped !== undefined) {
-    shown.push({ id: asked.card.id, from: asked.from, to: asked.dropped.column });
-  }
   const data = held ?? query.data;
   const board = data === undefined ? undefined : place(data, shown);
 
@@ -395,7 +384,6 @@ export function BoardView({
     id: string,
     from: ColumnId,
     { column: to, name, category }: Pick<BoardMove, 'column' | 'name' | 'category'>,
-    comment?: string,
   ): Promise<void> => {
     const key = placeOf(id, from);
     setProblem('');
@@ -404,9 +392,7 @@ export function BoardView({
     let undo;
     try {
       undo = await sendMove(id, to, {
-        isPriority: category === null && to !== WAITING,
-        ...(comment === undefined ? {} : { comment }),
-        ...(from === WAITING ? { from } : {}),
+        isPriority: category === null,
       });
     } catch (error) {
       setPlaced((old) => new Map([...old].filter(([other]) => other !== key)));
@@ -422,13 +408,9 @@ export function BoardView({
    * A move of the dialog leaves the focus on the card, wherever it is then. Only the keyboard needs
    * to see it there. With a finger or a mouse, the next card to move is where the last one was.
    */
-  const moveFromDialog = async (
-    { card: { id }, from }: Asked,
-    to: BoardMove,
-    comment?: string,
-  ): Promise<void> => {
+  const moveFromDialog = async ({ card: { id }, from }: Asked, to: BoardMove): Promise<void> => {
     const isInPlace = document.activeElement?.matches(':focus-visible') !== true;
-    await move(id, from, to, comment);
+    await move(id, from, to);
     const isShown = data?.columns.some((other) => other.column === to.column) === true;
     focusRef.current = { column: isShown ? to.column : from, card: id, isInPlace };
   };
@@ -439,10 +421,6 @@ export function BoardView({
       return;
     }
     const offered = card.moves.find((other) => other.column === to);
-    if (offered?.comment === true) {
-      setAsked({ card, from, dropped: offered });
-      return;
-    }
     // Also a move that the board does not offer: the server says why it refuses.
     const target = offered ?? query.data?.columns.find((other) => other.column === to);
     if (target !== undefined) {
@@ -548,9 +526,7 @@ export function BoardView({
           asked !== undefined && (
             <MoveForm
               moves={asked.card.moves}
-              target={asked.dropped}
-              draft={`send-back ${asked.card.id}`}
-              onMove={async (to, comment) => moveFromDialog(asked, to, comment)}
+              onMove={async (to) => moveFromDialog(asked, to)}
               close={close}
             />
           )
@@ -572,16 +548,16 @@ function addressOf(path: string, filter: string, isList: boolean): string {
 const tasks = (count: number): string => `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
 /** What the owner needs to know first (SPEC.md, R-084). */
-function toHeadline({ filtered, total, all, waiting, late }: Board): string {
+function toHeadline({ filtered, total, all, late }: Board): string {
   if (filtered) {
     return total === 0 ? 'No task matches' : `${total} of ${tasks(all)}`;
   }
   if (all === 0) {
     return 'No tasks yet';
   }
-  const first =
-    waiting === 0 ? 'Nothing needs you' : `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`;
-  return late === 0 ? first : `${first}, ${tasks(late)} ${late === 1 ? 'is' : 'are'} late`;
+  return late === 0
+    ? `${all} ${all === 1 ? 'task' : 'tasks'}`
+    : `${tasks(late)} ${late === 1 ? 'is' : 'are'} late`;
 }
 
 /** The same tasks as columns or as rows, the boards of the projects, and the filter. */

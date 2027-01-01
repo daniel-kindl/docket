@@ -24,7 +24,6 @@ import {
   type FindKind,
   type Home,
   type ProjectTasks,
-  type Startable,
   type IdeaFile,
   type IdeaState,
   type Image,
@@ -1263,16 +1262,6 @@ export class Rules {
     };
   }
 
-  listStartable(): Startable {
-    const now = this.now().toISOString();
-    return {
-      tasks: this.db
-        .prepare<[], TaskColumns>(`${TASKS} WHERE ${STARTABLE} ORDER BY ${WORK_ORDER}`)
-        .all()
-        .map((row) => ({ ...toRow(row, this.momentOf(now)), project_name: row.project_name })),
-    };
-  }
-
   setSingleKeys(isOn: boolean): void {
     this.change(() =>
       this.db
@@ -2293,7 +2282,7 @@ export class Rules {
   }
 
   /** A claim belongs to one key, so another key cannot use it, also when it knows the secret. */
-  private findClaim(claimId: string, key: AgentKey): Claim {
+  private findClaim(claimId: string, key: AgentKey, id?: string): Claim {
     const claim = this.db
       .prepare<[string, number], Claim & { ended_at: string | null; end_reason: EndReason | null }>(
         `SELECT claims.task, claims.number, claims.ended_at, claims.end_reason, tasks.category
@@ -2306,6 +2295,7 @@ export class Rules {
         'claim_ended',
         'This claim_id does not exist.',
         'Use the claim_id that next_task or start_task gave you. If you hold no claim, leave it out where it is optional.',
+        id,
       );
     }
     if (claim.ended_at !== null) {
@@ -2322,7 +2312,7 @@ export class Rules {
 
   /** A `claim_id` that comes with a task must be the claim of this task (SPEC.md, R-020). */
   private findClaimOf(id: string, claimId: string, key: AgentKey): Claim {
-    const claim = this.findClaim(claimId, key);
+    const claim = this.findClaim(claimId, key, id);
     if (claim.task !== id) {
       throw new Refusal(
         'claim_ended',

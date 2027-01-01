@@ -17,7 +17,6 @@ import type {
   Priority,
   PullRequest,
   Reasoned,
-  Task,
   TaskLink,
   TaskRow,
 } from '../shared/schemas.ts';
@@ -145,16 +144,16 @@ export function Markdown({ text }: { text: string }): JSX.Element {
 /** At the start of a text, these would make a list, a quote or a heading of it. */
 const BLOCK = /^(?=[#>+-]|\*\s)/;
 
-export const withoutBlock = (text: string): string =>
+const withoutBlock = (text: string): string =>
   text.replace(BLOCK, '\\').replace(/^(\d+)([.)])/, '$1\\$2');
 
-export type MarkdownNode = ReturnType<typeof fromMarkdown>['children'][number];
+type MarkdownNode = ReturnType<typeof fromMarkdown>['children'][number];
 
 const allNodes = (nodes: MarkdownNode[]): MarkdownNode[] =>
   nodes.flatMap((node) => [node, ...('children' in node ? allNodes(node.children) : [])]);
 
 /** The places that links of a text can name, such as `[build]: https://example.org`. */
-export const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 'definition' })[] =>
+const findDefinitions = (nodes: MarkdownNode[]): (MarkdownNode & { type: 'definition' })[] =>
   allNodes(nodes).filter((node) => node.type === 'definition');
 
 /** A web address, or a page of Docket. */
@@ -165,7 +164,7 @@ const ADDRESS =
  * Markdown reads a text such as `[Question]: Proceed?` as the address of a link, and shows nothing.
  * When it is not where a link of the text leads, this makes plain words of it.
  */
-export function withoutHidden(text: string): string {
+function withoutHidden(text: string): string {
   const { children } = fromMarkdown(text);
   const used = new Set(
     allNodes(children).flatMap((node) =>
@@ -193,29 +192,6 @@ const PLAIN: Components = {
     </>
   ),
 };
-
-/** Markdown inside a heading: words only, with no blocks. */
-export function Inline({
-  text,
-  definitions = '',
-  isPlain = false,
-}: {
-  text: string;
-  /** Where the reference links of the text lead. */
-  definitions?: string;
-  /** Inside a link, the text has no links of its own. */
-  isPlain?: boolean;
-}): JSX.Element {
-  return (
-    <ReactMarkdown
-      components={{ ...(isPlain ? PLAIN : MARKDOWN), p: ({ children }) => <>{children}</> }}
-      allowedElements={['p', 'a', 'code', 'em', 'strong', 'img']}
-      unwrapDisallowed
-    >
-      {`${text}\n\n${definitions}`}
-    </ReactMarkdown>
-  );
-}
 
 /** The first words of a Markdown text without its marks, for a list. */
 export function PlainText({ text }: { text: string }): JSX.Element | null {
@@ -599,7 +575,7 @@ export function useShortcut(letter: string, onOpen: () => void): void {
 }
 
 /** The cap of a single key, while the owner has these keys on. */
-export function KeyCap({ name }: { name: string }): JSX.Element | null {
+function KeyCap({ name }: { name: string }): JSX.Element | null {
   return use(SingleKeysContext) ? <kbd aria-hidden="true">{name.toUpperCase()}</kbd> : null;
 }
 
@@ -709,15 +685,14 @@ export function StaleMark({
 export function TaskMarks({
   task,
 }: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'late' | 'stale' | 'silent' | 'blocked' | 'needs_you'>;
+  task: Pick<TaskRow, 'priority' | 'due' | 'late' | 'stale' | 'silent' | 'blocked'>;
 }): JSX.Element | null {
-  const { priority, due, stale, silent, blocked, needs_you } = task;
-  if (priority === 'normal' && due === null && !stale && !blocked && !needs_you) {
+  const { priority, due, stale, silent, blocked } = task;
+  if (priority === 'normal' && due === null && !stale && !blocked) {
     return null;
   }
   return (
     <span className="marks muted">
-      {needs_you && <span className="attention">Needs you</span>}
       {stale && silent !== null && <StaleMark silent={silent} />}
       {blocked && <span className="strong">Blocked</span>}
       {priority !== 'normal' && <PriorityMark priority={priority} />}
@@ -749,18 +724,6 @@ export function TaskRowContent({
   );
 }
 
-const TEXT_CHANGES = {
-  before_handover: 'An agent changed the title or the description',
-  after_handover: 'An agent changed the title or the description after the hand-over',
-};
-
-/** An agent can change the goal of a task that the owner accepts, so the owner must see it. */
-export function TextChange({ task }: { task: Task }): JSX.Element | null {
-  return task.text_changed === null ? null : (
-    <p className="strong">{TEXT_CHANGES[task.text_changed]}</p>
-  );
-}
-
 /** Who cancelled or reopened a task, and why. */
 export function Reason({ label, value }: { label: string; value: Reasoned }): JSX.Element {
   return (
@@ -773,7 +736,7 @@ export function Reason({ label, value }: { label: string; value: Reasoned }): JS
   );
 }
 
-/** The pull requests of a task, with what changed after the hand-over. */
+/** The pull requests of a task, with what can stop their merge. */
 export function PullRequests({ pulls }: { pulls: PullRequest[] }): JSX.Element | null {
   return pulls.length === 0 ? null : (
     <ul className="links pulls" aria-label="Pull requests">
@@ -878,42 +841,6 @@ export function Images<One extends Shown>({
         </li>
       ))}
     </ul>
-  );
-}
-
-/** What the agent did not test, if they said it. */
-export function NotTested({ text }: { text: string | null }): JSX.Element | null {
-  return text === null ? null : (
-    <section>
-      <h3>Not tested</h3>
-      <Markdown text={text} />
-    </section>
-  );
-}
-
-/** What was handed over: who did it, who approved it, and how the owner can check it. */
-export function Proof({ task }: { task: Task }): JSX.Element | null {
-  const { handover } = task;
-  if (handover === null) {
-    return null;
-  }
-  const { by, review, summary, how_to_check, not_tested } = handover;
-  return (
-    <>
-      <p className="proved">
-        <ActorLabel actor={by} /> finished,{' '}
-        {review.reviewer !== actorName(review.by) && `${review.reviewer} `}
-        <ActorLabel actor={review.by} /> approved
-      </p>
-      <div className="lead">
-        <Markdown text={summary} />
-      </div>
-      <section>
-        <h3>How to check</h3>
-        <Markdown text={how_to_check} />
-      </section>
-      <NotTested text={not_tested} />
-    </>
   );
 }
 

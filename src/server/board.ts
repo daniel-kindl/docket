@@ -28,7 +28,7 @@ const isCapped = (category: Category): boolean =>
   category === 'completed' || category === 'cancelled';
 
 /** The other places that the owner can move a task to (SPEC.md, Table 2). */
-export function movesFrom(places: Place[], { column }: Pick<Place, 'column'>): BoardMove[] {
+function movesFrom(places: Place[], { column }: Pick<Place, 'column'>): BoardMove[] {
   return places.filter((place) => place.column !== column).map((place) => ({ ...place }));
 }
 

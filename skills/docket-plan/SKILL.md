@@ -50,7 +50,8 @@ Each error says what to do next. A plan takes no task and links no pull request,
 | `not_found`          | Check the key, the ID or the number with `list_projects` or `find`, and call again. Do not take a task                         |
 | `cycle`              | The message names the tasks that would wait for each other. Remove one of these blockers, and call again                       |
 | `request_id_reused`  | Use a new `request_id` for a new call                                                                                          |
+| `already_claimed`    | An agent works on the task, so it stays where it is. Tell the person                                                           |
 | `version_conflict`   | The task changed. Add your change to the current text in the answer, and send it with the current version                      |
-| `not_allowed`        | An agent may not do this, such as change the pull requests of a finished task. Leave it out, and tell the person               |
+| `not_allowed`        | An agent may not do this, such as cancel a finished task. Leave it out, and tell the person                                    |
 | `claim_ended`        | A plan needs no claim: call again without `claim_id`. If you held it for work on this task, stop that work and tell the person |
 | `github_unavailable` | A plan links no pull request: call again without `pull_requests`                                                               |

@@ -12,7 +12,7 @@ import { Way } from '../way.tsx';
 
 /** Without a task, the cell of a number is empty. */
 function ProjectRow({ project }: { project: Project }): JSX.Element {
-  const { key, name, waiting, ready, agents, next } = project;
+  const { key, name, ready, agents, next } = project;
   return (
     <tr>
       <th scope="row">
@@ -26,7 +26,6 @@ function ProjectRow({ project }: { project: Project }): JSX.Element {
           <ActorLabel key={agent.name} actor={agent} />
         ))}
       </td>
-      <td>{waiting > 0 && waiting}</td>
       <td className="muted">{ready > 0 && ready}</td>
     </tr>
   );
@@ -42,7 +41,6 @@ function Projects({ name, projects }: { name: string; projects: Project[] }): JS
             Next milestone
           </th>
           <th scope="col">At work</th>
-          <th scope="col">Needs you</th>
           <th scope="col">Ready</th>
         </tr>
       </thead>

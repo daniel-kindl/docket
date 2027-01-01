@@ -520,7 +520,6 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.get('/licenses.txt', (c) => c.text(readLicenses()));
   app.get('/api/plan', (c) => c.json(rules.getPlan()));
-  app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);
     return c.json({ began: await updates.ask(version) });

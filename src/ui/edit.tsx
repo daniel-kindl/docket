@@ -40,10 +40,7 @@ function toFields(task: Task): Fields {
     milestone: String(task.milestone?.milestone ?? ''),
     labels: task.labels.join(', '),
     blocked_by: task.blocked_by.map(({ id }) => id).join(', '),
-    pull_requests: task.pull_requests
-      .filter(({ linked }) => linked)
-      .map(({ url }) => url)
-      .join(', '),
+    pull_requests: task.pull_requests.map(({ url }) => url).join(', '),
   };
 }
 
@@ -690,7 +687,7 @@ export function Checklist({ task }: { task: Task }): JSX.Element {
   return (
     <section>
       <h2>
-        Checklist{' '}
+        Done when{' '}
         <span className="muted">
           {task.checked.done} of {task.checked.total}
         </span>

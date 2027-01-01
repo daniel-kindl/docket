@@ -10,13 +10,13 @@ import {
   GROUP_NAMES,
   PRIORITY_NAMES,
   SORT_NAMES,
-  STATUS_NAMES,
+  CATEGORY_NAMES,
 } from './format.ts';
 import { Form } from './form.tsx';
 import { DialogButton, Field, FormEnd, showProblem } from './parts.tsx';
 
 // What the filter offers. Another value is there when the address has it.
-const STATUSES = ['waiting', 'ready', 'active', 'review', 'backlog', 'completed', 'cancelled'];
+const STATUSES = ['ready', 'active', 'backlog', 'completed', 'cancelled'];
 const DUE_CHOICES = ['', 'overdue', 'today', 'this_week', 'next_week', 'none'];
 const GROUP_CHOICES = ['', 'priority', 'project', 'milestone', 'label'];
 const SORT_CHOICES = ['', 'priority', 'due', 'created', 'since', 'title'];
@@ -59,7 +59,7 @@ export function partsOf(address: string): Part[] {
   const params = new URLSearchParams(address);
   const names: [FilterField, Record<string, string>][] = [
     ['priorities', PRIORITY_NAMES],
-    ['categories', STATUS_NAMES],
+    ['categories', CATEGORY_NAMES],
     ['due', DUE_WORDS],
     ['claim', CLAIM_NAMES],
   ];
@@ -268,7 +268,7 @@ export function FilterForm({
       <Choices title="Priority" options={PRIORITY_NAMES} isSeveral {...choices('priorities')} />
       <Choices
         title="Status"
-        options={STATUS_NAMES}
+        options={CATEGORY_NAMES}
         offered={STATUSES}
         isSeveral
         {...choices('categories')}

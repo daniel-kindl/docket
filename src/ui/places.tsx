@@ -16,8 +16,6 @@ function projectIn(path: string): string | undefined {
   return place === 'projects' ? name : undefined;
 }
 
-const needsYou = (count: number): string => (count === 1 ? '1 needs you' : `${count} need you`);
-
 function ProjectLink({
   project,
   isCurrent,
@@ -25,12 +23,9 @@ function ProjectLink({
   project: Project;
   isCurrent: boolean;
 }): JSX.Element {
-  const { key, name, waiting, agents } = project;
+  const { key, name, agents } = project;
   const id = useId();
-  const facts = [
-    ...(waiting > 0 ? [needsYou(waiting)] : []),
-    ...agents.map((agent) => `${actorName(agent)} at work`),
-  ];
+  const facts = agents.map((agent) => `${actorName(agent)} at work`);
   return (
     <Link
       href={`/projects/${key}`}
@@ -44,7 +39,6 @@ function ProjectLink({
             {agents.map((agent) => (
               <ActorIcon key={agent.name} actor={agent} />
             ))}
-            {waiting > 0 && waiting}
           </span>
           <span id={id} hidden>
             {facts.join(', ')}

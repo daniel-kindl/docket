@@ -457,26 +457,6 @@ function GitHubConnection({ of }: { of: ConnectionFacts['github'] }): JSX.Elemen
   );
 }
 
-function NotificationConnection({
-  state,
-}: {
-  state: ConnectionFacts['notifications'];
-}): JSX.Element {
-  return (
-    <Connection
-      name="Notifications"
-      state={{ on: 'On', off: 'Off', failed: 'ntfy did not take the last message' }[state]}
-      isBad={state === 'failed'}
-    >
-      {state === 'off' ? (
-        <TurnOn setting="DOCKET_NTFY_FILE=/run/secrets/ntfy" guide="messages-on-your-phone" />
-      ) : (
-        <Try path="/api/notifications/test" label="Send a test" done="Sent" />
-      )}
-    </Connection>
-  );
-}
-
 function BackupConnection({ of }: { of: ConnectionFacts['backup'] }): JSX.Element {
   if (of === null) {
     return (
@@ -502,29 +482,22 @@ function BackupConnection({ of }: { of: ConnectionFacts['backup'] }): JSX.Elemen
   );
 }
 
-function ConnectionsList({
-  of: { github, notifications, backup },
-}: {
-  of: ConnectionFacts;
-}): JSX.Element {
+function ConnectionsList({ of: { github, backup } }: { of: ConnectionFacts }): JSX.Element {
   const isBad = {
     github: github.problem !== null && github.problem !== 'missing',
-    notifications: notifications === 'failed',
     backup: backup?.failed === true,
   };
   const wasBad = {
     github: useOnce(isBad.github),
-    notifications: useOnce(isBad.notifications),
     backup: useOnce(isBad.backup),
   };
   const rows = {
     github: <GitHubConnection key="github" of={github} />,
-    notifications: <NotificationConnection key="notifications" state={notifications} />,
     backup: <BackupConnection key="backup" of={backup} />,
   };
   /** A problem is first, and then what had one while the page was open. */
   const rank = (name: keyof typeof rows): number => (isBad[name] ? 0 : wasBad[name] ? 1 : 2);
-  const names = ['github', 'notifications', 'backup'] as const;
+  const names = ['github', 'backup'] as const;
   return (
     <ul className="connections" aria-label="Connections">
       {/* One list, so that a connection keeps its answer when it moves. */}
@@ -692,15 +665,13 @@ const LIST = new Intl.ListFormat('en-GB');
 
 /** What the owner needs to know first (SPEC.md, R-084). */
 function toHeadline(home: Home): string {
-  const { github, notifications, backup, version, update, counts } = home;
+  const { github, backup, version, update, counts } = home;
   const bad = [
     ...(github !== null && github !== 'missing' ? ['GitHub'] : []),
-    ...(notifications === 'failed' ? ['Notifications'] : []),
     ...(backup?.failed === true ? ['Backup'] : []),
   ];
   if (bad.length > 0) {
-    const isOne = bad.length === 1 && notifications !== 'failed';
-    return `${LIST.format(bad)} ${isOne ? 'needs' : 'need'} you`;
+    return `${LIST.format(bad)} ${bad.length === 1 ? 'needs' : 'need'} you`;
   }
   if (update.failed !== null) {
     return `${update.failed.version} was not installed`;

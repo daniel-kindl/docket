@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import { queries } from '../api.ts';
-import { InboxLink, SettingsMarks, settingsPath, WorkLink } from '../nav.tsx';
+import { SettingsMarks, settingsPath } from '../nav.tsx';
 import { Pending } from '../parts.tsx';
 import { Projects, SavedViews } from '../places.tsx';
 import { ViewButton } from '../view-button.tsx';
@@ -18,8 +18,6 @@ export function MorePage(): JSX.Element {
       <h1>More</h1>
       <section>
         <Link href="/search">Search</Link>
-        <InboxLink data={home} />
-        <WorkLink data={home} />
         <Link href="/projects">Projects</Link>
         <Link href="/plan">Roadmap</Link>
         <Link href="/time">Time</Link>

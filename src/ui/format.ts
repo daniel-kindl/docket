@@ -5,8 +5,8 @@ import type {
   GitHubProblem,
   Horizon,
   IdeaState,
+  PastCategory,
   TaskMilestone,
-  Notification,
   Priority,
   PullChecks,
   PullState,
@@ -101,14 +101,16 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
   active: 'Active',
-  review: 'Review',
-  done: 'Done',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
 
-/** What the filter "Status" has: the categories and what waits for the owner. */
-export const STATUS_NAMES = { waiting: 'Needs you', ...CATEGORY_NAMES };
+/** The history has two that 0.3 had. */
+export const PAST_NAMES: Record<PastCategory, string> = {
+  ...CATEGORY_NAMES,
+  review: 'Review',
+  done: 'Done',
+};
 
 export const HORIZON_NAMES: Record<Horizon, string> = {
   now: 'Now',
@@ -156,7 +158,6 @@ export const PULL_CHECKS: Record<PullChecks, string> = {
 };
 
 export const PULL_WARNINGS: Record<PullWarning, string> = {
-  new_commit: 'New commit after the hand-over',
   failing_check: 'A check failed',
   closed: 'Closed without a merge',
 };
@@ -192,15 +193,6 @@ export const TIME_KINDS: Record<TimeKind, string> = {
   working: 'Working',
   review: 'Review',
   timer: 'Your timer',
-  waiting: 'Waiting',
-};
-
-/** A message that arrived needs no words. */
-export const NOTIFICATION_NAMES: Record<Notification, string> = {
-  waiting: '',
-  sent: '',
-  failed: 'The notification failed',
-  off: 'Notifications are off',
 };
 
 export function actorName(actor: Actor): string {

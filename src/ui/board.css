@@ -30,15 +30,9 @@
   overflow-wrap: anywhere;
 }
 
-/* Nothing goes to the tasks that wait for the owner. A drop there says why. */
-:is(.board-column:not(.waits), .folding > section).over {
+:is(.board-column, .folding > section).over {
   background: var(--pressed);
   box-shadow: 0 0 0 8px var(--pressed);
-}
-
-/* What a drag cannot fill. The card itself can come from there. */
-.drags > .waits:not(:has(.dragged)) {
-  opacity: 0.4;
 }
 
 @media (min-width: 801px) {
@@ -86,12 +80,6 @@
   --card: var(--side);
 }
 
-.card.waiting {
-  color: var(--on-waiting);
-
-  --card: var(--waiting);
-}
-
 @media (hover: hover) {
   .card:hover .card-title {
     text-decoration: underline;
@@ -113,10 +101,6 @@
 .card .meta {
   gap: 0 8px;
   font-size: var(--small);
-}
-
-.card.waiting .meta {
-  color: inherit;
 }
 
 .folding {

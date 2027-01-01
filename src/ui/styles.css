@@ -167,11 +167,6 @@ code,
   overflow-wrap: anywhere;
 }
 
-.attention {
-  color: var(--on-waiting);
-  font-weight: var(--medium);
-}
-
 .strong {
   font-weight: var(--medium);
 }
@@ -461,19 +456,6 @@ nav > :is(section, .foot) > a[aria-current] {
   font-weight: var(--medium);
 }
 
-/* The yellow of the owner */
-.count {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: var(--sun);
-  color: var(--on-sun);
-  font-size: var(--small);
-  font-weight: var(--medium);
-  line-height: 20px;
-  text-align: center;
-}
-
 /* A new version of Docket: the word beside Settings, and the dot beside More on the phone */
 .nav-marks {
   display: flex;
@@ -499,46 +481,6 @@ nav > :is(section, .foot) > a[aria-current] {
   height: 6px;
   border-radius: 50%;
   background: var(--ink);
-}
-
-/* What waits for the owner, and what agents do */
-
-.waiting-list a {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: 2px 10px;
-  padding: 10px;
-  border-radius: 10px;
-  line-height: 1.4;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.waiting-list .icon {
-  margin-top: 3px;
-}
-
-.waiting-list a > :is(.muted, .marks) {
-  font-size: var(--small);
-}
-
-.waiting-list a > :is(.marks, .excerpt) {
-  grid-column: 2 / -1;
-  color: var(--mid);
-}
-
-@media (hover: hover) {
-  .waiting-list a:hover {
-    background: var(--hover);
-  }
-}
-
-.waiting-list a[aria-current] {
-  background: var(--pressed);
-}
-
-.waiting-list a:focus-visible {
-  outline-offset: -2px;
 }
 
 /* At the end of the sidebar. A long list of projects scrolls under it. */
@@ -1298,13 +1240,6 @@ dialog > .segments {
   white-space: pre-wrap;
 }
 
-.findings {
-  max-width: 68ch;
-  padding-left: 20px;
-  list-style: disc;
-  overflow-wrap: anywhere;
-}
-
 .facts {
   display: flex;
   flex-wrap: wrap;
@@ -1369,9 +1304,6 @@ select:has(> option[value='high']:checked) {
   -webkit-line-clamp: 2;
 }
 
-/* Inbox */
-
-.inbox,
 .more-page {
   padding: 32px 44px 64px;
 }
@@ -1380,15 +1312,6 @@ select:has(> option[value='high']:checked) {
   gap: 4px 12px;
   margin-top: 10px;
   font-size: var(--body);
-}
-
-.entry-open > .task-head + div {
-  margin-top: 28px;
-}
-
-.entry-open .stack {
-  align-content: start;
-  gap: 24px;
 }
 
 .copy {
@@ -1476,31 +1399,10 @@ select:has(> option[value='high']:checked) {
   }
 }
 
-/* An Inbox in which nothing waits, and the page At work */
-.is-clear > header > h1 {
-  color: var(--mid);
-  font-size: var(--small);
-  font-weight: var(--medium);
-  letter-spacing: 0;
-}
-
-.is-clear .title {
-  margin-top: 28px;
-}
-
-:is(.is-clear, .work-page) section > h2:not(.title) {
+.work-page section > h2:not(.title) {
   margin-bottom: 8px;
   font-size: var(--body);
   font-weight: var(--bold);
-}
-
-.is-clear section:not(.clear) {
-  margin-top: 40px;
-}
-
-.is-clear > section > .waiting-list {
-  max-width: 760px;
-  margin-inline: -10px;
 }
 
 .work-page {
@@ -1517,144 +1419,6 @@ select:has(> option[value='high']:checked) {
 @media (min-width: 1300px) {
   .columns:has(> section) {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-
-/* The time of a task is the area of its circle. */
-.week {
-  --unit: 0.9cqw;
-
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 24px 32px;
-  margin: 40px 0 0;
-  color: var(--mid);
-  font-size: var(--small);
-}
-
-.is-clear > .clear {
-  container-type: inline-size;
-}
-
-.week > li {
-  display: grid;
-  gap: 12px;
-}
-
-.week ul {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-}
-
-/* The target can be larger than the circle. */
-.week a {
-  display: grid;
-  place-items: end center;
-  min-width: 24px;
-  min-height: 24px;
-}
-
-.week a > span {
-  width: calc(var(--root) * var(--unit));
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.week .own > span {
-  background: var(--sun);
-}
-
-/* A claim: the task, its last steps, and its last sign of life */
-.claim {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px;
-  gap: 8px 32px;
-  padding: 18px 0;
-}
-
-.claim + .claim:not(.stale) {
-  border-top: 1px solid var(--line);
-}
-
-.claim.stale {
-  margin: 0 -16px;
-  padding: 18px 16px;
-  border-radius: 12px;
-  background: var(--alarm-page);
-}
-
-.claim.stale + .claim {
-  border-top: 0;
-}
-
-.claim > div:first-child {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
-.claim > div > :is(h2, h3) {
-  font-size: var(--body);
-  font-weight: var(--bold);
-}
-
-.claim :is(h2, h3) > a,
-.next a {
-  text-decoration: none;
-}
-
-.claim .meta {
-  gap: 4px 12px;
-}
-
-.claim .excerpt {
-  color: var(--ink);
-}
-
-.claim > .sign,
-.trail {
-  color: var(--mid);
-  font-size: var(--small);
-}
-
-.is-clear .trail {
-  display: none;
-}
-
-.trail {
-  grid-column: 1;
-}
-
-.claim > .sign {
-  grid-area: 1 / 2;
-}
-
-.trail > li {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 8px;
-  padding: 2px 0;
-}
-
-@media (min-width: 1500px) {
-  .claim {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px;
-  }
-
-  .is-clear .trail {
-    display: block;
-  }
-
-  .trail {
-    grid-column: 2;
-  }
-
-  .claim > .sign {
-    grid-column: 3;
   }
 }
 
@@ -1682,42 +1446,10 @@ progress::-moz-progress-bar {
   background: var(--ink);
 }
 
-.next a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 40px;
-  padding: 8px 0;
-  overflow-wrap: anywhere;
-}
-
-.next > li + li {
-  border-top: 1px solid var(--line);
-}
-
-.next .marks {
-  color: var(--mid);
-  font-size: var(--small);
-}
-
-/* A long question is still the headline, but it must stay easy to read. */
-.title.long {
-  font-size: var(--body);
-  font-weight: var(--bold);
-  letter-spacing: -0.01em;
-  line-height: 1.4;
-  text-wrap: wrap;
-}
-
 .lead .prose {
   max-width: 640px;
   font-size: var(--body);
   line-height: 1.55;
-}
-
-.proved {
-  color: var(--mid);
 }
 
 .stack > section > h3 {
@@ -1725,74 +1457,6 @@ progress::-moz-progress-bar {
   font-size: var(--body);
   font-weight: var(--bold);
   letter-spacing: -0.02em;
-}
-
-.answers {
-  display: grid;
-  justify-items: stretch;
-  gap: 8px;
-  max-width: 760px;
-}
-
-.answers > [role='radiogroup'] {
-  display: grid;
-  gap: 8px;
-}
-
-.answers > [role='radiogroup'] label {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid var(--ring);
-  border-radius: 10px;
-  background: var(--raised);
-  font-weight: var(--medium);
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .answers label:hover {
-    border-color: var(--field);
-  }
-}
-
-.answers .result {
-  display: block;
-  margin-top: 2px;
-  color: var(--mid);
-  font-size: var(--small);
-  font-weight: var(--regular);
-}
-
-.answers label:has(:checked) {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-
-.answers label:has(:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-/* The whole answer is the choice. */
-.answers [type='radio'] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.answers textarea {
-  min-height: 44px;
-  field-sizing: content;
 }
 
 .actions {
@@ -1809,34 +1473,29 @@ progress::-moz-progress-bar {
 
 .task aside {
   display: grid;
-  gap: 4px;
+  gap: 24px;
   margin: 0;
-  font-size: var(--small);
 }
 
 .task aside > :is(dl, ul) {
   display: grid;
-  gap: 6px;
+  gap: 20px;
   margin: 0;
 }
 
-.task aside {
-  gap: 24px;
+.task aside > dl > div {
+  display: grid;
+  gap: 2px;
 }
 
-.task dl > div,
 [aria-label='Time'] > li {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 12px;
 }
 
-.task dl > div {
-  align-items: baseline;
-}
-
-.unbroken {
-  white-space: nowrap;
+.task aside dt {
+  font-size: var(--small);
 }
 
 .task aside dt,
@@ -1849,23 +1508,6 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
-.entry-open details {
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-
-.entry-open summary {
-  font-weight: var(--medium);
-}
-
-.entry-open summary > .muted {
-  font-weight: var(--regular);
-}
-
-.entry-open details > :not(summary) {
-  margin-top: 12px;
-}
-
 /* A part of a page: its name, and what it has beside it. */
 .part {
   display: grid;
@@ -1876,122 +1518,9 @@ progress::-moz-progress-bar {
   border-top: 1px solid var(--line);
 }
 
-/* The list and the entry. Each one scrolls alone, and the actions stay at the bottom. */
-.queue > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px 12px;
-}
-
-.queue > header > h1 {
-  font-size: var(--body);
-  font-weight: var(--bold);
-  letter-spacing: 0;
-}
-
-.queue > section {
-  margin-top: 28px;
-}
-
-.queue > section > h2 {
-  padding: 0 10px 6px;
-  color: var(--mid);
-  font-size: var(--small);
-  font-weight: var(--medium);
-}
-
-.queue > section > .button {
-  margin: 0 10px;
-}
-
-@media (min-width: 1101px) {
-  .inbox:not(.is-clear) {
-    display: grid;
-    grid-template-columns: 336px minmax(0, 1fr);
-    align-items: start;
-    padding: 0;
-  }
-
-  .queue {
-    position: sticky;
-    top: 0;
-    max-height: 100dvh;
-    overflow: auto;
-    padding: 20px 8px;
-  }
-
-  .inbox:not(.is-clear) > :not(.queue) {
-    min-height: 100dvh;
-    padding: 28px 40px 0;
-    border-left: 1px solid var(--line);
-  }
-
-  /* The Inbox itself is the page above, and it is beside the entry. */
-  .entry-open .back {
-    display: none;
-  }
-}
-
-.entry-open {
-  display: flex;
-  flex-direction: column;
-}
-
-.entry-open > .way {
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-  padding: 0;
-  font-size: var(--small);
-}
-
-.entry-open > .way > .muted {
-  margin-left: auto;
-}
-
-.entry-open > .stack {
-  flex: 1;
-  max-width: 760px;
-}
-
-.entry-open > .stack + .actions {
-  position: sticky;
-  bottom: 0;
-  margin: 32px -40px 0;
-  padding: 12px 40px;
-  border-top: 1px solid var(--line);
-  background: var(--page);
-}
-
 .actions > [role='status'] {
   margin-left: auto;
   font-size: var(--small);
-}
-
-.steps {
-  display: grid;
-  gap: 4px;
-}
-
-.steps > li > label {
-  display: flex;
-  align-items: start;
-  gap: 10px;
-  padding: 5px 0;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.steps > li > label > span {
-  min-width: 0;
-}
-
-.steps input {
-  margin-top: 3px;
-}
-
-.steps > li > .prose {
-  margin-left: 26px;
 }
 
 .part > h2 {
@@ -2315,10 +1844,6 @@ mark {
   gap: 4px;
 }
 
-.task-status {
-  color: var(--ink);
-}
-
 .meta a {
   text-decoration: none;
 }
@@ -2449,6 +1974,35 @@ mark {
   max-width: 68ch;
   font-size: var(--body);
   overflow-wrap: anywhere;
+}
+
+/* The state of a task, and what starts it. */
+.task-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.notes {
+  display: grid;
+  gap: 20px;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.notes > li > .entry {
+  margin-top: 4px;
+  font-size: var(--small);
+}
+
+.notes + details {
+  margin-top: 16px;
+}
+
+.notes + details > .notes {
+  margin-top: 12px;
 }
 
 /* What agents added to an item of the Dump. */
@@ -3058,10 +2612,6 @@ th {
     padding: 16px 16px 32px;
   }
 
-  .entry-open > .task-head + div {
-    margin-top: 24px;
-  }
-
   .part {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
@@ -3095,54 +2645,8 @@ th {
     min-height: 44px;
   }
 
-  .inbox {
-    padding: 16px 6px;
-  }
-
-  .entry-open > .stack + .actions {
-    margin: 24px -10px 0;
-    padding: 10px;
-  }
-
-  .inbox > .entry-open,
-  .is-clear > :not(ul) {
-    padding: 0 10px;
-  }
-
   .work-page {
     padding: 24px 16px;
-  }
-
-  .week {
-    --unit: 1.9cqw;
-  }
-
-  .week a {
-    min-height: 44px;
-  }
-
-  .claim {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .claim > .sign {
-    grid-area: auto;
-  }
-
-  /* The target is larger than the text, and moves nothing. */
-  .claim :is(h2, h3) > a {
-    display: inline-block;
-    margin: -12px 0;
-    padding: 12px 0;
-  }
-
-  .next a {
-    min-height: 48px;
-  }
-
-  .steps > li > label {
-    min-height: 44px;
-    align-items: center;
   }
 
   .popup > .button,

@@ -1,6 +1,6 @@
 // What is next in all projects, in the order of the owner (SPEC.md, R-040 and R-087).
 import { useQuery } from '@tanstack/react-query';
-import { use, useRef, type JSX } from 'react';
+import { useRef, type JSX } from 'react';
 import { Link } from 'wouter';
 import type { Plan, PlanProject, PlanTask } from '../../shared/schemas.ts';
 import { queries } from '../api.ts';
@@ -18,7 +18,6 @@ import {
 import { chunk } from '../chunk.tsx';
 import { Icon } from '../icons.tsx';
 import { LaterError, Pending } from '../parts.tsx';
-import { InboxContext } from '../waiting.tsx';
 import '../head.css';
 import '../plan.css';
 
@@ -178,7 +177,7 @@ function PlanView({ plan: saved }: { plan: Plan }): JSX.Element {
 }
 
 export function PlanPage(): JSX.Element {
-  const { data: home, error: homeError } = use(InboxContext);
+  const { data: home, error: homeError } = useQuery(queries.home);
   const { data, error } = useQuery(queries.plan);
   const isLoaded = data !== undefined && home !== undefined;
   return (

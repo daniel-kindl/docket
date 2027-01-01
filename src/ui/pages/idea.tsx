@@ -7,7 +7,7 @@ import type { Added, CurrentIdea, IdeaPage as Idea, RefusedIdea } from '../../sh
 import { ApiError, queries, send, sendFile } from '../api.ts';
 import { useGivenFiles } from '../attach.tsx';
 import { Clash, type ClashText } from '../clash.tsx';
-import { MoreActions, type MenuItem } from '../decision.tsx';
+import { MoreActions, type MenuItem } from '../more-actions.tsx';
 import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
 import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
 import { Form } from '../form.tsx';

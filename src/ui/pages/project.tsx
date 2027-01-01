@@ -50,7 +50,8 @@ const reopened = ({ id, title, milestone }: DoneTask): ProjectTask => ({
   blocked_by: [],
   holder: null,
   silent: null,
-  waits: null,
+  waits_for_merge: false,
+  warnings: [],
   for_owner: false,
   startable: false,
 });

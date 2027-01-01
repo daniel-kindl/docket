@@ -1772,11 +1772,6 @@ export interface UpdateView {
   failed: { version: string; reason: Failure; at: string } | null;
 }
 
-/** What an agent can start now, in the order of `next_task`. */
-export interface Startable {
-  tasks: (TaskRow & { project_name: string })[];
-}
-
 /** A task on the Plan. */
 export interface PlanTask {
   id: string;

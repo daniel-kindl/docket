@@ -20,6 +20,7 @@ import { Link } from 'wouter';
 import type { Category, PlanTask, TaskState } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { CopyPrompt } from './copy.tsx';
+import { PULL_WARNINGS } from './format.ts';
 import { StatusCircle } from './icons.tsx';
 import { useIsPhone } from './media.ts';
 import { ActorLabel, DueMark, PriorityMark, showProblem, StaleMark } from './parts.tsx';
@@ -385,7 +386,23 @@ export function MoveMenu({
   );
 }
 
-const WAITS = { question: 'Question', review: 'In review', accept: 'To accept' };
+/** That a task waits for its merge, and what could stop that (SPEC.md, R-029). */
+export function MergeMark({
+  task: { waits_for_merge, warnings },
+}: {
+  task: Pick<PlanTask, 'waits_for_merge' | 'warnings'>;
+}): JSX.Element | null {
+  return waits_for_merge ? (
+    <>
+      <span>Waits for its merge</span>
+      {warnings.map((warning) => (
+        <span key={warning} className="danger">
+          {PULL_WARNINGS[warning]}
+        </span>
+      ))}
+    </>
+  ) : null;
+}
 
 /** The mark of a task that only the owner can do. */
 export function YouMark(): JSX.Element {
@@ -398,7 +415,7 @@ export function YouMark(): JSX.Element {
 }
 
 function Facts({ task }: { task: PlanTask }): JSX.Element {
-  const { priority, blocked_by, waits, holder, silent, for_owner } = task;
+  const { priority, blocked_by, holder, silent, for_owner } = task;
   return (
     <span className="plan-facts">
       {holder !== null && <ActorLabel actor={holder} />}
@@ -406,7 +423,7 @@ function Facts({ task }: { task: PlanTask }): JSX.Element {
       {priority !== null && <PriorityMark priority={priority} />}
       <DueMark task={task} isNamed />
       {blocked_by.length > 0 && <span>After {blocked_by.join(', ')}</span>}
-      {waits !== null && <span className="strong">{WAITS[waits]}</span>}
+      <MergeMark task={task} />
       {for_owner && <YouMark />}
     </span>
   );
