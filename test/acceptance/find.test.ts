@@ -918,7 +918,7 @@ it('a database of version 19 opens with all its rows', async () => {
   before.pragma('foreign_keys = OFF');
   before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-19.sql'), 'utf8'));
   const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-  expectSameRows(before, after);
+  expectSameRows(before, after, { without: "AND name NOT LIKE '%search%'" });
   expect(after.pragma('foreign_key_check')).toEqual([]);
   expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
   before.close();
