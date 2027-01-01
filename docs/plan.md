@@ -85,6 +85,14 @@ What slice 48 takes over from it in the database:
 ### 48. The owner updates from 0.3 and keeps all work in four states
 The states in the database and in each tool (Tables 1 to 4), and the proof of the whole update (R-090). The board, the list, the saved views and the statuses go away. Changes stored data, so it is reviewed twice.
 
+What the slices after it take over:
+
+- The calendar, the time and the roadmap work without saved views until slice 49 removes or changes them.
+- `moves.state` has the new states. `moves.category` keeps the old name of a move that 0.3 made, and it is NULL for each new one. The history shows that old name.
+- Cancelled is not a state. It is `tasks.cancelled` beside the state Done.
+- The addresses of the board and of the saved views lead to the Plan or to the page of their project.
+- The new limits of the search, the menu and the keys of slice 50 are not there yet.
+
 ### 49. The owner sees and moves the milestones of all projects
 The roadmap (R-039) and the Undo of each change that is left (R-078). The calendar and the time go away. AC-008 gets a proof without the calendar first.
 
