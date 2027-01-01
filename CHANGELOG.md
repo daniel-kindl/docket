@@ -15,9 +15,29 @@ Docket is now the plan and the backlog of your projects, and nothing in it waits
 
 **Removed**: the Inbox, the board with its own statuses and saved views, At work, the calendar, the time of you and of agents, messages through ntfy, and the submissions, reviews and questions of agents.
 
-**The update changes your data.** Each task, note, comment, image, idea and milestone stays, and each task gets one of the four states. Old reviews, questions and answers become notes of their task. The measured times, the saved views and your own statuses are not in the new data. Before the first change, Docket saves the whole database of 0.3 as `docket-0.3.db` in the backup folder, or in the data folder without one, and never replaces it. Version 0.3 cannot open the new data. To go back, you need the copy of your data from before the update.
+**The update changes your data.** Each task, note, comment, image, idea and milestone stays. Each task gets one of the four states:
 
-For agents: the tools `ask_owner`, `submit_for_review`, `record_review`, `report_time`, `save_status` and `save_view` are gone, and `finish_task`, `move_task` and `release_task` take other values. The skills of 0.3 do not fit this version.
+- Backlog becomes Later, Ready becomes Next, and Active and Review become Doing
+- Completed becomes Done, and Cancelled becomes Done with its mark and reason
+- Done was not the end in 0.3. Such a task is Done when its pull requests are merged, and else in Doing. Move it to Done when you accepted it
+- A task with an open question goes to Later
+- The label `owner` becomes the mark "You"
+
+Old reviews, questions and answers become notes of their task. The measured times, the saved views and your own statuses are not in the new data. Before the first change, Docket saves the whole database of 0.3 as `docket-0.3.db` in the backup folder, or in the data folder without one, and never replaces it. Version 0.3 cannot open the new data. To go back, set the version 0.3.1 again with the copy of your data from before the update: your `data-before`, or after the button, `/var/lib/docket-helper/data-before`. The next update with the button replaces that one.
+
+The setting `DOCKET_NTFY_FILE` does nothing any more. Remove it from `compose.yaml`.
+
+For agents: the tools `ask_owner`, `submit_for_review`, `record_review`, `report_time`, `save_status` and `save_view` are gone, and these inputs changed:
+
+- `finish_task` needs `task`, and takes a `note` and `pull_requests`. `summary`, `how_to_check`, `not_tested` and `ui_change` are gone
+- `move_task` takes `later` or `next`, and a `position`
+- `release_task` takes `to`, with `next` or `later`
+- `find` filters by `states`, not by `categories` or `statuses`. It and `next_task` have no `view`
+- `update_task` takes a `position`, and no `status`
+
+The answers changed too: a task has a `state` in the place of its category and status.
+
+The skills of 0.3 do not fit this version.
 
 [Update](https://github.com/daniel-kindl/docket/blob/v0.4.0/docs/install.md#update) with the button or by hand, and install the skills of 0.4.0.
 

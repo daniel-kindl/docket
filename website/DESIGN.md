@@ -24,7 +24,7 @@ An agent works, and the owner decides. The first screen says it and shows the Pl
 ## Look
 
 - The top and the end are night in both themes. The part between them follows the system.
-- The mark is large behind the board at the top. The whole name closes the page and is cut at its lower edge.
+- The mark is large behind the Plan at the top. The whole name closes the page and is cut at its lower edge.
 - Each step of a task begins with who does it: the circle of the owner, or the logo of the agent, in the same size.
 - A headline stands alone, with no supporting sentence.
 - The main button at the top is white. Green is only on what shows the app.
