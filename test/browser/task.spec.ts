@@ -66,8 +66,8 @@ test('AC-004: the owner sets the state with one press, and the page says it afte
     await expect.poll(async () => categoryOf(owner, id)).toBe(category);
     await page.reload();
     await expect(taskState(page)).toHaveText(name);
-    // An agent can start only what is in Next.
-    await expect(copy).toHaveCount(name === 'Next' ? 1 : 0);
+    // R-089: only at what an agent can start
+    await expect(copy).toHaveCount(['Later', 'Next'].includes(name) ? 1 : 0);
   }
 });
 

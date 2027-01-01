@@ -122,8 +122,8 @@ test('the tasks are in the order of the work, and some are folded', async ({
     'Due',
   ]);
   await expect(rows(page)).toHaveText([
-    /Pick a map.*Harbor.*Question/,
     /Light the lamp.*Harbor.*Ready.*Low.*1 Feb/,
+    /Pick a map.*Harbor.*Active/,
   ]);
   await expect(main(page).locator('[data-fold]')).toHaveText([
     'Backlog 1',
@@ -133,7 +133,7 @@ test('the tasks are in the order of the work, and some are folded', async ({
   const folds = fold(page, 'Backlog');
   await expect(folds).toHaveAttribute('aria-expanded', 'false');
   await folds.press('Enter');
-  await expect(rows(page)).toHaveText([/Pick a map/, /Light the lamp/, /An idea.*Backlog/]);
+  await expect(rows(page)).toHaveText([/Light the lamp/, /Pick a map/, /An idea.*Backlog/]);
   await box(page, backlog).check();
   // What is folded is not selected any more.
   await folds.click();
@@ -152,14 +152,14 @@ test('the owner changes the selected tasks, also a range over two groups', async
 }) => {
   const started = await owner.task('HARB', 'Pick a map');
   await owner.post(`/api/tasks/${started}/state`, { to: 'doing' });
+  const other = await owner.task('HARB', 'Other');
   const first = await owner.task('HARB', 'One');
-  const second = await owner.task('HARB', 'Two');
-  const other = await owner.task('LANT', 'Other');
+  const second = await owner.task('LANT', 'Two');
   await open(page, docket);
-  await box(page, started).check();
-  await box(page, second).click({ modifiers: ['Shift'] });
+  await box(page, first).check();
+  await box(page, started).click({ modifiers: ['Shift'] });
   await expect(bar(page)).toContainText('3 selected');
-  await expect(box(page, first)).toBeChecked();
+  await expect(box(page, second)).toBeChecked();
   await bar(page).getByRole('button', { name: 'Priority' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Low' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: '3 tasks changed' })).toHaveCount(
@@ -172,7 +172,7 @@ test('the owner changes the selected tasks, also a range over two groups', async
   // The focus stays in the list when the bar leaves.
   await bar(page).getByRole('button', { name: 'Clear' }).press('Enter');
   await expect(bar(page)).toHaveCount(0);
-  await expect(box(page, second)).toBeFocused();
+  await expect(box(page, started)).toBeFocused();
 });
 
 for (const scheme of ['light', 'dark'] as const) {

@@ -163,9 +163,9 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
   const activity = page.getByRole('list', { name: 'Activity' });
-  await expect(activity).toContainText('The map shows the tides.');
-  const shape = async (name: string): Promise<object> => {
-    const icon = activity.getByRole('img', { name }).first();
+  await expect(activity).toContainText('Finished the work');
+  const shape = async (name: string, place = activity): Promise<object> => {
+    const icon = place.getByRole('img', { name }).first();
     await expect(icon).toBeVisible();
     return icon.evaluate((node) => ({
       round: getComputedStyle(node).borderRadius === '50%',
@@ -181,10 +181,11 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
     logo: 'claude',
     gear: false,
   });
-  expect(await shape('Docket')).toEqual({ round: false, text: '', logo: undefined, gear: true });
-  await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
-    'Claude',
-  );
+  // Docket itself made the first workspace.
+  await page.goto(`${docket.origin}/projects`);
+  const made = page.getByRole('main');
+  const gear = { round: false, text: '', logo: undefined, gear: true };
+  expect(await shape('Docket', made)).toEqual(gear);
 });
 
 test('an agent has the logo of its product, or letters without one', async ({
@@ -378,7 +379,7 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await agent.use('create_tasks', { tasks: [{ project: 'HARB', title: 'An idea' }] });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/HARB-1`);
-  await page.getByRole('button', { name: 'Move to Ready' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(taskState(page)).toHaveText('Next');
 
   await page.goto(`${docket.origin}/settings`);

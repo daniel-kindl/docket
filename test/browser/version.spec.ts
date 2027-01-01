@@ -88,7 +88,7 @@ test('AC-082, AC-084: two problems come before the new version', async ({ page }
   await page.getByRole('link', { name: 'Settings 2 problems' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(page.getByRole('heading', { name: '99.1.0', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Backup and GitHub need you');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('GitHub and Backup need you');
   await checkPage(page, 'both');
 });
 

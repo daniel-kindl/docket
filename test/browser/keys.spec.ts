@@ -116,7 +116,9 @@ test('AC-080: the palette selects with the arrows and leads to the whole search'
 test('AC-080: the palette creates a task, and shows only that before typing', async ({
   page,
   docket,
+  owner,
 }) => {
+  await owner.task('HARB', 'Paint the pier');
   await page.goto(`${docket.origin}/board`);
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('option')).toHaveCount(1);
@@ -166,22 +168,21 @@ test('Enter does not ask again for an answer that is there', async ({ page, dock
   expect(asked).toBe(0);
 });
 
-test('a switch shows whether it is on also with forced colors', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'Paint the pier');
+test('a switch shows whether it is on also with forced colors', async ({ page, docket }) => {
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  const complete = page.getByRole('switch', { name: 'May complete tasks' });
-  await expect(complete).not.toBeChecked();
+  await page.goto(`${docket.origin}/settings`);
+  const single = page.getByRole('switch', { name: 'Single-key shortcuts' });
+  await expect(single).toBeChecked();
   const seen = async (): Promise<string> => {
     await page.mouse.move(0, 0);
-    return (await complete.screenshot({ animations: 'disabled' })).toString('base64');
+    return (await single.screenshot({ animations: 'disabled' })).toString('base64');
   };
-  await complete.focus();
-  const off = await seen();
-  await complete.press('Space');
-  await expect(complete).toBeChecked();
-  await expect(complete).toBeFocused();
-  expect(await seen()).not.toBe(off);
+  await single.focus();
+  const on = await seen();
+  await single.press('Space');
+  await expect(single).not.toBeChecked();
+  await expect(single).toBeFocused();
+  expect(await seen()).not.toBe(on);
 });
 
 test('AC-080: the switch turns the single keys off, also in another browser', async ({

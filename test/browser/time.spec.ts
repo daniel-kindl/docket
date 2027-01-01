@@ -107,8 +107,7 @@ test('AC-033, AC-084: the totals of a week, on the desktop and on the phone', as
   await expect(heading).toHaveText('Agents worked 1 h 35, you 1 h 35');
   const period = page.locator('.here');
   await expect(period).toHaveText('4 – 10 Jan 2027');
-  const cells = ['1 h 35', '1 h 35'];
-  await expect(page.locator('.totals dd')).toHaveText(cells);
+  await expect(page.locator('.totals dd')).toHaveText(['1 h 35', '1 h 35']);
   await expect(page.locator('.totals dt')).toHaveText(['Worked', 'You']);
   const bars = page.getByRole('list', { name: 'Time by date' }).getByRole('listitem');
   await expect(bars).toHaveCount(7);
@@ -117,17 +116,20 @@ test('AC-033, AC-084: the totals of a week, on the desktop and on the phone', as
   await expect(bars.nth(1)).toContainText('5 Jan 2027: No time');
   for (const name of ['Harbor', new RegExp(id)]) {
     const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
-    await expect(row.getByRole('cell')).toHaveText(cells);
+    // The middle one is the time of a review in 0.3.
+    await expect(row.getByRole('cell')).toHaveText(['1 h 35', '', '1 h 35']);
   }
   await expect(page.getByRole('columnheader')).toHaveText([
     'Project',
     'Worked',
+    'Reviewed',
     'You',
     'Agent',
     'Worked',
+    'Reviewed',
   ]);
   const agents = page.getByRole('row').filter({ has: page.locator('.actor') });
-  await expect(agents.getByRole('cell')).toHaveText(['1 h 35']);
+  await expect(agents.getByRole('cell')).toHaveText(['1 h 35', '']);
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await checkPage(page);

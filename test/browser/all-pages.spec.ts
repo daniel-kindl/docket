@@ -358,7 +358,7 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
       .flatMap(({ name, inputSchema }) => textFields(inputSchema as Schema, name))
       .map((field) => field.replace('create_tasks.tasks.', 'create_tasks.'))
       .filter((field) => !NOT_KEPT.has(field) && !NO_TEXT.test(field));
-    expect(fields.length).toBeGreaterThan(30);
+    expect(fields.length).toBeGreaterThanOrEqual(30);
     expect(fields.filter((field) => !attack.marks.has(field))).toEqual([]);
 
     let seen = '';

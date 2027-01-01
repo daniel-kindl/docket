@@ -244,18 +244,18 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
   await failGitHub();
   renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);
-  await expect(headline).toHaveText('Backup and GitHub need you', { timeout: 10_000 });
+  await expect(headline).toHaveText('GitHub and Backup need you', { timeout: 10_000 });
   await expect(page.getByRole('link', { name: 'Settings 2 problems' })).toBeVisible();
   await expect(sections.first()).toHaveText('Connections');
   const rows = page.getByRole('list', { name: 'Connections' }).getByRole('listitem');
-  await expect(rows.locator('h3')).toHaveText(['Backup', 'GitHub']);
+  await expect(rows.locator('h3')).toHaveText(['GitHub', 'Backup']);
   await expect(rows.locator('details[open]')).toHaveCount(2);
   await checkPage(page, 'two problems');
 
-  // What works again gives its place to what does not, also with its answer open.
   github.writeToken(TOKEN);
-  await rows.last().getByRole('button', { name: 'Check now' }).click();
-  await expect(rows.locator('details[open]')).toHaveCount(2);
+  await rows.first().getByRole('button', { name: 'Check now' }).click();
+  // What works again gives its place to what does not, also with its answer open.
+  await expect(rows.locator('h3')).toHaveText(['Backup', 'GitHub']);
   await expect(headline).toHaveText('Backup needs you');
   await expect(page.getByText('Checked', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check now' })).toBeFocused();
@@ -263,7 +263,9 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
   // Without a token, the page says how to set it.
   github.writeToken();
   await page.getByRole('button', { name: 'Check now' }).click();
-  await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
+  await expect(page.getByRole('region', { name: 'Connections' }).getByRole('textbox')).toHaveValue(
+    /^DOCKET_GITHUB_TOKEN_FILE=/,
+  );
 });
 
 test('AC-082: the phone counts the problems beside More', async ({ page }) => {

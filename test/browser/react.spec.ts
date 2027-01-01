@@ -37,7 +37,7 @@ test('React has no warning on any page', async ({ page }) => {
     const owner = await docket.login();
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     await owner.project('Harbor', 'HARB');
-    for (const title of ['Done', 'In work', 'Ready']) {
+    for (const title of ['Done', 'In work', 'Ready', 'Also ready']) {
       await owner.task('HARB', title, 'Text');
     }
     // All of this happens at one moment of the test clock, with repeated text.
@@ -53,10 +53,10 @@ test('React has no warning on any page', async ({ page }) => {
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('region', { name: 'Harbor' })).toBeVisible();
-    await page.getByRole('button', { name: 'Move HARB-1' }).click();
+    await page.getByRole('button', { name: 'Move HARB-3' }).click();
     await page.getByRole('button', { name: 'Move down' }).click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'HARB-1 is after HARB-2' }),
+      page.getByRole('status').filter({ hasText: 'HARB-3 is after HARB-4' }),
     ).toHaveCount(1);
     for (const path of [
       '/projects',
@@ -146,7 +146,7 @@ test('React has no warning on any page', async ({ page }) => {
     await page.keyboard.press('Alt+i');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: /HARB-4/ }).click();
+    await page.getByRole('link', { name: /HARB-5/ }).click();
     await expect(page.getByRole('link', { name: 'Idea 1' })).toBeVisible();
     // A page that is open when the server stops loses its live updates, which the browser logs.
     await page.goto('about:blank');

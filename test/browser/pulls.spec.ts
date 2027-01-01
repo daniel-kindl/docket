@@ -122,11 +122,11 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(taskState(page)).toHaveText('Doing');
-  await expect(page.getByText('Waits for its merge')).toBeVisible();
+  await expect(page.locator('.task-head').getByText('Waits for its merge')).toBeVisible();
   github.set(SECOND, { state: 'MERGED' });
   await github.round(docket);
   await expect(taskState(page)).toHaveText('Done');
-  await expect(page.getByText('Waits for its merge')).toHaveCount(0);
+  await expect(page.locator('.task-head').getByText('Waits for its merge')).toHaveCount(0);
   await expect(
     page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first(),
   ).toContainText('Docket');

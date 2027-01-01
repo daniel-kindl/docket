@@ -229,7 +229,7 @@ test('an edit that is not saved is still there after another page', async ({
   const yours = page.getByLabel('Your description');
   await expect(yours).toHaveValue('Mine');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '2 tasks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 task' })).toBeVisible();
   await page.goBack();
   await expect(yours).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
@@ -239,7 +239,7 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '2 tasks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 task' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -540,7 +540,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-      await expect(page.getByText('Blocked', { exact: true })).toBeVisible();
+      await expect(page.getByText('Blocked by HARB-1')).toBeVisible();
       await check();
     });
   }
@@ -569,10 +569,11 @@ test('the focus stays on the page of a task when an action takes its button away
   await owner.post(`/api/tasks/${id}/comments`, { text: 'First line\n\nSecond line' });
   await openTask(page, docket, id);
   const title = page.getByRole('heading', { name: 'Paint the pier', level: 1 });
-  await page.getByRole('button', { name: 'Move to Ready' }).focus();
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.focus();
   await page.keyboard.press('Enter');
   await expect(taskState(page)).toHaveText('Next');
-  await expect(title).toBeFocused();
+  await expect(next).toBeFocused();
 
   const remove = page.getByRole('button', { name: /^Delete comment/ });
   // As high as a button, not as its comment.

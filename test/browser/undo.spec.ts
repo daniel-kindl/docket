@@ -66,16 +66,21 @@ test('AC-078: the offer is above the bar of the phone', async ({ page, docket, o
   expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
 });
 
-test('AC-078: a change without Undo ends the offer from before', async ({
+test('AC-078: a move that ends a claim has no Undo, and ends the offer from before', async ({
   page,
   docket,
   owner,
 }) => {
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const claimed = await owner.task('HARB', 'Show tide times');
+  await agent.use('start_task', { task: claimed });
+  await agent.close();
   await complete(page, docket, owner);
-  await page.getByRole('textbox', { name: 'Comment' }).fill('It was wet.');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('It was wet.');
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
+  await page.getByRole('link', { name: 'Show tide times' }).click();
+  await page.getByRole('button', { name: 'Later', exact: true }).click();
+  await expect(taskState(page)).toHaveText('Later');
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 2_000 });
 });
 
 test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => {
