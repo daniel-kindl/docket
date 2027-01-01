@@ -2,7 +2,7 @@
 
 Docket is a self-hosted work board for one owner and their AI agents. Agents use it over MCP. The owner uses the web UI.
 
-- [SPEC.md](SPEC.md): what V1 must do. The IDs, such as AC-010, are in the tests.
+- [SPEC.md](SPEC.md): what Docket must do. The IDs, such as AC-010, are in the tests.
 - [docs/plan.md](docs/plan.md): the slices and their order.
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md): the approved design.
 
@@ -13,7 +13,7 @@ Docket is a self-hosted work board for one owner and their AI agents. Agents use
 - **So test without the browser.** Prove behavior in `test/acceptance` over HTTP and MCP. Use `test/browser` only for what needs a browser: rendering, keyboard, accessibility and hostile text.
 - **Keep each browser test short.** A test has 30 seconds, and the machine of CI is slower than yours. Check one theme and one width in each test, not all in a loop. No test may block its own process for seconds.
 - One rules module (`src/server/rules.ts`) and one set of schemas (`src/shared/schemas.ts`) serve MCP and the web API.
-- An agent has a key and uses MCP. The owner has a session and uses the web API. With `DOCKET_LOGIN=off`, the owner needs no session. Neither works in the place of the other. Agents and the owner move tasks to Ready. The owner completes them, and so does a merge (R-028). An agent completes one only in a project where the owner allows it (R-069).
+- An agent has a key and uses MCP. The owner has a session and uses the web API. With `DOCKET_LOGIN=off`, the owner needs no session. Neither works in the place of the other. Agents and the owner move tasks to Ready. The owner completes them, and so does a merge (R-028). An agent completes one only in a project where the owner allows it. This is the rule of 0.3: slice 47 of [docs/plan.md](docs/plan.md) replaces it with R-025.
 - The log names who did what and never contains the text of a task, a password, a key, a `claim_id`, a one-time address, a file name, a linked address or its title, the ntfy address or the GitHub token.
 - **One version.** `package.json`, `compose.yaml` and each skill have the same one. The check fails when they do not. Only the release workflow makes the tag `v<version>`.
 - The repository is public. Never add a home address, a host name, a token, an email address or a real task. Test data is invented.

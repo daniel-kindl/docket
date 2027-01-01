@@ -32,9 +32,12 @@ function table4(): string[] {
   return [...table.matchAll(/^\| `(\w+)` \|/gm)].map(([, code]) => code ?? '').toSorted();
 }
 
+/** The codes of today: Table 4 has the flow of slice 47, which ends the submissions. */
+const codes = (): string[] => [...table4(), 'submission_outdated'].toSorted();
+
 it('AC-013: the tools return the codes of Table 4 and no other', () => {
-  expect(table4()).toHaveLength(12);
-  expect([...new Set(Object.values(TOOL_ERRORS).flat())].toSorted()).toEqual(table4());
+  expect(table4()).toHaveLength(11);
+  expect([...new Set(Object.values(TOOL_ERRORS).flat())].toSorted()).toEqual(codes());
 });
 
 it('AC-013: each code happens and says what is wrong and what is next', async () => {
@@ -132,7 +135,7 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
     { message: task, next: 'Stop' },
   );
 
-  expect([...new Set(seen)].toSorted()).toEqual(table4());
+  expect([...new Set(seen)].toSorted()).toEqual(codes());
 });
 
 it('AC-086: a refused form names each wrong field, in words for the owner', async () => {

@@ -1,6 +1,6 @@
 ---
 name: Docket
-description: A quiet tool for work. The headline says the state or the decision.
+description: A quiet tool for planning. The headline says the state.
 colors:
   light:
     page: '#FFFFFF'
@@ -58,11 +58,11 @@ typography:
 
 # Design
 
-This is the second quiet design, approved on 2026-12-29. Each page has it.
+This is the second quiet design, approved on 2026-12-29, with the pages of the plan-only Docket, approved on 2027-01-01. A page has its new form from its slice in [docs/plan.md](docs/plan.md) on.
 
 ## Character
 
-A quiet tool. The headline of a page is the state or the decision, not the name of the page: "6 need you, 1 task is late". The rules for its words are in SPEC.md (R-084). The name or the path of the page is small above it. Words, size and space make the order, not boxes, shadows or colors.
+A quiet tool. The headline of a page is its state, not the name of the page: "1 in progress, 14 next". The rules for its words are in SPEC.md (R-084). The name or the path of the page is small above it. Words, size and space make the order, not boxes, shadows or colors.
 
 - No text explains the screen. Labels, values and errors are enough.
 - There are three sizes and three weights of text, and two colors: `ink` and `mid`. Only a key cap is smaller.
@@ -82,11 +82,11 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 
 - Most of a page is `ink` and `mid` on `page`. `side` is the sidebar and a card. A gray surface marks the open entry of a list.
 - `go` is the one main action of a page. A page has at most one. A switch is `ink`. `ok` is for passed checks.
-- `sun` is the color of the owner: only the number of the Inbox, the circle of the owner in the picture of the week, and the dot of the running timer.
-- `waiting` is only the surface of what waits for the owner on the board, and of a match in a search.
+- `sun` is the color of the owner: only the dot of the mark "You", at a task that only the owner can do.
+- `waiting` is only the surface of a match in a search.
 - `alarm` marks what is late, stale, urgent or failed, or cannot be undone. It always comes with a word.
 - Only the priorities Urgent and High have a color. The word is always there. A card does not name the priority Normal.
-- A status has a circle: empty for Ready, a part of it filled for Active and Review, full for "Needs you", with a sign for Completed and Cancelled, and dashed for Backlog. The word is beside it.
+- A state has a circle: dashed for Later, empty for Next, half filled for Doing, and full with a check for Done. A cancelled task has a line through the circle. The word is beside it, or it is the label of the button.
 - A project has no color on the pages.
 - The theme follows the system.
 
@@ -98,21 +98,18 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 
 ## Pages
 
-- **Frame:** a gray sidebar. Search with Ctrl+K and New are at the top. Then Inbox with its number, At work with the stale claims, Board, Plan, Dump and Time, the projects by workspace with the number that waits and the logos of the agents at work, and the views. The running timer, Settings and About are at the bottom. Settings has the number of the problems, or the word for an update. On the phone, the bar has Inbox, Board, New as a plus, Dump and More, which has the number of the problems or a dot for an update. The running timer is a bar above it. All other pages, the projects and the views are in More.
-- **Way:** Workspace / Project / Task, or Dump / Idea, above the headline. Each step above the current one is a link. Back is a button of its own beside it. It names the page before, or is an arrow on the phone and when it goes to the page above.
-- **Inbox:** the list and the open entry side by side, with the actions in a bar that stays at the bottom. The proof comes before the decision: the summary, the pictures, how to check it, what was not tested, the pull request with its checks, and the reviewer. An answer is selected in its place, then sent. On the phone, the list is first, then the entry.
-- **Empty Inbox:** the picture of the week, then who is at work. Each finished task is a circle, its area is the time, and the circles are in groups by day.
-- **At work:** the claims with their last note, last entries, progress and sign of life. A stale one is first, on the surface `alarm-page`. The tasks that an agent can start are beside them, in the order of `next_task`.
-- **Task:** the actions at the top, the text, the checklist with its next open item in bold, and the activity. At the side are only the facts that exist, and Add.
-- **Board:** gray cards, yellow in "Needs you", with one line of facts, and a second one for the agent. Backlog, Completed and Cancelled are a line below the columns. During a drag, the card is dim and the whole target column is marked. The list is a table on the same page, with a bar at the bottom for the selected rows.
-- **Filter:** a panel at the right, or a sheet from below on the phone. The board changes behind it. Each part of the filter is a chip under the headline.
-- **Plan:** the roadmap with a mark on each date and one line for the projects without a milestone, and the calendar.
-- **Dump:** the field for a new idea, then the ideas. An idea has its content at the left, and its notes, relations and tags at the right.
-- **Time:** the projects, the days and the agents, and the typical wait.
+- **Frame:** a gray sidebar. Search with Ctrl+K and New are at the top. Then Plan, Roadmap and Dump, and the projects in the groups of their workspaces, each in the order of the owner, with the half circle when a task is in Doing. Settings and About are at the bottom. Settings has the number of the problems, or the word for an update. On the phone, the bar has Plan, Roadmap, New as a plus, Dump and More.
+- **Way:** Plan / Project / Task, or Dump / Idea, above the headline. Each step above the current one is a link. Back is a button of its own beside it. It names the page before, or is an arrow on the phone and when it goes to the page above.
+- **Plan:** one row for each project, with a line above it. At the left are the name, the current milestone and a thin bar with its progress. At the right are the tasks, and "26 later". The last row is "Nothing next", with the other projects in one flow.
+- **Row of a task:** the circle of the state, which opens a menu with the four states, the title, and the facts at the right edge: High, 10 Jan, After HARB-7, You. On the phone, the facts are below the title. "Copy for T3" covers the facts while the pointer or the focus is on the row. A drag shows a line at the new place, and a dashed frame around the new state.
+- **Project:** Doing, Next, Later and Done as one list, with the field "Add a task" at the end of Next and of Later. Later has groups by milestone. The milestones are at the right, and the selected one is underlined. "Copy a planning prompt" is beside the headline.
+- **Task:** "Copy for T3" is the main action, then the four states as one control. Below are the text, the checklist "Done when", the notes and the activity. At the side are only the facts that exist, and Add.
+- **Roadmap:** a dark line with a mark for each date, then three columns of gray cards, Now, Next and Later.
+- **Dump:** the field for a new idea, then the ideas, each with "Make a task". An idea has its content at the left, and its notes, relations and tags at the right.
 - **Search:** Ctrl+K opens a field over the page. It finds pages, projects and tasks, creates a task, and leads to the page Search, which has one large field, finds all text and marks the match.
 - **Settings and About:** sections in two columns on a wide window. A connection with a problem, and a version that is there or failed, come first.
 - **Forms:** an error is under its field. An error of the server is a block above the buttons, the text stays, and the button says "Try again". A conflict shows the two texts side by side.
-- **States:** an empty page says so in its headline, and has the first step where there is one. Before the first task, the Inbox has the form for it, a text to copy for an agent, and the connections. A page that loads keeps its frame and has bars in place of its lines, after a short pause. When the server does not answer, a red band says so and gives the time of what is shown.
+- **States:** an empty page says so in its headline, and has the first step where there is one. Before the first task, the Plan has the form for it, a text to copy for an agent, and the connections. A page that loads keeps its frame and has bars in place of its lines, after a short pause. When the server does not answer, a red band says so and gives the time of what is shown.
 
 ## Decision log
 
@@ -125,7 +122,7 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 - 2026-12-27, rejected: the direction "Bold" as the base.
 - 2026-12-27, approved: "Inbox" as the name of the home page. The roadmap and the calendar are one page, "Plan".
 - 2026-12-27, approved: the official product logo in the badge of an agent.
-- 2026-12-28, approved: the quiet design for all pages, in the look of Herald. The owner found "Pro" too much.
+- 2026-12-28, approved: the quiet design for all pages, in the look of another app of the owner. The owner found "Pro" too much.
 - 2026-12-28, superseded: icons in the menus, a bar in the accent color at the current entry, the title size by priority, the colors of projects on the pages, the tabs of a project and of Settings, and the frame around the logo of an agent.
 - 2026-12-28, approved: a color for each priority.
 - 2026-12-28, approved: "Needs you" is the first column of the board, and milestones without a date are in one column.
@@ -133,3 +130,5 @@ A quiet tool. The headline of a page is the state or the decision, not the name 
 - 2026-12-29, approved: the section "Version" in Settings, with the button Update, the word "Update" at the entry Settings, a dot at More on the phone, and a page with one headline during the update.
 - 2026-12-29, approved: the second quiet design for all pages, "Quiet". Not chosen: "Signal", with yellow on the open entry.
 - 2026-12-29, superseded: the 34 px headline with the name of the page, the second gray for text, the dark mark on the open entry, a color for each priority, words only in the menu, what waits in the sidebar on each page, the claim numbers, and the page Search in the menu.
+- 2027-01-01, approved: the plan-only Docket, with the Plan as the home page, a project as one list of four states, "Copy for T3" and the mark "You".
+- 2027-01-01, superseded: "Inbox" as the home page, the page At work, the board with columns and its list, the filter panel, the saved views, the calendar, the page Time, the picture of the week, and the time line with a row for each project.

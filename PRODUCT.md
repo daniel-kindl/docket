@@ -6,19 +6,20 @@ One owner, who runs many projects, and the owner's AI agents: Claude Code, Codex
 
 ## Purpose
 
-Docket holds the work of all projects in one place. An agent takes a task, does it, gets it reviewed and hands it over. The owner sees what waits for them and finishes it.
+Docket is the plan and the backlog of all projects. The owner works with the agents in T3 Code: work starts there, questions are answered there and results are accepted there. Docket holds what comes later, and agents keep it true.
 
 ## Primary tasks
 
-- Clear what waits: answer a question, accept a finished task, or send it back.
-- See what agents do now, on a page that can stay open all day.
-- Write a task in seconds, on the desktop or on the phone.
-- Plan and look back over all projects.
+- See what is next in each project and what blocks it.
+- Set the order of the projects and of their tasks.
+- Start a task in T3 Code with one paste.
+- Plan the milestones of all projects.
+- Save an idea in seconds, on the desktop or on the phone.
 
 ## Principles
 
-- The owner's page shows the owner's next decision first, with its proof beside it.
+- Nothing in Docket waits for the owner. No page asks for an action, and nothing sends a message.
+- The owner never has to come back from T3 Code to Docket to move work forward.
 - Agents use MCP. The UI is made for the owner.
 - It is always clear if the owner, an agent or Docket itself did something.
-- The most important thing on a page is also the biggest. The work is what you look at.
-- A label, a value or an error is enough. The screen does not explain itself.
+- The work is what you look at. A label, a value or an error is enough, and the screen does not explain itself.
