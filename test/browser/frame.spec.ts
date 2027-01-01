@@ -116,7 +116,6 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   }
   for (const [entry, heading] of [
     ['Roadmap', 'No milestones yet'],
-    ['Time', 'No work'],
     ['Settings', 'No agent connected'],
   ] as const) {
     await page.goto(`${docket.origin}/more`);

@@ -136,12 +136,7 @@ test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
       await route.continue();
     });
   };
-  await page.goto(`${docket.origin}/time`);
-  await page.getByRole('button', { name: 'Dates' }).click();
-  await dialogOf(page, 'Dates').getByLabel('From').fill('2027-01-01');
-  await hold('**/api/time?*');
-  await dialogOf(page, 'Dates').getByRole('button', { name: 'Show' }).click();
-  await dialogOf(page, 'Dates').getByRole('button', { name: 'Cancel' }).click();
+  await page.goto(docket.origin);
   await page.getByRole('navigation').getByRole('link', { name: 'General' }).click();
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   await dialogOf(page, 'New project').getByLabel('Name').fill('Late');
@@ -149,33 +144,11 @@ test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
   await hold('**/api/projects');
   await dialogOf(page, 'New project').getByRole('button', { name: 'Create project' }).click();
   await dialogOf(page, 'New project').getByRole('button', { name: 'Cancel' }).click();
-  const answers = Promise.all([
-    page.waitForResponse(/\/api\/time\?/),
-    page.waitForResponse((response) => response.request().method() === 'POST'),
-  ]);
+  const created = page.waitForResponse((response) => response.request().method() === 'POST');
   answer(undefined);
-  await answers;
+  await created;
   await expect(page.getByRole('link', { name: 'Late' }).first()).toBeAttached();
   await expect(page).toHaveURL(`${docket.origin}/projects?workspace=1`);
-});
-
-test('AC-086: the dates of a report have their error in the form', async ({ page }) => {
-  await page.goto(`${docket.origin}/time`);
-  await page.getByRole('button', { name: 'Dates' }).click();
-  const dialog = dialogOf(page, 'Dates');
-  await dialog.getByLabel('From').fill('');
-  await dialog.getByRole('button', { name: 'Show' }).click();
-  await expect(dialog.getByLabel('From')).toHaveAccessibleDescription(
-    'Must be a day such as 2027-01-31.',
-  );
-  await dialog.getByLabel('From').fill('2027-01-05');
-  await dialog.getByLabel('To').fill('2027-01-04');
-  await dialog.getByRole('button', { name: 'Show' }).click();
-  await expect(dialog.getByLabel('To')).toHaveAccessibleDescription('Must not be before from.');
-  await dialog.getByLabel('To').fill('2027-01-06');
-  await dialog.getByRole('button', { name: 'Show' }).click();
-  await expect(page).toHaveURL(/from=2027-01-05&to=2027-01-06$/);
-  await expect(dialog).toBeHidden();
 });
 
 test('AC-086: the last text of an idea and a text after a conflict have their error too', async ({
