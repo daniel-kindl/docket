@@ -2,7 +2,7 @@
 
 Docket is a self-hosted work board for one owner and their AI agents. Agents use it over MCP. The owner uses the web UI.
 
-- [SPEC.md](SPEC.md): what V1 must do. The IDs, such as AC-010, are in the tests.
+- [SPEC.md](SPEC.md): what Docket must do. The IDs, such as AC-010, are in the tests.
 - [docs/plan.md](docs/plan.md): the slices and their order.
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md): the approved design.
 
