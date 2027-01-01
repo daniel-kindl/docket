@@ -864,6 +864,153 @@ const MIGRATIONS = [
       WHERE lower(value) <> 'owner')
     WHERE EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE lower(value) = 'owner');
   `,
+  `
+  -- The one flow of 0.4: an agent finishes a task, and it waits for its merge or is Done (SPEC.md,
+  -- R-025 and R-090). The reviews, the hand-overs and the questions of 0.3 become notes.
+  CREATE TABLE new_notes (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL
+  ) STRICT;
+  INSERT INTO new_notes (task, kind, text, actor, key, claim, at)
+  SELECT task, kind, text, actor, key, claim, at FROM (
+    -- The last two columns decide between texts of the same millisecond.
+    SELECT task, kind, text, 'agent' AS actor, key, claim, at,
+      CASE kind WHEN 'release' THEN 3 ELSE 0 END AS turn, row AS place
+    FROM notes
+    UNION ALL
+    SELECT task, 'submission',
+      'Submission ' || number || ' for a review.'
+        || iif(revision = '', '', char(10, 10) || 'Revision: ' || revision)
+        || coalesce((SELECT char(10) || group_concat(
+             char(10) || '- ' || address || ' at commit ' || submission_pulls.head, '' ORDER BY place)
+           FROM submission_pulls JOIN pulls ON pulls.number = pull
+           WHERE submission_pulls.task = submissions.task
+             AND submission = submissions.number), '')
+        || iif(note = '', '', char(10, 10) || note),
+      'agent', key, claim, at, 1, number * 3
+    FROM submissions
+    UNION ALL
+    SELECT task, 'review',
+      'Review of submission ' || submission || ' by ' || reviewer || ': '
+        || CASE outcome WHEN 'approve' THEN 'approved.' ELSE 'requested changes.' END
+        || coalesce((SELECT char(10) || group_concat(char(10) || '- ' || value, '' ORDER BY key)
+           FROM json_each(findings)), ''),
+      'agent', key, NULL, at, 1, submission * 3 + 1
+    FROM reviews
+    UNION ALL
+    SELECT task, 'handover',
+      summary || char(10, 10) || 'How to check: ' || how_to_check
+        || coalesce(char(10, 10) || 'Not tested: ' || not_tested, ''),
+      'agent', key, claim, at, 1, submission * 3 + 2
+    FROM handovers
+    UNION ALL
+    SELECT task, 'question',
+      'Question: ' || text
+        || coalesce((SELECT char(10) || group_concat(char(10) || '- ' || (value ->> 'answer')
+             || coalesce(': ' || (value ->> 'result'), ''), '' ORDER BY key)
+           FROM json_each(options)), ''),
+      actor, key, claim, at, 2, number * 2
+    FROM questions
+    UNION ALL
+    SELECT task, 'answer',
+      'Answer: ' || answer || coalesce(char(10, 10) || note, ''),
+      'owner', NULL, NULL, ended_at, 2, number * 2 + 1
+    FROM questions WHERE answer IS NOT NULL
+  ) ORDER BY at, turn, place;
+  DROP TABLE notes;
+  ALTER TABLE new_notes RENAME TO notes;
+  CREATE INDEX notes_by_task ON notes (task, row);
+
+  -- The number of the move that began the wait for the merge, while the task waits (R-028).
+  ALTER TABLE tasks ADD COLUMN waits INTEGER;
+  -- 1 when the task was finished with this move, and waits for its merge.
+  ALTER TABLE moves ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+
+  CREATE TEMP TABLE moved (
+    task TEXT PRIMARY KEY, category TEXT NOT NULL, waits INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO moved
+    SELECT id, 'backlog', 0 FROM tasks
+    WHERE id IN (SELECT task FROM questions WHERE ended_at IS NULL);
+  INSERT INTO moved
+    SELECT id, 'active', 0 FROM tasks
+    WHERE category IN ('review', 'done') AND id NOT IN (SELECT task FROM moved);
+  -- What was handed over, while it is still exactly what is linked.
+  CREATE TEMP TABLE handed (task TEXT PRIMARY KEY, merged INTEGER NOT NULL, open INTEGER NOT NULL)
+    STRICT;
+  INSERT INTO handed
+    SELECT last.task, min(pulls.state = 'merged'), max(pulls.state IN ('open', 'draft'))
+    FROM (SELECT task, max(submission) AS submission FROM handovers GROUP BY task) AS last
+    JOIN tasks ON tasks.id = last.task AND category = 'done'
+    JOIN submission_pulls USING (task, submission)
+    JOIN pulls ON pulls.number = pull
+    WHERE (SELECT group_concat(pull, ',' ORDER BY pull) FROM task_pulls
+           WHERE task_pulls.task = last.task)
+      = (SELECT group_concat(pull, ',' ORDER BY pull) FROM submission_pulls AS own
+         WHERE own.task = last.task AND own.submission = last.submission)
+    GROUP BY last.task;
+  UPDATE moved SET category = iif(merged = 1, 'completed', 'active'), waits = open
+    FROM handed WHERE handed.task = moved.task;
+
+  -- A task that goes to Later comes before the first one there that is less urgent or younger.
+  -- The others there keep their order.
+  CREATE TEMP TABLE placed AS
+    WITH ranks AS (
+      SELECT id, project, tasks.category, position, moved.category IS 'backlog' AS is_new,
+        CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END AS rank,
+        coalesce(due, '9999-99-99') AS day, created_at, tasks.row AS age
+      FROM tasks LEFT JOIN moved ON moved.task = tasks.id
+    )
+    SELECT id, row_number() OVER (PARTITION BY project ORDER BY
+      iif(is_new, coalesce((SELECT min(other.position) FROM ranks AS other
+        WHERE other.project = own.project AND other.category = 'backlog' AND NOT other.is_new
+          AND (other.rank, other.day, other.created_at, other.age)
+            > (own.rank, own.day, own.created_at, own.age)), 9e15), position),
+      is_new DESC, rank, day, created_at, age) AS place
+    FROM ranks AS own WHERE is_new OR category = 'backlog';
+  UPDATE tasks SET position = place FROM placed WHERE placed.id = tasks.id;
+
+  -- Docket moves them. The time is the one of their last move, so that no old work looks new.
+  INSERT INTO moves (task, category, actor, at, waits)
+    SELECT id, moved.category, 'system', since, moved.waits
+    FROM moved JOIN tasks ON id = moved.task ORDER BY tasks.row;
+  UPDATE tasks SET category = moved.category,
+      waits = iif(moved.waits = 1, (SELECT max(row) FROM moves WHERE moves.task = tasks.id), NULL),
+      status = (SELECT number FROM statuses
+        WHERE statuses.project = tasks.project AND statuses.category = moved.category
+        ORDER BY statuses.position LIMIT 1)
+    FROM moved WHERE moved.task = tasks.id;
+  DROP TABLE placed;
+  DROP TABLE handed;
+  DROP TABLE moved;
+
+  DROP TABLE submission_pulls;
+  DROP TABLE handovers;
+  DROP TABLE reviews;
+  DROP TABLE submissions;
+  DROP TABLE questions;
+  ALTER TABLE moves DROP COLUMN submission;
+  ALTER TABLE tasks DROP COLUMN failed_reviews;
+  ALTER TABLE projects DROP COLUMN agents_complete;
+  DELETE FROM pulls WHERE number NOT IN (SELECT pull FROM task_pulls);
+  DELETE FROM statuses WHERE category IN ('review', 'done');
+  -- No task waits for the owner any more, so nothing measures it.
+  DROP INDEX one_waiting;
+  DELETE FROM time_entries WHERE kind = 'waiting';
+  UPDATE claims SET active_category = 'active' WHERE active_category = 'review';
+  UPDATE claims SET end_reason = 'moved' WHERE end_reason IN ('asked', 'failed_reviews');
+  UPDATE views SET filter = json_set(filter, '$.categories', (
+      SELECT json_group_array(DISTINCT
+        iif(value IN ('review', 'done', 'waiting'), 'active', value))
+      FROM json_each(views.filter, '$.categories')))
+    WHERE json_type(filter, '$.categories') = 'array';
+  `,
 ];
 
 /** The last version of the database that 0.3 wrote. */
