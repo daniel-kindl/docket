@@ -19,7 +19,7 @@ This design is for the page only. The [design of Docket](../DESIGN.md) has the l
 
 ## Story
 
-An agent works, and the owner decides. The first screen says it and shows the board. Below it is the life of one task in four steps, then the other pages, the phone and the way to install Docket.
+An agent works, and the owner decides. The first screen says it and shows the Plan. Below it is the life of one task in four steps, then the other pages, the phone and the way to install Docket.
 
 ## Look
 
@@ -32,7 +32,7 @@ An agent works, and the owner decides. The first screen says it and shows the bo
 ## Pictures
 
 - Show real pictures of the app with invented work, in the theme of the visitor. A small screen gets pictures of the phone.
-- The four small cards of the steps are drawn, in the look of the app.
+- The four small cards of the steps are drawn, in the look of the app or of a conversation.
 - The page names no version, because it would become old.
 
 ## Decision log

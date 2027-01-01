@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Docket is a self-hosted work board for one owner and their AI agents. Agents use it over MCP. The owner uses the web UI.
+Docket is the self-hosted plan and backlog of one owner, kept by their AI agents. Agents use it over MCP. The owner uses the web UI.
 
 - [SPEC.md](SPEC.md): what Docket must do. The IDs, such as AC-010, are in the tests.
 - [docs/plan.md](docs/plan.md): the slices and their order.

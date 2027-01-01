@@ -105,10 +105,10 @@ void test('the first screen shows the headline, the button and the product', asy
 
 void test('a phone gets pictures of the phone, and a dark theme gets dark ones', async () => {
   for (const [width, scheme, expected] of [
-    [390, 'light', 'phone-light-board'],
-    [390, 'dark', 'phone-dark-board'],
-    [1440, 'light', 'desk-light-board'],
-    [1440, 'dark', 'desk-dark-board'],
+    [390, 'light', 'phone-light-plan'],
+    [390, 'dark', 'phone-dark-plan'],
+    [1440, 'light', 'desk-light-plan'],
+    [1440, 'dark', 'desk-dark-plan'],
   ] as const) {
     const page = await open(width, scheme);
     const source = await page

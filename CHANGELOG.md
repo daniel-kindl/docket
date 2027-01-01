@@ -1,5 +1,28 @@
 # Changes
 
+## 0.4.0
+
+Docket is now the plan and the backlog of your projects, and nothing in it waits for you. You start a task in the conversation with your agent, answer its questions there and accept the result there. The agent keeps Docket true.
+
+- **Plan**: one page with what is next in each project and what blocks it. You set the order
+- **Copy for T3**: a prompt that starts a task, to paste into T3 Code or each other client
+- **Four states** for a task: Later, Next, Doing and Done
+- **Done** comes from the agent after you accept the work, or from the merge of the pull request, also with a newer commit
+- **You**: a mark for a task that only you can do. Agents leave it alone
+- **Project**: its milestones and its tasks on one page
+- **Roadmap**: the milestones of all projects, with a date or in Now, Next and Later
+- **Search**: limits for the state, the project, the milestone and the label
+
+**Removed**: the Inbox, the board with its own statuses and saved views, At work, the calendar, the time of you and of agents, messages through ntfy, and the submissions, reviews and questions of agents.
+
+**The update changes your data.** Each task, note, comment, image, idea and milestone stays, and each task gets one of the four states. Old reviews, questions and answers become notes of their task. The measured times, the saved views and your own statuses are not in the new data. Before the first change, Docket saves the whole database of 0.3 as `docket-0.3.db` in the backup folder, or in the data folder without one, and never replaces it. Version 0.3 cannot open the new data. To go back, you need the copy of your data from before the update.
+
+For agents: the tools `ask_owner`, `submit_for_review`, `record_review`, `report_time`, `save_status` and `save_view` are gone, and `finish_task`, `move_task` and `release_task` take other values. The skills of 0.3 do not fit this version.
+
+[Update](https://github.com/daniel-kindl/docket/blob/v0.4.0/docs/install.md#update) with the button or by hand, and install the skills of 0.4.0.
+
+Image: `ghcr.io/daniel-kindl/docket:0.4.0`
+
 ## 0.3.1
 
 Fixes for the phone.
