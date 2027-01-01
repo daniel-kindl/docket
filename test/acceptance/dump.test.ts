@@ -403,7 +403,7 @@ describe('R-049: the owner makes a task from an item', () => {
       state: 'used',
       version: 1,
       text: 'Paint the sign\nIt is grey.',
-      tasks: [{ id: 'HARB-1', title: 'Paint the pier sign', state: 'next' }],
+      tasks: [{ id: 'HARB-1', title: 'Paint the pier sign', state: 'later' }],
     });
     expect(await toTask(number, 'Another task')).toBe('HARB-2');
     expect((await idea(number)).tasks.map(({ id }) => id)).toEqual(['HARB-1', 'HARB-2']);
@@ -525,7 +525,8 @@ describe('R-012, R-015 and R-019: agents get the linked items', () => {
     await owner.project('Harbor', 'HARB');
     const number = await add(HOSTILE);
     await ok(edit(number, { version: 1, links: [LINK] }));
-    await toTask(number, 'Look at the idea');
+    const task = await toTask(number, 'Look at the idea');
+    await ok(owner.post(`/api/tasks/${task}/state`, { to: 'next' }));
     const expected = [{ number, state: 'used', untrusted: { text: HOSTILE, links: [LINK] } }];
 
     const read = await claude.use('get_task', { task: 'HARB-1' });

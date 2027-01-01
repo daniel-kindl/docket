@@ -494,7 +494,7 @@ describe('the update of the version before the four states', () => {
       { text: 'Completed the task', change: { old: 'ready', new: 'completed' } },
     ]);
     // A move of now has the names of now.
-    docket.advance(60 * 24 * 30);
+    docket.advance(60);
     await owner.post('/api/tasks/HARB-10/state', { to: 'later' });
     expect((await show('HARB-10')) as unknown).toMatchObject({
       activity: [{ text: 'Moved to Later', change: { old: 'ready', new: 'later' } }, {}, {}, {}],

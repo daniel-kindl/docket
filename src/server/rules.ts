@@ -1943,7 +1943,7 @@ export class Rules {
         return `You finished ${claim.task}, so your claim has ended.`;
       case 'moved':
       case null:
-        return `Your claim on ${claim.task} has ended. The task is now in ${stateName(claim.state)}.`;
+        return `Your claim on ${claim.task} has ended. The task ${placeOf(this.findRow(claim.task))} now.`;
     }
   }
 
