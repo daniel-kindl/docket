@@ -232,7 +232,7 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
         ${move('ready', 'owner', AT(40), 'Taken back', 1)},
         ${move('done', 'owner', AT(40), '', 2)},
         ${move('ready', 'owner', AT(40), 'Too slow on a phone')};
-      UPDATE tasks SET category = 'ready' WHERE id = 'HARB-14';`);
+      UPDATE tasks SET category = 'ready', status = 9 WHERE id = 'HARB-14';`);
     const notes = await notesOf('HARB-14');
     expect(notes.at(-2)?.text).toContain('How to check: ');
     expect(notes.at(-1)).toEqual({
@@ -300,7 +300,8 @@ it('AC-060 in part: updates a database of version 2 and keeps its data', async (
     review(3, 'approved.'),
     ...changes(4),
   ]);
-  // An agent can take such a task and finish it.
+  // Another agent can take over a task from before and finish it.
+  docket.advance(200);
   const { data } = await claude.use('start_task', { task: 'HARB-3', take_over: true });
   const finished = await claude.use('finish_task', { task: 'HARB-3', claim_id: data.claim_id });
   expect(finished.data.category).toBe('completed');
