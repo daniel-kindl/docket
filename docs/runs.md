@@ -296,3 +296,25 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Open the project and the roadmap                            | Works. Nothing scrolls sideways                             |
 
 - Not run: dragging with a finger, the installed app, and plain HTTP, where Chrome does not let a page copy and Docket shows the prompt as selected text.
+
+## 2027-01-01: the speed of 0.4.0 on the home server (AC-062)
+
+- Docket: the image of the code of 0.4.0, as a second container next to the real one, with its own data. The server has 2 CPU cores and a hard disk.
+- Data: 5,000 tasks, 50,000 comments and 1,000 Dump items, made with `npm run real:speed -- fill` on a desktop and copied. The database has 78 MB.
+- The calls and the browser ran on a desktop on the LAN, through an SSH tunnel.
+
+| Tool            | Calls under 300 ms | Median | 190th of 200 | Slowest |
+| --------------- | ------------------ | ------ | ------------ | ------- |
+| `get_task`      | 200 of 200         | 9 ms   | 14 ms        | 30 ms   |
+| `find`          | 200 of 200         | 8 ms   | 10 ms        | 15 ms   |
+| `list_projects` | 200 of 200         | 10 ms  | 15 ms        | 27 ms   |
+| `next_task`     | 200 of 200         | 42 ms  | 67 ms        | 109 ms  |
+
+- A project with 200 tasks in Next, five times, each without a cache: all tasks after 0.30 to 0.43 s, and one dragged after 0.67 to 1.10 s. The limit is 2 s.
+- The Plan with 20 projects, in the same way: all projects after 0.19 to 0.34 s, and a task dragged after 0.45 to 0.71 s.
+- Memory: 238 MB at most (`VmHWM` of 232,804 KiB). The limit is 512 MB.
+
+## 2027-01-01: the update from 0.3.1 with real data, a rehearsal (AC-090 in part)
+
+- A copy of the daily backup of the home server, updated on a desktop with the code of 0.4.0. The server was not changed.
+- All 211 tasks kept their texts and blockers, and each has the state that the notes of 0.4.0 give. Three merged tasks that still waited in Done are Done now, and one without a pull request is in Doing. The 67 labels `owner` are now the mark "You". The images, comments and milestones are all there.
