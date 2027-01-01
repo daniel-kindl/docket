@@ -127,7 +127,7 @@ describe('AC-078: Undo of a move out of Done', () => {
   it('leaves the wait as if it had not ended', async () => {
     const id = await done();
     docket.advance(90);
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     docket.advance(20 * SECOND);
     expect((await undo(token)).status).toBe(200);
     docket.advance(30);
@@ -141,7 +141,7 @@ describe('AC-078: Undo of a move out of Done', () => {
 
   it('brings back a wait of no length', async () => {
     const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     expect((await undo(token)).status).toBe(200);
     docket.advance(3);
     const waits = (await read(id)).time_entries.filter(({ kind }) => kind === 'waiting');
@@ -164,7 +164,7 @@ describe('AC-078: Undo of another change', () => {
     const first = await change(`/api/tasks/${id}/column`, { column: number });
     const { since } = await read(id);
     docket.advance(SECOND);
-    const second = await change(`/api/tasks/${id}/move`, { to: 'active' });
+    const second = await change(`/api/tasks/${id}/state`, { to: 'doing' });
     expect((await undo(second)).status).toBe(200);
     expect(await read(id)).toMatchObject({ category: 'ready', status: { name: 'Soon' }, since });
     // Another change of the place came after this one.
@@ -188,7 +188,7 @@ describe('AC-078: Undo of another change', () => {
     await owner.post('/api/projects/HARB/statuses', { name: 'Shipped', category: 'completed' });
     const { statuses } = (await owner.get('/api/projects/HARB')).json() as ProjectPage;
     const shipped = statuses.find(({ name }) => name === 'Shipped')?.status;
-    await change(`/api/tasks/${id}/complete`);
+    await change(`/api/tasks/${id}/state`, { to: 'done' });
     const moved = await owner.post(`/api/tasks/${id}/column`, { column: shipped });
     expect(moved.json()).toMatchObject({ undo: { text: `${id} moved to Shipped` } });
   });
@@ -253,11 +253,11 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 
   it('after 31 seconds, for a second time, and for a text that is none', async () => {
     const id = await done();
-    const late = await change(`/api/tasks/${id}/complete`);
+    const late = await change(`/api/tasks/${id}/state`, { to: 'done' });
     docket.advance(31 * SECOND);
     await expectRefused(id, late);
     await change(`/api/tasks/${id}/column`, { column: 'ready' });
-    const once = await change(`/api/tasks/${id}/move`, { to: 'backlog' });
+    const once = await change(`/api/tasks/${id}/state`, { to: 'later' });
     expect((await undo(once)).status).toBe(200);
     await expectRefused(id, once);
     await expectRefused(id, 'something else', 409);
@@ -269,7 +269,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     await claude.use('update_task', { task: id, changes: { priority: 'urgent' } });
     await claude.use('update_task', { task: id, changes: { priority: 'high' } });
     await expectRefused(id, token);
-    const move = await change(`/api/tasks/${id}/move`, { to: 'backlog' });
+    const move = await change(`/api/tasks/${id}/state`, { to: 'later' });
     await claude.use('move_task', { task: id, to: 'ready' });
     await claude.use('move_task', { task: id, to: 'backlog' });
     await expectRefused(id, move);
@@ -277,7 +277,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 
   it('with the key of an agent', async () => {
     const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     const { key } = await owner.key('Third');
     const answer = await docket.call('/api/undo', {
       method: 'POST',
@@ -291,7 +291,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 
   it('when an agent has the task now', async () => {
     const id = await owner.task('HARB', 'A task');
-    const token = await change(`/api/tasks/${id}/move`, { to: 'active' });
+    const token = await change(`/api/tasks/${id}/state`, { to: 'doing' });
     expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
     await expectRefused(id, token);
     expect((await read(id)).holder).not.toBeNull();
@@ -303,7 +303,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     const { status } = (await owner.post('/api/projects/HARB/statuses', input)).json() as {
       status: number;
     };
-    await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+    await owner.post(`/api/tasks/${id}/state`, { to: 'doing' });
     const token = await change(`/api/tasks/${id}/column`, { column: status });
     expect(token).not.toBeNull();
     expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
@@ -323,7 +323,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     });
     const { status: number } = status.json() as { status: number };
     await owner.post(`/api/tasks/${id}/column`, { column: number });
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     const gone = await owner.send('DELETE', `/api/projects/HARB/statuses/${number}`);
     expect(gone.json()).toEqual({ undo: null });
     await expectRefused(id, token);
@@ -339,7 +339,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 
   it('when the task is deleted', async () => {
     const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     await owner.send('DELETE', `/api/tasks/${id}`);
     expect((await undo(token)).status).toBe(409);
   });
@@ -369,7 +369,7 @@ describe('AC-078: there is no Undo', () => {
   it('after a move that ended a claim', async () => {
     const id = await owner.task('HARB', 'A task');
     await claude.use('start_task', { task: id });
-    expect(await change(`/api/tasks/${id}/complete`)).toBeNull();
+    expect(await change(`/api/tasks/${id}/state`, { to: 'done' })).toBeNull();
   });
 
   it('after an answer and after a move that ended a question', async () => {
@@ -384,7 +384,7 @@ describe('AC-078: there is no Undo', () => {
       text: 'That',
     });
     expect(answered.json()).toEqual({ undo: null });
-    expect(await change(`/api/tasks/${await ask()}/complete`)).toBeNull();
+    expect(await change(`/api/tasks/${await ask()}/state`, { to: 'done' })).toBeNull();
   });
 
   it('after a change of several tasks, and after no change', async () => {
@@ -403,7 +403,7 @@ it('AC-078: a task that became startable through the completion stays with its a
   const blocker = await done('First');
   const id = await owner.task('HARB', 'Second');
   await claude.use('update_task', { task: id, changes: { blocked_by: [blocker] } });
-  const token = await change(`/api/tasks/${blocker}/complete`);
+  const token = await change(`/api/tasks/${blocker}/state`, { to: 'done' });
   expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
   expect((await undo(token)).status).toBe(200);
   expect(await read(id)).toMatchObject({ category: 'active', blocked: true });

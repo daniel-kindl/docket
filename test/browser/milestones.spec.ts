@@ -60,7 +60,7 @@ test('AC-038: the page shows the progress, and each change of an agent', async (
     await claude.use('update_task', { task: id, changes: { milestone: number } });
     ids.push(id);
   }
-  await owner.post(`/api/tasks/${ids[0]}/complete`);
+  await owner.post(`/api/tasks/${ids[0]}/state`, { to: 'done' });
   await owner.post(`/api/tasks/${ids[1]}/cancel`, {});
   await project(page);
   await expect(rows(page)).toContainText(['1 of 3 completed']);

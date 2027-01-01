@@ -6,34 +6,18 @@ export function code(result: ToolResult): string {
   return result.ok ? 'ok' : result.data.error.code;
 }
 
-export async function submit(agent: Agent, claim: string): Promise<ToolResult> {
-  return agent.use('submit_for_review', { claim_id: claim, revision: 'r1' });
-}
-
-export async function approve(agent: Agent, task: string, submission = 1): Promise<ToolResult> {
-  return agent.use('record_review', { task, submission, reviewer: 'R', outcome: 'approve' });
-}
-
-export async function requestChanges(
+/** Ends the work on a task. With pull requests, it waits for their merge. */
+export async function finish(
   agent: Agent,
   task: string,
-  submission: number,
+  claim?: string,
+  pulls?: string[],
 ): Promise<ToolResult> {
-  return agent.use('record_review', {
-    task,
-    submission,
-    reviewer: 'R',
-    outcome: 'request_changes',
-    findings: [`Finding ${submission}`],
-  });
-}
-
-export async function finish(agent: Agent, claim: string): Promise<ToolResult> {
   return agent.use('finish_task', {
-    claim_id: claim,
-    summary: 'It works.',
-    how_to_check: 'Open it.',
-    ui_change: false,
+    task,
+    ...(claim === undefined ? {} : { claim_id: claim }),
+    ...(pulls === undefined ? {} : { pull_requests: pulls }),
+    note: 'It works.',
   });
 }
 

@@ -195,7 +195,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await expect(times).toHaveText([/^You.*timer/, /^Docket.*Waiting/, /Claude.*Working/]);
   await expect(times.locator('.actor .cut')).toHaveText(['You', 'Docket', 'Claude']);
 
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await codex.use('move_task', { task: id, to: 'ready', reason: 'Again' });
   await seeDecision('Reopened');
   await codex.use('cancel_task', { task: id, reason: 'No' });

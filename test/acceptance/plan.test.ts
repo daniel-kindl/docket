@@ -141,7 +141,7 @@ describe('AC-005: blockers', () => {
     expect(refused.data.error.message).toContain(second);
     expect((await claude.use('next_task')).data.task?.id).toBe(first);
 
-    await owner.post(`/api/tasks/${first}/complete`);
+    await owner.post(`/api/tasks/${first}/state`, { to: 'done' });
     expect(code(await claude.use('start_task', { task: blocked }))).toBe('not_startable');
     await owner.post(`/api/tasks/${second}/cancel`);
     expect(await read(`/api/tasks/${blocked}`)).toMatchObject({ blocked: false });

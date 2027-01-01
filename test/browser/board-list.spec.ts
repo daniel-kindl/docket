@@ -123,7 +123,7 @@ test('the tasks are in the order of the work, and some are folded', async ({
   const asked = await owner.task('HARB', 'Pick a map');
   await ask(docket, owner, asked);
   const backlog = await owner.task('HARB', 'An idea');
-  await owner.post(`/api/tasks/${backlog}/move`, { to: 'backlog' });
+  await owner.post(`/api/tasks/${backlog}/state`, { to: 'later' });
   await open(page, docket);
   await owner.task('HARB', 'Light the lamp', '', { priority: 'low', due: '2027-02-01' });
   await expect(main(page).getByRole('columnheader')).toHaveText([

@@ -324,7 +324,7 @@ describe('prepare_upload', () => {
   });
 
   it('AC-064 in part: works for a finished task', async () => {
-    await owner.post(`/api/tasks/${task}/complete`);
+    await owner.post(`/api/tasks/${task}/state`, { to: 'done' });
     await upload(await picture(10, 10));
     expect(await read()).toMatchObject({ category: 'completed', images: [{}] });
     expect(code(await claude.use('prepare_upload', { task: 'HARB-9', name: 'a', size: 1 }))).toBe(

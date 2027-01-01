@@ -131,7 +131,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
 }) => {
   await due(owner, 'Open', '2027-01-06');
   const finished = await due(owner, 'Finished', '2027-01-20');
-  await owner.post(`/api/tasks/${finished}/complete`);
+  await owner.post(`/api/tasks/${finished}/state`, { to: 'done' });
   await target(agent, 'Pier', '2027-01-13');
   await owner.post('/api/tasks/HARB-1/start-timer');
   docket.advance(15);
@@ -185,7 +185,7 @@ test('AC-008: a task completed at 23:30 UTC on 1 July is on 2 July', async ({
 }) => {
   const id = await owner.task('HARB', 'Late');
   docket.advance((Date.parse('2027-07-01T23:30:00Z') - docket.now.getTime()) / 60_000);
-  await (await docket.login()).post(`/api/tasks/${id}/complete`);
+  await (await docket.login()).post(`/api/tasks/${id}/state`, { to: 'done' });
   await open(page, docket);
   await expect(title(page)).toHaveText('July 2027');
   await expect(day(page, '2 Jul 2027').getByRole('listitem')).toContainText(['HARB-1 Late']);
@@ -295,7 +295,7 @@ test('AC-037: a completed entry and tracked time cannot be dragged', async ({
   await owner.post(`/api/tasks/${id}/start-timer`);
   docket.advance(15);
   await owner.post(`/api/tasks/${id}/stop-timer`);
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await open(page, docket);
   const sent = changes(page);
   await expect(entry(page, 'HARB-1 Finished')).toBeVisible();

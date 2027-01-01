@@ -102,7 +102,7 @@ it('shows the steps, the ages, the activity and the actions of a task', async ()
     { by: OWNER, text: 'Created in Ready', details: [] },
   ]);
 
-  expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(200);
   expect(await read(`/api/tasks/${id}`)).toMatchObject({
     actions: [],
     activity: [{ by: OWNER, text: 'Completed the task' }, {}, {}, {}, {}, {}, {}, {}, {}],
@@ -118,10 +118,10 @@ it('permits exactly the actions that it names', async () => {
     actions: ['release', 'complete'],
     steps: [{ category: 'backlog', state: 'current', by: CLAUDE }, {}, {}, {}, {}, {}],
   });
-  expect((await owner.post(`/api/tasks/${id}/release`)).status).toBe(200);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(200);
   expect(await read(`/api/tasks/${id}`)).toMatchObject({ actions: ['complete'] });
-  expect((await owner.post(`/api/tasks/${id}/release`)).status).toBe(409);
-  expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(409);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(200);
   expect(await read(`/api/tasks/${id}`)).toMatchObject({ actions: [] });
-  expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(409);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(409);
 });

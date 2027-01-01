@@ -232,7 +232,7 @@ describe('milestones', () => {
         ids.push(id);
       }
       const [completed = '', cancelled = '', done = ''] = ids;
-      await ok(owner.post(`/api/tasks/${completed}/complete`));
+      await ok(owner.post(`/api/tasks/${completed}/state`, { to: 'done' }));
       await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
       const { claim_id: claim } = await use<{ claim_id: string }>('start_task', { task: done });
       await submit(claude, claim);
@@ -564,7 +564,7 @@ describe('milestones', () => {
       const number = await create('Pier', { state: 'reached' });
       const id = await owner.task('HARB', 'One');
       expect((await assign(id, number)).ok).toBe(true);
-      await ok(owner.post(`/api/tasks/${id}/complete`));
+      await ok(owner.post(`/api/tasks/${id}/state`, { to: 'done' }));
       expect((await assign(id, null)).ok).toBe(true);
       expect((await assign(id, number)).ok).toBe(true);
       expect((await task(id)).category).toBe('completed');
@@ -738,7 +738,7 @@ describe('milestones', () => {
       const finished = await owner.task('HARB', 'Two');
       await assign(id, number);
       await assign(finished, number);
-      await ok(owner.post(`/api/tasks/${finished}/complete`));
+      await ok(owner.post(`/api/tasks/${finished}/state`, { to: 'done' }));
       expect((await refused(owner.send('DELETE', '/api/projects/HARB/milestones/99')))[0]).toBe(
         404,
       );

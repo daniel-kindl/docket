@@ -379,14 +379,14 @@ describe('Table 2: the owner moves a task that is not finished', () => {
     }
     expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('claim_ended');
     expect((await owner.post(`/api/tasks/${id}/move`, { to: 'done' })).status).toBe(400);
-    expect((await owner.post(`/api/tasks/${id}/move`, { to: 'ready' })).status).toBe(409);
+    expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(409);
     expect(docket.log).toMatch(/"actor":"owner","action":"move_task","id":"HARB-1","result":"ok"/);
   });
 
   it('and closes its question', async () => {
     const { id, claim } = await start();
     await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+    await owner.post(`/api/tasks/${id}/state`, { to: 'doing' });
     expect(await read(id)).toMatchObject({ category: 'active', question: null });
     // AC-020 in part: the work goes on without a claim.
     expect(code(await claude.use('start_task', { task: id }))).toBe('ok');

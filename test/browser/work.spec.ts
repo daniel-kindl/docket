@@ -54,12 +54,12 @@ for (const width of [1440, 390]) {
     const long = await start(claude, 'A long night');
     docket.advance(100);
     await claude.use('log_progress', { claim_id: long.claim, note: 'Done' });
-    await owner.post(`/api/tasks/${long.id}/complete`);
+    await owner.post(`/api/tasks/${long.id}/state`, { to: 'done' });
     const own = await owner.task('HARB', 'By hand');
     await owner.post(`/api/tasks/${own}/start-timer`);
     docket.advance(36);
     await owner.post(`/api/tasks/${own}/stop-timer`);
-    await owner.post(`/api/tasks/${own}/complete`);
+    await owner.post(`/api/tasks/${own}/state`, { to: 'done' });
     await start(codex, 'Still at work');
     await page.setViewportSize({ width, height: 900 });
     await login(page);
@@ -90,7 +90,7 @@ test('a short task has a small circle in a large target on a phone', async ({ pa
     await owner.post(`/api/tasks/${id}/start-timer`);
     docket.advance(minutes);
     await owner.post(`/api/tasks/${id}/stop-timer`);
-    await owner.post(`/api/tasks/${id}/complete`);
+    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await login(page);

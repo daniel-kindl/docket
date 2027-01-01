@@ -90,7 +90,7 @@ describe('update_task', () => {
       ],
       activity: [{ change: { field: 'checklist' } }, {}],
     });
-    await owner.post(`/api/tasks/${id}/release`);
+    await owner.post(`/api/tasks/${id}/state`, { to: 'next' });
     const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
     const tick = { claim_id: claim, tick: [1] };
     expect(code(await claude.use('log_progress', tick))).toBe('invalid_input');
@@ -268,7 +268,7 @@ describe('update_task', () => {
 
   it('R-064: is possible for an agent in a finished task', async () => {
     const id = await owner.task('HARB', 'A task');
-    await owner.post(`/api/tasks/${id}/complete`);
+    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
     const change = { task: id, changes: { priority: 'low' } };
     expect(code(await claude.use('update_task', change))).toBe('ok');
     expect((await edit(id, { priority: 'high' })).status).toBe(200);

@@ -354,7 +354,7 @@ test('the selection stays over live updates and Show more, and drops what leaves
   await expect(rows(page)).toHaveCount(55);
   await expect(bar(page)).toContainText('1 selected');
   // It does not come back with the task.
-  expect((await owner.post('/api/tasks/HARB-2/reopen')).status).toBe(200);
+  expect((await owner.post('/api/tasks/HARB-2/state', { to: 'next' })).status).toBe(200);
   await expect(rows(page)).toHaveCount(56);
   await expect(bar(page)).toContainText('1 selected');
   await expect(box(page, 'HARB-2')).not.toBeChecked();
@@ -477,7 +477,7 @@ test('the words for a task stay when it leaves the list', async ({ page, docket,
   await dialog.getByRole('button', { name: 'Ready' }).click();
   await dialog.getByLabel('What is wrong').fill('The paint is wet.');
   // Another page completes it, and Completed is folded.
-  expect((await owner.post('/api/tasks/HARB-1/complete', {})).status).toBe(200);
+  expect((await owner.post('/api/tasks/HARB-1/state', { to: 'done' })).status).toBe(200);
   await expect(rows(page)).toHaveCount(1);
   await expect(dialog.getByLabel('What is wrong')).toHaveValue('The paint is wet.');
 });

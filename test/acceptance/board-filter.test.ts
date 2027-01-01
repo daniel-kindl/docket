@@ -39,7 +39,7 @@ async function tasks(): Promise<void> {
   await owner.task('HARB', 'High', '', { priority: 'high' });
   await owner.task('HARB', 'Plain');
   await owner.task('LANT', 'High too', '', { priority: 'high', due: '2020-02-01' });
-  const answer = await owner.post('/api/tasks/HARB-3/move', { to: 'backlog' });
+  const answer = await owner.post('/api/tasks/HARB-3/state', { to: 'later' });
   expect(answer.status, answer.text).toBe(200);
 }
 

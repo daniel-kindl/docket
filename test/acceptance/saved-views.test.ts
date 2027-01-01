@@ -198,7 +198,7 @@ describe('AC-034: views of the owner and of an agent', () => {
     await owner.task('ANCH', 'Normal anchor');
     await owner.task('HARB', 'High harbor', '', { priority: 'high' });
     const done = await owner.task('HARB', 'Finished now');
-    await post(`/api/tasks/${done}/complete`);
+    await post(`/api/tasks/${done}/state`, { to: 'done' });
 
     const urgent = {
       name: 'High in Dílna',
@@ -240,7 +240,7 @@ describe('AC-034: views of the owner and of an agent', () => {
     docket.advance(7 * 24 * 60);
     expect(await shown(owned[1] ?? 0)).toEqual([]);
     const later = await owner.task('HARB', 'Finished later');
-    await post(`/api/tasks/${later}/complete`);
+    await post(`/api/tasks/${later}/state`, { to: 'done' });
     expect(await shown(owned[1] ?? 0)).toEqual([later]);
     expect(await shown(agents[1] ?? 0)).toEqual([later]);
   });
@@ -290,7 +290,7 @@ async function varied(): Promise<{ second: number; playtest: number; id: Record<
   id['claude'] = await proposed(claude, { project: 'HARB', title: 'Proposed by Claude' });
   id['codex'] = await proposed(codex, { project: 'ANCH', title: 'Proposed by Codex' });
   id['done'] = await owner.task('PIER', 'Finished work');
-  await post(`/api/tasks/${id['done']}/complete`);
+  await post(`/api/tasks/${id['done']}/state`, { to: 'done' });
   id['cancelled'] = await owner.task('PIER', 'Dropped work');
   await post(`/api/tasks/${id['cancelled']}/cancel`);
   id['playtest'] = await owner.task('HARB', 'In playtest');
@@ -395,8 +395,8 @@ describe('the sort order', () => {
       ids.push(await owner.task(key, title, '', more));
     }
     docket.advance(1);
-    await post(`/api/tasks/${ids[0]}/move`, { to: 'backlog' });
-    await post(`/api/tasks/${ids[0]}/move`, { to: 'ready' });
+    await post(`/api/tasks/${ids[0]}/state`, { to: 'later' });
+    await post(`/api/tasks/${ids[0]}/state`, { to: 'next' });
     return ids;
   }
 
@@ -434,7 +434,7 @@ describe('the sort order', () => {
     const [first = '', , third = '', , fifth = ''] = ids;
     const soon = await addStatus('HARB', 'ready', 'Soon');
     await post(`/api/tasks/${first}/column`, { column: soon });
-    await post(`/api/tasks/${third}/move`, { to: 'backlog' });
+    await post(`/api/tasks/${third}/state`, { to: 'later' });
     await post(`/api/tasks/${fifth}/move`, { to: 'review' });
     const view = await save({ sort: { by: 'status' } });
     expect(await shown(view)).toEqual(places(ids, [3, 2, 4, 1, 5]));

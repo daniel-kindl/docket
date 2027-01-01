@@ -276,7 +276,7 @@ test('AC-042: a change during the first load of a page is not lost', async ({
   );
   await row.click();
   await isRead.promise;
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await page.waitForTimeout(500);
   isChanged.resolve(undefined);
   await expect(page.locator('.task-status')).toHaveText('Completed', { timeout: 2_000 });

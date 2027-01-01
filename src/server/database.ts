@@ -1004,10 +1004,10 @@ const MIGRATIONS = [
   DELETE FROM time_entries WHERE kind = 'waiting';
   UPDATE claims SET active_category = 'active' WHERE active_category = 'review';
   UPDATE claims SET end_reason = 'moved' WHERE end_reason IN ('asked', 'failed_reviews');
-  UPDATE views SET filter = json_set(filter, '$.categories', (
+  UPDATE views SET filter = json_set(filter, '$.categories', json((
       SELECT json_group_array(DISTINCT
         iif(value IN ('review', 'done', 'waiting'), 'active', value))
-      FROM json_each(views.filter, '$.categories')))
+      FROM json_each(views.filter, '$.categories'))))
     WHERE json_type(filter, '$.categories') = 'array';
   `,
 ];

@@ -249,8 +249,8 @@ describe('AC-087: one order', () => {
     await owner.project('Ferry', 'FERR');
     await make('HARB', 3);
     await make('FERR', 1);
-    await post('/api/tasks/HARB-3/complete', {});
-    await post('/api/tasks/HARB-2/move', { to: 'backlog' });
+    await post('/api/tasks/HARB-3/state', { to: 'done' });
+    await post('/api/tasks/HARB-2/state', { to: 'later' });
     for (const other of ['HARB-2', 'FERR-1', 'HARB-3']) {
       expect(await post('/api/tasks/HARB-1/place', { before: other })).toBe(409);
     }

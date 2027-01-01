@@ -564,7 +564,7 @@ test('the focus stays on the page of a task when an action takes its button away
   owner,
 }) => {
   const id = await owner.task('HARB', 'Paint the pier');
-  await owner.post(`/api/tasks/${id}/move`, { to: 'backlog' });
+  await owner.post(`/api/tasks/${id}/state`, { to: 'later' });
   await owner.post(`/api/tasks/${id}/comments`, { text: 'First line\n\nSecond line' });
   await openTask(page, docket, id);
   const title = page.getByRole('heading', { name: 'Paint the pier', level: 1 });

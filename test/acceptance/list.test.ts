@@ -132,9 +132,9 @@ async function many(count: number, project = 'HARB'): Promise<string[]> {
 async function taskIn(category: Category, project = 'HARB'): Promise<string> {
   const id = await owner.task(project, `A task in ${category}`);
   if (category === 'backlog') {
-    await ok(`/api/tasks/${id}/move`, { to: 'backlog' });
+    await ok(`/api/tasks/${id}/state`, { to: 'later' });
   } else if (category === 'completed') {
-    await ok(`/api/tasks/${id}/complete`);
+    await ok(`/api/tasks/${id}/state`, { to: 'done' });
   } else if (category === 'cancelled') {
     await ok(`/api/tasks/${id}/cancel`);
   } else if (category !== 'ready') {

@@ -147,9 +147,9 @@ async function taskIn(
   const id = await owner.task(project, `A task in ${category}`);
   let claim: string | null = null;
   if (category === 'backlog') {
-    await ok(`/api/tasks/${id}/move`, { to: 'backlog' });
+    await ok(`/api/tasks/${id}/state`, { to: 'later' });
   } else if (category === 'completed') {
-    await ok(`/api/tasks/${id}/complete`);
+    await ok(`/api/tasks/${id}/state`, { to: 'done' });
   } else if (category === 'cancelled') {
     await ok(`/api/tasks/${id}/cancel`);
   } else if (category !== 'ready') {
@@ -473,7 +473,7 @@ describe('the order of the cards', () => {
       expect(next.data.task?.id).toBe(id);
     }
     for (const id of [low, normal, high]) {
-      await ok(`/api/tasks/${id}/move`, { to: 'backlog' });
+      await ok(`/api/tasks/${id}/state`, { to: 'later' });
     }
     expect(await ids('Backlog')).toEqual([high, normal, low]);
   });

@@ -62,7 +62,7 @@ it('AC-035: says how many days a live task is late', async () => {
   const late = await owner.task('HARB', 'Late', '', { due: '2027-01-02' });
   const today = await owner.task('HARB', 'Today', '', { due: '2027-01-04' });
   const finished = await owner.task('HARB', 'Finished', '', { due: '2027-01-02' });
-  await act(`/api/tasks/${finished}/complete`);
+  await act(`/api/tasks/${finished}/state`, { to: 'done' });
   const undated = await owner.task('HARB', 'Undated');
   for (const search of ['', '?group=priority']) {
     expect(await cardOf(late, search)).toMatchObject({ late: 2 });
@@ -96,7 +96,7 @@ it('names the open blockers of a card', async () => {
   const changes = { blocked_by: [second, first] };
   await owner.send('PATCH', `/api/tasks/${id}`, { version: 1, changes });
   expect((await cardOf(id))?.blocked_by).toEqual([first, second]);
-  await act(`/api/tasks/${first}/complete`);
+  await act(`/api/tasks/${first}/state`, { to: 'done' });
   expect((await cardOf(id))?.blocked_by).toEqual([second]);
   await act(`/api/tasks/${id}/cancel`);
   expect((await cardOf(id))?.blocked_by).toEqual([]);
@@ -146,7 +146,7 @@ it('AC-035: a grouped board has that order too, also with finished tasks', async
   const low = await owner.task('HARB', 'Low', '', { priority: 'low' });
   const soon = await owner.task('HARB', 'Soon', '', { due: '2027-01-06' });
   const urgent = await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
-  await act(`/api/tasks/${urgent}/complete`, {});
+  await act(`/api/tasks/${urgent}/state`, { to: 'done' });
   for (const group of ['project', 'label', 'milestone']) {
     expect(
       (await board(`?group=${group}`)).columns[0]?.cards.map(({ id }) => id),

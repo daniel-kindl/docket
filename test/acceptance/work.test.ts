@@ -49,7 +49,7 @@ it('AC-040 in part: the week has each completed task at its day, with its time',
   const byAgent = await start(claude, 'By an agent');
   docket.advance(40);
   await claude.use('log_progress', { claim_id: byAgent.claim, note: 'Done' });
-  await owner.post(`/api/tasks/${byAgent.id}/complete`);
+  await owner.post(`/api/tasks/${byAgent.id}/state`, { to: 'done' });
   const cancelled = await owner.task('HARB', 'Cancelled');
   await owner.post(`/api/tasks/${cancelled}/cancel`, { reason: 'Not needed' });
   // In the time zone of Docket, it is Tuesday already.
@@ -58,7 +58,7 @@ it('AC-040 in part: the week has each completed task at its day, with its time',
   await owner.post(`/api/tasks/${own}/start-timer`);
   docket.advance(15);
   await owner.post(`/api/tasks/${own}/stop-timer`);
-  await owner.post(`/api/tasks/${own}/complete`);
+  await owner.post(`/api/tasks/${own}/state`, { to: 'done' });
   const monday = {
     day: '2027-01-04',
     tasks: [
@@ -85,7 +85,7 @@ it('AC-040 in part: the week names an agent that was silent for so long that it 
   const { id, claim } = await start(claude, 'Silent work');
   docket.advance(2 * HOUR);
   await claude.use('submit_for_review', { claim_id: claim, revision: 'a'.repeat(40) });
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   expect((await home()).week).toMatchObject([
     { tasks: [{ id, agents: ['Claude'], minutes: { agents: 0, owner: 0 } }] },
   ]);
@@ -118,7 +118,7 @@ it('AC-079 in part: a stale claim is first, and says for how long it is silent',
 
 it('AC-079 in part: a started task that nobody holds is not at work', async () => {
   const moved = await owner.task('HARB', 'Moved by the owner');
-  await owner.post(`/api/tasks/${moved}/move`, { to: 'active' });
+  await owner.post(`/api/tasks/${moved}/state`, { to: 'doing' });
   expect(await home()).toMatchObject({ working: [], claims: { total: 0, stale: 0 } });
   await claude.use('start_task', { task: moved });
   expect(await home()).toMatchObject({ working: [{ id: moved }], claims: { total: 1, stale: 0 } });

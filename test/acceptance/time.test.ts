@@ -68,7 +68,7 @@ describe('AC-031: Docket records time from the state of a task', () => {
     await finish(codex, second);
     docket.advance(75);
     expect((await read(id)).time).toEqual({ working: 90, review: 35, timer: 0, waiting: 75 });
-    await owner.post(`/api/tasks/${id}/complete`);
+    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
     docket.advance(60);
     const { time, time_entries } = await read(id);
     expect(time).toEqual({ working: 90, review: 35, timer: 0, waiting: 75 });
@@ -631,9 +631,9 @@ it('AC-060 in part: updates a database of version 6 and goes on with its state',
   expect(await times(1)).toEqual({ ...NOTHING, waiting: 30 });
   expect(await times(4)).toEqual({ ...NOTHING, waiting: 30 });
   expect(await times(5)).toEqual(NOTHING);
-  await owner.post('/api/tasks/HARB-1/complete');
-  await owner.post('/api/tasks/HARB-2/move', { to: 'ready' });
-  await owner.post('/api/tasks/HARB-3/move', { to: 'ready' });
+  await owner.post('/api/tasks/HARB-1/state', { to: 'done' });
+  await owner.post('/api/tasks/HARB-2/state', { to: 'next' });
+  await owner.post('/api/tasks/HARB-3/state', { to: 'next' });
   docket.advance(30);
   expect(await times(1)).toEqual({ ...NOTHING, waiting: 30 });
   expect(await times(2)).toEqual({ ...NOTHING, working: 30 });

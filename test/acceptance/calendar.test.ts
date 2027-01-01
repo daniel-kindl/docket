@@ -102,7 +102,7 @@ const task = async (title: string, due?: string, project = 'HARB'): Promise<stri
   owner.task(project, title, '', due === undefined ? {} : { due });
 
 const complete = async (id: string): Promise<void> => {
-  await ok(owner.post(`/api/tasks/${id}/complete`));
+  await ok(owner.post(`/api/tasks/${id}/state`, { to: 'done' }));
 };
 
 const milestone = async (name: string, more: object, project = 'HARB'): Promise<number> =>

@@ -105,7 +105,7 @@ test('AC-033, AC-084: the totals of a week, on the desktop and on the phone', as
   await finish(agent, claim);
   docket.advance(7);
   await login(page, docket);
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await page.getByRole('link', { name: 'Time', exact: true }).click();
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toHaveText('Agents worked 1 h 35, you 1 h 35');

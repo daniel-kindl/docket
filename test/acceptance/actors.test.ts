@@ -233,7 +233,7 @@ describe('AC-067: the work on a task', () => {
     }
     await web('POST', `/api/tasks/${id}/cancel`, { reason: 'No' });
     await seen('Owner', 'cancellation');
-    await web('POST', `/api/tasks/${id}/reopen`);
+    await web('POST', `/api/tasks/${id}/state`, { to: 'next' });
     expect((await work(id)).activity[0]?.by).toEqual(who('Owner'));
 
     await web('PATCH', '/api/projects/HARB', { agents_complete: true });
@@ -245,7 +245,7 @@ describe('AC-067: the work on a task', () => {
       expect((await finish(claude, claim)).ok).toBe(true);
       const agent = agents().find(([other]) => other === name)?.[1];
       if (agent === undefined) {
-        await web('POST', `/api/tasks/${id}/complete`);
+        await web('POST', `/api/tasks/${id}/state`, { to: 'done' });
       } else {
         await call(agent, 'move_task', { task: id, to: 'completed' });
       }

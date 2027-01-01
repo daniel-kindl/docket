@@ -105,7 +105,7 @@ describe('a comment', () => {
         version: 1,
         handover: { summary: 'It works.' },
       });
-      await owner.post(`/api/tasks/${id}/complete`);
+      await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
     }
     const other = await owner.task('HARB', 'Cancelled');
     await owner.post(`/api/tasks/${other}/cancel`);

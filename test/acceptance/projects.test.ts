@@ -349,7 +349,7 @@ describe('an archived project', () => {
     const stale = await owner.task('HARB', 'Stale');
     await claimed(stale);
     const free = await owner.task('HARB', 'Free');
-    await ok(owner.post(`/api/tasks/${free}/move`, { to: 'active' }));
+    await ok(owner.post(`/api/tasks/${free}/state`, { to: 'doing' }));
     docket.advance(121);
     return { handed, completed, asked, cancelled, reopened, held, claim, stale, free };
   }
@@ -701,7 +701,7 @@ describe('AC-069: agents complete tasks where the owner allows it', () => {
     await allow(true);
     const ready = await owner.task('HARB', 'Ready');
     const backlog = await owner.task('HARB', 'Backlog');
-    await ok(owner.post(`/api/tasks/${backlog}/move`, { to: 'backlog' }));
+    await ok(owner.post(`/api/tasks/${backlog}/state`, { to: 'later' }));
     const active = await owner.task('HARB', 'Active');
     await claimed(active);
     const review = await owner.task('HARB', 'Review');
@@ -709,7 +709,7 @@ describe('AC-069: agents complete tasks where the owner allows it', () => {
     const cancelled = await owner.task('HARB', 'Cancelled');
     await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
     const completed = await done('HARB');
-    await ok(owner.post(`/api/tasks/${completed}/complete`));
+    await ok(owner.post(`/api/tasks/${completed}/state`, { to: 'done' }));
     const asked = await owner.task('HARB', 'Question');
     const question = { claim_id: await claimed(asked), question: 'Which?' };
     expect(code(await claude.use('ask_owner', question))).toBe('ok');
@@ -778,7 +778,7 @@ describe('R-040 in part: what agents completed, on the home page', () => {
 
   it('shows who and when for seven days, the oldest first', async () => {
     const byOwner = await done('HARB');
-    await ok(owner.post(`/api/tasks/${byOwner}/complete`));
+    await ok(owner.post(`/api/tasks/${byOwner}/state`, { to: 'done' }));
     const byMerge = await done('HARB', ['octo/harbor#1']);
     github.set('octo/harbor#1', { state: 'MERGED' });
     await github.round(docket);

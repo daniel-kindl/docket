@@ -24,7 +24,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import Database from 'better-sqlite3';
 import { TOOL_ERRORS } from '../../scripts/tool-errors.ts';
 import { TOKEN } from './github.ts';
-import { TOPIC } from './ntfy.ts';
 
 export const PASSWORD = 'correct horse battery staple';
 export const SECURE_ORIGIN = 'https://docket.example';
@@ -107,7 +106,7 @@ export class Docket {
   readonly folder = mkdtempSync(join(tmpdir(), 'docket-test-'));
   private child: ChildProcess | undefined;
   /** What no answer and no log may contain. */
-  private readonly secrets = new Set([PASSWORD, TOKEN, TOPIC]);
+  private readonly secrets = new Set([PASSWORD, TOKEN]);
   /** The log after `stop`, which removes its file. */
   private lastLog: string | undefined;
   /** What the open pages got as live updates. */

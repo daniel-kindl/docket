@@ -227,7 +227,13 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
       text: moveText(move, before.get(move)),
       details: move.note === '' ? [] : [move.note],
       change: moveChange(move, before.get(move)),
-      last: move.to === 'completed' || move.to === 'cancelled' || move.waits || move.undone !== 0,
+      last:
+        move.to === 'completed' ||
+        move.to === 'cancelled' ||
+        move.waits ||
+        move.undone !== 0 ||
+        // Docket moves a task because of something, such as a review in 0.3.
+        move.by.kind === 'system',
     }));
   const added = [
     ...plain('Added an image', history.images),

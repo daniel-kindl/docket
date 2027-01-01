@@ -294,7 +294,7 @@ test('the owner folds and unfolds columns, and the browser remembers it', async 
 }) => {
   await owner.post('/api/projects/HARB/statuses', { category: 'backlog', name: 'Someday' });
   const id = await owner.task('HARB', 'An idea');
-  await owner.post(`/api/tasks/${id}/move`, { to: 'backlog' });
+  await owner.post(`/api/tasks/${id}/state`, { to: 'later' });
   await open(page, docket);
   for (const name of ['Backlog', 'Completed', 'Cancelled']) {
     await expect(page.getByRole('button', { name: `Unfold ${name}` })).toBeVisible();
@@ -685,7 +685,7 @@ test('a task that the owner moves to Active has its time, also without an agent'
   owner,
 }) => {
   const id = await owner.task('HARB', 'Paint the pier');
-  await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+  await owner.post(`/api/tasks/${id}/state`, { to: 'doing' });
   docket.advance(42);
   await open(page, docket);
   await expect(card(page, 'Active', 'Paint the pier')).toContainText('42 min');
@@ -1080,7 +1080,7 @@ test('Completed shows the newest 100 tasks, and more on request', async ({
 }) => {
   for (let count = 1; count <= 102; count++) {
     const id = await owner.task('HARB', `Task ${count}`);
-    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+    expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(200);
     docket.advance(1);
   }
   await open(page, docket, '/board');

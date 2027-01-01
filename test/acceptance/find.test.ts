@@ -336,7 +336,7 @@ async function prepareSet(): Promise<{ playtest: number; claim: string }> {
       ?.status ?? 0;
   await claude.use('update_task', { task: 'ANCH-1', changes: { status: playtest } });
   docket.advance(10);
-  await send('POST', '/api/tasks/HARB-2/complete');
+  await send('POST', '/api/tasks/HARB-2/state', { to: 'done' });
   docket.advance(1);
   await send('POST', '/api/tasks/HARB-5/cancel');
   docket.advance(1);
@@ -599,7 +599,7 @@ describe('dates that are relative, in the time zone of Docket', () => {
     }
     const complete = async (index: number, moment: string): Promise<void> => {
       moveTo(moment);
-      await send('POST', `/api/tasks/${tasks[index] ?? ''}/complete`);
+      await send('POST', `/api/tasks/${tasks[index] ?? ''}/state`, { to: 'done' });
     };
     for (const [index, moment] of moments.entries()) {
       await complete(index, moment);

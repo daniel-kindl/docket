@@ -139,10 +139,10 @@ async function moved(id: string, body: Record<string, unknown>): Promise<void> {
 async function taskIn(category: Category): Promise<string> {
   const id = await owner.task('HARB', `In ${category}`);
   if (category === 'backlog') {
-    await ok('POST', `/api/tasks/${id}/move`, { to: 'backlog' });
+    await ok('POST', `/api/tasks/${id}/state`, { to: 'later' });
   }
   if (category === 'completed') {
-    await ok('POST', `/api/tasks/${id}/complete`);
+    await ok('POST', `/api/tasks/${id}/state`, { to: 'done' });
   }
   if (category === 'cancelled') {
     await ok('POST', `/api/tasks/${id}/cancel`);
@@ -252,7 +252,7 @@ describe('the board by priority', () => {
       ['low', 'Low', null, 0],
     ]);
     const low = await owner.task('HARB', 'Low one', '', { priority: 'low' });
-    await ok('POST', `/api/tasks/${low}/complete`);
+    await ok('POST', `/api/tasks/${low}/state`, { to: 'done' });
     expect(cardIn((await page(view)).columns, 'low', low)).toMatchObject({
       status: { name: 'Completed', category: 'completed' },
     });
@@ -289,7 +289,7 @@ describe('the board by priority', () => {
     const first = [...(await make(0, 50)), ...(await make(50, 50)), ...(await make(100, 1))];
     for (const id of first) {
       docket.advance(1);
-      await ok('POST', `/api/tasks/${id}/complete`);
+      await ok('POST', `/api/tasks/${id}/state`, { to: 'done' });
     }
     const open = [...(await make(200, 50)), ...(await make(250, 50)), ...(await make(300, 20))];
     const view = await save({ group: 'priority' });
@@ -443,7 +443,7 @@ describe('the board by label', () => {
       await labelled('Two', ['a', 'b']),
       await labelled('Three', ['b']),
     ];
-    await ok('POST', `/api/tasks/${ids[0] ?? ''}/complete`);
+    await ok('POST', `/api/tasks/${ids[0] ?? ''}/state`, { to: 'done' });
     const view = await save({ group: 'label' });
     const order = await found(view);
     for (const column of (await page(view)).columns) {
