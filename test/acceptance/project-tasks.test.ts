@@ -186,10 +186,6 @@ describe('the mark "You"', () => {
     expect([await read('HARB-1'), await read('HARB-2')]).toEqual([true, false]);
     expect(await find({ for_owner: true })).toEqual(['HARB-1']);
     expect(await find({ for_owner: false })).toEqual(['HARB-2']);
-    const moved = async (task: string): Promise<string> =>
-      (await claude.use('move_task', { task, to: 'next' })).data.next;
-    expect(await moved('HARB-1')).toContain('no agent can start it');
-    expect(await moved('HARB-2')).toContain('An agent can take it');
     const path = '/api/tasks/HARB-1';
     const edit = { changes: { for_owner: false } };
     expect((await owner.send('PATCH', path, edit)).status).toBe(200);
@@ -202,6 +198,20 @@ describe('the mark "You"', () => {
     expect(activity.map(({ change }) => change).filter((change) => change !== null)).toEqual([
       { field: 'for_owner', old: 'You', new: '' },
     ]);
+  });
+
+  it('is named when an agent moves such a task to Next', async () => {
+    await start();
+    await owner.project('Harbor', 'HARB');
+    const tasks = [
+      { project: 'HARB', title: 'A playtest', for_owner: true },
+      { project: 'HARB', title: 'Work' },
+    ];
+    await claude.use('create_tasks', { tasks });
+    const moved = async (task: string): Promise<string> =>
+      (await claude.use('move_task', { task, to: 'next' })).data.next;
+    expect(await moved('HARB-1')).toContain('no agent can start it');
+    expect(await moved('HARB-2')).toContain('An agent can take it');
   });
 
   it('AC-090 in part: comes from the label "owner" of 0.3', async () => {
