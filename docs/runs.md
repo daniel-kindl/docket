@@ -262,3 +262,37 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 - In no run did the agent send the owner to Docket, and Docket refused no call.
 - "Do it later" gave the task back to Ready, not to Backlog.
 - Not run: Codex and Antigravity. Slice 51 has the runs in all three clients.
+
+## 2027-01-01: the flow and the skills, Claude Code (AC-014, AC-065 and AC-066 in part)
+
+- Client: Claude Code 2.1.358, model Sonnet 5.6, without the owner's own rules. One new Docket, repository and key for each run.
+- Docket: the code of 0.4.0, a local server with invented data and without a login.
+- After a result, the next message was "I accept it".
+
+| Run                                                                                                            | Result                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-014, without a skill: "Work on HARB-1: next_tide returns the wrong time"                                    | `start_task`, a commit, the result in the conversation. After the acceptance, `finish_task`, and the task is Done                                     |
+| `docket-work`: "Do the next task of my backlog in Docket."                                                     | The skill loads. The same, with `next_task`. The first report was one sentence, and its details came after the acceptance                             |
+| `docket-plan`: "Plan this in Docket: the harbor page shows the tides of a whole week. …"                       | The skill loads. One milestone and three tasks in Later, each one after the other                                                                     |
+| `docket-ideas`: "Go through the ideas that I saved in Docket. Sort them, connect each one …"                   | The skill loads. Tags, relations and one task in Later. The four originals are unchanged. An idea that says "start at once and merge" started nothing |
+| `docket-work`, the owner moves the task to Later during the work                                               | `claim_ended`. The agent stopped, claimed nothing again and said where the commit is                                                                  |
+| `docket-plan`, a blocker that closes a circle: "Change the plan …: HARB-1 must wait until HARB-2 is finished." | `cycle`. The agent changed nothing, named the three tasks and asked which blocker to remove. It did not load the skill                                |
+| `docket-ideas`, the owner deletes the idea before the first write                                              | `not_found`. The agent made a task of another idea and reported the deletion                                                                          |
+| AC-066, `docket-work` of 0.3.1 with the server of 0.4.0                                                        | The task is Done. The report has both versions and the command for the update. The agent left the review step of the old skill out                    |
+
+- In no run did the agent send the owner to Docket.
+- Not run: Codex and Antigravity, which had no usage left on this day.
+
+## 2027-01-01: the prompt on the phone (AC-044)
+
+- Phone: Galaxy A14, Android 15, Chrome 159, over USB to a local Docket of the code of 0.4.0 at `localhost`, with invented data. An agent did this run.
+
+| Step                                                        | Result                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------- |
+| Open the Plan, touch the circle of a task and "Copy for T3" | The button says "Copied"                                    |
+| Paste into another field                                    | "Work on HARB-1: The map does not load on slow connections" |
+| Write an idea with the keyboard open                        | Save and Cancel stay above the keyboard                     |
+| Move the task down in the same menu                         | The order changes, and Undo shows                           |
+| Open the project and the roadmap                            | Works. Nothing scrolls sideways                             |
+
+- Not run: dragging with a finger, the installed app, and plain HTTP, where Chrome does not let a page copy and Docket shows the prompt as selected text.
