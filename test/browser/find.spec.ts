@@ -315,7 +315,9 @@ test('a found milestone is the selected one on the page of its project, each tim
       await results(page).first().getByRole('link').click();
     }
     await expect(page.locator('.project-top').getByText(name)).toBeInViewport();
-    await expect(page.getByRole('heading', { name: 'Harbor', level: 1 })).toBeInViewport();
+    const title = page.getByRole('heading', { name: 'Harbor', level: 1 });
+    await expect(title).toBeInViewport();
+    await expect(title).toBeFocused();
     const selected = page.getByRole('main').getByRole('button', { pressed: true });
     await expect(selected).toContainText(name);
     await expect(selected).toHaveCount(1);

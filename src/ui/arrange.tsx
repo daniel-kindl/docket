@@ -131,9 +131,14 @@ export function useArrange<Data>(
   );
   useEffect(() => {
     if (movedRef.current !== undefined && document.activeElement === document.body) {
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-place="${movedRef.current}"]`)
-        ?.focus({ preventScroll: true });
+      const button = rootRef.current?.querySelector<HTMLElement>(
+        `[data-place="${movedRef.current}"]`,
+      );
+      button?.focus({ preventScroll: true });
+      // With the keyboard, the page follows the focus. With a pointer, it stays.
+      if (button?.matches(':focus-visible') === true) {
+        button.scrollIntoView({ block: 'nearest' });
+      }
     }
   });
   useEffect(() => {
@@ -203,7 +208,8 @@ export function useDrag(
   const move = useEffectEvent(onMove);
   const canTake = useEffectEvent(
     ({ group: from, id: other }: Record<string, unknown>): boolean =>
-      from === group || takes?.(other as string) === true,
+      // The order of Done is the time.
+      (from === group && state !== 'done') || takes?.(other as string) === true,
   );
   useEffect(() => {
     const element = targetRef.current;

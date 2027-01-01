@@ -221,9 +221,21 @@ export function leave(from: string, to: string, options?: { replace: boolean }):
 }
 
 /** Without the cancellation, a page that loads for the first time keeps an answer from before. */
-async function refresh(): Promise<void> {
+async function readAgain(): Promise<void> {
   await client.cancelQueries();
   await client.invalidateQueries();
+}
+
+let lastRead: Promise<void> | undefined;
+
+/** Ends when the page has the newest data. A later call cancels the queries of this one. */
+async function refresh(): Promise<void> {
+  lastRead = readAgain();
+  let awaited: Promise<void> | undefined;
+  while (awaited !== lastRead) {
+    awaited = lastRead;
+    await awaited;
+  }
 }
 
 /** The queries without an answer of Docket. One part of a page can fail while the others load. */

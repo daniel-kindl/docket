@@ -1,6 +1,6 @@
 // The tasks of one project by state, and its milestones (SPEC.md, R-035).
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type {
   DoneTask,
@@ -29,6 +29,7 @@ import { useKeptFocus } from '../kept-focus.ts';
 import { NewProjectMilestone } from '../milestones.tsx';
 import { useMoveKey } from '../move-to.tsx';
 import { LaterError, Pending } from '../parts.tsx';
+import { focusInPlace } from '../place.ts';
 import '../plan.css';
 import { ProjectWay } from '../way.tsx';
 import { toHeadline } from './plan.tsx';
@@ -282,7 +283,8 @@ function Milestones({
       <ul>
         {milestones.map(({ milestone, name, state, progress, ...when }) => {
           const facts = [
-            state === 'reached' ? 'Reached' : milestoneWhen(when),
+            ...(state === 'reached' ? ['Reached'] : []),
+            milestoneWhen(when),
             `${progress.completed} of ${progress.total}`,
           ];
           const isSelected = milestone === selected;
@@ -383,6 +385,13 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
     queries.projectTasks(projectKey, milestone, search.get('done') === 'all'),
   );
   const { headingRef, onFocus } = useKeptFocus();
+  const isLoaded = data !== undefined;
+  useEffect(() => {
+    // A link to a milestone leads to the title, which names it.
+    if (isLoaded && milestone !== undefined && document.activeElement === document.body) {
+      focusInPlace(headingRef.current);
+    }
+  }, [isLoaded, milestone, headingRef]);
   // A project that was deleted a moment ago is still in the memory of the page.
   if (data === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;

@@ -211,6 +211,56 @@ test('AC-035 and AC-087: a drag into Later goes to the place in the group of its
   await expect(titles(page, 'Later in No milestone')).toHaveText(without);
 });
 
+test('AC-035: a move with the keyboard keeps the task in view', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  const tasks = Array.from({ length: 30 }, (_, at) => ({ project: 'HARB', title: `Filler ${at}` }));
+  await agent.use('create_tasks', { tasks });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  await titles(page, 'Later in No milestone').last().focus();
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Doing', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(titles(page, 'Doing')).toHaveText(['Read the sensor', 'Filler 29']);
+  const moved = page.getByRole('button', { name: 'Move HARB-38' });
+  await expect(moved).toBeFocused();
+  await expect(moved).toBeInViewport();
+});
+
+test('AC-035: Done takes tasks of the other states and has no order to change', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  await owner.post('/api/tasks/HARB-7/state', { to: 'done' });
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') {
+      sent.push(new URL(request.url()).pathname);
+    }
+  });
+  await drag(page, 'Draw the map', rows(page, 'Done').first(), 6);
+  await drag(page, 'Write the sign', rows(page, 'Done').last(), 6);
+  await expect(titles(page, 'Done')).toHaveText([
+    'Write the sign',
+    'Ask the harbor office',
+    'Draw the map',
+  ]);
+  expect(sent).toEqual(['/api/tasks/HARB-6/state']);
+  const trips = page.getByRole('button', { name: 'Night trips' });
+  await expect(trips).toContainText('31 Mar 2027 · 0 of 1');
+  await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
+  await expect(trips).toContainText('Reached · 31 Mar 2027 · 0 of 1');
+});
+
 test('AC-035: a refused move puts the task back and says why', async ({
   page,
   docket,
