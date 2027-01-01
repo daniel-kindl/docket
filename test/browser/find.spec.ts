@@ -287,12 +287,15 @@ test('R-044: the arrow keys go through the results, and Enter opens one', async 
   await expect(field(page)).toHaveValue('needle');
 });
 
+const GOALS = ['First goal', 'Second goal'];
+
 test('a found milestone is the selected one on the page of its project, each time', async ({
   page,
   docket,
   owner,
 }) => {
-  for (const name of ['First goal', 'Second goal']) {
+  // The last ones are far down in the list of the milestones.
+  for (const name of [...Array.from({ length: 28 }, (_, at) => `Filler ${at}`), ...GOALS]) {
     const made = await owner.post('/api/projects/HARB/milestones', { name, horizon: 'now' });
     expect(made.status).toBe(201);
   }
@@ -311,6 +314,8 @@ test('a found milestone is the selected one on the page of its project, each tim
     } else {
       await results(page).first().getByRole('link').click();
     }
+    await expect(page.locator('.project-top').getByText(name)).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'Harbor', level: 1 })).toBeInViewport();
     const selected = page.getByRole('main').getByRole('button', { pressed: true });
     await expect(selected).toContainText(name);
     await expect(selected).toHaveCount(1);

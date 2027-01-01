@@ -6,6 +6,7 @@ import type {
   DoneTask,
   ListedMilestone,
   PlanTask,
+  ProjectTask,
   ProjectTasks,
   TaskState,
 } from '../../shared/schemas.ts';
@@ -32,17 +33,16 @@ import '../plan.css';
 import { ProjectWay } from '../way.tsx';
 import { toHeadline } from './plan.tsx';
 
-type LaterTask = ProjectTasks['later'][number];
-
 const idOf = ({ id }: { id: string }): string => id;
 
 /** The list of a task. Later has one for each milestone. */
 const laterGroup = (milestone: number | null): string => `later ${milestone ?? 'none'}`;
 
 /** What a task of Done has in another state, until the server says more. */
-const reopened = ({ id, title }: DoneTask): PlanTask => ({
+const reopened = ({ id, title, milestone }: DoneTask): ProjectTask => ({
   id,
   title,
+  milestone,
   priority: null,
   due: null,
   late: null,
@@ -71,15 +71,23 @@ function withMove(tasks: ProjectTasks, { id, spot, to }: Move): ProjectTasks {
     list.filter((one) => one.id !== id);
   const place = <Item extends { id: string }>(own: TaskState, list: Item[], item: Item): Item[] =>
     own === state ? putInto(list, idOf, item, spot) : without(list);
-  const milestone = later.find((one) => one.id === id)?.milestone ?? null;
   return {
     ...tasks,
     doing: place('doing', doing, task),
     next: place('next', next, task),
-    later: place<LaterTask>('later', later, { ...task, milestone }),
+    later: place('later', later, task),
     done:
       state === 'done' && ended === undefined
-        ? [{ id, title: task.title, at: new Date().toISOString(), cancelled: false }, ...done]
+        ? [
+            {
+              id,
+              title: task.title,
+              milestone: task.milestone,
+              at: new Date().toISOString(),
+              cancelled: false,
+            },
+            ...done,
+          ]
         : state === 'done'
           ? done
           : without(done),
@@ -179,7 +187,7 @@ function Rows({
   tasks: PlanTask[];
   group: string;
   state: TaskState;
-  takes: (group: string) => boolean;
+  takes: (id: string) => boolean;
   onMove: OnMove;
 }): JSX.Element | null {
   return tasks.length === 0 ? null : (
@@ -221,10 +229,13 @@ function DoneRow({ task, onMove }: { task: DoneTask; onMove: OnMove }): JSX.Elem
 function Later({
   tasks,
   milestones,
+  milestoneOf,
   onMove,
 }: {
-  tasks: LaterTask[];
+  tasks: ProjectTask[];
   milestones: ListedMilestone[];
+  /** The milestone of a task of any state. */
+  milestoneOf: (id: string) => number | null | undefined;
   onMove: OnMove;
 }): JSX.Element {
   const groups = [...milestones, null]
@@ -246,7 +257,7 @@ function Later({
             group={laterGroup(number)}
             state="later"
             // A task keeps its milestone, so one of another group goes to the end of its own.
-            takes={() => false}
+            takes={(id) => milestoneOf(id) === number}
             onMove={onMove}
           />
         </div>
@@ -334,7 +345,14 @@ function Tasks({
         {!saved.archived && <AddTask project={key} state="next" milestone={milestone} />}
       </Part>
       <Part state="later" count={later.length} onMove={onMove}>
-        <Later tasks={later} milestones={saved.milestones} onMove={onMove} />
+        <Later
+          tasks={later}
+          milestones={saved.milestones}
+          milestoneOf={(id) =>
+            [...doing, ...next, ...later, ...done].find((task) => task.id === id)?.milestone
+          }
+          onMove={onMove}
+        />
         {!saved.archived && <AddTask project={key} state="later" milestone={milestone} />}
       </Part>
       <Part state="done" count={total} onMove={onMove}>
@@ -370,6 +388,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
     return <Pending error={error} />;
   }
   const { key, name, archived, doing, next, milestones } = data;
+  const selected = milestones.find((one) => one.milestone === milestone);
   return (
     <div onFocus={onFocus}>
       <title>{`${name} · Docket`}</title>
@@ -385,6 +404,7 @@ export function ProjectPage({ projectKey }: { projectKey: string }): JSX.Element
             {name}
           </h1>
           <p className="muted">
+            {selected !== undefined && <span className="strong">{selected.name} </span>}
             {archived ? 'Archived' : toHeadline({ doing: doing.length, next: next.length })}
           </p>
         </div>

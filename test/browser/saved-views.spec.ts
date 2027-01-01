@@ -81,6 +81,26 @@ async function expectClean(page: Page, name: string): Promise<void> {
   expect(violations.map((v) => `${name} ${v.id} ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
 }
 
+test('an edit of a view keeps its limit to what only the owner can do', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'For me', '', { priority: 'high' });
+  await owner.send('PATCH', `/api/tasks/${id}`, { changes: { for_owner: true } });
+  await owner.task('HARB', 'For an agent', '', { priority: 'high' });
+  await addView(owner, { name: 'Mine', filter: { for_owner: true } });
+  await open(page, docket, '/views/1');
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit view' }).click();
+  const edit = dialogOf(page, 'Edit view');
+  await edit.getByRole('checkbox', { name: 'High' }).check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('For me');
+});
+
 test('AC-034: the owner makes a view, edits it and deletes it', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'High one', '', { priority: 'high' });
   await owner.task('HARB', 'Normal one');

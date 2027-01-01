@@ -136,6 +136,20 @@ export function useArrange<Data>(
         ?.focus({ preventScroll: true });
     }
   });
+  useEffect(() => {
+    // The newer data can move the row once more, so only the owner ends this.
+    const forget = ({ target }: Event): void => {
+      if (target instanceof HTMLElement && target.dataset['place'] !== movedRef.current) {
+        movedRef.current = undefined;
+      }
+    };
+    document.addEventListener('focusin', forget);
+    document.addEventListener('pointerdown', forget);
+    return () => {
+      document.removeEventListener('focusin', forget);
+      document.removeEventListener('pointerdown', forget);
+    };
+  }, []);
   const onMove: OnMove = (move) => {
     const { id, spot, to } = move;
     movedRef.current = id;
@@ -147,9 +161,6 @@ export function useArrange<Data>(
     mutate(move, {
       onError: () => {
         setAnnounced('');
-      },
-      onSettled: () => {
-        movedRef.current = undefined;
       },
     });
   };
@@ -175,8 +186,8 @@ export interface Mover {
   ids: string[];
   /** The state of the tasks of the list. Without it, it has projects. */
   state?: TaskState;
-  /** Whether a task of another list can come here, to this place. */
-  takes?: (group: string) => boolean;
+  /** Whether this task of another list can come here, to this place. */
+  takes?: (id: string) => boolean;
   onMove: OnMove;
 }
 
@@ -191,7 +202,8 @@ export function useDrag(
   const [edge, setEdge] = useState<Edge>();
   const move = useEffectEvent(onMove);
   const canTake = useEffectEvent(
-    (from: string): boolean => from === group || takes?.(from) === true,
+    ({ group: from, id: other }: Record<string, unknown>): boolean =>
+      from === group || takes?.(other as string) === true,
   );
   useEffect(() => {
     const element = targetRef.current;
@@ -215,8 +227,7 @@ export function useDrag(
       }),
       dropTargetForElements({
         element,
-        canDrop: ({ source }) =>
-          source.data['id'] !== id && canTake(source.data['group'] as string),
+        canDrop: ({ source }) => source.data['id'] !== id && canTake(source.data),
         getData: ({ input }) => {
           const { top, height } = element.getBoundingClientRect();
           return { edge: input.clientY < top + height / 2 ? 'before' : 'after' };

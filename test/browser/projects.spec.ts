@@ -540,7 +540,7 @@ test('the pages say why their newer data did not come', async ({ page }) => {
   const main = page.getByRole('main');
   for (const [path, api] of [
     ['/projects', '**/api/projects'],
-    ['/projects/HARB', '**/api/projects/HARB/tasks'],
+    ['/projects/HARB', '**/api/projects/HARB/tasks?*'],
     ['/projects/HARB/settings', '**/api/projects/HARB'],
   ] as const) {
     await page.goto(docket.origin + path);

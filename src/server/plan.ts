@@ -7,6 +7,7 @@ import type {
   PlanProject,
   PlanTask,
   Priority,
+  ProjectTask,
   ProjectTasks,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
@@ -173,20 +174,18 @@ export function readProjectTasks(
   const rows = readRows(db, `${where} AND NOT ${ended}`, ...values);
   const inState = (state: string): Row[] =>
     rows.filter(({ category }) => STATE_OF[category] === state);
-  const toTasks = (own: Row[]): PlanTask[] => own.map((row) => toTask(row, moment));
+  const toTasks = (own: Row[]): ProjectTask[] =>
+    own.map((row) => ({ ...toTask(row, moment), milestone: row.milestone }));
   const finished = db
     .prepare<(string | number)[], Omit<DoneTask, 'cancelled'> & { category: Category }>(
-      `SELECT id, title, since AS at, category FROM tasks WHERE ${where} AND ${ended}
+      `SELECT id, title, milestone, since AS at, category FROM tasks WHERE ${where} AND ${ended}
        ORDER BY since DESC, row DESC`,
     )
     .all(...values);
   return {
     doing: toTasks(inState('doing')),
     next: toTasks(inState('next')),
-    later: inState('later').map((row) => ({
-      ...toTask(row, moment),
-      milestone: row.milestone,
-    })),
+    later: toTasks(inState('later')),
     done: (done === 'all' ? finished : finished.slice(0, LAST_DONE)).map(
       ({ category, ...task }) => ({ ...task, cancelled: category === 'cancelled' }),
     ),

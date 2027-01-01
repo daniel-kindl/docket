@@ -2029,14 +2029,16 @@ export interface PlanTask {
   startable: boolean;
 }
 
+export type ProjectTask = PlanTask & { milestone: number | null };
+
 /** The tasks of one project by state, in the order of the owner (SPEC.md, R-035). */
 export interface ProjectTasks {
   key: string;
   name: string;
   archived: boolean;
-  doing: PlanTask[];
-  next: PlanTask[];
-  later: (PlanTask & { milestone: number | null })[];
+  doing: ProjectTask[];
+  next: ProjectTask[];
+  later: ProjectTask[];
   /** The newest first. */
   done: DoneTask[];
   /** How many there are in Done. */
@@ -2047,6 +2049,7 @@ export interface ProjectTasks {
 export interface DoneTask {
   id: string;
   title: string;
+  milestone: number | null;
   /** When it ended. */
   at: string;
   cancelled: boolean;

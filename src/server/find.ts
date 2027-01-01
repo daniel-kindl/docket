@@ -355,7 +355,10 @@ function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): 
   );
 }
 
-/** Each label in a spelling that a task has. */
+/**
+ * Each label in a spelling that a task has. The label "owner" of 0.3 is the mark "You" now, and a
+ * saved view can still name it.
+ */
 function labelCondition(db: Db, labels: string[]): Condition {
   const wanted = new Set(labels.map(fold));
   const spellings = db
@@ -364,8 +367,9 @@ function labelCondition(db: Db, labels: string[]): Condition {
     .all()
     .filter((label) => wanted.has(fold(label)));
   const own = inList('value', spellings);
+  const where = `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`;
   return {
-    where: `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`,
+    where: wanted.has('owner') ? `(${where} OR tasks.for_owner = 1)` : where,
     values: own.values,
   };
 }

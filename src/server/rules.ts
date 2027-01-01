@@ -2718,7 +2718,7 @@ export class Rules {
         throw new Refusal(
           'already_claimed',
           holderText(row, stale),
-          stale && !isArchived
+          stale && !isArchived && row.for_owner === 0
             ? 'Call start_task with take_over: true to continue this work.'
             : 'Call next_task for another task.',
           id,

@@ -186,6 +186,31 @@ test('AC-035: a drag, the menu and the keyboard move a task to another state', a
   await expect(page.getByRole('button', { name: 'Move HARB-5' })).toBeFocused();
 });
 
+test('AC-035 and AC-087: a drag into Later goes to the place in the group of its milestone', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const group = 'Later in First crossing';
+  await drag(page, 'Paint the pier', rows(page, group).first(), 6);
+  await expect(titles(page, group)).toHaveText(['Paint the pier', 'Write the sign']);
+  // A task of Done that opens again has its milestone too.
+  await drag(page, 'Draw the map', rows(page, group).last(), 6);
+  const all = ['Paint the pier', 'Draw the map', 'Write the sign'];
+  await expect(titles(page, group)).toHaveText(all);
+  // On a task of another milestone, it goes to the end of its own group.
+  await drag(page, 'Count the boats', rows(page, group).first(), 6);
+  const without = ['Ask the harbor office', 'Count the boats'];
+  await expect(titles(page, 'Later in No milestone')).toHaveText(without);
+  await page.reload();
+  await expect(titles(page, group)).toHaveText(all);
+  await expect(titles(page, 'Later in No milestone')).toHaveText(without);
+});
+
 test('AC-035: a refused move puts the task back and says why', async ({
   page,
   docket,

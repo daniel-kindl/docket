@@ -157,9 +157,16 @@ describe('the mark "You"', () => {
     docket.advance(121);
     const takeover = { task: 'HARB-3', take_over: true };
     expect(code(await claude.use('start_task', takeover))).toBe('not_startable');
-    const { stale_tasks: stale } = (await claude.use('next_task', { label: 'none' }))
-      .data as unknown as { stale_tasks?: { id: string }[] };
-    expect(stale ?? []).toEqual([]);
+    const refused = await claude.use('start_task', { task: 'HARB-3' });
+    expect(code(refused)).toBe('already_claimed');
+    expect(JSON.stringify(refused.data)).not.toContain('take_over');
+    expect((await claude.use('next_task')).data.task?.id).toBe('HARB-4');
+    // Of the two that are stale, the list has the one without the mark.
+    expect((await claude.use('next_task')).data).toMatchObject({
+      task: null,
+      stale: [{ id: 'HARB-2' }],
+      stale_total: 1,
+    });
     // The agent removes the mark first, when the owner asks for it.
     expect(await mark('HARB-3', null)).toBe('ok');
     expect(code(await claude.use('start_task', takeover))).toBe('ok');
@@ -196,16 +203,23 @@ describe('the mark "You"', () => {
   it('AC-090 in part: comes from the label "owner" of 0.3, also in a saved view', async () => {
     await start({
       database: 'version-27.sql',
-      statements: `UPDATE tasks SET labels = '["Urgent","Owner","ui"]' WHERE id = 'HARB-7';`,
+      statements: `
+        UPDATE tasks SET labels = '["Urgent","Owner","ui"]' WHERE id = 'HARB-7';
+        UPDATE tasks SET labels = '["ui"]' WHERE id = 'HARB-5';
+        INSERT INTO views (name, scope, filter, layout, actor)
+          VALUES ('Two', '"all"', '{"labels":["OWNER","ui"]}', 'list', 'owner');`,
     });
     expect((await find({ for_owner: true })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
-    expect(await find({ labels: ['owner'] })).toEqual([]);
+    // The label in a filter selects the mark, as one of several labels too.
+    expect((await find({ labels: ['owner'] })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
     const labels = (await claude.use('get_task', { task: 'HARB-7' })).data as unknown as {
       labels: string[];
     };
     expect(labels.labels).toEqual(['Urgent', 'ui']);
-    const view = await claude.use('find', { view: 1 });
-    expect(ids(view.data.tasks)).toContain('HARB-6');
+    const shown = async (view: number): Promise<string[]> =>
+      ids((await claude.use('find', { view })).data.tasks).toSorted();
+    expect(await shown(1)).toEqual(['HARB-6', 'HARB-7']);
+    expect(await shown(2)).toEqual(['HARB-5', 'HARB-6', 'HARB-7']);
     await docket.restart();
     claude = await Agent.connect(docket, (await owner.key('Later')).key);
     expect(await find({ for_owner: true })).toHaveLength(2);

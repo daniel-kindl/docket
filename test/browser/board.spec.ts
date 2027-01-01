@@ -376,13 +376,14 @@ test('the form of a project keeps its text apart from another project', async ({
 }) => {
   await owner.project('Lantern', 'LANT');
   await owner.post('/api/projects/HARB/milestones', { name: 'Spring', horizon: 'now' });
-  await open(page, docket, '/projects');
+  await open(page, docket, '/board');
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog', { name: 'New task' });
   const openForm = async (project: string): Promise<void> => {
-    await openProjects(page);
-    await main.getByRole('link', { name: project }).first().click();
-    await page.getByRole('navigation').getByRole('button', { name: 'New' }).click();
+    await main.locator('.project-menu > button').click();
+    const choice = main.getByRole('group', { name: 'Projects' });
+    await choice.getByRole('link', { name: project }).click();
+    await main.getByRole('button', { name: 'New task' }).first().click();
   };
   await openForm('Harbor');
   await dialog.getByLabel('Title').fill('Show tide times');
