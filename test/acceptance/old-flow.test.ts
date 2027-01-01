@@ -206,6 +206,23 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
     expect(texts).toEqual(['Half of it', 'Released', 'Taken again']);
   });
 
+  it('puts a release after the submission and the review of the same moment', async () => {
+    await update(`INSERT INTO notes (task, kind, text, key, claim, at)
+      SELECT task, 'release', 'Released', key, claim, at FROM submissions
+      WHERE task = 'HARB-12' AND number = 2;
+      INSERT INTO notes (task, kind, text, key, claim, at)
+      SELECT task, 'progress', 'Taken again', key, claim + 1, at FROM submissions
+      WHERE task = 'HARB-12' AND number = 2;`);
+    const texts = (await notesOf('HARB-12')).map(({ text }) => text.split(/[:\n]/)[0]);
+    expect(texts.slice(-5)).toEqual([
+      'Submission 1 for a review.',
+      'Review of submission 1 by R',
+      'Submission 2 for a review.',
+      'Released',
+      'Taken again',
+    ]);
+  });
+
   it('gives the longest hand-over to an agent in full', async () => {
     const long = (mark: string): string => `${mark}${'x'.repeat(3_900)}${mark}`;
     await update(`UPDATE handovers SET summary = '${long('A')}', how_to_check = '${long('B')}',

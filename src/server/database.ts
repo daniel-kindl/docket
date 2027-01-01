@@ -879,8 +879,10 @@ const MIGRATIONS = [
   ) STRICT;
   INSERT INTO new_notes (task, kind, text, actor, key, claim, at)
   SELECT task, kind, text, actor, key, claim, at FROM (
-    -- The last two columns decide between texts of the same millisecond.
-    SELECT task, kind, text, 'agent' AS actor, key, claim, at, 0 AS turn, row AS place
+    -- The last three columns decide between texts of the same millisecond: the claim under which
+    -- each one came, and there the release last, because it ended the claim.
+    SELECT task, kind, text, 'agent' AS actor, key, claim, at, claim AS held,
+      iif(kind = 'release', 3, 0) AS turn, row AS place
     FROM notes
     UNION ALL
     SELECT task, 'submission',
@@ -892,7 +894,7 @@ const MIGRATIONS = [
            WHERE submission_pulls.task = submissions.task
              AND submission = submissions.number), '')
         || iif(note = '', '', char(10, 10) || note),
-      'agent', key, claim, at, 1, number * 3
+      'agent', key, claim, at, claim, 1, number * 3
     FROM submissions
     UNION ALL
     SELECT task, 'review',
@@ -900,13 +902,16 @@ const MIGRATIONS = [
         || CASE outcome WHEN 'approve' THEN 'approved.' ELSE 'requested changes.' END
         || coalesce((SELECT char(10) || group_concat(char(10) || '- ' || value, '' ORDER BY key)
            FROM json_each(findings)), ''),
-      'agent', key, NULL, at, 1, submission * 3 + 1
+      'agent', key, NULL, at,
+      (SELECT claim FROM submissions
+       WHERE submissions.task = reviews.task AND number = reviews.submission),
+      1, submission * 3 + 1
     FROM reviews
     UNION ALL
     SELECT task, 'handover',
       summary || char(10, 10) || 'How to check: ' || how_to_check
         || coalesce(char(10, 10) || 'Not tested: ' || not_tested, ''),
-      'agent', key, claim, at, 1, submission * 3 + 2
+      'agent', key, claim, at, claim, 1, submission * 3 + 2
     FROM handovers
     UNION ALL
     SELECT task, 'question',
@@ -914,14 +919,20 @@ const MIGRATIONS = [
         || coalesce((SELECT char(10) || group_concat(char(10) || '- ' || (value ->> 'answer')
              || coalesce(': ' || (value ->> 'result'), ''), '' ORDER BY key)
            FROM json_each(options)), ''),
-      actor, key, claim, at, 2, number * 2
+      actor, key, claim, at,
+      coalesce(claim, (SELECT max(claim) FROM submissions
+        WHERE submissions.task = questions.task AND submissions.at <= questions.at)),
+      2, number * 2
     FROM questions
     UNION ALL
     SELECT task, 'answer',
       'Answer: ' || answer || coalesce(char(10, 10) || note, ''),
-      'owner', NULL, NULL, ended_at, 2, number * 2 + 1
+      'owner', NULL, NULL, ended_at,
+      coalesce(claim, (SELECT max(claim) FROM submissions
+        WHERE submissions.task = questions.task AND submissions.at <= questions.at)),
+      2, number * 2 + 1
     FROM questions WHERE answer IS NOT NULL
-  ) ORDER BY at, turn, place;
+  ) ORDER BY at, held, turn, place;
   DROP TABLE notes;
   ALTER TABLE new_notes RENAME TO notes;
   CREATE INDEX notes_by_task ON notes (task, row);
