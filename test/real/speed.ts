@@ -1,7 +1,7 @@
 // The speed of the tools with the data of R-062 (SPEC.md, AC-062). It uses only MCP and the web API.
 //   node test/real/speed.ts fill <origin>      Fills an empty Docket. Takes minutes
 //   node test/real/speed.ts measure <origin>   Calls each of four tools 200 times
-//   node test/real/speed.ts board <origin>     Opens a board with 200 cards and drags one
+//   node test/real/speed.ts project <origin>   Opens a project with 200 tasks and drags one
 // The Docket is a new one with DOCKET_LOGIN=off: never the one that holds real work.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -16,13 +16,13 @@ const CANCELLED = 2_500;
 /** The tasks whose title has the word that `find` looks for. */
 const FOUND = 50;
 const WORD = 'lighthouse';
-/** The cards of one board, all in Next. */
-const CARDS = 200;
+/** The tasks of one project, all in Next. */
+const ROWS = 200;
 const CALLS = 200;
 /** This many of the calls of a tool must be faster than the limit. */
 const FAST = 190;
 const LIMIT = 300;
-const BOARD_LIMIT = 2_000;
+const PAGE_LIMIT = 2_000;
 
 function say(line: string): void {
   process.stdout.write(`${line}\n`);
@@ -106,16 +106,16 @@ async function fill(client: Client): Promise<void> {
     }));
     ids.push(...(await use(client, 'create_tasks', { tasks })).tasks.map(({ id }) => id));
   };
-  // Project 0 is the board. The others share the rest.
-  for (let first = 0; first < TASKS - CARDS; first += 50) {
+  // Project 0 is the one that `project` opens. The others share the rest.
+  for (let first = 0; first < TASKS - ROWS; first += 50) {
     await create(keyOf(1 + ((first / 50) % PROJECTS)), first, 50);
   }
-  for (let first = 0; first < CARDS; first += 50) {
+  for (let first = 0; first < ROWS; first += 50) {
     await create(keyOf(0), TASKS + first, 50);
   }
   await each(READY, async (index) =>
     use(client, 'move_task', {
-      task: ids[index < CARDS ? TASKS - 1 - index : FOUND + index],
+      task: ids[index < ROWS ? TASKS - 1 - index : FOUND + index],
       to: 'next',
     }),
   );
@@ -188,38 +188,38 @@ async function measure(client: Client): Promise<void> {
 }
 
 /** In a new browser context each time, so that nothing is in its cache. */
-async function measureBoard(): Promise<void> {
+async function measureProject(): Promise<void> {
   const browser = await chromium.launch();
   for (let round = 1; round <= 5; round++) {
     const context = await browser.newContext();
     const page = await context.newPage();
     const start = performance.now();
-    await page.goto(`${origin}/projects/${keyOf(0)}/board`);
-    const column = (name: string): Locator => page.getByRole('region', { name, exact: true });
-    const cards = page.getByRole('main').getByRole('listitem');
-    await cards.nth(CARDS - 1).waitFor();
+    await page.goto(`${origin}/projects/${keyOf(0)}`);
+    const part = (name: string): Locator => page.getByRole('region', { name, exact: true });
+    const rows = part('Next').locator('[data-task]');
+    await rows.nth(ROWS - 1).waitFor();
     const shown = performance.now() - start;
-    check((await cards.count()) === CARDS, `${await cards.count()} cards`);
-    const card = column('Next').getByRole('listitem').first();
-    const id = /P\d+-\d+/.exec(await card.innerText())?.[0] ?? '';
-    check(id !== '', 'a card without its ID');
+    check((await rows.count()) === ROWS, `${await rows.count()} tasks`);
+    const row = rows.first();
+    const id = (await row.getAttribute('data-task')) ?? '';
+    check(id !== '', 'a row without its ID');
     // Not `dragTo`: it scrolls before the drag begins.
-    await card.hover();
+    await row.hover();
     await page.mouse.down();
-    const box = await card.boundingBox();
+    const box = await row.boundingBox();
     await page.mouse.move((box?.x ?? 0) + 12, (box?.y ?? 0) + 12, { steps: 4 });
-    await column('Active').hover();
-    await column('Active').hover();
+    await rows.nth(3).hover();
+    await rows.nth(3).hover();
     await page.mouse.up();
-    await column('Active')
-      .getByRole('listitem')
-      .filter({ has: page.getByText(id, { exact: true }) })
+    await page
+      .getByRole('status')
+      .filter({ hasText: `${id} is after` })
       .waitFor();
     const dragged = performance.now() - start;
     say(
-      `board: ${CARDS} cards after ${Math.round(shown)} ms, dragged after ${Math.round(dragged)} ms`,
+      `project: ${ROWS} tasks after ${Math.round(shown)} ms, dragged after ${Math.round(dragged)} ms`,
     );
-    if (dragged >= BOARD_LIMIT) {
+    if (dragged >= PAGE_LIMIT) {
       process.exitCode = 1;
     }
     await context.close();
@@ -232,9 +232,9 @@ if (command === 'fill') {
   await fill(client);
 } else if (command === 'measure') {
   await measure(client);
-} else if (command === 'board') {
-  await measureBoard();
+} else if (command === 'project') {
+  await measureProject();
 } else {
-  throw new Error('Say fill, measure or board, and the address of an empty Docket.');
+  throw new Error('Say fill, measure or project, and the address of an empty Docket.');
 }
 await client.close();
