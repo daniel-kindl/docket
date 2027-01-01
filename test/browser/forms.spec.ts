@@ -1,6 +1,6 @@
 // A form keeps what the owner wrote, and an error is at its field (SPEC.md, R-086).
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
+import { Docket, type Owner, PASSWORD } from '../support/docket.ts';
 import { openPlaces } from '../support/frame.ts';
 
 let docket: Docket;
@@ -127,39 +127,6 @@ test('AC-086: what the owner corrected stays correct beside a half date', async 
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(due).toBeFocused();
   await expect(title).not.toHaveAttribute('aria-invalid');
-});
-
-test('AC-086: an answer has its error at the field, until another one is chosen', async ({
-  page,
-}) => {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const task = await owner.task('HARB', 'Paint the pier');
-  const { claim_id } = (await agent.use('start_task', { task })).data;
-  await agent.use('ask_owner', { claim_id, question: 'Which color?', options: ['Red', 'Blue'] });
-  await page.goto(`${docket.origin}/tasks/${task}`);
-  const main = page.getByRole('main');
-  const words = main.locator('[name="words"]');
-  await main.getByRole('button', { name: 'Send answer' }).click();
-  await expect(words).toHaveAccessibleDescription('Must not be empty.');
-  await expect(words).toBeFocused();
-  await main.getByRole('radio', { name: 'Red' }).click();
-  await expect(words).not.toHaveAttribute('aria-invalid');
-
-  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
-  await page.route('**/answer', async (route) => {
-    await isLate;
-    await route.abort();
-  });
-  await main.getByRole('button', { name: 'Send answer' }).click();
-  // Another choice would not go with the answer that is on the way.
-  await expect(main.getByRole('radio', { name: 'Blue' })).toBeDisabled();
-  await expect(main.getByRole('radio', { name: 'Red' })).toBeChecked();
-  answer(undefined);
-  await expect(main.getByRole('alert')).toHaveText('Docket does not answer.');
-  await expect(main.getByRole('radio', { name: 'Blue' })).toBeEnabled();
-  await page.unroute('**/answer');
-  await main.getByRole('button', { name: 'Try again' }).click();
-  await expect(words).toHaveCount(0);
 });
 
 test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {

@@ -1,7 +1,7 @@
 // The filter panel of the board and of its list (R-034, R-035, R-044).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { openPlaces } from '../support/frame.ts';
 
 interface Fixtures {
@@ -142,17 +142,6 @@ test('the panel starts with the filter of now, and clears it', async ({ page, do
   await page.mouse.click(400, 600);
   await expect(dialog(page)).toBeHidden();
   await expect(page).toHaveURL(`${docket.origin}/board`);
-});
-
-test('the owner finds what needs them', async ({ page, docket, owner }) => {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const { claim_id } = (await agent.use('start_task', { task: 'LANT-1' })).data;
-  await agent.use('ask_owner', { claim_id, question: 'Which lamp?' });
-  await open(page, docket);
-  await button(page).click();
-  await choice(page, 'Status', 'Needs you').check();
-  await expect(cards(page)).toHaveText([/Light the lamp/]);
-  await expect(page).toHaveURL(`${docket.origin}/board?categories=waiting`);
 });
 
 test('the keyboard groups the board, and a card still moves', async ({ page, docket, owner }) => {

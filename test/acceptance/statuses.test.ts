@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
+import { expectSameRows } from '../support/upgrade.ts';
 import { address, FakeGitHub, TOKEN } from '../support/github.ts';
 import { code, finish, takeOver } from '../support/steps.ts';
 
@@ -195,26 +196,7 @@ describe('a database of version 8', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-8.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(15);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after);
     expect(after.pragma('foreign_key_check')).toEqual([]);
     const tasks = after
       .prepare(
@@ -233,7 +215,7 @@ describe('a database of version 8', () => {
         ['HARB-5', 'Ready'],
         ['HARB-6', 'Cancelled'],
         ['HARB-7', 'Backlog'],
-        ['HARB-8', 'Ready'],
+        ['HARB-8', 'Backlog'],
         ['ANCH-1', 'Ready'],
       ].map(([id, name]) => ({ id, name })),
     );
@@ -296,9 +278,6 @@ describe('AC-003: statuses of a project', () => {
     const { id, claim } = await inWork();
     const before = await task(id);
     expect(before.status).toEqual({ status: first, name: 'Active' });
-    const targets = before.moves.map(({ column }) => column);
-    expect(targets).toContain(playtest);
-    expect(targets).not.toContain(first);
     docket.advance(5);
     const saved = await good(change(id, playtest));
     expect(saved).toMatchObject({ task: id, category: 'active', version: 1 });
@@ -807,10 +786,10 @@ describe('R-067 and R-068: who created it, and the log', () => {
     const id = await owner.task('HARB', 'A task');
     await ok(owner.send('DELETE', `/api/tasks/${id}`));
     await ok(owner.send('DELETE', '/api/projects/HARB', { key: 'HARB' }));
-    expect((await listAll()).statuses.map(({ project }) => project)).toEqual(Array(7).fill('ANCH'));
+    expect((await listAll()).statuses.map(({ project }) => project)).toEqual(Array(5).fill('ANCH'));
     expect(docket.storedBytes()).not.toMatch(/marker/i);
     // A key without a task is free again, with five new statuses.
     await owner.project('Pier', 'PIER');
-    expect(await statusesOf('PIER')).toHaveLength(7);
+    expect(await statusesOf('PIER')).toHaveLength(5);
   });
 });

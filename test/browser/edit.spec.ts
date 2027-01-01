@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
+import { taskState } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -32,7 +33,7 @@ async function openTask(page: Page, docket: Docket, id: string): Promise<void> {
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.locator('.task-status')).toBeVisible();
+  await expect(taskState(page)).toBeVisible();
 }
 
 test('the owner edits each field, and the history shows both values', async ({
@@ -228,7 +229,7 @@ test('an edit that is not saved is still there after another page', async ({
   const yours = page.getByLabel('Your description');
   await expect(yours).toHaveValue('Mine');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 tasks' })).toBeVisible();
   await page.goBack();
   await expect(yours).toHaveValue('Mine');
   // The conflict is not forgotten, so the owner does not write over it without a word.
@@ -238,7 +239,7 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
   await page.getByRole('link', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 tasks' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -276,7 +277,7 @@ test('AC-083: a new change during the choice shows the conflict again', async ({
 
 for (const [name, field] of [
   ['Description', 'Description'],
-  ['Checklist', 'Item 1'],
+  ['Done when', 'Item 1'],
   ['Label', 'Labels'],
   ['Link', 'Address 1'],
   ['Blocker', 'Blocked by'],
@@ -539,7 +540,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-      await expect(page.getByText('Blocked by HARB-1')).toBeVisible();
+      await expect(page.getByText('Blocked', { exact: true })).toBeVisible();
       await check();
     });
   }
@@ -549,12 +550,12 @@ test('a new item without a text is no draft', async ({ page, docket, owner }) =>
   const id = await owner.task('HARB', 'Paint the pier');
   await openTask(page, docket, id);
   await page.getByRole('button', { name: 'Add to the task' }).click();
-  await page.getByRole('button', { name: 'Checklist', exact: true }).click();
+  await page.getByRole('button', { name: 'Done when', exact: true }).click();
   await expect(page.getByLabel('Item 1', { exact: true })).toBeFocused();
   await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await expect(page.getByRole('form')).toHaveCount(0);
   await page.goBack();
-  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await expect(taskState(page)).toHaveText('Next');
   await expect(page.getByRole('form', { name: /^Edit/ })).toHaveCount(0);
 });
 
@@ -570,7 +571,7 @@ test('the focus stays on the page of a task when an action takes its button away
   const title = page.getByRole('heading', { name: 'Paint the pier', level: 1 });
   await page.getByRole('button', { name: 'Move to Ready' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await expect(taskState(page)).toHaveText('Next');
   await expect(title).toBeFocused();
 
   const remove = page.getByRole('button', { name: /^Delete comment/ });

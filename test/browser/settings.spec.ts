@@ -3,23 +3,29 @@ import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
-import { FakeNtfy } from '../support/ntfy.ts';
+import { FakeGitHub, TOKEN } from '../support/github.ts';
 import { connectionState, openPlaces, openProjects } from '../support/frame.ts';
 
-let ntfy: FakeNtfy;
+let github: FakeGitHub;
 let docket: Docket;
 let owner: Owner;
 
 test.beforeEach(async () => {
-  ntfy = await FakeNtfy.start();
-  docket = await Docket.start({ backup: true, env: ntfy.env });
+  github = await FakeGitHub.start();
+  docket = await Docket.start({ backup: true, env: github.env });
   owner = await docket.login();
 });
 
 test.afterEach(async () => {
   await docket.stop();
-  await ntfy.stop();
+  await github.stop();
 });
+
+/** Makes the connection to GitHub a problem. */
+async function failGitHub(): Promise<void> {
+  github.writeToken('wrong');
+  await owner.post('/api/github/check');
+}
 
 async function login(page: Page): Promise<void> {
   await page.goto(docket.origin);
@@ -59,12 +65,8 @@ test('the first pages lead to a project, a task and a key', async ({ page }) => 
     1,
   );
 
-  await page.getByRole('link', { name: 'Inbox' }).click();
-  await page.getByRole('link', { name: 'Connect an agent' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/settings`);
-  await owner.key('Claude');
-  await page.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('link', { name: 'Connect an agent' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
 });
 
 test('the Plan before the first task creates a project and has a text for an agent', async ({
@@ -189,23 +191,21 @@ test('AC-053: each client has its setup, to select where the browser cannot copy
   }
 });
 
-test('the connections show their state, and a test message goes to ntfy', async ({ page }) => {
+test('a connection with a problem shows it in the menu, until a check works', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  const state = connectionState(page, 'Notifications');
-  await expect(state).toHaveText('On');
-  const button = page.getByRole('button', { name: 'Send a test' });
+  const state = connectionState(page, 'GitHub');
+  const button = page.getByRole('button', { name: 'Check now' });
   await expect(button).toBeHidden();
-  await page.getByRole('heading', { name: 'Notifications' }).click();
+  await page.getByRole('heading', { name: 'GitHub', exact: true }).click();
   await button.click();
-  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
-  expect(ntfy.messages).toHaveLength(1);
+  await expect(page.getByText('Checked', { exact: true })).toBeVisible();
+  await expect(state).toHaveText('Connected');
 
-  ntfy.answers = [500];
+  github.writeToken('wrong');
   await button.click();
-  await expect(page.getByRole('alert')).toHaveText('ntfy did not take the message.');
-  await expect(state).toHaveText('ntfy did not take the last message');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notifications need you');
+  await expect(state).toHaveText('The GitHub token is not valid');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('GitHub needs you');
   // The sidebar says it on each page, and leads there.
   await page.goto(docket.origin);
   await page.getByRole('link', { name: 'Settings 1 problem' }).click();
@@ -218,8 +218,9 @@ test('the connections show their state, and a test message goes to ntfy', async 
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(state).toBeInViewport();
   await page.setViewportSize(desk ?? { width: 1280, height: 800 });
+  github.writeToken(TOKEN);
   await button.click();
-  await expect(state).toHaveText('On');
+  await expect(state).toHaveText('Connected');
   await expect(page.getByText('1 problem')).toHaveCount(0);
 });
 
@@ -240,31 +241,33 @@ test('AC-082, AC-084: two problems come first, and count in the menu', async ({ 
     await expect(access.getByRole('textbox', { name: `Address ${address}` })).toHaveValue(address);
   }
 
-  ntfy.answers = [500];
-  await owner.post('/api/notifications/test');
+  await failGitHub();
   renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);
-  await expect(headline).toHaveText('Notifications and Backup need you', { timeout: 10_000 });
+  await expect(headline).toHaveText('Backup and GitHub need you', { timeout: 10_000 });
   await expect(page.getByRole('link', { name: 'Settings 2 problems' })).toBeVisible();
   await expect(sections.first()).toHaveText('Connections');
   const rows = page.getByRole('list', { name: 'Connections' }).getByRole('listitem');
-  await expect(rows.locator('h3')).toHaveText(['Notifications', 'Backup', 'GitHub']);
+  await expect(rows.locator('h3')).toHaveText(['Backup', 'GitHub']);
   await expect(rows.locator('details[open]')).toHaveCount(2);
-  // Without a token, the page says how to set it.
-  await rows.last().getByRole('heading').click();
-  await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
   await checkPage(page, 'two problems');
 
   // What works again gives its place to what does not, also with its answer open.
-  await rows.first().getByRole('button', { name: 'Send a test' }).click();
-  await expect(rows.locator('h3')).toHaveText(['Backup', 'Notifications', 'GitHub']);
-  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send a test' })).toBeFocused();
+  github.writeToken(TOKEN);
+  await rows.last().getByRole('button', { name: 'Check now' }).click();
+  await expect(rows.locator('details[open]')).toHaveCount(2);
+  await expect(headline).toHaveText('Backup needs you');
+  await expect(page.getByText('Checked', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check now' })).toBeFocused();
+
+  // Without a token, the page says how to set it.
+  github.writeToken();
+  await page.getByRole('button', { name: 'Check now' }).click();
+  await expect(rows.last().getByRole('textbox')).toHaveValue(/^DOCKET_GITHUB_TOKEN_FILE=/);
 });
 
 test('AC-082: the phone counts the problems beside More', async ({ page }) => {
-  ntfy.answers = [500];
-  await owner.post('/api/notifications/test');
+  await failGitHub();
   renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);
   await page.setViewportSize({ width: 360, height: 800 });
@@ -277,24 +280,24 @@ test('AC-082: the phone counts the problems beside More', async ({ page }) => {
   await checkPage(page, 'two problems');
 });
 
-test('AC-082: a test that works ends the problem, and its answer stays', async ({ page }) => {
-  ntfy.answers = [500];
-  await owner.post('/api/notifications/test');
+test('AC-082: a check that works ends the problem, and its answer stays', async ({ page }) => {
+  await failGitHub();
   await login(page);
   await page.goto(`${docket.origin}/settings`);
   // Two columns
   await page.setViewportSize({ width: 1440, height: 900 });
-  const summary = connectionState(page, 'Notifications').locator('..');
-  await expect(summary).toHaveText('Notificationsntfy did not take the last message');
+  const summary = connectionState(page, 'GitHub').locator('..');
+  await expect(summary).toHaveText('GitHubThe GitHub token is not valid');
   await expect(page.locator('summary [aria-label]')).toHaveCount(0);
   const connections = await page.getByRole('region', { name: 'Connections' }).boundingBox();
   const access = await page.getByRole('region', { name: 'Access' }).boundingBox();
   expect(access?.x).toBeGreaterThan((connections?.x ?? 0) + (connections?.width ?? Infinity));
   await checkPage(page, 'a problem');
-  const button = page.getByRole('button', { name: 'Send a test' });
+  const button = page.getByRole('button', { name: 'Check now' });
+  github.writeToken(TOKEN);
   await button.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('No agent connected');
-  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await expect(page.getByText('Checked', { exact: true })).toBeVisible();
   await expect(button).toBeFocused();
   // The owner can close it.
   await summary.click();
@@ -414,8 +417,8 @@ test('a server that hangs does not answer', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Connect an agent' })).toBeVisible();
-  await page.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Dump' }).click();
+  await expect(page.getByRole('heading', { name: 'No new ideas' })).toBeVisible();
   docket.hang();
   // The browser has the code of this page. Only its data hangs.
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -558,8 +561,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await owner.key('x'.repeat(40));
       await owner.key('Old laptop');
       await owner.post('/api/keys/2/revoke');
-      ntfy.answers = [500];
-      await owner.post('/api/notifications/test');
+      await failGitHub();
       await page.goto(`${docket.origin}/settings`);
       for (const text of ['Revoked', 'Backup', 'Harbor']) {
         await expect(page.getByRole('main')).toContainText(text);

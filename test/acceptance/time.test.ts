@@ -551,8 +551,10 @@ it('AC-060 in part: updates a database of version 6 and goes on with its state',
   for (const number of [1, 4, 5]) {
     expect(await times(number)).toEqual(NOTHING);
   }
+  await owner.post('/api/tasks/HARB-2/state', { to: 'next' });
+  // It was in Review, which is Doing now.
+  await owner.post('/api/tasks/HARB-3/state', { to: 'next' });
   docket.advance(30);
-  // The time of a review in 0.3 stays.
   expect(await times(2)).toEqual({ ...NOTHING, working: 30 });
-  expect(await times(3)).toEqual({ ...NOTHING, review: 30 });
+  expect(await times(3)).toEqual({ ...NOTHING, working: 30 });
 });

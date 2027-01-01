@@ -521,23 +521,23 @@ describe('the move of a due date or a target', () => {
     expect(JSON.stringify(data.activity)).toContain('2027-01-14');
   });
 
-  it.each(['complete', 'cancel'])(
-    'never moves the date of a task after "%s", and no completion',
-    async (action) => {
-      await openWithProjects();
-      const id = await task('Over', '2027-01-06');
-      await ok(owner.post(`/api/tasks/${id}/${action}`, {}));
-      expect(code(await move({ kind: 'due', task: id, date: '2027-01-14' }))).toEqual([
-        403,
-        'not_allowed',
-      ]);
-      expect(code(await move({ kind: 'completed', task: id, date: '2027-01-14' }))).toEqual([
-        400,
-        'invalid_input',
-      ]);
-      expect((await taskData(id)).due).toBe('2027-01-06');
-    },
-  );
+  it.each([
+    ['state', { to: 'done' }],
+    ['cancel', {}],
+  ])('never moves the date of a task after "%s", and no completion', async (action, body) => {
+    await openWithProjects();
+    const id = await task('Over', '2027-01-06');
+    await ok(owner.post(`/api/tasks/${id}/${action}`, body));
+    expect(code(await move({ kind: 'due', task: id, date: '2027-01-14' }))).toEqual([
+      403,
+      'not_allowed',
+    ]);
+    expect(code(await move({ kind: 'completed', task: id, date: '2027-01-14' }))).toEqual([
+      400,
+      'invalid_input',
+    ]);
+    expect((await taskData(id)).due).toBe('2027-01-06');
+  });
 
   it('gives no date to what has none any more', async () => {
     await openWithProjects();

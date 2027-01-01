@@ -245,8 +245,8 @@ test('an item has its own page, and Dump leads back to its row', async ({
   await main(page).getByRole('link', { name: 'Dump' }).click();
   await expect(title(page).last()).toBeFocused();
   // Also after another page, and after a reload.
-  await sidebar(page).getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await sidebar(page).getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'No agent connected' })).toBeVisible();
   await page.goBack();
   await expect(rows(page)).toHaveCount(60);
   await page.reload();

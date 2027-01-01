@@ -249,7 +249,7 @@ test('AC-040 in part: an empty Docket leads to the first task, and the Plan then
   await expect(rows(page, 'Next in Harbor')).toContainText(['Show tide times']);
 });
 
-test('the Plan says why it cannot open when only the Inbox fails', async ({
+test('the Plan says why it cannot open when only its counts fail', async ({
   page,
   docket,
   owner,

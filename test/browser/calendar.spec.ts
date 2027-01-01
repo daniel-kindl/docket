@@ -715,7 +715,7 @@ test('the old address of the calendar leads to the plan, with what it shows', as
   await expect(title(page)).toHaveText('15 – 21 Feb 2027');
 });
 
-test('the time of agents and of the owner stay apart in a day, without the waiting', async ({
+test('the time of agents and of the owner stay apart in a day', async ({
   page,
   docket,
   owner,
@@ -725,7 +725,7 @@ test('the time of agents and of the owner stay apart in a day, without the waiti
   const other = await owner.task('HARB', 'Timed');
   const { data } = await agent.use('start_task', { task: id });
   docket.advance(70);
-  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  await agent.use('release_task', { claim_id: data.claim_id, note: 'Stopped' });
   await open(page, docket);
   const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
   await expect(total).toHaveText('1\u00a0h\u00a010');
@@ -739,19 +739,13 @@ test('the time of agents and of the owner stay apart in a day, without the waiti
   await total.press('Enter');
   await expect(time(page, '4 Jan 2027')).toContainText('Working 1\u00a0h\u00a010');
   await expect(time(page, '4 Jan 2027')).toContainText('Your timer 20\u00a0min');
-  await expect(calendar(page)).not.toContainText('Waiting');
 });
 
-test('AC-037: a day that has only waiting shows no time', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
+test('AC-037: a day without work shows no time', async ({ page, docket, owner, agent }) => {
   const id = await owner.task('HARB', 'Ask first');
   const { data } = await agent.use('start_task', { task: id });
   docket.advance(10);
-  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  await agent.use('release_task', { claim_id: data.claim_id, note: 'Stopped' });
   docket.advance(26 * 60);
   await open(page, docket);
   await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('10\u00a0min');

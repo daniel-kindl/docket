@@ -337,8 +337,8 @@ test('the message about a new task does not come back', async ({ page }) => {
   const message = page.getByRole('link', { name: 'HARB-1 created' });
   await message.click();
   await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
-  await page.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'No agent connected' })).toBeVisible();
   await expect(message).toHaveCount(0);
 });
 

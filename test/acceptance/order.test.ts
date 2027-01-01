@@ -117,7 +117,9 @@ describe('AC-087: one order', () => {
     expect(await found('ready')).toEqual(['HARB-1', 'HARB-2', 'HARB-3', 'HARB-5']);
     await claude.use('move_task', { task: 'HARB-6', to: 'ready', position: 2 });
     expect(await found('ready')).toEqual(['HARB-1', 'HARB-6', 'HARB-2', 'HARB-3', 'HARB-5']);
-    expect(await post('/api/tasks/HARB-3/move', { to: 'backlog', position: 1 })).toBe(200);
+    expect(
+      await post('/api/tasks/HARB-3/state', { to: 'later', beside: { before: 'HARB-4' } }),
+    ).toBe(200);
     expect(await found('backlog')).toEqual(['HARB-3', 'HARB-4']);
     // A place beyond the end is the end.
     await claude.use('update_task', { task: 'HARB-1', changes: { position: 99 } });
@@ -350,9 +352,16 @@ describe('AC-040 in part: the Plan', () => {
       {
         key: 'HARB',
         milestone: null,
-        doing: [{ id: 'HARB-1', holder: { kind: 'agent', name: 'Ada' }, silent: 121, waits: null }],
+        doing: [
+          {
+            id: 'HARB-1',
+            holder: { kind: 'agent', name: 'Ada' },
+            silent: 121,
+            waits_for_merge: false,
+          },
+        ],
         next: [
-          { id: 'HARB-2', ...plain, silent: null, waits: null },
+          { id: 'HARB-2', ...plain, silent: null, waits_for_merge: false },
           { id: 'HARB-3', priority: 'high', due: '2027-01-02', late: 2, blocked_by: ['HARB-4'] },
           { id: 'HARB-4', ...plain },
           { id: 'HARB-5' },
@@ -408,15 +417,14 @@ describe('AC-090 in part: a database that 0.3.1 wrote', () => {
     const ready = await found('ready');
     expect(ready.filter((id) => id.startsWith('HARB'))).toEqual([
       'HARB-9',
-      'HARB-10',
       'HARB-6',
       'HARB-5',
       'HARB-4',
       'HARB-7',
       'HARB-8',
-      'HARB-13',
     ]);
-    expect(await found('backlog')).toEqual(['HARB-2', 'HARB-3', 'HARB-1']);
+    // HARB-10, which is urgent, and HARB-13 had an open question.
+    expect(await found('backlog')).toEqual(['HARB-2', 'HARB-10', 'HARB-3', 'HARB-13', 'HARB-1']);
     const copy = copyIn(docket.backup);
     expect(statSync(copy).mode & 0o077).toBe(0);
     const db = new Database(copy, { readonly: true });

@@ -70,21 +70,13 @@ test('a project created on the page of a workspace is in that one', async ({
   expect(projects.find(({ key }) => key === 'LAMP')?.workspace).toBe(2);
 });
 
-test('the sidebar says what waits in a project and who works there', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('the sidebar says who works in a project', async ({ page, docket, owner }) => {
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const asked = await owner.task('HARB', 'Pick a map');
-  await owner.task('HARB', 'Paint the pier');
-  const { claim_id: claim } = (await agent.use('start_task', { task: asked })).data;
-  await agent.use('ask_owner', { claim_id: claim, question: 'Which map?' });
+  await owner.task('HARB', 'Pick a map');
   await agent.use('next_task', {});
   await page.goto(`${docket.origin}/board`);
   const link = menu(page).getByRole('link', { name: 'Harbor' });
-  await expect(link).toHaveAccessibleDescription('1 needs you, Claude at work');
-  await expect(menu(page).getByRole('link', { name: 'Inbox' })).toHaveText('Inbox 1');
+  await expect(link).toHaveAccessibleDescription('Claude at work');
   const { violations } = await new AxeBuilder({ page }).include('nav').analyze();
   expect(violations).toEqual([]);
   await agent.close();
@@ -165,7 +157,6 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
     await expect(current(page)).toHaveText([entry]);
   }
   for (const [entry, heading] of [
-    ['Inbox', 'Inbox'],
     ['Roadmap', 'No milestones yet'],
     ['Time', 'No work'],
     ['Settings', 'No agent connected'],

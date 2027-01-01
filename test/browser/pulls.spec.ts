@@ -1,10 +1,10 @@
-// Slice 7: the owner sees and links pull requests, and moves a task.
+// Slice 7: the owner sees and links pull requests.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { address, commit, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, finish } from '../support/steps.ts';
-import { connectionState } from '../support/frame.ts';
+import { finish } from '../support/steps.ts';
+import { connectionState, taskState } from '../support/frame.ts';
 
 interface Fixtures {
   github: FakeGitHub;
@@ -52,12 +52,11 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
-async function handOver(owner: Owner, agent: Agent, name: string): Promise<string> {
+/** A task that waits for the merge of a pull request. */
+async function waiting(owner: Owner, agent: Agent, name: string): Promise<string> {
   const id = await owner.task('HARB', 'Draw the depth lines');
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
-  await agent.use('submit_for_review', { claim_id: claim, pull_requests: [address(name)] });
-  await approve(agent, id);
-  expect((await finish(agent, claim)).ok).toBe(true);
+  expect((await finish(agent, id, claim, [address(name)])).ok).toBe(true);
   return id;
 }
 
@@ -67,17 +66,19 @@ async function checkPage(page: Page): Promise<void> {
   expect(width).toBeLessThanOrEqual(0);
 }
 
-test('AC-029: each change shows its warning on the home page', async ({
+test('AC-029: each change shows its warning on the task and the Plan', async ({
   page,
   github,
   docket,
   owner,
   agent,
 }) => {
-  const id = await handOver(owner, agent, FIRST);
+  const id = await waiting(owner, agent, FIRST);
   await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  const pulls = page.getByRole('region', { name: id }).getByRole('list', { name: 'Pull requests' });
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const wait = page.locator('.task-head .meta');
+  await expect(wait).toContainText('Waits for its merge');
+  const pulls = page.getByRole('list', { name: 'Pull requests' });
   const link = pulls.getByRole('link', { name: FIRST });
   await expect(link).toHaveAttribute('href', address(FIRST));
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -88,7 +89,6 @@ test('AC-029: each change shows its warning on the home page', async ({
   await expect(pulls).toContainText('3 files');
   await expect(pulls).toContainText('+12 −4');
   const warnings = {
-    'New commit after the hand-over': { head: commit(2) },
     'A check failed': { checks: 'FAILURE' },
     'Closed without a merge': { state: 'CLOSED' },
   } as const;
@@ -96,16 +96,19 @@ test('AC-029: each change shows its warning on the home page', async ({
     github.set(FIRST, { head: commit(1), checks: 'SUCCESS', state: 'OPEN', ...change });
     await github.round(docket);
     await expect(pulls.getByText(text)).toBeVisible();
+    await expect(wait).toContainText(text);
     for (const other of Object.keys(warnings).filter((warning) => warning !== text)) {
       await expect(pulls.getByText(other)).toHaveCount(0);
     }
   }
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 800 });
-  // The phone has the list first, and then the entry.
-  await page.getByRole('main').getByRole('link').first().click();
   await expect(pulls).toBeVisible();
   await checkPage(page);
+  await page.goto(docket.origin);
+  const row = page.getByRole('listitem').filter({ hasText: 'Draw the depth lines' }).last();
+  await expect(row).toContainText('Waits for its merge');
+  await expect(row).toContainText('Closed without a merge');
 });
 
 test('UC-2: a merge on GitHub completes the task on the open page', async ({
@@ -115,15 +118,15 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
   owner,
   agent,
 }) => {
-  const id = await handOver(owner, agent, SECOND);
+  const id = await waiting(owner, agent, SECOND);
   await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  await expect(page.getByRole('region', { name: id })).toBeVisible();
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(taskState(page)).toHaveText('Doing');
+  await expect(page.getByText('Waits for its merge')).toBeVisible();
   github.set(SECOND, { state: 'MERGED' });
   await github.round(docket);
-  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
-  await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.locator('.task-status')).toHaveText('Completed');
+  await expect(taskState(page)).toHaveText('Done');
+  await expect(page.getByText('Waits for its merge')).toHaveCount(0);
   await expect(
     page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first(),
   ).toContainText('Docket');
@@ -137,7 +140,7 @@ test('AC-030: the page names each problem of the token', async ({
   owner,
   agent,
 }) => {
-  await handOver(owner, agent, SECOND);
+  await waiting(owner, agent, SECOND);
   await login(page, docket);
   await page.goto(`${docket.origin}/settings`);
   const problem = connectionState(page, 'GitHub');
@@ -200,33 +203,4 @@ test('AC-002 in part: the owner links pull requests in the form', async ({
   await field.fill('');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(pulls).toHaveCount(0);
-});
-
-test('Table 2: the owner moves a task from Review to Active', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  const id = await owner.task('HARB', 'A task');
-  const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
-  await agent.use('submit_for_review', { claim_id: claim, revision: 'r1' });
-  await login(page, docket);
-  await page.goto(`${docket.origin}/tasks/${id}`);
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button')).toHaveText([
-    'Backlog',
-    'Ready',
-    'Active',
-    'Completed',
-    'Cancelled',
-    'Cancel',
-  ]);
-  await checkPage(page);
-  await dialog.getByRole('button', { name: 'Active' }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.locator('.task-status')).toHaveText('Active');
-  // AC-023: the page keeps each review and submission.
-  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Submission 1');
 });

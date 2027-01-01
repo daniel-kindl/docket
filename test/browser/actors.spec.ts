@@ -2,7 +2,7 @@
 import { expect, test as base, type Locator } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { KEYS, makeThings, NAMES } from '../support/makers.ts';
-import { approve, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
+import { finish, takeOver } from '../support/steps.ts';
 
 /** A Docket with a project and two agents, and its owner is logged in on the page. */
 const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: Agent }>({
@@ -153,64 +153,30 @@ test('AC-067: the pages name who did each part of the work', async ({
   claude,
   codex,
 }) => {
-  const claimOf = async (): Promise<string> =>
-    (await claude.use('start_task', { task: id })).data.claim_id;
-  const main = page.getByRole('main');
-  const see = async (path: string, part: string, actors: string[]): Promise<void> => {
-    await page.goto(docket.origin + path);
-    await expect(main.locator(part).locator('.actor .cut'), `${path} ${part}`).toHaveText(actors);
-  };
-  const seeDecision = async (label: string): Promise<void> => {
-    await page.goto(`${docket.origin}/inbox`);
-    await page
-      .getByRole('list', { name: `${label} by agents` })
-      .getByRole('link', { name: 'Work' })
-      .click();
-    const fact = page.getByRole('region', { name: id }).getByText(`${label} by`);
-    await expect(fact.locator('.actor .cut'), label).toHaveText('Codex');
-  };
-  await owner.send('PATCH', '/api/projects/HARB', { agents_complete: true });
   const id = await owner.task('HARB', 'Work');
-  await claude.use('ask_owner', { claim_id: await claimOf(), question: 'Blue?' });
-  await see('/inbox', '.task-head .meta', ['Claude']);
-  await see(`/tasks/${id}`, '.task-head > .meta', ['Claude']);
-  await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
-
-  const claim = await claimOf();
+  const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
   await claude.use('log_progress', { claim_id: claim, note: 'Half of it' });
   docket.advance(5);
-  await submit(claude, claim);
-  await requestChanges(codex, id, 1);
-  await submit(claude, claim);
-  await approve(codex, id, 2);
-  await finish(claude, claim);
+  expect((await finish(claude, id, claim)).ok).toBe(true);
   docket.advance(5);
-  await see('/inbox', '.task-head .meta', ['Claude']);
-  await see('/inbox', '.proved', ['Codex']);
-  await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
-  await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  const task = page.getByRole('region', { name: id });
+  await expect(task.getByText('Done by').locator('.actor .cut')).toHaveText('Claude');
+  const notes = page.getByRole('region', { name: 'Notes' }).getByRole('listitem');
+  await expect(notes).toHaveText([/^It works\..*Claude/, /^Half of it.*Claude/]);
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');
-  await expect(times).toHaveText([/^You.*timer/, /^Docket.*Waiting/, /Claude.*Working/]);
-  await expect(times.locator('.actor .cut')).toHaveText(['You', 'Docket', 'Claude']);
+  await expect(times).toHaveText([/^You.*timer/, /Claude.*Working/]);
+  await expect(times.locator('.actor .cut')).toHaveText(['You', 'Claude']);
 
-  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await codex.use('move_task', { task: id, to: 'ready', reason: 'Again' });
-  await seeDecision('Reopened');
+  await expect(task.getByText('Reopened by').locator('.actor .cut')).toHaveText('Codex');
   await codex.use('cancel_task', { task: id, reason: 'No' });
-  await seeDecision('Cancelled');
-  await claude.use('move_task', { task: id, to: 'ready', reason: 'Yes' });
-  const last = await claimOf();
-  await submit(claude, last);
-  await approve(codex, id, 3);
-  await finish(claude, last);
-  await codex.use('move_task', { task: id, to: 'completed' });
-  await seeDecision('Completed');
+  await expect(task.getByText('Cancelled by').locator('.actor .cut')).toHaveText('Codex');
 
-  await page.goto(`${docket.origin}/tasks/${id}`);
   const history = page.getByRole('list', { name: 'Activity' }).getByRole('listitem');
-  await expect(history.first()).toBeVisible();
+  await expect(history.first()).toContainText('Cancelled');
   const entries = await history.evaluateAll((items) =>
     items.map((item) =>
       [item.querySelector('.actor .cut'), item.querySelector('.what')]
@@ -219,26 +185,11 @@ test('AC-067: the pages name who did each part of the work', async ({
     ),
   );
   expect(entries.sort()).toEqual([
-    'Claude: Asked you',
-    'Claude: Handed the task over',
-    'Claude: Handed the task over',
+    'Claude: Finished the work',
     'Claude: Progress',
-    'Claude: Reopened the task',
     'Claude: Started the work',
-    'Claude: Started the work',
-    'Claude: Started the work',
-    'Claude: Submission 1',
-    'Claude: Submission 2',
-    'Claude: Submission 3',
-    'Codex: Approved as R',
-    'Codex: Approved as R',
     'Codex: Cancelled the task',
-    'Codex: Completed the task',
     'Codex: Reopened the task',
-    'Codex: Requested changes as R',
-    'Docket: Moved to Active',
-    'You: Answered',
-    'You: Completed the task',
     'You: Created in Ready',
   ]);
 });

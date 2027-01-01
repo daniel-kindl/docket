@@ -290,21 +290,6 @@ describe('the project and the work of a card', () => {
   });
 });
 
-describe('the status of a card', () => {
-  it('is named when its category has several', async () => {
-    await addStatus('ready', 'Later');
-    const first = await owner.task('HARB', 'First');
-    const active = await taskIn('active');
-    expect((await cardOf(first, 'HARB')).status).toBeNull();
-    // Over all projects, each task has the statuses of its own project.
-    await owner.project('Lantern', 'LANT');
-    const other = await owner.task('LANT', 'Other');
-    expect((await cardOf(first)).status).toEqual({ name: 'Ready', category: 'ready' });
-    expect((await cardOf(active.id)).status).toBeNull();
-    expect((await cardOf(other)).status).toBeNull();
-  });
-});
-
 describe('the order of the cards', () => {
   it('is by priority and due date in Backlog and Ready, also for a returned task', async () => {
     const low = await owner.task('HARB', 'Low', '', { priority: 'low' });

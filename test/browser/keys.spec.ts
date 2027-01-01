@@ -1,7 +1,7 @@
 // Slice 36: the palette, and the switch of the single keys (SPEC.md, R-080).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, Owner } from '../support/docket.ts';
+import { Docket, Owner } from '../support/docket.ts';
 
 const test = base.extend<{ docket: Docket; owner: Owner }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
@@ -113,30 +113,13 @@ test('AC-080: the palette selects with the arrows and leads to the whole search'
   await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
 });
 
-test('AC-080: the palette creates a task, and shows what waits', async ({
+test('AC-080: the palette creates a task, and shows only that before typing', async ({
   page,
   docket,
-  owner,
 }) => {
-  const [first, second] = [await owner.task('HARB', 'Paint'), await owner.task('HARB', 'Sail')];
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  for (const task of [first, second]) {
-    const { claim_id: claim } = (await agent.use('start_task', { task })).data;
-    await agent.use('ask_owner', { claim_id: claim, question: 'Which one?' });
-  }
-  await agent.close();
-  await page.goto(`${docket.origin}/inbox`);
-  await expect(menu(page).getByText('2', { exact: true }).first()).toBeVisible();
+  await page.goto(`${docket.origin}/board`);
   await page.keyboard.press('Control+k');
-  // The entry on the page can open, and the other one is a place to go to.
-  await expect(page.getByRole('group', { name: first })).toBeVisible();
-  await expect(marked(page)).toHaveAccessibleName('Open task');
-  await expect(option(page, 'Paint Harbor')).toHaveCount(0);
-  await option(page, 'Sail Harbor').click();
-  await expect(page).toHaveURL(`${docket.origin}/waiting/${second}`);
-
-  await page.keyboard.press('Control+k');
-  await expect(field(page)).toBeFocused();
+  await expect(page.getByRole('option')).toHaveCount(1);
   await page.keyboard.type('new');
   await expect(option(page, 'New task Alt N')).toBeVisible();
   await page.keyboard.press('Enter');

@@ -2,7 +2,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { approve, finish, submit } from '../support/steps.ts';
 import { expectInPage, holdOn, openPlaces, openProjects } from '../support/frame.ts';
 
 interface Fixtures {
@@ -75,27 +74,18 @@ async function dragFar(page: Page, from: Locator, to: Locator): Promise<void> {
   await page.mouse.up();
 }
 
-async function handOver(owner: Owner, agent: Agent, title: string): Promise<string> {
-  const id = await owner.task('HARB', title);
-  const claim = (await agent.use('start_task', { task: id })).data.claim_id;
-  await submit(agent, claim);
-  await approve(agent, id);
-  expect((await finish(agent, claim)).ok).toBe(true);
-  return id;
-}
-
 test('AC-035: a drag moves a card, and it survives a reload', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket);
-  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
-  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Review'));
-  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
-  await expect(announced(page, `${id} moved to Review`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 task' })).toBeVisible();
+  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Active'));
+  await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
+  await expect(announced(page, `${id} moved to Active`)).toBeVisible();
   await page.reload();
-  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
 
   // A folded column takes a card too.
-  await dragFar(page, card(page, 'Review', 'Show tide times'), column(page, 'Backlog'));
+  await dragFar(page, card(page, 'Active', 'Show tide times'), column(page, 'Backlog'));
   await expect(column(page, 'Backlog')).toContainText('1');
   await column(page, 'Backlog').getByRole('button', { name: 'Unfold Backlog' }).click();
   await expect(card(page, 'Backlog', 'Show tide times')).toBeVisible();
@@ -106,7 +96,7 @@ test('a drag on the board of a project puts a card into a status', async ({
   docket,
   owner,
 }) => {
-  await owner.post('/api/projects/HARB/statuses', { category: 'review', name: 'Playtest' });
+  await owner.post('/api/projects/HARB/statuses', { category: 'active', name: 'Playtest' });
   await owner.task('HARB', 'Show tide times');
   await open(page, docket, '/projects/HARB/board');
   await dragFar(page, card(page, 'Ready', 'Show tide times'), column(page, 'Playtest'));
@@ -132,73 +122,32 @@ test('the card is in the new column while the request runs', async ({ page, dock
   await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
 });
 
-test('a refused drop on Needs you puts the card back and says why', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('a refused drop puts the card back and says why', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Show tide times');
   await open(page, docket);
-  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Needs you'));
-  await expect(page.getByRole('alert')).toContainText('Done');
-  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
-  await expect(card(page, 'Needs you', 'Show tide times')).toHaveCount(0);
-});
-
-test('a drag from Done to Ready asks for the comment first', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  const id = await handOver(owner, agent, 'Show tide times');
-  await open(page, docket);
-  await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
-  const dialog = page.getByRole('dialog', { name: `Move ${id}` });
-  await expect(dialog.getByLabel('What is wrong')).toBeFocused();
-  await dialog.getByLabel('What is wrong').fill('Not yet');
-  // Escape leaves the text, and Cancel removes it.
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
-  await expect(dialog.getByLabel('What is wrong')).toHaveValue('Not yet');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(card(page, 'Needs you', 'Show tide times')).toBeVisible();
-
-  await card(page, 'Needs you', 'Show tide times').dragTo(column(page, 'Ready'));
-  await expect(dialog.getByLabel('What is wrong')).toHaveValue('');
-  await dialog.getByLabel('What is wrong').fill('The button is missing');
-  await dialog.getByRole('button', { name: 'Send back' }).click();
-  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
-  await expect(dialog).toBeHidden();
-  expect((await owner.get(`/api/tasks/${id}`)).json()).toMatchObject({
-    owner_reply: { kind: 'send_back', text: 'The button is missing' },
+  await page.route('**/column', async (route) => {
+    await route.fulfill({
+      status: 403,
+      json: { error: { code: 'not_allowed', message: 'Not now.' } },
+    });
   });
+  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Active'));
+  await expect(page.getByRole('alert')).toContainText('Not now.');
+  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
+  await expect(card(page, 'Active', 'Show tide times')).toHaveCount(0);
 });
 
-test('AC-035: the same moves work with the keyboard only', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  const id = await handOver(owner, agent, 'Show tide times');
+test('AC-035: the same moves work with the keyboard only', async ({ page, docket, owner }) => {
+  const id = await owner.task('HARB', 'Show tide times');
   await open(page, docket);
   const button = page.getByRole('button', { name: `Move ${id}` });
   await button.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
-  await expect(dialog.getByRole('button', { name: /Done|Needs you/ })).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Ready' }).focus();
+  await dialog.getByRole('button', { name: 'Active' }).focus();
   await page.keyboard.press('Enter');
-  await expect(dialog.getByLabel('What is wrong')).toBeFocused();
-  await page.keyboard.type('Add the times of tomorrow');
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('button', { name: 'Send back' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(announced(page, `${id} moved to Ready`)).toBeVisible();
-  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
+  await expect(announced(page, `${id} moved to Active`)).toBeVisible();
+  await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
   await expect(button).toBeFocused();
 
   // Into a folded column, the focus goes to the button that unfolds it.
@@ -226,7 +175,7 @@ test('AC-080: M moves the card or the row that has the focus', async ({ page, do
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await link.focus();
   await page.keyboard.press('m');
-  const names = ['Backlog', 'Active', 'Review', 'Completed', 'Cancelled', 'Cancel'];
+  const names = ['Backlog', 'Active', 'Completed', 'Cancelled', 'Cancel'];
   await expect(dialog.getByRole('button')).toHaveText(names);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
   await expect(link).toBeFocused();
@@ -299,7 +248,7 @@ test('the owner folds and unfolds columns, and the browser remembers it', async 
   for (const name of ['Backlog', 'Completed', 'Cancelled']) {
     await expect(page.getByRole('button', { name: `Unfold ${name}` })).toBeVisible();
   }
-  for (const name of ['Ready', 'Active', 'Review', 'Needs you']) {
+  for (const name of ['Ready', 'Active']) {
     await expect(page.getByRole('button', { name: `Fold ${name}` })).toHaveCount(0);
   }
   await expect(page.getByRole('link', { name: /An idea/ })).toHaveCount(0);
@@ -337,13 +286,13 @@ test('R-042: a change shows on an open board, also after a drag that it met', as
 
   await card(page, 'Active', 'Show tide times').hover();
   await page.mouse.down();
+  await column(page, 'Active').hover();
   await column(page, 'Ready').hover();
-  await column(page, 'Review').hover();
   await owner.task('HARB', 'Arrives during the drag');
   await page.waitForTimeout(500);
-  await column(page, 'Review').hover();
+  await column(page, 'Ready').hover();
   await page.mouse.up();
-  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
   await expect(card(page, 'Ready', 'Arrives during the drag')).toBeVisible();
 });
 
@@ -424,7 +373,7 @@ test('the sidebar leads to each board', async ({ page, docket, owner }) => {
   await page.keyboard.press('Escape');
   await expect(places).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('button', { name: 'Harbor' })).toBeFocused();
-  for (const name of ['Plan', 'Inbox', 'Roadmap', 'Dump', 'Time', 'Settings']) {
+  for (const name of ['Plan', 'Roadmap', 'Dump', 'Time', 'Settings']) {
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole('button', { name: 'New' })).toBeVisible();
@@ -459,7 +408,7 @@ test('a card that is held at the edge scrolls the board', async ({ page, docket,
   // The browser needs no more movement for this.
   await expect(column(page, 'Cancelled')).toBeInViewport({ ratio: 0.9 });
   await page.mouse.move(200, 10, { steps: 4 });
-  await expect(column(page, 'Needs you')).toBeInViewport({ ratio: 0.9 });
+  await expect(column(page, 'Ready')).toBeInViewport({ ratio: 0.9 });
   await column(page, 'Active').hover();
   await page.mouse.up();
   await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
@@ -615,7 +564,7 @@ for (const scheme of ['light', 'dark'] as const) {
         priority: 'urgent',
         due: '2027-02-01',
       });
-      const done = await handOver(owner, agent, 'Done');
+      await agent.use('start_task', { task: await owner.task('HARB', 'Doing it') });
       await open(page, docket);
       const check = async (name: string): Promise<void> => {
         const { violations } = await new AxeBuilder({ page })
@@ -646,23 +595,22 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       for (const path of ['/board', '/projects/HARB/board']) {
         await page.goto(docket.origin + path);
-        await expect(column(page, 'Needs you').getByRole('listitem')).toHaveCount(1);
+        await expect(column(page, 'Active').getByRole('listitem')).toHaveCount(1);
         await check(path);
         await page.getByRole('button', { name: 'Unfold Backlog' }).click();
         await check(`${path} unfolded`);
         await targets(page.getByRole('main'), path);
         await page.getByRole('button', { name: 'Fold Backlog' }).click();
-        await page.getByRole('button', { name: `Move ${done}` }).click();
+        await page.getByRole('button', { name: 'Move HARB-1', exact: true }).click();
         const dialog = page.getByRole('dialog');
         await check(`${path} dialog`);
         await targets(dialog, 'dialog');
-        await dialog.getByRole('button', { name: 'Ready' }).click();
-        await check(`${path} comment`);
-        await targets(dialog, 'comment');
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
-        await dragFar(page, card(page, 'Ready', 'Long'), column(page, 'Needs you'));
+        await page.route('**/column', async (route) => route.abort());
+        await dragFar(page, card(page, 'Ready', 'Long'), column(page, 'Active'));
         await expect(page.getByRole('alert')).toBeVisible();
+        await page.unroute('**/column');
         await check(`${path} refused`);
         await targets(page.getByRole('main'), `${path} refused`);
       }
@@ -733,59 +681,24 @@ for (const width of [360, 1280]) {
   });
 }
 
-test('the column Needs you has the questions and the Done tasks', async ({
+test('AC-084: the headline of the board says how many tasks there are and what is late', async ({
   page,
   docket,
   owner,
-  agent,
-}) => {
-  const asked = await owner.task('HARB', 'Pick a map');
-  const claim = (await agent.use('start_task', { task: asked })).data.claim_id;
-  await agent.use('ask_owner', { claim_id: claim, question: 'Which map?' });
-  await handOver(owner, agent, 'Show tide times');
-  await owner.task('HARB', 'Paint the pier');
-  await open(page, docket);
-  await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 2');
-  const cards = column(page, 'Needs you').getByRole('listitem');
-  await expect(cards).toHaveText([/Pick a map.*Question/, /Show tide times.*Done/]);
-  await expect(cards.nth(1)).not.toContainText('Question');
-  await expect(column(page, 'Done')).toHaveCount(0);
-
-  await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Needs you'));
-  await expect(page.getByRole('alert')).toContainText('Only an agent');
-  await expect(card(page, 'Ready', 'Paint the pier')).toBeVisible();
-
-  // Its question holds the task, also when its category is Ready.
-  await card(page, 'Needs you', 'Pick a map').dragTo(column(page, 'Ready'));
-  await expect(page.getByRole('alert')).toContainText('answer its question');
-  await expect(card(page, 'Needs you', 'Pick a map')).toBeVisible();
-
-  await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'The new one' });
-  await expect(card(page, 'Ready', 'Pick a map')).toBeVisible();
-  await expect(column(page, 'Needs you').getByRole('heading')).toHaveText('Needs you 1');
-});
-
-test('AC-084: the headline of the board says who waits for the owner and what is late', async ({
-  page,
-  docket,
-  owner,
-  agent,
 }) => {
   const headline = page.getByRole('heading', { level: 1 });
   await open(page, docket);
   await expect(headline).toHaveText('No tasks yet');
   await owner.task('HARB', 'Paint the pier', '', { due: '2027-01-04' });
-  await expect(headline).toHaveText('Nothing needs you');
-  await handOver(owner, agent, 'Show tide times');
-  await expect(headline).toHaveText('1 needs you');
+  await expect(headline).toHaveText('1 task');
   docket.advance(4 * 24 * 60);
   await page.reload();
-  await expect(headline).toHaveText('1 needs you, 1 task is late');
+  await expect(headline).toHaveText('1 task is late');
   await owner.task('HARB', 'Oil the crane', '', { due: '2027-01-05', priority: 'high' });
-  await handOver(owner, agent, 'Count the boats');
-  await expect(headline).toHaveText('2 need you, 2 tasks are late');
+  await expect(headline).toHaveText('2 tasks are late');
+  await owner.task('HARB', 'Count the boats');
   await page.goto(`${docket.origin}/board?priorities=high`);
-  await expect(headline).toHaveText('1 of 4 tasks');
+  await expect(headline).toHaveText('1 of 3 tasks');
   await page.goto(`${docket.origin}/board?priorities=urgent`);
   await expect(headline).toHaveText('No task matches');
 });
@@ -809,24 +722,16 @@ test('AC-035: a late task and a silent agent say so on the board and in the list
   await expect(row('Oil the crane')).toContainText('Stale, 3 h');
 });
 
-test('AC-035: the Inbox says which task is late, and one that is due today is not', async ({
+test('AC-035: a card says which task is late, and one that is due today is not', async ({
   page,
   docket,
   owner,
-  agent,
 }) => {
-  await handOver(owner, agent, 'Paint the pier');
-  await handOver(owner, agent, 'Count the boats');
-  await owner.send('PATCH', '/api/tasks/HARB-1', { changes: { due: '2027-01-02' } });
-  await owner.send('PATCH', '/api/tasks/HARB-2', { changes: { due: '2027-01-04' } });
+  await owner.task('HARB', 'Paint the pier', '', { due: '2027-01-02' });
+  await owner.task('HARB', 'Count the boats', '', { due: '2027-01-04' });
   await open(page, docket);
-  await expect(card(page, 'Needs you', 'Paint the pier')).toContainText('2 days late');
-  await expect(card(page, 'Needs you', 'Count the boats')).toContainText('4 Jan 2027');
-  await page.goto(`${docket.origin}/inbox`);
-  const entry = (title: string): Locator =>
-    page.getByRole('main').getByRole('listitem').filter({ hasText: title });
-  await expect(entry('Paint the pier')).toContainText('2 days late');
-  await expect(entry('Count the boats')).toContainText('Due 4 Jan 2027');
+  await expect(card(page, 'Ready', 'Paint the pier')).toContainText('2 days late');
+  await expect(card(page, 'Ready', 'Count the boats')).toContainText('4 Jan 2027');
 });
 
 test('the path to a project does not lie under the controls of its board', async ({
@@ -848,9 +753,8 @@ test('the counts of a board come from the server, also while a move is on its wa
   page,
   docket,
   owner,
-  agent,
 }) => {
-  await handOver(owner, agent, 'Paint the pier');
+  await owner.task('HARB', 'Paint the pier');
   await open(page, docket);
   const { promise, resolve } = Promise.withResolvers<undefined>();
   await page.route('**/api/tasks/HARB-1/column', async (route) => {
@@ -858,14 +762,12 @@ test('the counts of a board come from the server, also while a move is on its wa
     await route.continue();
   });
   await page.getByRole('button', { name: 'Unfold Completed 0' }).click();
-  await card(page, 'Needs you', 'Paint the pier').dragTo(column(page, 'Completed'));
+  await card(page, 'Ready', 'Paint the pier').dragTo(column(page, 'Completed'));
   await expect(card(page, 'Completed', 'Paint the pier')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '1 needs you' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Needs you 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ready 1' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Show more/ })).toHaveCount(0);
   resolve(undefined);
-  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Needs you 0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ready 0' })).toBeVisible();
 });
 
 test('a card shows how much of its checklist is done', async ({ page, docket, owner }) => {
@@ -926,8 +828,8 @@ test('Back opens a board where the owner left it, and a link opens it at its sta
   expect(await places()).toEqual([600, 60]);
 
   const sidebar = page.getByRole('navigation');
-  await sidebar.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await sidebar.getByRole('link', { name: 'Dump' }).click();
+  await expect(page.getByRole('heading', { name: 'No new ideas' })).toBeVisible();
   await sidebar.getByRole('link', { name: 'Board', exact: true }).click();
   await expect(cards.getByRole('listitem')).toHaveCount(25);
   expect(await places()).toEqual([0, 0]);
@@ -1046,20 +948,14 @@ test('Forward finds the place of a board before Back has loaded another', async 
   answer.resolve(undefined);
 });
 
-test('on a phone, the columns are one below the other with Needs you first', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('on a phone, the columns are one below the other', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Show tide times');
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, docket);
   const columns = page.getByRole('main').getByRole('region');
   await expect(columns.getByRole('heading')).toHaveText([
-    'Needs you 0',
     'Ready 1',
     'Active 0',
-    'Review 0',
     'Backlog 0',
     'Completed 0',
     'Cancelled 0',
@@ -1070,7 +966,7 @@ test('on a phone, the columns are one below the other with Needs you first', asy
   }
   expect(tops).toEqual(tops.toSorted((a, b) => a - b));
   // What is folded is one line of words.
-  expect(new Set(tops).size).toBe(5);
+  expect(new Set(tops).size).toBe(3);
 });
 
 test('Completed shows the newest 100 tasks, and more on request', async ({

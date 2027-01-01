@@ -164,7 +164,8 @@ it('AC-015 in part: the longest task and its note fit into one answer and its re
   const texts: string[] = [];
   for (;;) {
     expect(JSON.stringify(answer).length).toBeLessThanOrEqual(20_000);
-    texts.push(...answer.notes.map(({ text }: { text: string }) => text));
+    const { notes = [] } = answer as { notes?: { text: string }[] };
+    texts.push(...notes.map(({ text }) => text));
     if (answer.cursor === null) {
       break;
     }

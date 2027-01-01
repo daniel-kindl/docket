@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
+import { expectSameRows } from '../support/upgrade.ts';
 import { code } from '../support/steps.ts';
 
 interface Actor {
@@ -1083,26 +1084,7 @@ describe('a database of version 10', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-10.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(15);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     const words = 'SELECT rowid, text, task FROM search ORDER BY rowid';
     expect(after.prepare(words).all()).toEqual(before.prepare(words).all());
     expect(after.pragma('foreign_key_check')).toEqual([]);
@@ -1123,26 +1105,7 @@ describe('a database of version 11', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-11.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables).toContain('views');
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     expect(after.pragma('foreign_key_check')).toEqual([]);
     expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
     before.close();
@@ -1173,26 +1136,7 @@ describe('a database of version 12', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-12.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables).toContain('deletions');
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     const words = 'SELECT rowid, text, task FROM search ORDER BY rowid';
     expect(after.prepare(words).all()).toEqual(before.prepare(words).all());
     expect(after.pragma('foreign_key_check')).toEqual([]);

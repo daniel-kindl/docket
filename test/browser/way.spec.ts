@@ -1,6 +1,6 @@
 // Slice 36: the path above a headline, and the way back (SPEC.md, R-085).
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, Owner } from '../support/docket.ts';
+import { Docket, Owner } from '../support/docket.ts';
 
 const test = base.extend<{ docket: Docket; owner: Owner; id: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
@@ -49,7 +49,7 @@ test('AC-085: Back on a task goes to the page before and names it', async ({
   await expect(headline(page, 'Paint the pier')).toBeVisible();
   await expect(back(page)).toHaveText('Board');
   await back(page).click();
-  await expect(headline(page, 'Nothing needs you')).toBeVisible();
+  await expect(headline(page, '1 task')).toBeVisible();
 });
 
 test('AC-085: Back on a workspace goes to the workspace before', async ({
@@ -88,18 +88,6 @@ test('AC-085: Back shows its name only when it leads to another page than the on
   await main(page).getByRole('link', { name: 'Paint the pier' }).click();
   await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
   await expect(back(page).getByText('Harbor')).toBeHidden();
-});
-
-test('AC-085: Back on a task from the Inbox', async ({ page, docket, owner, id }) => {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
-  await agent.use('ask_owner', { claim_id: claim, question: 'Which color?' });
-  await agent.close();
-  await page.goto(`${docket.origin}/inbox`);
-  await main(page).getByRole('link', { name: 'Open task' }).click();
-  await expect(back(page)).toHaveText('Inbox');
-  await back(page).click();
-  await expect(main(page).getByRole('link', { name: 'Open task' })).toBeVisible();
 });
 
 test('AC-085: without a page before, Back goes to the page above', async ({ page, docket, id }) => {

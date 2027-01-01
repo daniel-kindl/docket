@@ -187,7 +187,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['GET', '/api/home'],
     ['GET', '/api/about'],
     ['GET', '/api/plan'],
-    ['GET', '/api/startable'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
     ['GET', '/api/projects/HARB'],

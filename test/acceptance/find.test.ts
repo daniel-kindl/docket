@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
+import { expectSameRows } from '../support/upgrade.ts';
 import { picture } from '../support/pictures.ts';
 import { code } from '../support/steps.ts';
 
@@ -385,7 +386,7 @@ describe('AC-034 in part: the filter', () => {
     expect(await by({ text: 'lantern' })).toEqual(['HARB-1']);
     expect(await by({ text: '"' })).toEqual([]);
     expect(await by({ categories: ['ready'] })).toEqual(['HARB-1', 'ANCH-1']);
-    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'ANCH-2', 'HARB-4']);
+    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'HARB-4', 'ANCH-2']);
     expect(await by({ statuses: [playtest] })).toEqual(['ANCH-1']);
     expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-3', 'HARB-1']);
     expect(await by({ labels: ['LIGHT'] })).toEqual(['HARB-1', 'HARB-2']);
@@ -850,26 +851,7 @@ describe('a database of version 9', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-9.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(15);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after);
     expect(after.pragma('foreign_key_check')).toEqual([]);
     expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
     before.close();

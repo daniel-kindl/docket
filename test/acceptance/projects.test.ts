@@ -126,14 +126,14 @@ describe('a database of version 7', () => {
     ]);
     expect(listing.projects).toMatchObject([
       { key: 'ANCH', name: 'Anchor', workspace: 1, repository: null, description: '' },
-      { key: 'HARB', name: 'Harbor', workspace: 1, archived: false, agents_complete: false },
+      { key: 'HARB', name: 'Harbor', workspace: 1, archived: false },
     ]);
     expect((await webList()).projects.map(({ key }) => key)).toEqual(['ANCH', 'HARB']);
     expect(await read('/api/projects/HARB')).toMatchObject({
       tasks: [{ id: 'HARB-4' }, { id: 'HARB-3' }, { id: 'HARB-2' }, { id: 'HARB-1' }],
       deleted: [{ kind: 'task', by: { kind: 'owner' } }],
     });
-    expect(await read('/api/tasks/HARB-1')).toMatchObject({ category: 'done' });
+    expect(await read('/api/tasks/HARB-1')).toMatchObject({ category: 'active' });
     // The numbers of the deleted tasks stay used.
     expect(await owner.task('HARB', 'Next')).toBe('HARB-6');
   });
@@ -287,7 +287,7 @@ describe('AC-001 in part: workspaces and projects', () => {
     await saveProject(project);
     await saveProject(project);
     await saveProject({ project: 'HARB', description: 'Secret tide rules.' });
-    await ok(patch('/api/projects/HARB', { agents_complete: true }));
+    await ok(patch('/api/projects/HARB', { description: 'Secret tide rules.' }));
     const listing = await list();
     expect(listing.workspaces).toHaveLength(2);
     expect(listing.projects).toHaveLength(1);

@@ -1,26 +1,26 @@
 // A new version of Docket in the browser (SPEC.md, R-073, R-044).
+import { renameSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Docket, PASSWORD } from '../support/docket.ts';
 import { FakeGitHub, releaseOf } from '../support/github.ts';
-import { FakeNtfy } from '../support/ntfy.ts';
 
 const NOTES = 'https://github.com/daniel-kindl/docket/releases/tag/v99.1.0';
 
 let github: FakeGitHub;
-let ntfy: FakeNtfy;
 let docket: Docket;
 
 test.beforeEach(async () => {
   github = await FakeGitHub.start();
-  ntfy = await FakeNtfy.start();
-  docket = await Docket.start({ env: { ...github.env, ...ntfy.env, DOCKET_UPDATE_CHECK: 'on' } });
+  docket = await Docket.start({
+    backup: true,
+    env: { ...github.env, DOCKET_UPDATE_CHECK: 'on' },
+  });
 });
 
 test.afterEach(async () => {
   await docket.stop();
   await github.stop();
-  await ntfy.stop();
 });
 
 async function login(page: Page): Promise<void> {
@@ -28,11 +28,6 @@ async function login(page: Page): Promise<void> {
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-}
-
-async function failNotifications(): Promise<void> {
-  ntfy.answers = [500];
-  await (await docket.login()).post('/api/notifications/test');
 }
 
 async function checkPage(page: Page, name: string): Promise<void> {
@@ -87,15 +82,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('AC-082, AC-084: two problems come before the new version', async ({ page }) => {
   github.latest = releaseOf('99.1.0');
   github.writeToken('wrong');
-  await failNotifications();
+  renameSync(docket.backup, `${docket.backup}-away`);
   docket.advance(24 * 60);
   await login(page);
   await page.getByRole('link', { name: 'Settings 2 problems' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings#connections`);
   await expect(page.getByRole('heading', { name: '99.1.0', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'GitHub and Notifications need you',
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Backup and GitHub need you');
   await checkPage(page, 'both');
 });
 
