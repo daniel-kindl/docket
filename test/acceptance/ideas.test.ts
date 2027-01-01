@@ -509,7 +509,7 @@ describe('R-019: the text of an item is marked in each answer of both tools', ()
     });
     expect(answer.files?.[0]?.untrusted.name).toBe(`${MARKER}.txt`);
     expect(answer.tasks).toEqual([
-      { id: 'HARB-1', title: 'A task', state: 'next', by: OWNER, at: START },
+      { id: 'HARB-1', title: 'A task', state: 'later', cancelled: false, by: OWNER, at: START },
     ]);
 
     const conflict = await refuse('save_idea', { idea: 1, version: 1, text: MARKER });

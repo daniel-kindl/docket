@@ -136,7 +136,7 @@ async function fill(sql: string): Promise<void> {
 /** Tasks of HARB in Next with numbers from 1000, all from one statement. */
 const many = (count: number, due: string): string => `
   WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${count - 1})
-  INSERT INTO tasks (id, project, title, description, state, since, created_at, actor, due, place)
+  INSERT INTO tasks (id, project, title, description, state, since, created_at, actor, due, position)
   SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', 'next', '2027-01-04T09:00:00.000Z',
     '2027-01-04T09:00:00.000Z', 'owner', ${due}, 1000 + i FROM n;`;
 

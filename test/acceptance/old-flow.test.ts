@@ -375,6 +375,7 @@ describe('AC-090: after the update', () => {
       await owner.get('/api/projects/HARB/tasks?done=all')
     ).json() as ProjectTasks;
     const db = new Database(':memory:');
+    db.pragma('foreign_keys = OFF');
     db.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-27.sql'), 'utf8'));
     const old = (categories: string): string[] =>
       db
@@ -447,7 +448,7 @@ describe('AC-090: after the update', () => {
       activity: { by: Actor; text: string }[];
     };
     const own = activity.filter(({ by }) => by.kind === 'system').map(({ text }) => text);
-    expect(own).toContain('Moved to Active');
+    expect(own).toContain('Moved to Doing');
     expect(own).not.toContain('Reopened the task');
   });
 
@@ -493,6 +494,7 @@ describe('the update of the version before the four states', () => {
       { text: 'Completed the task', change: { old: 'ready', new: 'completed' } },
     ]);
     // A move of now has the names of now.
+    docket.advance(60 * 24 * 30);
     await owner.post('/api/tasks/HARB-10/state', { to: 'later' });
     expect((await show('HARB-10')) as unknown).toMatchObject({
       activity: [{ text: 'Moved to Later', change: { old: 'ready', new: 'later' } }, {}, {}, {}],

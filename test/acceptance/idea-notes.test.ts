@@ -200,7 +200,7 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
       { ...related, untrusted: { text: 'The **old** bell cracked.\n\n- weigh it' } },
     ]);
     expect(answered.tasks).toEqual([
-      { id: task, title: 'Order a bell', state: 'next', ...related },
+      { id: task, title: 'Order a bell', state: 'next', cancelled: false, ...related },
     ]);
     expect(answered.projects).toEqual([{ key: 'HARB', name: 'Harbor', ...related }]);
     expect(answered.ideas).toEqual([

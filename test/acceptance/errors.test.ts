@@ -87,7 +87,7 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
     'not_allowed',
     'finish_task',
     { task: done },
-    { message: 'Completed', next: 'move_task' },
+    { message: 'Done', next: 'move_task' },
   );
   const note = { claim_id: claim, request_id: 'one' };
   await claude.use('log_progress', { ...note, note: 'Read one tide' });

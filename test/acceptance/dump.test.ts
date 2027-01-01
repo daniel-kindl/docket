@@ -381,7 +381,7 @@ describe('R-071: an edit names the version and keeps the earlier one', () => {
 });
 
 describe('R-049: the owner makes a task from an item', () => {
-  it('puts it in Next with no description, and links both sides', async () => {
+  it('puts it in Later with no description, and links both sides', async () => {
     await open();
     await owner.project('Harbor', 'HARB');
     const number = await add('Paint the sign\nIt is grey.\nhttps://example.com/sign');
@@ -390,12 +390,12 @@ describe('R-049: the owner makes a task from an item', () => {
       project: 'HARB',
     });
     expect(answer.status).toBe(201);
-    expect(answer.json()).toEqual({ id: 'HARB-1', state: 'next' });
+    expect(answer.json()).toEqual({ id: 'HARB-1', state: 'later' });
     const task = await ok(owner.get('/api/tasks/HARB-1'));
     expect(task).toMatchObject({
       title: 'Paint the pier sign',
       description: '',
-      state: 'next',
+      state: 'later',
       created_by: OWNER,
       ideas: [{ number, state: 'used' }],
     });

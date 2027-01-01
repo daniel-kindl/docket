@@ -889,12 +889,17 @@ function useTool(
     }
     case 'update_task': {
       const update = readInput(toolInputs.update_task, input);
-      const { version, state, claim } = rules.updateTask(update, { kind: 'agent', key }, reads);
+      const { version, state, cancelled, claim } = rules.updateTask(
+        update,
+        { kind: 'agent', key },
+        reads,
+      );
       return {
         data: {
           task: update.task,
           version,
           state,
+          cancelled,
           next: 'Saved. The next change of the title, the description or the checklist needs this version.',
         },
         changed: { ids: [update.task], ...(claim === undefined ? {} : { claim }) },
@@ -938,6 +943,7 @@ function useTool(
         data: {
           task: cancel.task,
           state: 'done',
+          cancelled: true,
           next: 'The task is Done, with the mark cancelled. Call next_task for another one.',
         },
         changed: { ids: [cancel.task], ...(claim === undefined ? {} : { claim }) },

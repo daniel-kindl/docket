@@ -6,7 +6,7 @@ import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { MOVES, send } from './api.ts';
 import { MoreActions, type MenuItem } from './more-actions.tsx';
 import { ChangeForm } from './edit.tsx';
-import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
+import { ActorLabel, DialogButton, Field, SendForm, Time, useWhileShown } from './parts.tsx';
 
 /** A link names a part of the page. It gets the focus, also when the page was open before. */
 export function useNamed(partRef: RefObject<HTMLElement | null>, id: string | undefined): void {
@@ -260,13 +260,14 @@ export function ProjectForm({
   onDone?: (key: string) => void;
   onCancel?: () => void;
 }): JSX.Element {
+  const end = useWhileShown((key: string) => onDone?.(key));
   return (
     <SendForm
       path="/api/projects"
       label="Create project"
       {...(onCancel !== undefined && { onCancel })}
       onDone={(answer) => {
-        onDone?.((answer as { key: string }).key);
+        end((answer as { key: string }).key);
       }}
     >
       {workspaces.length === 1 && (

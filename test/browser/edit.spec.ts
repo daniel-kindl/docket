@@ -540,7 +540,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('form', { name: /^Edit/ })).toBeVisible();
       await check();
       await page.goto(`${docket.origin}/projects/HARB`);
-      await expect(page.getByText('Blocked by HARB-1')).toBeVisible();
+      await expect(page.getByText('After HARB-1')).toBeVisible();
       await check();
     });
   }

@@ -744,7 +744,7 @@ export class Rules {
     }: Pick<ToolInput<'update_task'>, 'task' | 'changes' | 'version' | 'claim_id'>,
     doer: Doer,
     reads?: Reads,
-  ): { version: number; state: TaskState; claim: number | undefined } {
+  ): { version: number; state: TaskState; cancelled: boolean; claim: number | undefined } {
     return this.change((at) => {
       const row = this.findRow(id);
       const claim = this.readClaim(id, claim_id, doer);
@@ -778,7 +778,7 @@ export class Rules {
       if (claim !== undefined) {
         this.touch(id, at);
       }
-      return { version: current, state: row.state, claim };
+      return { version: current, state: row.state, cancelled: row.cancelled === 1, claim };
     });
   }
 

@@ -863,7 +863,7 @@ for (const from of ['roadmap', 'Plan'] as const) {
       await open(page, docket, '/plan');
     } else {
       await open(page, docket, '/');
-      await expect(page.getByRole('region', { name: 'Harbor' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nothing planned');
       await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
       await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
     }

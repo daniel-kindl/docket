@@ -648,7 +648,7 @@ export class Owner {
     project: string,
     title: string,
     description = '',
-    more: { priority?: string; due?: string; state?: string } = {},
+    more: { priority?: string; due?: string; state?: string; milestone?: number } = {},
   ): Promise<string> {
     const task = { project, title, description, state: 'next', ...more };
     const answer = await this.post('/api/tasks', task);

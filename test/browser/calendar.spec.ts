@@ -787,7 +787,7 @@ test('each of 300 entries of one day is in reach', async ({ page, docket, owner 
   db.exec(`
     WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 298)
     INSERT INTO tasks (id, project, title, description, state, since, created_at, actor, due,
-      place)
+      position)
     SELECT 'HARB-' || (1000 + i), 'HARB', 'Task ' || i, '', state, since, created_at, actor,
       due, 1000 + i FROM n, tasks WHERE tasks.id = 'HARB-1';`);
   db.close();

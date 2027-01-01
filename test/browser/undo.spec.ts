@@ -23,7 +23,7 @@ async function complete(page: Page, docket: Docket, owner: Owner): Promise<strin
   const id = await owner.task('HARB', 'Read the sensor');
   await page.goto(`${docket.origin}/tasks/${id}`);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(offer(page)).toContainText(`${id} completed`);
+  await expect(offer(page)).toContainText(`${id} done`);
   return id;
 }
 

@@ -199,7 +199,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
   });
 
   it('after another change of the value, also when it is the same again', async () => {
-    const id = await owner.task('HARB', 'A task');
+    const id = await owner.task('HARB', 'A task', '', { due: '2027-01-15' });
     const drag = { kind: 'due', task: id, date: '2027-01-20' };
     const token = await change('/api/calendar/move', drag);
     await claude.use('update_task', { task: id, changes: { due: '2027-01-21' } });

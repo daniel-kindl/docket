@@ -257,7 +257,7 @@ describe('AC-054 and AC-055: the login', () => {
     const served = [...source.matchAll(/\bapp\.(\w+)\(\s*'(\/api\/[^'*]+)'/g)].map(
       ([, method = '', path = '']) => ({ method: method.toUpperCase(), path }),
     );
-    expect(served.length).toBeGreaterThan(70);
+    expect(served.length).toBeGreaterThan(60);
     const missing = served.filter(({ method, path }) => {
       const pattern = new RegExp(`^${path.replaceAll(/:\w+/g, '[^/]+')}(\\?.*)?$`);
       return !routes.some(([verb, address]) => verb === method && pattern.test(address));

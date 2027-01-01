@@ -114,7 +114,7 @@ describe('a cancellation', () => {
     expect((await owner.post(`/api/tasks/${id}/cancel`, { reason: 'Not now' })).status).toBe(200);
     const ended = await claude.use('log_progress', { claim_id: claim });
     expect(code(ended)).toBe('claim_ended');
-    expect(ended.data.error.message).toContain('Cancelled');
+    expect(ended.data.error.message).toContain('cancelled');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       state: 'done',
       cancelled: true,

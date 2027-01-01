@@ -43,16 +43,12 @@ async function checkPage(page: Page, name: string): Promise<void> {
 test('the first pages lead to a project, a task and a key', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { name: 'Create your first project' })).toBeVisible();
-  await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
-  await dialog.getByLabel('Name').fill('Harbor');
-  await dialog.getByLabel('Key').fill('HARB');
+  const main = page.getByRole('main');
+  await main.getByLabel('Name').fill('Harbor');
+  await main.getByLabel('Key').fill('HARB');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Harbor' })).toBeVisible();
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Harbor' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  const main = page.getByRole('main');
   await expect(
     main.getByRole('heading', { name: 'What should the agents do first?' }),
   ).toBeVisible();

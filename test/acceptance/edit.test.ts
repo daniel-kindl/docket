@@ -154,12 +154,12 @@ describe('update_task', () => {
     await claude.use('release_task', { claim_id: await start(), note: 'Which?', to: 'later' });
     expect(code(await finish(claude, id, (await start()) as string))).toBe('ok');
     expect(await changesNow()).toEqual([
-      'Finished the work: active completed',
-      'Started the work: backlog active',
-      'Gave the task back: active backlog',
-      'Started the work: ready active',
-      'Gave the task back: active ready',
-      'Started the work: ready active',
+      'Finished the work: doing done',
+      'Started the work: later doing',
+      'Gave the task back: doing later',
+      'Started the work: next doing',
+      'Gave the task back: doing next',
+      'Started the work: next doing',
     ]);
   });
 

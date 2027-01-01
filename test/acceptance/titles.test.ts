@@ -268,7 +268,11 @@ describe('AC-019: a page title for an agent', () => {
     await world.read(number, 2);
     await world.owner.project('Harbor', 'HARB');
     const { id } = await ok<{ id: string }>(
-      world.owner.post(`/api/ideas/${number}/task`, { title: 'A task', project: 'HARB' }),
+      world.owner.post(`/api/ideas/${number}/task`, {
+        title: 'A task',
+        project: 'HARB',
+        state: 'next',
+      }),
     );
     await ok(
       world.owner.send('PATCH', `/api/tasks/${id}`, {
@@ -316,7 +320,11 @@ describe('AC-019: a page title for an agent', () => {
     await world.read(number, 20);
     await world.owner.project('Harbor', 'HARB');
     const { id } = await ok<{ id: string }>(
-      world.owner.post(`/api/ideas/${number}/task`, { title: 'A task', project: 'HARB' }),
+      world.owner.post(`/api/ideas/${number}/task`, {
+        title: 'A task',
+        project: 'HARB',
+        state: 'next',
+      }),
     );
     const key = await world.owner.key('Claude');
     const claude = await Agent.connect(world.docket, key.key);

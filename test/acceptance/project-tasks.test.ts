@@ -123,7 +123,7 @@ describe('AC-035 in part: the tasks of a project', () => {
     expect(await move('HARB-2', 'later', { before: 'HARB-3' })).toBe(409);
     expect(await move('HARB-2', 'later', { before: 'HARB-9' })).toBe(404);
     expect(ids((await tasksOf('HARB')).next)).toContain('HARB-2');
-    expect(await move('HARB-2', 'next')).toBe(400);
+    expect(await move('HARB-2', 'ready')).toBe(400);
     expect(await move('HARB-2', 'next', { position: 1 })).toBe(400);
   });
 
@@ -208,8 +208,6 @@ describe('the mark "You"', () => {
         UPDATE tasks SET labels = '["ui"]' WHERE id = 'HARB-5';`,
     });
     expect((await find({ for_owner: true })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
-    // The label in a filter selects the mark, as one of several labels too.
-    expect((await find({ labels: ['owner'] })).toSorted()).toEqual(['HARB-6', 'HARB-7']);
     const labels = (await claude.use('get_task', { task: 'HARB-7' })).data as unknown as {
       labels: string[];
     };

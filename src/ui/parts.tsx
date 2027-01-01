@@ -449,7 +449,9 @@ export function SendForm({
 }
 
 /** Runs an action only while its part of the page is there. A late answer must not do it. */
-export function useWhileShown(action: () => void): () => void {
+export function useWhileShown<Given extends unknown[]>(
+  action: (...given: Given) => void,
+): (...given: Given) => void {
   const isShownRef = useRef(false);
   useLayoutEffect(() => {
     isShownRef.current = true;
@@ -457,9 +459,9 @@ export function useWhileShown(action: () => void): () => void {
       isShownRef.current = false;
     };
   }, []);
-  return () => {
+  return (...given) => {
     if (isShownRef.current) {
-      action();
+      action(...given);
     }
   };
 }

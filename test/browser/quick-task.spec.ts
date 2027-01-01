@@ -239,7 +239,7 @@ test('the quick form takes a description, a priority and a due date', async ({ p
     description: 'For one *week*.',
     priority: 'high',
     due: '2027-02-03',
-    state: 'later',
+    state: 'next',
   });
 });
 

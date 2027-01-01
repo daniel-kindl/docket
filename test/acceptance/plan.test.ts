@@ -48,11 +48,11 @@ describe('AC-018: one call creates linked tasks', () => {
       { ref: 'b', id: 'HARB-3', state: 'later' },
     ]);
     expect((await codex.use('get_task', { task: 'HARB-1' })).data.blocked_by).toEqual([
-      { id: existing, title: 'Exists', state: 'next' },
-      { id: 'HARB-3', title: 'B', state: 'later' },
+      { id: existing, title: 'Exists', state: 'next', cancelled: false },
+      { id: 'HARB-3', title: 'B', state: 'later', cancelled: false },
     ]);
     expect((await codex.use('get_task', { task: 'HARB-3' })).data.blocked_by).toEqual([
-      { id: 'HARB-2', title: 'A', state: 'later' },
+      { id: 'HARB-2', title: 'A', state: 'later', cancelled: false },
     ]);
   });
 

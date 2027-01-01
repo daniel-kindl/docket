@@ -174,7 +174,7 @@ describe('AC-020 in part: start_task', () => {
     await finish(claude, id, claim);
     const refused = await takeOver(codex, id);
     expect(code(refused)).toBe('not_startable');
-    expect(refused.data.error.message).toContain('Completed');
+    expect(refused.data.error.message).toContain('Done');
     expect(code(await codex.use('start_task', { task: 'HARB-99' }))).toBe('not_found');
   });
 });

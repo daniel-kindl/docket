@@ -527,6 +527,80 @@ describe('AC-034 in part: the filter', () => {
   });
 });
 
+describe('the filter by milestone', () => {
+  const byNumber = async (milestones: unknown[], more: object = {}): Promise<string[]> =>
+    (await by({ milestones, ...more })).toSorted();
+
+  async function save(input: Record<string, unknown>): Promise<number> {
+    const result = await claude.use('save_milestone', { horizon: 'now', ...input });
+    expect(result.ok, JSON.stringify(result.data)).toBe(true);
+    return (result.data as unknown as { milestone: number }).milestone;
+  }
+
+  it('selects exactly the expected tasks, also those without one', async () => {
+    await open();
+    await owner.project('Harbor', 'HARB');
+    await owner.project('Anchor', 'ANCH');
+    const pier = await save({ project: 'HARB', name: 'Pier' });
+    const dock = await save({ project: 'HARB', name: 'Dock' });
+    // The same name in another project is another milestone.
+    const other = await save({ project: 'ANCH', name: 'Pier' });
+    await owner.task('HARB', 'Alpha', '', { milestone: pier });
+    await owner.task('HARB', 'Bravo', '', { milestone: dock });
+    await owner.task('HARB', 'Charlie');
+    await owner.task('ANCH', 'Delta', '', { milestone: other });
+    await owner.task('ANCH', 'Echo');
+    expect(await byNumber([pier])).toEqual(['HARB-1']);
+    expect(await byNumber([pier, other])).toEqual(['ANCH-1', 'HARB-1']);
+    expect(await byNumber(['none'])).toEqual(['ANCH-2', 'HARB-3']);
+    expect(await byNumber([dock, 'none'])).toEqual(['ANCH-2', 'HARB-2', 'HARB-3']);
+    expect(await byNumber([pier, 'none'], { projects: ['ANCH'] })).toEqual(['ANCH-2']);
+    for (const milestones of [[], ['Pier'], [0], 'none']) {
+      const [refused, message] = error(await claude.use('find', { filter: { milestones } }));
+      expect(refused, JSON.stringify(milestones)).toBe('invalid_input');
+      expect(message).toContain('milestones');
+    }
+
+    await save({ milestone: pier, name: 'Quay' });
+    const { tasks } = await found(claude, { filter: { milestones: [pier] } });
+    expect(tasks[0]).toMatchObject({ milestone: { milestone: pier, name: 'Quay' } });
+    expect((await webFound({ filter: { milestones: ['none'] } })).tasks[0]).toMatchObject({
+      milestone: null,
+    });
+    await send('PATCH', '/api/projects/ANCH', { archived: true });
+    expect(await byNumber([other])).toEqual([]);
+  });
+
+  it('R-015: keeps each answer below the limit with a long name', async () => {
+    await open();
+    await owner.project('Harbor', 'HARB');
+    const milestone = await save({ project: 'HARB', name: 'n'.repeat(100) });
+    for (let batch = 0; batch < 3; batch += 1) {
+      const tasks = Array.from({ length: 40 }, (_, index) => ({
+        project: 'HARB',
+        title: `Task ${batch}-${index}`,
+        milestone,
+      }));
+      expect((await claude.use('create_tasks', { tasks })).ok).toBe(true);
+    }
+    const all = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const part = await found(claude, {
+        limit: 200,
+        filter: { milestones: [milestone] },
+        ...(cursor === null ? {} : { cursor }),
+      });
+      expect(JSON.stringify(part).length).toBeLessThanOrEqual(20_000);
+      for (const { id } of part.tasks) {
+        all.add(id);
+      }
+      cursor = part.cursor;
+    } while (cursor !== null);
+    expect(all.size).toBe(120);
+  });
+});
+
 describe('dates that are relative, in the time zone of Docket', () => {
   // Europe/Prague. At 23:30 UTC on Sunday 31 January, it is Monday 1 February there.
   const days = [
