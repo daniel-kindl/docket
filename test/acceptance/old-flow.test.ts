@@ -121,27 +121,33 @@ describe('AC-090: the states of a database that 0.3.1 wrote', () => {
     ]);
   });
 
-  it('keeps the claim of a task in review, and the moves with their old names', async () => {
-    // Each move has its own minute.
-    await update(
+  it.each([
+    ['of one moment', ''],
+    [
+      'with its own minute each',
       "UPDATE moves SET at = printf('2027-01-04T08:%02d:00.000Z', row) WHERE task = 'HARB-12'",
-    );
-    expect((await show('HARB-12')).holder).toMatchObject({ kind: 'agent', name: 'Codex' });
-    const { activity } = (await owner.get('/api/tasks/HARB-12')).json() as {
-      activity: { by: Actor; change: { field: string; old: string; new: string } | null }[];
-    };
-    const moves = activity
-      .filter(({ change }) => change?.field === 'state')
-      .map(({ by, change }) => [by.kind, change?.old, change?.new]);
-    expect(moves).toEqual([
-      ['system', 'review', 'active'],
-      ['agent', 'active', 'review'],
-      ['system', 'review', 'active'],
-      ['agent', 'active', 'review'],
-      ['agent', 'ready', 'active'],
-      ['agent', 'backlog', 'ready'],
-    ]);
-  });
+    ],
+  ])(
+    'keeps the claim of a task in review, and the moves %s with their old names',
+    async (_, set) => {
+      await update(set);
+      expect((await show('HARB-12')).holder).toMatchObject({ kind: 'agent', name: 'Codex' });
+      const { activity } = (await owner.get('/api/tasks/HARB-12')).json() as {
+        activity: { by: Actor; change: { field: string; old: string; new: string } | null }[];
+      };
+      const moves = activity
+        .filter(({ change }) => change?.field === 'state')
+        .map(({ by, change }) => [by.kind, change?.old, change?.new]);
+      expect(moves).toEqual([
+        ['system', 'review', 'active'],
+        ['agent', 'active', 'review'],
+        ['system', 'review', 'active'],
+        ['agent', 'active', 'review'],
+        ['agent', 'ready', 'active'],
+        ['agent', 'backlog', 'ready'],
+      ]);
+    },
+  );
 });
 
 describe('AC-090: the texts of the old flow are notes', () => {

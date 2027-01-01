@@ -154,7 +154,28 @@ function moveText(move: Move, previous: Move | undefined): string {
 type Entry = Omit<Activity, 'number' | 'change' | 'comment'> & {
   change?: FieldChange | undefined;
   comment?: number;
+  /** The move that the entry shows, by its place among all moves. */
+  move?: number | undefined;
 };
+
+/** The oldest entry first. Moves of the same millisecond keep the order in which they happened. */
+function inOrder(entries: Entry[]): Entry[] {
+  const sorted = entries.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const places = [...sorted.keys()].filter((place) => sorted[place]?.move !== undefined);
+  const moves = places
+    .flatMap((place) => sorted[place] ?? [])
+    .sort((a, b) => {
+      const time = Date.parse(a.at) - Date.parse(b.at);
+      return time === 0 ? (a.move ?? 0) - (b.move ?? 0) : time;
+    });
+  for (const [index, place] of places.entries()) {
+    const move = moves[index];
+    if (move !== undefined) {
+      sorted[place] = move;
+    }
+  }
+  return sorted;
+}
 
 const CHANGED: Record<FieldChange['field'], string> = {
   state: 'Moved the task',
@@ -221,6 +242,7 @@ function moveOf(
 export function toActivity(history: History, moves: Move[]): Activity[] {
   const { notes, changes } = history;
   const before = new Map(moves.map((move, index) => [move, moves[index - 1]]));
+  const placeOf = new Map(moves.map((move, index) => [move, index]));
   const taken = new Set<Move>();
   const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
     entries.map(({ by, at }) => ({ by, at, text, details: [] }));
@@ -242,6 +264,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
         text: move?.waits === true ? moveText(move, before.get(move)) : NOTES[kind].text,
         details: [text],
         change: move === undefined ? undefined : moveChange(move, before.get(move)),
+        move: move === undefined ? undefined : placeOf.get(move),
       };
     }),
     ...history.deletions.flatMap((deletion) =>
@@ -256,6 +279,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
       text: moveText(move, before.get(move)),
       details: move.note === '' ? [] : [move.note],
       change: moveChange(move, before.get(move)),
+      move: placeOf.get(move),
       last:
         move.to === 'done' ||
         move.waits ||
@@ -280,8 +304,7 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
     ...work,
     ...own.filter((entry) => entry.last),
   ];
-  return entries
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  return inOrder(entries)
     .map(({ by, at, text, details, change, comment = null }, index) => ({
       number: index + 1,
       by,

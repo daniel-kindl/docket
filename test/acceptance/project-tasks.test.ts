@@ -186,6 +186,10 @@ describe('the mark "You"', () => {
     expect([await read('HARB-1'), await read('HARB-2')]).toEqual([true, false]);
     expect(await find({ for_owner: true })).toEqual(['HARB-1']);
     expect(await find({ for_owner: false })).toEqual(['HARB-2']);
+    const moved = async (task: string): Promise<string> =>
+      (await claude.use('move_task', { task, to: 'next' })).data.next;
+    expect(await moved('HARB-1')).toContain('no agent can start it');
+    expect(await moved('HARB-2')).toContain('An agent can take it');
     const path = '/api/tasks/HARB-1';
     const edit = { changes: { for_owner: false } };
     expect((await owner.send('PATCH', path, edit)).status).toBe(200);

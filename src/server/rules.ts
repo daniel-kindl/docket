@@ -1626,6 +1626,9 @@ export class Rules {
       if (this.projects.isArchived(row.project)) {
         return `${task} belongs to an archived project`;
       }
+      if (row.for_owner === 1) {
+        return `Only the owner can do ${task}`;
+      }
       const open = this.openBlockers(task);
       return open.length === 0 ? undefined : `${task} waits for ${open.join(', ')}`;
     });

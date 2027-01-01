@@ -850,7 +850,7 @@ function useTool(
           state: move.to,
           next:
             move.to === 'next' && obstacle !== undefined
-              ? `${obstacle}, so nobody can start it now.`
+              ? `${obstacle}, so no agent can start it now.`
               : MOVED[move.to],
         },
         changed: { ids: [move.task] },
