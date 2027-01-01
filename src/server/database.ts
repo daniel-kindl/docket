@@ -1028,6 +1028,61 @@ const MIGRATIONS = [
       FROM json_each(views.filter, '$.categories'))))
     WHERE json_type(filter, '$.categories') = 'array';
   `,
+  `
+  -- The four states (SPEC.md, Table 1). A cancelled task is Done with a mark.
+  ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT 'later';
+  ALTER TABLE tasks ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET cancelled = category = 'cancelled', state = CASE category
+    WHEN 'backlog' THEN 'later' WHEN 'ready' THEN 'next' WHEN 'active' THEN 'doing' ELSE 'done' END;
+  DROP INDEX tasks_by_category;
+  DROP INDEX tasks_by_status;
+  DROP INDEX tasks_by_milestone;
+  DROP INDEX IF EXISTS tasks_by_completion;
+  ALTER TABLE tasks DROP COLUMN status;
+  ALTER TABLE tasks DROP COLUMN category;
+  CREATE INDEX tasks_by_state ON tasks (state, project, position);
+  CREATE INDEX tasks_by_milestone ON tasks (milestone, state);
+  CREATE INDEX tasks_by_completion ON tasks (state, since);
+
+  -- The moves of 0.3 keep the name of their category (SPEC.md, R-090). Done was not the end there.
+  CREATE TABLE new_moves (
+    row INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks (id),
+    state TEXT NOT NULL,
+    cancelled INTEGER NOT NULL,
+    -- The name of 0.3. Else, there is none.
+    category TEXT,
+    actor TEXT NOT NULL,
+    key INTEGER REFERENCES keys (number),
+    claim INTEGER,
+    at TEXT NOT NULL,
+    note TEXT NOT NULL,
+    waits INTEGER NOT NULL,
+    undone INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO new_moves
+    SELECT row, task,
+      CASE category WHEN 'backlog' THEN 'later' WHEN 'ready' THEN 'next'
+        WHEN 'completed' THEN 'done' WHEN 'cancelled' THEN 'done' ELSE 'doing' END,
+      category = 'cancelled',
+      -- The last migration made these moves, and 0.3 never did.
+      iif(actor = 'system' AND (waits = 1 OR category = 'backlog'
+        OR category = 'active' AND was = 'done'), NULL, category),
+      actor, key, claim, at, note, waits, undone
+    FROM (SELECT *, lag(category) OVER (PARTITION BY task ORDER BY row) AS was FROM moves);
+  -- The number of a move is never used again, also when its task was deleted.
+  DELETE FROM sqlite_sequence WHERE name = 'new_moves';
+  INSERT INTO sqlite_sequence (name, seq)
+    SELECT 'new_moves', seq FROM sqlite_sequence WHERE name = 'moves';
+  DROP TABLE moves;
+  ALTER TABLE new_moves RENAME TO moves;
+  CREATE INDEX moves_by_task ON moves (task, row);
+
+  ALTER TABLE claims DROP COLUMN active_category;
+  DELETE FROM changes WHERE field = 'status';
+  DROP TABLE statuses;
+  DROP TABLE views;
+  `,
 ];
 
 /** The last version of the database that 0.3 wrote. */
@@ -1109,10 +1164,6 @@ export function openDatabase(path: string, folder = dirname(path)): Db {
   db.pragma(`busy_timeout = ${BUSY_TIMEOUT}`);
   // The container has no folder for temporary files, and a large change needs one otherwise.
   db.pragma('temp_store = MEMORY');
-  // For an order by title that ignores diacritics and capital letters, as the search does.
-  db.function('title_key', { deterministic: true }, (title) =>
-    String(title).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(),
-  );
   const old = db.pragma('user_version', { simple: true }) as number;
   if (old > 0 && old <= LAST_OF_0_3) {
     saveOld(db, folder);

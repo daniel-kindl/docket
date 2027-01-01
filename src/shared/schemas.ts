@@ -3,14 +3,8 @@ import { z } from 'zod';
 import type { Failure } from './update.ts';
 
 /** The states of SPEC.md, Table 1, in the order of a page. */
-const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
+export const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
-
-/** In the order of the flow. */
-export const CATEGORIES = ['backlog', 'ready', 'active', 'completed', 'cancelled'] as const;
-export type Category = (typeof CATEGORIES)[number];
-/** The history of a task of 0.3 has two more. */
-export type PastCategory = Category | 'review' | 'done';
 
 /** The most urgent first. */
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -240,34 +234,6 @@ function checkMilestone(input: MilestoneInput, context: z.RefinementCtx): void {
   }
 }
 
-const statusNumber = z.int().positive().describe('Number of the status');
-const statusName = name(50);
-const category = z.enum(CATEGORIES);
-
-/** A status has a category when it is made. An edit cannot change it. */
-function checkStatus(
-  input: { status?: unknown; category?: unknown; name?: unknown; position?: unknown },
-  context: z.RefinementCtx,
-): void {
-  const add = (field: string, message: string): void => {
-    context.addIssue({ code: 'custom', path: [field], message });
-  };
-  if (input.status === undefined) {
-    for (const field of ['category', 'name'] as const) {
-      if (input[field] === undefined) {
-        add(field, 'is required for a new status');
-      }
-    }
-    return;
-  }
-  if (input.category !== undefined) {
-    add('category', 'never changes, so leave it out of an edit');
-  }
-  if (input.name === undefined && input.position === undefined) {
-    add('status', 'must come with a name or a position');
-  }
-}
-
 const FOR_OWNER = 'True for work that only the owner can do. Nobody can start such a task';
 
 const newTask = z.strictObject({
@@ -348,9 +314,6 @@ const changes = z.strictObject({
     .nullable()
     .optional()
     .describe('The whole list of GitHub addresses. A change ends the wait for the merge'),
-  status: statusNumber
-    .optional()
-    .describe('Another status of the same category, by its number from list_projects'),
   position: position
     .optional()
     .describe('The place in its state in its project, from 1. A larger number means the end'),
@@ -531,11 +494,7 @@ const creator = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('agent'),
     name: name(40).optional(),
-    key: z
-      .int()
-      .positive()
-      .optional()
-      .describe('Number of the key, as a view answers it. With a name too, this counts'),
+    key: z.int().positive().optional().describe('Number of the key. With a name too, this counts'),
   }),
   z.strictObject({ kind: z.literal('system') }),
 ]);
@@ -554,8 +513,7 @@ const filter = z.strictObject({
   workspaces: anyOf(workspaceNumber),
   projects: anyOf(projectKey),
   text: query.optional().describe('Words, as in query'),
-  categories: anyOf(z.enum(CATEGORIES)),
-  statuses: anyOf(statusNumber),
+  states: anyOf(z.enum(TASK_STATES)),
   priorities: anyOf(z.enum(PRIORITIES)),
   labels: anyOf(label),
   milestones: anyOf(milestoneChoice).describe(
@@ -565,134 +523,33 @@ const filter = z.strictObject({
   completed: z
     .union([z.enum(PAST_WORDS), period])
     .optional()
-    .describe('Tasks that are Completed now, by the day when they became Completed'),
+    .describe('Tasks that are Done and not cancelled, by the day when they became Done'),
   created_by: anyOf(creator),
   claim: z
     .enum(CLAIM_STATES)
     .optional()
     .describe('none: nobody holds it. stale: no activity for two hours. held: else'),
   for_owner: z.boolean().optional().describe('Whether only the owner can do it'),
+  cancelled: z.boolean().optional().describe('Whether the task is Done because it was cancelled'),
 });
 export type Filter = z.output<typeof filter>;
-
-/** The filter of a view. Its scope has the workspaces and the projects. */
-const viewFilter = filter.omit({ workspaces: true, projects: true }).extend({
-  // A view keeps a filter whose statuses were all removed, so it must be able to send it back.
-  statuses: z
-    .array(z.int().positive())
-    .max(50)
-    .optional()
-    .describe('An empty list selects nothing'),
-  milestones: z
-    .array(milestoneChoice)
-    .max(50)
-    .optional()
-    .describe(
-      'Numbers of milestones, and none for tasks without one. An empty list selects nothing',
-    ),
-});
-export type ViewFilter = z.output<typeof viewFilter>;
-
-const VIEW_LAYOUTS = ['board', 'list', 'calendar', 'roadmap'] as const;
-type ViewLayout = (typeof VIEW_LAYOUTS)[number];
-
-const SORT_KEYS = [
-  'priority',
-  'due',
-  'created',
-  'since',
-  'title',
-  'status',
-  'project',
-  'milestone',
-] as const;
-const viewSort = z.strictObject({
-  by: z
-    .enum(SORT_KEYS)
-    .describe(
-      'priority: the most urgent first. due: tasks without a date are last. status: by category, then place. project and milestone: the order of the lists, tasks without a milestone last',
-    ),
-  descending: z.boolean().default(false),
-});
-export type ViewSort = z.output<typeof viewSort>;
-
-/** What the board of a view can have as columns in place of the statuses or categories. */
-const GROUPS = ['priority', 'label', 'milestone', 'project'] as const;
-export type ViewGroup = (typeof GROUPS)[number];
-
-const viewNumber = z.int().positive().describe('Number of a saved view, from list_projects');
-
-const viewScope = z.union(
-  [
-    z.literal('all'),
-    z.strictObject({ workspaces: z.array(workspaceNumber).min(1).max(50) }),
-    z.strictObject({ projects: z.array(projectKey).min(1).max(50) }),
-  ],
-  { error: 'must be "all", {workspaces} or {projects}, with 1 to 50 of them' },
-);
-export type ViewScope = z.output<typeof viewScope>;
-
-const viewFields = {
-  name: name(100).optional(),
-  scope: viewScope.optional().describe('Which projects. Required for a new view'),
-  filter: viewFilter.nullable().optional().describe('The whole filter. null clears it'),
-  sort: viewSort.nullable().optional().describe('null clears it'),
-  group: z
-    .enum(GROUPS)
-    .nullable()
-    .optional()
-    .describe(
-      'The columns of a board in place of statuses or categories, or the groups of a list. null clears it',
-    ),
-  layout: z.enum(VIEW_LAYOUTS).optional().describe('Required for a new view'),
-};
-
-interface ViewInput {
-  view?: unknown;
-  name?: unknown;
-  scope?: unknown;
-  filter?: unknown;
-  sort?: unknown;
-  group?: unknown;
-  layout?: unknown;
-}
-
-/** A new view needs a name, a scope and a layout, and an edit at least one field. */
-function checkView(input: ViewInput, context: z.RefinementCtx): void {
-  const add = (field: string, message: string): void => {
-    context.addIssue({ code: 'custom', path: [field], message });
-  };
-  if (input.view === undefined) {
-    for (const field of ['name', 'scope', 'layout'] as const) {
-      if (input[field] === undefined) {
-        add(field, 'is required for a new view');
-      }
-    }
-    return;
-  }
-  const { view: _, ...fields } = input;
-  if (Object.values(fields).every((value) => value === undefined)) {
-    add('view', 'must come with at least one field to change');
-  }
-}
 
 /** What `find` can look for. An archived item is found only on request (SPEC.md, R-048). */
 const FIND_KINDS = ['task', 'milestone', 'idea', 'archived_idea'] as const;
 export type FindKind = (typeof FIND_KINDS)[number];
 const kinds = z.array(z.enum(FIND_KINDS)).min(1).max(10);
 
-/** A filter and a view select tasks only. */
+/** A filter selects tasks only. */
 function checkKinds(
-  input: { kinds?: FindKind[] | undefined; filter?: unknown; view?: unknown },
+  input: { kinds?: FindKind[] | undefined; filter?: unknown },
   context: z.RefinementCtx,
 ): void {
-  const isLimited = input.filter !== undefined || input.view !== undefined;
-  if (isLimited && input.kinds?.some((kind) => kind !== 'task') === true) {
+  if (input.filter !== undefined && input.kinds?.some((kind) => kind !== 'task') === true) {
     context.addIssue({
       code: 'custom',
       path: ['kinds'],
       message:
-        'can only be task with filter or view. Leave out milestone, idea and archived_idea, or leave out filter and view',
+        'can only be task with filter. Leave out milestone, idea and archived_idea, or leave out filter',
     });
   }
 }
@@ -701,7 +558,6 @@ export const toolInputs = {
   next_task: z.strictObject({
     project: projectKey.optional().describe('Only tasks of this project'),
     label: label.optional().describe('Only tasks with this label'),
-    view: viewNumber.optional().describe('Only tasks of this saved view'),
   }),
   find: z
     .strictObject({
@@ -711,12 +567,9 @@ export const toolInputs = {
       kinds: kinds
         .optional()
         .describe(
-          'What to find. Default: task, milestone and idea, with filter or view task. archived_idea finds archived items',
+          'What to find. Default: task, milestone and idea, with filter task. archived_idea finds archived items',
         ),
       filter: filter.optional(),
-      view: viewNumber
-        .optional()
-        .describe('The tasks of this saved view in its order. query and filter narrow them'),
       limit: z
         .int()
         .positive()
@@ -749,7 +602,7 @@ export const toolInputs = {
   }),
   move_task: z.strictObject({
     task: taskId,
-    to: z.enum(['backlog', 'ready']),
+    to: z.enum(['later', 'next']),
     position: position.optional().describe('The place there, from 1. Without it, the end'),
     reason: reason.optional().describe('Required to reopen a finished task'),
     request_id: requestId,
@@ -766,9 +619,9 @@ export const toolInputs = {
     claim_id: claimId,
     note: note.describe('Why you stop, and what the next agent must know'),
     to: z
-      .enum(['ready', 'backlog'])
+      .enum(['next', 'later'])
       .optional()
-      .describe('backlog when the work waits for an answer of the owner. Default: ready'),
+      .describe('later when the work waits for an answer of the owner. Default: next'),
     request_id: requestId,
   }),
   finish_task: z.strictObject({
@@ -841,25 +694,6 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkWorkspace),
-  save_status: z
-    .strictObject({
-      project: projectKey,
-      status: statusNumber.optional().describe('To edit it. Without it, a new one'),
-      category: category.optional().describe('Only for a new status. It never changes'),
-      name: statusName.optional(),
-      position: position
-        .optional()
-        .describe('The place in its category, from 1. The first is the default'),
-      request_id: requestId,
-    })
-    .superRefine(checkStatus),
-  save_view: z
-    .strictObject({
-      view: viewNumber.optional().describe('To edit it. Without it, a new one'),
-      ...viewFields,
-      request_id: requestId,
-    })
-    .superRefine(checkView),
   save_milestone: z
     .strictObject({
       milestone: milestoneNumber.optional().describe('To edit it. Without it, a new one'),
@@ -955,80 +789,12 @@ export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpp
 /** Without a most, so that "Show more" reaches the last entry of each list. */
 const pageLimit = z.preprocess(fromForm, z.int().positive().default(50));
 
-/** The finished cards of each column of a board besides the first ones. */
-const moreCards = z.preprocess(fromForm, z.int().nonnegative().default(0));
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const filled = (value: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== ''));
-
-/** A sort in an address, which counts instead of the one that is stored. */
-const sortFields = {
-  sort: viewSort.shape.by.optional(),
-  descending: z.enum(['true', 'false']).optional(),
-};
-const hasSort = (input: { sort?: unknown; descending?: unknown }): boolean =>
-  input.sort !== undefined || input.descending === undefined;
-const NO_SORT = { path: ['descending'], error: 'needs a sort' };
-
-function toSort<
-  Input extends { sort?: ViewSort['by'] | undefined; descending?: string | undefined },
->({
-  sort,
-  descending,
-  ...rest
-}: Input): Omit<Input, 'sort' | 'descending'> & { sort: ViewSort | undefined } {
-  return {
-    ...rest,
-    sort: sort === undefined ? undefined : { by: sort, descending: descending === 'true' },
-  };
-}
-
 /** The layouts of the calendar, and the day that its address names. */
 const CALENDAR_SPANS = ['month', 'week'] as const;
 export type CalendarSpan = (typeof CALENDAR_SPANS)[number];
-const calendarFields = {
-  span: z.enum(CALENDAR_SPANS).optional(),
-  date: dueDate.optional(),
-};
-
-/** The most tasks that one change takes. */
-const MOST_CHANGED = 200;
-const taskList = z
-  .array(taskId)
-  .min(1)
-  .max(MOST_CHANGED)
-  .refine((ids) => new Set(ids).size === ids.length, 'must not name a task twice');
-
-/** The filter of a form: an empty field is no value, and the labels are one text with commas. */
-function fromFilterForm(value: unknown): unknown {
-  if (!isObject(value)) {
-    return value;
-  }
-  const { labels: list, due, completed, ...rest } = filled(value);
-  const split = splitList(list);
-  return {
-    ...rest,
-    ...(split === undefined || (Array.isArray(split) && split.length === 0)
-      ? {}
-      : { labels: split }),
-    ...(due === undefined ? {} : { due: isObject(due) ? filled(due) : due }),
-    ...(completed === undefined
-      ? {}
-      : { completed: isObject(completed) ? filled(completed) : completed }),
-  };
-}
 
 /** A milestone of a form. The empty text takes it away. */
 const formMilestone = (value: unknown): unknown => (value === '' ? null : fromForm(value));
-
-const viewForm = z.strictObject({
-  ...viewFields,
-  filter: z.preprocess(fromFilterForm, viewFields.filter),
-  sort: z.preprocess(emptyAs(null), viewFields.sort),
-  group: z.preprocess(emptyAs(null), viewFields.group),
-});
 
 const IDEA_STATES = ['new', 'used', 'archived'] as const;
 
@@ -1043,8 +809,8 @@ const spotOf = (
     error: 'must be {before} or {after}',
   });
 
-/** Where a new task of the owner starts. Without it, in Ready. */
-const startColumn = z.enum(['ready', 'backlog']);
+/** Where a new task of the owner starts. Without it, in Later. */
+const startState = z.enum(['later', 'next']);
 
 export const webInputs = {
   update: z.strictObject({ version: z.string().max(40) }),
@@ -1078,7 +844,7 @@ export const webInputs = {
   ideaTask: z.strictObject({
     title: name(200),
     project: projectKey,
-    column: startColumn.optional(),
+    state: startState.optional(),
   }),
   find: z
     .strictObject({
@@ -1090,60 +856,17 @@ export const webInputs = {
       ),
       filter: z.preprocess(fromJson, filter.optional()),
       limit: pageLimit,
-      ...sortFields,
     })
-    .superRefine(checkKinds)
-    .refine(hasSort, NO_SORT)
-    .transform(toSort),
-  choices: z.strictObject({ tasks: taskList }),
-  /** The same changes for several tasks. An absent field stays, and an empty date clears it. */
-  changes: z.strictObject({
-    tasks: taskList,
-    changes: z
-      .strictObject({
-        column: z.union([category, statusNumber]).optional(),
-        priority: z.enum(PRIORITIES).optional(),
-        due: z.preprocess((due) => (due === '' ? null : due), dueDate.nullable().optional()),
-        milestone: z.preprocess(formMilestone, milestoneNumber.nullable().optional()),
-      })
-      .refine(
-        ({ column, priority, due, milestone }) =>
-          [column, priority, due, milestone].some((value) => value !== undefined),
-        'must have column, priority, due or milestone',
-      ),
+    .superRefine(checkKinds),
+  calendar: z.strictObject({
+    span: z.enum(CALENDAR_SPANS).optional(),
+    date: dueDate.optional(),
   }),
-  view: viewForm.superRefine(checkView),
-  viewEdit: viewForm.refine((edit) => Object.values(edit).some((value) => value !== undefined), {
-    error: 'must name at least one field',
-  }),
-  /** What the owner filters a board by, its columns and its sort. The lists have commas. */
-  board: z
-    .strictObject({
-      priorities: z.preprocess(splitList, filter.shape.priorities),
-      categories: z.preprocess(splitList, filter.shape.categories),
-      due: z.enum([...DAY_WORDS, 'overdue', 'none']).optional(),
-      claim: filter.shape.claim,
-      group: z.enum(GROUPS).optional(),
-      more: moreCards,
-      ...sortFields,
-    })
-    .refine(hasSort, NO_SORT)
-    .transform(toSort),
-  calendar: z.strictObject(calendarFields),
   /** A drag in the calendar. A completion and tracked time have no kind here: they never move. */
   calendarMove: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('due'), task: taskId, date: dueDate }),
     z.strictObject({ kind: z.literal('target'), milestone: milestoneNumber, date: dueDate }),
   ]),
-  viewPage: z
-    .strictObject({
-      limit: pageLimit,
-      more: moreCards,
-      ...sortFields,
-      ...calendarFields,
-    })
-    .refine(hasSort, NO_SORT)
-    .transform(toSort),
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({
     workspace: z.preprocess(
@@ -1174,14 +897,6 @@ export const webInputs = {
     .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
       error: 'must name at least one field',
     }),
-  // An empty date field of a form sends an empty text.
-  newStatus: z.strictObject({ category, name: statusName, position: formNumber }),
-  statusEdit: z
-    .strictObject({ name: statusName.optional(), position: formNumber })
-    .refine((edit) => edit.name !== undefined || edit.position !== undefined, {
-      path: ['name'],
-      error: 'or position is required',
-    }),
   // A form sends an empty text for a time that it does not have.
   newMilestone: z
     .strictObject({
@@ -1207,12 +922,10 @@ export const webInputs = {
     }),
   /** The owner types the key of a project to delete it. */
   projectRemoval: z.strictObject({ key: z.string().max(100) }),
-  /** Where the tasks of a removed status go. */
-  statusRemoval: z.strictObject({ target: z.preprocess(fromForm, statusNumber.optional()) }),
   task: newTask.extend({
     due: z.preprocess((due) => (due === '' ? undefined : due), dueDate.optional()),
     milestone: z.preprocess(fromForm, milestoneNumber.optional()),
-    column: startColumn.optional(),
+    state: startState.optional(),
   }),
   edit: z
     .strictObject({
@@ -1223,7 +936,6 @@ export const webInputs = {
         labels: z.preprocess(splitList, changes.shape.labels),
         blocked_by: z.preprocess(splitList, changes.shape.blocked_by),
         pull_requests: z.preprocess(splitList, changes.shape.pull_requests),
-        status: z.preprocess(fromForm, changes.shape.status),
         milestone: z.preprocess(formMilestone, changes.shape.milestone),
       }),
     })
@@ -1256,10 +968,6 @@ export const webInputs = {
     done: z.literal('all').optional(),
   }),
   placeProject: spotOf(projectKey),
-  /** A category, or the number of a status. */
-  column: z.strictObject({ column: z.union([category, statusNumber]) }),
-  /** A move on a board that groups by priority. */
-  group: z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
   cancel: z.strictObject({
     reason: z.preprocess((value) => (value === '' ? undefined : value), reason.optional()),
   }),
@@ -1272,7 +980,6 @@ export const webInputs = {
 };
 
 export type TimeChange = z.output<typeof webInputs.time>;
-export type BulkChanges = z.output<typeof webInputs.changes>['changes'];
 
 export interface Actor {
   kind: 'owner' | 'agent' | 'system';
@@ -1282,17 +989,12 @@ export interface Actor {
   claim?: number;
 }
 
-/** A status of a project, as a task has it. */
-export interface StatusName {
-  status: number;
-  name: string;
-}
-
 export interface TaskRow {
   id: string;
   title: string;
-  category: Category;
-  status: StatusName;
+  state: TaskState;
+  /** It is Done because nobody should do it. */
+  cancelled: boolean;
   priority: Priority;
   /** A calendar day. */
   due: string | null;
@@ -1312,7 +1014,7 @@ export interface TaskRow {
   silent: number | null;
   /** How many days a task that is not finished is past its due date. */
   late: number | null;
-  /** When the task came into its category. */
+  /** When the task came into its state. */
   since: string;
   /** The whole minutes since then. */
   minutes: number;
@@ -1347,8 +1049,6 @@ export interface FindPage {
   total: number;
   /** The task that the query names by its ID. */
   opens: string | null;
-  /** The sort that the request asked for. */
-  sort: ViewSort | null;
   /** The found milestones, at most as many as the limit, and all of them. */
   milestones: (ListedMilestone & Matches & { project_name: string })[];
   milestones_total: number;
@@ -1497,8 +1197,7 @@ export interface Undo {
 /** One field with its values as text. An empty text means that there was none. */
 export interface FieldChange {
   field:
-    | 'category'
-    | 'status'
+    | 'state'
     | 'title'
     | 'description'
     | 'checklist'
@@ -1694,7 +1393,7 @@ export interface ProjectMilestone extends ListedMilestone {
 }
 
 /** Another task that this one waits for, or that waits for this one. */
-export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'category' | 'status'>;
+export type LinkedTask = Pick<TaskRow, 'id' | 'title' | 'state' | 'cancelled'>;
 
 export interface Task extends TaskRow {
   project: Pick<Project, 'key' | 'name'>;
@@ -1718,9 +1417,9 @@ export interface Task extends TaskRow {
   notes: Note[];
   /** For a cancelled task only. */
   cancellation: Reasoned | null;
-  /** For a completed task only: who completed it, and when. */
+  /** For a task that is Done and not cancelled: who completed it, and when. */
   completion: { by: Actor; at: string } | null;
-  /** When an agent was the last one who took the task out of a finished category. */
+  /** When an agent was the last one who took the task out of Done. */
   reopening: Reasoned | null;
   /** The oldest first. */
   images: Image[];
@@ -1915,27 +1614,14 @@ export interface Workspace {
   actions: StructureAction[];
 }
 
-/** A status on the page of its project. */
-export interface ProjectStatus extends StatusName {
-  category: Category;
-  /** Its place in its category, from 1. */
-  position: number;
-  created_by: Actor;
-  tasks: number;
-  /** The last status of a category cannot be removed. */
-  actions: 'delete'[];
-  /** Where its tasks can go. */
-  targets: StatusName[];
-}
-
 export interface Project {
   key: string;
   name: string;
   description: string;
   workspace: number;
   open_tasks: number;
-  /** The tasks in Ready. */
-  ready: number;
+  /** The tasks in Next. */
+  planned: number;
   /** The keys that hold its tasks. */
   agents: Actor[];
   /** The open milestone that comes first. */
@@ -1960,71 +1646,6 @@ export interface ProjectList {
   deleted: Deletion[];
   /** Where the owner created a task last. */
   last_used: string | null;
-  /** The saved views, in the order of their numbers. */
-  views: Pick<SavedView, 'view' | 'name'>[];
-}
-
-/**
- * A column of a board: a category over all projects, a status on the board of one, or in the place
- * of Done the tasks that wait for the owner. On a grouped board, a priority, a label, a milestone
- * or a project key.
- */
-export type ColumnId = string | number;
-
-/** What the columns of a board are. */
-export type BoardBy = 'status' | 'category' | ViewGroup;
-
-/** A column that a card can go to now. */
-export interface BoardMove {
-  column: ColumnId;
-  name: string;
-  /** Null for a move to another priority. */
-  category: Category | null;
-}
-
-/** A field that is null or false is not on the card. */
-export interface BoardCard {
-  id: string;
-  title: string;
-  /** The name of its project. */
-  project: string;
-  milestone: string | null;
-  /** Of a task with a checklist. */
-  checked: { done: number; total: number } | null;
-  /** The agent with the claim. */
-  holder: Actor | null;
-  /** The time in Active. */
-  minutes: number | null;
-  /** Null for Normal. */
-  priority: Priority | null;
-  due: string | null;
-  /** As in a row of a task. */
-  late: number | null;
-  /** The minutes since the last activity of a stale claim. */
-  silent: number | null;
-  /** The unfinished tasks that must be finished first. */
-  blocked_by: string[];
-  waits_for_merge: boolean;
-  category: Category;
-  /** The name of its status. */
-  state: string;
-  /** Of a card whose column does not say it. */
-  status: { name: string; category: Category } | null;
-  moves: BoardMove[];
-  /** The cards of a column are in this order. It also says where a card belongs in another one. */
-  rank: number;
-}
-
-export interface BoardColumn {
-  column: ColumnId;
-  name: string;
-  /** Null when the column does not have the tasks of one category. */
-  category: Category | null;
-  /** All tasks of the column, also those without a card. */
-  total: number;
-  /** Whether it has tasks without a card. */
-  more: boolean;
-  cards: BoardCard[];
 }
 
 /** What the login page needs. */
@@ -2036,41 +1657,8 @@ export interface LoginState {
   wait: number;
 }
 
-export interface Board {
-  /** Null on the board of all projects. */
-  project: { key: string; name: string; archived: boolean } | null;
-  by: BoardBy;
-  columns: BoardColumn[];
-  /** How many tasks it has. One can be in several columns. */
-  total: number;
-  /** How many tasks it has without the filter. */
-  all: number;
-  /** Whether it has a filter. */
-  filtered: boolean;
-  /** How many of its tasks are late. */
-  late: number;
-}
-
-/** A milestone that several tasks can all get. The number null takes it away. */
-interface MilestoneTarget {
-  milestone: number | null;
-  name: string;
-}
-
-/** Where the owner can move several tasks together, and which milestones they can get. */
-export interface TaskChoices {
-  columns: BoardMove[];
-  milestones: MilestoneTarget[];
-}
-
-/** The tasks that a change of several changed. */
-export interface ChangedTasks {
-  changed: string[];
-}
-
 /** A milestone as a roadmap draws it. */
 export interface RoadmapMilestone extends TaskMilestone {
-  /** Of the tasks that the roadmap counts. */
   progress: ListedMilestone['progress'];
   actions: 'move'[];
 }
@@ -2102,7 +1690,6 @@ export type CalendarEntry = { project: string; project_name: string; actions: 'm
       kind: 'due';
       task: string;
       title: string;
-      category: Category;
       /** How many days it is past its date, or null. */
       late: number | null;
     }
@@ -2140,50 +1727,6 @@ export interface Calendar {
   weeks: (CalendarDay | null)[][];
 }
 
-/** A saved view. It names nothing that was deleted. */
-export interface SavedView {
-  view: number;
-  name: string;
-  scope: ViewScope;
-  filter: ViewFilter;
-  sort: ViewSort | null;
-  group: ViewGroup | null;
-  layout: ViewLayout;
-  created_by: Actor;
-}
-
-/** What the page of a view shows. */
-/** A group of a list that has tasks. */
-export interface ListGroup {
-  /** What the column of the board has. Two groups can have the same name. */
-  column: string;
-  name: string;
-  /** All tasks of the group, also the ones that are not in the answer. */
-  total: number;
-}
-
-export type ViewPage = Omit<SavedView, 'layout'> & {
-  /** The sort that the view has. `sort` is the one of this answer. */
-  saved_sort: ViewSort | null;
-  actions: 'delete'[];
-  /** The statuses of the filter, with their projects, for the form of the view. */
-  filter_statuses: { status: number; name: string; project: string }[];
-  /** The milestones of the filter, in the same way. */
-  filter_milestones: { milestone: number; name: string; project: string }[];
-} & (
-    | {
-        layout: 'list';
-        tasks: TaskRow[];
-        /** Their groups, one after the other in the order of the tasks. Null without a grouping. */
-        groups: ListGroup[] | null;
-        /** All tasks of the view, also the ones that are not in this answer. */
-        total: number;
-      }
-    | { layout: 'board'; by: BoardBy; columns: BoardColumn[] }
-    | ({ layout: 'roadmap' } & Roadmap)
-    | ({ layout: 'calendar' } & Calendar)
-  );
-
 /** All that stays of a thing that the owner deleted. */
 export interface Deletion {
   number: number;
@@ -2203,8 +1746,6 @@ export interface ProjectPage {
   archived: boolean;
   created_by: Actor;
   actions: StructureAction[];
-  /** In the order of the categories. */
-  statuses: ProjectStatus[];
   /** The open ones first, by target date, then Now, Next and Later. */
   milestones: ProjectMilestone[];
   tasks: TaskRow[];

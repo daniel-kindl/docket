@@ -13,7 +13,6 @@ import type {
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { Refusal } from './errors.ts';
-import type { Condition } from './find.ts';
 import type { Change } from './projects.ts';
 import type { Doer } from './rules.ts';
 import { toActor } from './view.ts';
@@ -141,32 +140,26 @@ export class Milestones {
   private select(
     column: 'project' | 'number',
     values: (string | number)[],
-    { order = MILESTONE_ORDER, counted }: { order?: string; counted?: Condition } = {},
+    order = MILESTONE_ORDER,
   ): Stored[] {
-    // The plain table, when all count: SQLite then reads only the tasks of these milestones.
-    const tasks =
-      counted === undefined
-        ? 'tasks'
-        : `(SELECT row, milestone, category FROM tasks WHERE ${counted.where}) AS tasks`;
     return this.db
       .prepare<(string | number)[], Stored>(
         `SELECT milestones.number AS milestone, milestones.project, milestones.name,
            milestones.description, milestones.state, milestones.target, milestones.horizon,
            milestones.actor, keys.name AS key_name,
-           count(tasks.row) FILTER (WHERE tasks.category = 'completed') AS completed,
-           count(tasks.row) FILTER (WHERE tasks.category <> 'cancelled') AS total
+           count(tasks.row) FILTER (WHERE tasks.state = 'done' AND tasks.cancelled = 0) AS completed,
+           count(tasks.row) FILTER (WHERE tasks.cancelled = 0) AS total
          FROM milestones LEFT JOIN keys ON keys.number = milestones.actor_key
-         LEFT JOIN ${tasks} ON tasks.milestone = milestones.number
+         LEFT JOIN tasks ON tasks.milestone = milestones.number
          WHERE milestones.${column} IN (SELECT value FROM json_each(?))
          GROUP BY milestones.number ORDER BY ${order}`,
       )
-      .all(...(counted?.values ?? []), JSON.stringify(values));
+      .all(JSON.stringify(values));
   }
 
-  /** What a roadmap shows of these projects. `counted` selects the tasks of the progress. */
-  roadmap(projects: string[], counted?: Condition): (RoadmapMilestone & { project: string })[] {
-    const options = { order: TIME_KEYS.join(', '), ...(counted === undefined ? {} : { counted }) };
-    return this.select('project', projects, options).map((stored) => {
+  /** What a roadmap shows of these projects. */
+  roadmap(projects: string[]): (RoadmapMilestone & { project: string })[] {
+    return this.select('project', projects, TIME_KEYS.join(', ')).map((stored) => {
       const { created_by: _, ...listed } = toListed(stored);
       return { ...listed, actions: ['move'] };
     });

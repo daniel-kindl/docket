@@ -1,42 +1,21 @@
 // The order of work and the open blockers, as SQL for the queries of the tasks.
-import { PRIORITIES, type Category, type TaskState } from '../shared/schemas.ts';
+import { PRIORITIES } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 
 /** The unfinished tasks that must be finished before the task of the outer query. */
 export const OPEN_BLOCKERS = `
   FROM blockers JOIN tasks AS blocking ON blocking.id = blockers.blocker
-  WHERE blockers.task = tasks.id AND blocking.category NOT IN ('completed', 'cancelled')`;
+  WHERE blockers.task = tasks.id AND blocking.state <> 'done'`;
 
-export const PRIORITY_RANK = `CASE priority ${PRIORITIES.map((name, rank) => `WHEN '${name}' THEN ${rank}`).join(' ')} END`;
+const PRIORITY_RANK = `CASE priority ${PRIORITIES.map((name, rank) => `WHEN '${name}' THEN ${rank}`).join(' ')} END`;
 
-/** The order of the board, the calendar and the saved views of 0.3. They go away. */
+/** The order of the calendar. It goes away. */
 export const PRIORITY_ORDER = `${PRIORITY_RANK},
   due IS NULL, due, tasks.created_at, tasks.row`;
 
-/** The states of SPEC.md, Table 1. Until they are stored, they come from the categories. */
-export const STATE_OF: Record<Category, TaskState> = {
-  backlog: 'later',
-  ready: 'next',
-  active: 'doing',
-  completed: 'done',
-  cancelled: 'done',
-};
-
-/** Where a move to a state puts the task. */
-export const CATEGORY_OF: Record<TaskState, Category> = {
-  later: 'backlog',
-  next: 'ready',
-  doing: 'active',
-  done: 'completed',
-};
-
-const STATE = `CASE category ${Object.entries(STATE_OF)
-  .map(([category, state]) => `WHEN '${category}' THEN '${state}'`)
-  .join(' ')} END`;
-
 /** The order of the owner: the projects, in each one the states, and in each state the places. */
 export const WORK_ORDER = `(SELECT position FROM projects WHERE projects.key = tasks.project),
-  CASE ${STATE} WHEN 'doing' THEN 0 WHEN 'next' THEN 1 WHEN 'later' THEN 2 ELSE 3 END,
+  CASE state WHEN 'doing' THEN 0 WHEN 'next' THEN 1 WHEN 'later' THEN 2 ELSE 3 END,
   tasks.position, tasks.row`;
 
 /** Where a thing goes in a list: directly before or after another one, or at a place from 1. */
@@ -80,7 +59,7 @@ export function listBeside(db: Db, id: string): string[] {
   return db
     .prepare<[string, string], string>(
       `SELECT id FROM tasks WHERE project = (SELECT project FROM tasks WHERE id = ?)
-         AND ${STATE} = (SELECT ${STATE} FROM tasks WHERE id = ?) ORDER BY position, row`,
+         AND state = (SELECT state FROM tasks WHERE id = ?) ORDER BY position, row`,
     )
     .pluck()
     .all(id, id);
@@ -106,4 +85,4 @@ export function placeProject(
 
 /** The place after the last task of a state of a project, as SQL with the project and the state. */
 export const LAST_PLACE = `(SELECT coalesce(max(position), 0) + 1 FROM tasks
-  WHERE project = ? AND ${STATE} = ?)`;
+  WHERE project = ? AND state = ?)`;
