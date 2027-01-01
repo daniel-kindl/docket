@@ -155,7 +155,8 @@ export function listFolder(folder: string, path = ''): string[] {
       ? readlinkSync(full)
       : '';
   // The times of a folder change when a file in it does.
-  const time = stat.isFile() ? Math.round(stat.mtimeMs / 1_000) : '';
+  // A copy has the time in milliseconds. In seconds, two equal ones can round to different numbers.
+  const time = stat.isFile() ? stat.mtime.getTime() : '';
   const line = `${path} ${stat.mode.toString(8)} ${stat.uid}:${stat.gid} ${time} ${content}`;
   return stat.isDirectory()
     ? [
