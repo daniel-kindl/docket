@@ -41,9 +41,10 @@ describe('AC-042 in part: live updates', () => {
         claim.claim_id = started?.data.claim_id ?? '';
       });
       await hears(live, async () => agent?.use('log_progress', { ...claim, note: 'Marker' }));
-      await hears(live, async () => agent?.use('ask_owner', { ...claim, question: 'Marker' }));
-      const task = `/api/tasks/HARB${suffix}-1`;
-      await hears(live, async () => owner.post(`${task}/answer`, { question: 1, text: 'Marker' }));
+      const task = `HARB${suffix}-1`;
+      const finished = { task, ...claim, note: 'Marker' };
+      await hears(live, async () => agent?.use('finish_task', finished));
+      await hears(live, async () => owner.post(`/api/tasks/${task}/state`, { to: 'next' }));
       expect(live.text()).not.toMatch(/marker|harb|clm_|dkt_/i);
     }
   });

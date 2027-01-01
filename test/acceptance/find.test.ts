@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
 interface Row {
   id: string;
@@ -18,7 +18,6 @@ interface Row {
   due: string | null;
   holder: { kind: string; name?: string; claim?: number } | null;
   created_by: { kind: string; name?: string };
-  needs_you: boolean;
   blocked: boolean;
   stale: boolean;
   since: string;
@@ -340,10 +339,8 @@ async function prepareSet(): Promise<{ playtest: number; claim: string }> {
   docket.advance(1);
   await send('POST', '/api/tasks/HARB-5/cancel');
   docket.advance(1);
-  const done = (await claude.use('start_task', { task: 'ANCH-2' })).data.claim_id;
-  await submit(claude, done);
-  await approve(claude, 'ANCH-2');
-  expect(code(await finish(claude, done))).toBe('ok');
+  // It is in work, and nobody holds it.
+  await send('POST', '/api/tasks/ANCH-2/state', { to: 'doing' });
   docket.advance(1);
   const claim = (await claude.use('start_task', { task: 'HARB-3' })).data.claim_id;
   return { playtest, claim };
@@ -357,7 +354,7 @@ describe('AC-034 in part: the filter', () => {
     const { tasks, total, entries_left_out, cursor } = await found(codex);
     expect([total, entries_left_out, cursor]).toEqual([7, 0, null]);
     expect(Object.keys(tasks[0] ?? {}).sort()).toEqual(
-      'blocked category created_by due for_owner holder id late milestone needs_you priority silent since stale status title'
+      'blocked category created_by due for_owner holder id late milestone priority silent since stale status title waits_for_merge'
         .split(' ')
         .sort(),
     );
@@ -369,7 +366,7 @@ describe('AC-034 in part: the filter', () => {
       due: '2027-01-04',
       holder: { kind: 'agent', name: 'Claude', claim: 1 },
       created_by: { kind: 'owner' },
-      needs_you: false,
+      waits_for_merge: false,
       blocked: false,
       stale: false,
       since: '2027-01-04T09:13:00.000Z',
@@ -388,9 +385,7 @@ describe('AC-034 in part: the filter', () => {
     expect(await by({ text: 'lantern' })).toEqual(['HARB-1']);
     expect(await by({ text: '"' })).toEqual([]);
     expect(await by({ categories: ['ready'] })).toEqual(['HARB-1', 'ANCH-1']);
-    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'HARB-4']);
-    // It is in Done.
-    expect(await by({ categories: ['waiting'] })).toEqual(['ANCH-2']);
+    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'ANCH-2', 'HARB-4']);
     expect(await by({ statuses: [playtest] })).toEqual(['ANCH-1']);
     expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-3', 'HARB-1']);
     expect(await by({ labels: ['LIGHT'] })).toEqual(['HARB-1', 'HARB-2']);
@@ -767,8 +762,7 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     await send('PATCH', '/api/tasks/HARB-4', { changes: { blocked_by: ['HARB-1'] } });
     await send('PATCH', '/api/tasks/HARB-3', { changes: { priority: 'urgent' } });
     const claim = (await claude.use('start_task', { task: 'HARB-2' })).data.claim_id;
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    await send('POST', '/api/tasks/HARB-2/answer', { question: 1, text: 'This one' });
+    await claude.use('release_task', { claim_id: claim, note: 'Not me' });
     expect(await next({ label: 'x' })).toBe('HARB-3');
     expect(await next({ label: 'x' })).toBe('HARB-2');
     expect(await next({ label: 'x' })).toBeUndefined();

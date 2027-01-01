@@ -1,7 +1,7 @@
 // Slice 5: an agent turns a goal into linked tasks, and a blocked task waits.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, submit, takeOver } from '../support/steps.ts';
+import { code, finish, takeOver } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -189,8 +189,7 @@ describe('AC-005: blockers', () => {
     const id = await owner.task('HARB', 'Returned');
     const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
     await update(id, { blocked_by: [blocker] });
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'This' });
+    await claude.use('release_task', { claim_id: claim, note: 'Not me' });
     expect((await claude.use('next_task')).data.task?.id).toBe(blocker);
     expect((await claude.use('next_task')).data.task).toBeNull();
   });
@@ -198,12 +197,11 @@ describe('AC-005: blockers', () => {
   it('AC-020 in part: do not stop work that has started', async () => {
     const blocker = await owner.task('HARB', 'Blocker');
     const id = await owner.task('HARB', 'Started');
-    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
+    await claude.use('start_task', { task: id });
     await update(id, { blocked_by: [blocker] });
-    expect(code(await submit(claude, claim))).toBe('ok');
     docket.advance(120);
-    expect(code(await takeOver(codex, id))).toBe('ok');
-    expect(code(await approve(claude, id))).toBe('ok');
+    const { claim_id: claim } = (await takeOver(codex, id)).data;
+    expect(code(await finish(codex, id, claim))).toBe('ok');
   });
 });
 

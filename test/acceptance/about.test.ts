@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { About } from '../../src/shared/schemas.ts';
 import { Docket, type Owner } from '../support/docket.ts';
 import { FakeGitHub } from '../support/github.ts';
-import { FakeNtfy, TOPIC } from '../support/ntfy.ts';
 
 const MARK = 'lantern';
 
@@ -57,8 +56,7 @@ it('AC-081: has each fact of this Docket', async () => {
 
 it('AC-081: the report has no text, name or address of the owner', async () => {
   const github = await FakeGitHub.start();
-  const ntfy = await FakeNtfy.start();
-  const full = await Docket.start({ env: { ...github.env, ...ntfy.env } });
+  const full = await Docket.start({ env: github.env });
   try {
     const own = await full.login();
     await own.project(`Project ${MARK}`, 'HARB');
@@ -66,7 +64,7 @@ it('AC-081: the report has no text, name or address of the owner', async () => {
     await own.key(`Key ${MARK}`);
     await own.post('/api/ideas', { content: `Idea ${MARK} https://${MARK}.example/` });
     const { report, version, zone, database, online } = await about(own);
-    expect(online).toEqual({ github: true, versions: false, ntfy: true });
+    expect(online).toEqual({ github: true, versions: false });
     expect(report.split('\n')).toEqual([
       `Docket ${version}`,
       'Running since: 2027-01-04T09:00:00.000Z',
@@ -78,14 +76,12 @@ it('AC-081: the report has no text, name or address of the owner', async () => {
       'Files: 0 bytes',
       'GitHub: on',
       'New versions: off',
-      'ntfy: on',
     ]);
-    for (const part of [MARK, TOPIC, new URL(full.origin).host, 'docket.example']) {
+    for (const part of [MARK, new URL(full.origin).host, 'docket.example']) {
       expect(report).not.toContain(part);
     }
   } finally {
     await full.stop();
-    await ntfy.stop();
     await github.stop();
   }
 });

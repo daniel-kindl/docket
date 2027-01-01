@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TimePage } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { approve, code, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
+import { code, finish, takeOver } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -47,7 +47,7 @@ async function start(title = 'A task'): Promise<{ id: string; claim: string }> {
   return { id, claim };
 }
 
-const NOTHING = { working: 0, review: 0, timer: 0, waiting: 0 };
+const NOTHING = { working: 0, review: 0, timer: 0 };
 
 describe('AC-031: Docket records time from the state of a task', () => {
   it('for the sequence of the specification', async () => {
@@ -55,33 +55,21 @@ describe('AC-031: Docket records time from the state of a task', () => {
     docket.advance(30);
     await claude.use('log_progress', { claim_id: claim, note: 'Half' });
     docket.advance(30);
-    await submit(claude, claim);
-    docket.advance(20);
-    await requestChanges(codex, id, 1);
+    await claude.use('log_progress', { claim_id: claim });
     docket.advance(160);
     const { claim_id: second } = (await takeOver(codex, id)).data;
     docket.advance(30);
-    await submit(codex, second);
-    docket.advance(10);
-    await approve(claude, id, 2);
-    docket.advance(5);
-    await finish(codex, second);
-    docket.advance(75);
-    expect((await read(id)).time).toEqual({ working: 90, review: 35, timer: 0, waiting: 75 });
-    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
+    await finish(codex, id, second);
     docket.advance(60);
     const { time, time_entries } = await read(id);
-    expect(time).toEqual({ working: 90, review: 35, timer: 0, waiting: 75 });
+    expect(time).toEqual({ ...NOTHING, working: 90 });
     // AC-067 in part: each entry names who it belongs to. The newest is first.
     const [one, two] = [
       { kind: 'agent', name: 'Claude', claim: 1 },
       { kind: 'agent', name: 'Codex', claim: 2 },
     ];
     expect(time_entries).toMatchObject([
-      { kind: 'waiting', by: { kind: 'system' }, minutes: 75, own: false },
-      { kind: 'review', by: two, minutes: 15 },
-      { kind: 'working', by: two, minutes: 30 },
-      { kind: 'review', by: one, minutes: 20 },
+      { kind: 'working', by: two, minutes: 30, own: false },
       {
         kind: 'working',
         by: one,
@@ -91,34 +79,6 @@ describe('AC-031: Docket records time from the state of a task', () => {
       },
     ]);
   });
-
-  it('and the waiting for an answer', async () => {
-    const { id, claim } = await start();
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    docket.advance(20);
-    expect((await read(id)).time).toMatchObject({ waiting: 20 });
-    docket.advance(5);
-    await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'This' });
-    docket.advance(60);
-    expect((await read(id)).time).toEqual({ ...NOTHING, waiting: 25 });
-  });
-
-  it.each([
-    ['cancel', {}],
-    ['complete', {}],
-    ['move', { to: 'backlog' }],
-  ])(
-    'AC-022: and no more waiting after the owner closes the question with %s',
-    async (path, body) => {
-      const { id, claim } = await start();
-      await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-      docket.advance(10);
-      expect((await owner.post(`/api/tasks/${id}/${path}`, body)).status).toBe(200);
-      docket.advance(60);
-      expect((await read(id)).time).toEqual({ ...NOTHING, waiting: 10 });
-      expect((await owner.get('/api/home')).json()).toMatchObject({ questions: [] });
-    },
-  );
 
   it('but not a pause of two hours, and not after the last activity', async () => {
     const { id, claim } = await start();
@@ -139,7 +99,8 @@ describe('AC-031: Docket records time from the state of a task', () => {
     docket.advance(30);
     await claude.use('log_progress', call);
     await claude.use('comment', { task: id, text: 'No claim' });
-    expect(code(await finish(claude, claim))).toBe('not_ready_to_finish');
+    const refused = { task: id, claim_id: claim, note: '' };
+    expect(code(await claude.use('finish_task', refused))).toBe('invalid_input');
     expect((await read(id)).time).toEqual(NOTHING);
   });
 
@@ -147,19 +108,16 @@ describe('AC-031: Docket records time from the state of a task', () => {
     const release = await start('Release');
     const move = await start('Move');
     const cancel = await start('Cancel');
+    const finished = await start('Finish');
     docket.advance(15);
     await claude.use('release_task', { claim_id: release.claim, note: 'Stop' });
-    await owner.post(`/api/tasks/${move.id}/move`, { to: 'review' });
+    await owner.post(`/api/tasks/${move.id}/state`, { to: 'later' });
     await owner.post(`/api/tasks/${cancel.id}/cancel`);
+    await finish(claude, finished.id, finished.claim);
     docket.advance(15);
-    for (const { id } of [release, move, cancel]) {
+    for (const { id } of [release, move, cancel, finished]) {
       expect((await read(id)).time).toEqual({ ...NOTHING, working: 15 });
     }
-    // Without a claim, Review is nobody's time.
-    await claude.use('start_task', { task: move.id });
-    docket.advance(10);
-    await approve(codex, move.id);
-    expect((await read(move.id)).time).toEqual({ ...NOTHING, working: 15 });
   });
 
   it('and no tool takes a duration', async () => {
@@ -262,13 +220,12 @@ describe('AC-032: the timer of the owner', () => {
     expect((await owner.send('PATCH', path, { to: `${DAY}T10:05` })).status).toBe(400);
   });
 
-  it('leaves the time of agents and the waiting as they are', async () => {
+  it('leaves the time of agents as it is', async () => {
     const { id, claim } = await start();
     docket.advance(10);
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    docket.advance(10);
+    await finish(claude, id, claim);
     const { time, time_entries } = await read(id);
-    expect(time_entries).toHaveLength(2);
+    expect(time_entries).toHaveLength(1);
     for (const { number } of time_entries) {
       const path = `/api/time/${number}`;
       expect((await owner.send('PATCH', path, { from: `${DAY}T09:00` })).status).toBe(403);
@@ -294,15 +251,12 @@ describe('AC-033: totals', () => {
     const { id, claim } = await start('Work');
     await owner.post(`/api/tasks/${dock}/start-timer`);
     docket.advance(45);
-    await submit(claude, claim);
+    await finish(claude, id, claim);
     await owner.post(`/api/tasks/${id}/start-timer`);
-    docket.advance(15);
-    await approve(codex, id);
-    await finish(claude, claim);
-    docket.advance(10);
+    docket.advance(25);
     await owner.post(`/api/tasks/${id}/stop-timer`);
-    const harbor = { working: 45, review: 15, timer: 25, waiting: 10 };
-    const total = { working: 45, review: 15, timer: 70, waiting: 10 };
+    const harbor = { working: 45, review: 0, timer: 25 };
+    const total = { working: 45, review: 0, timer: 70 };
     const projects = [
       {
         key: 'DOCK',
@@ -349,53 +303,19 @@ describe('AC-033: totals', () => {
     expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ projects: [] });
   });
 
-  it('have the median of the waits that ended, each with its whole length', async () => {
-    const wait = async (hours: number): Promise<void> => {
-      const { id, claim } = await start();
-      await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-      docket.advance(hours * 60);
-      await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'This' });
-    };
-    expect(await page()).toMatchObject({ typical_wait: null });
-    // Monday, from 10:00
-    for (const hours of [1, 9, 2]) {
-      await wait(hours);
-    }
-    const day = { from: DAY, to: DAY };
-    expect(await page(`?from=${DAY}&to=${DAY}`)).toMatchObject({ typical_wait: 120, projects: [] });
-    const report = await codex.use('report_time', day);
-    expect(report.data).toMatchObject({ minutes: { waiting: 12 * 60 } });
-    // From 23:30 to 02:30
-    docket.advance(90);
-    await wait(3);
-    await wait(1);
-    expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ typical_wait: 120 });
-    // The wait that goes on has no length yet.
-    const { claim } = await start();
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
-    docket.advance(600);
-    expect(await page('?from=2027-01-05&to=2027-01-05')).toMatchObject({ typical_wait: 120 });
-    await owner.project('Dock', 'DOCK');
-    expect(await page('?project=DOCK')).toMatchObject({ typical_wait: null });
-  });
-
-  // The time in review belongs to the claim, as in R-031.
   it('keep the agents apart, also while one works', async () => {
     const { id, claim } = await start();
     docket.advance(30);
-    await submit(claude, claim);
-    docket.advance(10);
-    await approve(codex, id);
-    await finish(claude, claim);
+    await finish(claude, id, claim);
     const other = await owner.task('HARB', 'Other');
     const second = (await codex.use('start_task', { task: other })).data;
     docket.advance(50);
     await codex.use('log_progress', { claim_id: second.claim_id, note: 'Half' });
     expect(await page()).toMatchObject({
-      minutes: { working: 80, review: 10 },
+      minutes: { working: 80 },
       agents: [
-        { by: { kind: 'agent', name: 'Codex' }, minutes: { working: 50, review: 0 } },
-        { by: { kind: 'agent', name: 'Claude' }, minutes: { working: 30, review: 10 } },
+        { by: { kind: 'agent', name: 'Codex' }, minutes: { working: 50 } },
+        { by: { kind: 'agent', name: 'Claude' }, minutes: { working: 30 } },
       ],
     });
   });
@@ -628,14 +548,11 @@ it('AC-060 in part: updates a database of version 6 and goes on with its state',
   await open({ database: 'version-6.sql' });
   docket.advance(30);
   const times = async (number: number): Promise<unknown> => (await read(`HARB-${number}`)).time;
-  expect(await times(1)).toEqual({ ...NOTHING, waiting: 30 });
-  expect(await times(4)).toEqual({ ...NOTHING, waiting: 30 });
-  expect(await times(5)).toEqual(NOTHING);
-  await owner.post('/api/tasks/HARB-1/state', { to: 'done' });
-  await owner.post('/api/tasks/HARB-2/state', { to: 'next' });
-  await owner.post('/api/tasks/HARB-3/state', { to: 'next' });
+  for (const number of [1, 4, 5]) {
+    expect(await times(number)).toEqual(NOTHING);
+  }
   docket.advance(30);
-  expect(await times(1)).toEqual({ ...NOTHING, waiting: 30 });
+  // The time of a review in 0.3 stays.
   expect(await times(2)).toEqual({ ...NOTHING, working: 30 });
   expect(await times(3)).toEqual({ ...NOTHING, review: 30 });
 });

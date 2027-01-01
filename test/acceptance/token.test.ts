@@ -2,13 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { address, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
 let owner: Owner;
 let claude: Agent;
-let codex: Agent;
 
 const FIRST = 'octo/harbor#1';
 const SECOND = 'octo/harbor#2';
@@ -24,7 +23,6 @@ beforeEach(async () => {
   github.set(SECOND);
   await open();
   claude = await Agent.connect(docket, (await owner.key('Claude')).key);
-  codex = await Agent.connect(docket, (await owner.key('Codex')).key);
   await owner.project('Harbor', 'HARB');
   await github.queried(1);
 });
@@ -45,18 +43,10 @@ async function category(id: string): Promise<string> {
   return ((await read(`/api/tasks/${id}`)) as { category: string }).category;
 }
 
-async function submitted(...names: string[]): Promise<{ id: string; claim: string }> {
+/** A task that waits for the merge of these. */
+async function waiting(...names: string[]): Promise<string> {
   const id = await owner.task('HARB', 'A task');
-  const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-  const input = { claim_id: claim, pull_requests: names.map(address) };
-  expect(code(await claude.use('submit_for_review', input))).toBe('ok');
-  return { id, claim };
-}
-
-async function done(...names: string[]): Promise<string> {
-  const { id, claim } = await submitted(...names);
-  await approve(codex, id);
-  expect(code(await finish(claude, claim))).toBe('ok');
+  expect(code(await finish(claude, id, undefined, names.map(address)))).toBe('ok');
   return id;
 }
 
@@ -82,7 +72,7 @@ describe('AC-030: when the token does not work', () => {
   };
 
   it.each(Object.keys(breaks))('%s: the page says so, and the rest works', async (problem) => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
     expect(await shown()).toBeNull();
     breaks[problem]?.();
     docket.advance(1);
@@ -91,17 +81,14 @@ describe('AC-030: when the token does not work', () => {
 
     const other = await owner.task('HARB', 'Without a pull request');
     const { claim_id: claim } = (await claude.use('start_task', { task: other })).data;
-    const link = { claim_id: claim, pull_requests: [address(FIRST)] };
-    const refused = await claude.use('submit_for_review', link);
+    const refused = await finish(claude, other, claim, [address(FIRST)]);
     expect(code(refused)).toBe('github_unavailable');
     // Only the owner can change a token, and the rest passes with time.
     const isToken = problem === 'missing' || problem === 'invalid';
     expect(refused.data.error.next).toContain(isToken ? 'who can give Docket a token' : 'minutes');
     const edit = { changes: { pull_requests: [address(SECOND)] } };
     expect((await owner.send('PATCH', `/api/tasks/${other}`, edit)).status).toBe(503);
-    expect(code(await submit(claude, claim))).toBe('ok');
-    await approve(codex, other);
-    expect(code(await finish(claude, claim))).toBe('ok');
+    expect(code(await finish(claude, other, claim))).toBe('ok');
 
     github.set(FIRST, { state: 'MERGED' });
     github.writeToken(TOKEN);
@@ -113,7 +100,7 @@ describe('AC-030: when the token does not work', () => {
   });
 
   it('without quota, Docket asks nothing until the quota returns', async () => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
     breaks['quota']?.();
     await github.round(docket);
     const before = github.queries.length;

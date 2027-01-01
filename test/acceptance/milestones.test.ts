@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -231,14 +231,10 @@ describe('milestones', () => {
         expect((await assign(id, number)).ok).toBe(true);
         ids.push(id);
       }
-      const [completed = '', cancelled = '', done = ''] = ids;
+      const [completed = '', cancelled = '', started = ''] = ids;
       await ok(owner.post(`/api/tasks/${completed}/state`, { to: 'done' }));
       await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
-      const { claim_id: claim } = await use<{ claim_id: string }>('start_task', { task: done });
-      await submit(claude, claim);
-      await approve(codex, done);
-      expect((await finish(claude, claim)).ok).toBe(true);
-      expect((await task(done)).category).toBe('done');
+      await use('start_task', { task: started });
       const progress = { completed: 1, total: 3 };
       expect((await onPage(number))?.progress).toEqual(progress);
       expect((await onPage(empty))?.progress).toEqual({ completed: 0, total: 0 });

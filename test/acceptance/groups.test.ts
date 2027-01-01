@@ -1,7 +1,7 @@
 // Slice 12, part D: the grouping of the board of a saved view (R-034, R-035, AC-035).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
 const CATEGORIES = [
@@ -147,15 +147,8 @@ async function taskIn(category: Category): Promise<string> {
   if (category === 'cancelled') {
     await ok('POST', `/api/tasks/${id}/cancel`);
   }
-  if (category === 'active' || category === 'review' || category === 'done') {
-    const claim = (await claude.use('start_task', { task: id })).data.claim_id;
-    if (category !== 'active') {
-      expect(code(await submit(claude, claim))).toBe('ok');
-    }
-    if (category === 'done') {
-      expect(code(await approve(claude, id))).toBe('ok');
-      expect(code(await finish(claude, claim))).toBe('ok');
-    }
+  if (category === 'active') {
+    expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
   }
   expect((await task(id)).category).toBe(category);
   return id;
@@ -223,9 +216,7 @@ describe('R-034: a view stores its group', () => {
     ] as const) {
       const board = (await read(path)) as { by: string; columns: Column[] };
       expect(board.by).toBe(by);
-      expect(board.columns.filter(({ category }) => category === null)).toMatchObject([
-        { column: 'waiting', name: 'Needs you' },
-      ]);
+      expect(board.columns.filter(({ category }) => category === null)).toEqual([]);
       expect(board.columns.flatMap(({ cards }) => cards)).toMatchObject([{ status: null }]);
     }
   });

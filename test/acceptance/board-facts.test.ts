@@ -15,7 +15,6 @@ interface Board {
   total: number;
   all: number;
   filtered: boolean;
-  waiting: number;
   late: number;
 }
 
@@ -70,10 +69,8 @@ it('AC-035: says how many days a live task is late', async () => {
       expect(await cardOf(id, search), id).toMatchObject({ late: null });
     }
   }
-  // The filter means the same, also for a task that the owner must decide.
-  await claude.use('ask_owner', { claim_id: await claimed(late), question: 'Which map?' });
-  expect(await read('/api/home')).toMatchObject({ questions: [{ id: late, late: 2 }] });
-  expect(await board('?due=overdue')).toMatchObject({ total: 1, late: 1, waiting: 1 });
+  // The filter means the same.
+  expect(await board('?due=overdue')).toMatchObject({ total: 1, late: 1 });
 });
 
 it('AC-035: says for how long a stale claim is silent', async () => {
@@ -102,20 +99,18 @@ it('names the open blockers of a card', async () => {
   expect((await cardOf(id))?.blocked_by).toEqual([]);
 });
 
-it('AC-084: counts what waits, what is late, and all tasks beside a filter', async () => {
-  expect(await board()).toMatchObject({ total: 0, all: 0, filtered: false, waiting: 0, late: 0 });
+it('AC-084: counts what is late, and all tasks beside a filter', async () => {
+  expect(await board()).toMatchObject({ total: 0, all: 0, filtered: false, late: 0 });
   await owner.task('HARB', 'Late', '', { due: '2027-01-02', priority: 'high' });
   await owner.task('HARB', 'High', '', { priority: 'high' });
-  const asked = await owner.task('HARB', 'Asked');
-  await claude.use('ask_owner', { claim_id: await claimed(asked), question: 'Which map?' });
-  expect(await board()).toMatchObject({ total: 3, all: 3, filtered: false, waiting: 1, late: 1 });
+  await owner.task('HARB', 'Plain');
+  expect(await board()).toMatchObject({ total: 3, all: 3, filtered: false, late: 1 });
   // What the columns are and their order leave no task out.
   expect(await board('?group=priority&sort=title')).toMatchObject({ filtered: false });
   expect(await board('?priorities=high')).toMatchObject({
     total: 2,
     all: 3,
     filtered: true,
-    waiting: 0,
     late: 1,
   });
   await owner.project('Lantern', 'LANT');
@@ -132,7 +127,7 @@ it('AC-035: each column is in the order of priority, then due date, with no date
   const high = await make('High', { priority: 'high' });
   const order = [high, soon, later, plain, low];
   expect(idsIn(await board(), 'Ready')).toEqual(order);
-  for (const column of ['backlog', 'active', 'review', 'completed', 'cancelled']) {
+  for (const column of ['backlog', 'active', 'completed', 'cancelled']) {
     for (const id of [plain, low, high, later, soon]) {
       docket.advance(1);
       await act(`/api/tasks/${id}/column`, { column });

@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { KEYS, makeThings, NAMES, type Name } from '../support/makers.ts';
-import { approve, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
+import { finish, takeOver } from '../support/steps.ts';
 
 interface Who {
   kind: string;
@@ -147,15 +147,11 @@ describe('AC-067: what each kind of actor makes', () => {
 });
 
 interface Work {
-  submissions: { by: Who }[];
-  reviews: { by: Who }[];
   notes: { by: Who }[];
   comments: { text: string; by: Who }[];
   activity: { by: Who; text?: string }[];
   time_entries: { kind: string; by: Who }[];
-  steps: { by: Who | null }[];
   holder: Who | null;
-  handover: { by: Who } | null;
   completion: { by: Who } | null;
   cancellation: { by: Who } | null;
   reopening: { by: Who } | null;
@@ -167,58 +163,27 @@ async function claimOf(agent: Agent, task: string): Promise<string> {
 }
 
 describe('AC-067: the work on a task', () => {
-  it.each(['Claude', 'Codex'] as const)(
-    'names %s from the claim to the hand-over',
-    async (name) => {
-      const [agent, other] = name === 'Claude' ? [claude, codex] : [codex, claude];
-      const reviewer = who(name === 'Claude' ? 'Codex' : 'Claude');
-      const mine = { ...who(name), claim: 1 };
-      const id = await owner.task('HARB', `Work of ${name}`);
-      const claim = await claimOf(agent, id);
-      expect((await work(id)).holder).toEqual(mine);
-      const { task } = (await call(other, 'get_task', { task: id })) as { task: { holder: Who } };
-      expect(task.holder).toEqual(mine);
-      await call(agent, 'log_progress', { claim_id: claim, note: 'Half of it' });
-      docket.advance(5);
-      await submit(agent, claim);
-      await requestChanges(other, id, 1);
-      await submit(agent, claim);
-      await approve(other, id, 2);
-      expect((await finish(agent, claim)).ok).toBe(true);
-      const done = await work(id);
-      expect(done.submissions.map(({ by }) => by)).toEqual([mine, mine]);
-      expect(done.reviews.map(({ by }) => by)).toEqual([reviewer, reviewer]);
-      expect(done.notes.map(({ by }) => by)).toEqual([mine]);
-      expect(done.handover?.by).toEqual(mine);
-      // Docket itself records how long a task waits for the owner.
-      expect(done.time_entries.map(({ kind, by }) => [kind, by])).toEqual([
-        ['waiting', { kind: 'system' }],
-        ['working', mine],
-      ]);
-      const answer = (await call(other, 'get_task', { task: id })) as {
-        submission: { by: Who };
-        review: { by: Who };
-        notes: { by: Who }[];
-      };
-      expect(answer.submission.by).toEqual(mine);
-      expect(answer.review.by).toEqual(reviewer);
-      expect(answer.notes[0]?.by).toEqual(mine);
-    },
-  );
+  it.each(['Claude', 'Codex'] as const)('names %s from the claim to the end', async (name) => {
+    const [agent, other] = name === 'Claude' ? [claude, codex] : [codex, claude];
+    const mine = { ...who(name), claim: 1 };
+    const id = await owner.task('HARB', `Work of ${name}`);
+    const claim = await claimOf(agent, id);
+    expect((await work(id)).holder).toEqual(mine);
+    const { task } = (await call(other, 'get_task', { task: id })) as { task: { holder: Who } };
+    expect(task.holder).toEqual(mine);
+    await call(agent, 'log_progress', { claim_id: claim, note: 'Half of it' });
+    docket.advance(5);
+    expect((await finish(agent, id, claim)).ok).toBe(true);
+    const done = await work(id);
+    expect(done.notes.map(({ by }) => by)).toEqual([mine, mine]);
+    expect(done.completion?.by).toEqual(mine);
+    expect(done.time_entries.map(({ kind, by }) => [kind, by])).toEqual([['working', mine]]);
+    const answer = (await call(other, 'get_task', { task: id })) as { notes: { by: Who }[] };
+    expect(answer.notes.map(({ by }) => by)).toEqual([mine, mine]);
+  });
 
-  it('names who asked, answered, cancelled, reopened and completed', async () => {
+  it('names who cancelled, reopened and completed', async () => {
     const id = await owner.task('HARB', 'Many hands');
-    await call(claude, 'ask_owner', { claim_id: await claimOf(claude, id), question: 'Blue?' });
-    const { questions } = (await read('/api/home')) as {
-      questions: { id: string; question: { by: Who } }[];
-    };
-    expect(questions.find((task) => task.id === id)?.question.by).toEqual({
-      ...who('Claude'),
-      claim: 1,
-    });
-    await web('POST', `/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
-    expect((await work(id)).activity[0]?.by).toEqual(who('Owner'));
-
     const reopen = { task: id, to: 'ready', reason: 'Again' };
     const seen = async (name: Name, field: 'cancellation' | 'reopening'): Promise<void> => {
       expect((await work(id))[field]?.by, `${field} ${name}`).toEqual(who(name));
@@ -236,18 +201,12 @@ describe('AC-067: the work on a task', () => {
     await web('POST', `/api/tasks/${id}/state`, { to: 'next' });
     expect((await work(id)).activity[0]?.by).toEqual(who('Owner'));
 
-    await web('PATCH', '/api/projects/HARB', { agents_complete: true });
     for (const name of NAMES) {
-      const claim = await claimOf(claude, id);
-      const { submissions } = await work(id);
-      await submit(claude, claim);
-      await approve(codex, id, submissions.length + 1);
-      expect((await finish(claude, claim)).ok).toBe(true);
       const agent = agents().find(([other]) => other === name)?.[1];
       if (agent === undefined) {
         await web('POST', `/api/tasks/${id}/state`, { to: 'done' });
       } else {
-        await call(agent, 'move_task', { task: id, to: 'completed' });
+        expect((await finish(agent, id)).ok).toBe(true);
       }
       expect((await work(id)).completion?.by, name).toEqual(who(name));
       await call(codex, 'move_task', { ...reopen, request_id: `Completed by ${name}` });

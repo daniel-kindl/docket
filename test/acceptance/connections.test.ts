@@ -4,8 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Connections, Home } from '../../src/shared/schemas.ts';
 import { Agent, Docket, SECURE_ORIGIN, type Owner } from '../support/docket.ts';
 import { FakeGitHub, TOKEN } from '../support/github.ts';
-import { FakeNtfy, TOPIC } from '../support/ntfy.ts';
-import { code } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -39,13 +38,12 @@ describe('AC-082: GitHub', () => {
     await owner.project('Harbor', 'HARB');
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     const id = await owner.task('HARB', 'Draw the pier');
-    const { claim_id } = (await agent.use('start_task', { task: id })).data;
     const pull_requests = [
       github.set('octo/harbor#1'),
       github.set('octo/harbor#2', { isDraft: true }),
       github.set('octo/harbor#3', { state: 'MERGED' }),
     ];
-    expect(code(await agent.use('submit_for_review', { claim_id, pull_requests }))).toBe('ok');
+    expect(code(await finish(agent, id, undefined, pull_requests))).toBe('ok');
     expect((await connections()).github.open).toBe(2);
     // Docket does not read the pull requests of a finished task any more.
     expect((await owner.post(`/api/tasks/${id}/cancel`)).status).toBe(200);
@@ -146,20 +144,16 @@ describe('AC-082: the backup', () => {
 });
 
 it('AC-082: the access has each address, and no secret is in the answer', async () => {
-  const ntfy = await FakeNtfy.start();
-  const other = await Docket.start({ env: { ...github.env, ...ntfy.env } });
+  const other = await Docket.start({ env: github.env });
   try {
     const { text } = await (await other.login()).get('/api/connections');
     expect(JSON.parse(text)).toMatchObject({
       login: true,
       addresses: [other.origin, SECURE_ORIGIN],
-      notifications: 'on',
       backup: null,
     });
-    expect(text).not.toContain(TOPIC);
     expect(text).not.toContain(TOKEN);
   } finally {
     await other.stop();
-    await ntfy.stop();
   }
 });

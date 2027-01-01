@@ -5,8 +5,9 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Plan, PlanProject, PlanTask } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
+import { address, FakeGitHub } from '../support/github.ts';
 import { buildRelease } from '../support/release.ts';
-import { code } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -129,35 +130,34 @@ describe('AC-087: one order', () => {
     expect(await found('ready')).toEqual(['HARB-6', 'HARB-2', 'HARB-5', 'HARB-1']);
   });
 
-  it('gives a task that goes from Active to Review no other place', async () => {
-    await start();
+  it('gives a task that waits for its merge no other place', async () => {
+    const github = await FakeGitHub.start();
+    github.set('octo/harbor#1');
+    await start({ env: github.env });
     await owner.project('Harbor', 'HARB');
     await make('HARB', 3);
     const claims = [];
     for (let index = 0; index < 3; index += 1) {
       claims.push((await claude.use('next_task')).data.claim_id);
     }
-    await claude.use('submit_for_review', { claim_id: claims[0], revision: 'r1' });
+    const pulls = [address('octo/harbor#1')];
+    expect(code(await finish(claude, 'HARB-1', claims[0], pulls))).toBe('ok');
     const { doing } = await projectOf('HARB');
     expect(idsOf(doing)).toEqual(['HARB-1', 'HARB-2', 'HARB-3']);
-    expect(doing.map(({ waits }) => waits)).toEqual(['review', null, null]);
+    expect(doing.map(({ waits_for_merge }) => waits_for_merge)).toEqual([true, false, false]);
     await post('/api/tasks/HARB-3/place', { before: 'HARB-1' });
     expect(idsOf((await projectOf('HARB')).doing)).toEqual(['HARB-3', 'HARB-1', 'HARB-2']);
+    await github.stop();
   });
 
-  it('gives a returned task and one with a question no better place', async () => {
+  it('gives a returned task no better place', async () => {
     await start();
     await owner.project('Harbor', 'HARB');
     await make('HARB', 4);
     const { claim_id: claim } = (await claude.use('start_task', { task: 'HARB-2' })).data;
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which color?' });
+    await claude.use('release_task', { claim_id: claim, note: 'Not me' });
     expect(idsOf((await projectOf('HARB')).next)).toEqual(['HARB-1', 'HARB-3', 'HARB-4', 'HARB-2']);
     await post('/api/tasks/HARB-2/place', { before: 'HARB-1' });
-    const { next } = await projectOf('HARB');
-    expect(next[0]).toMatchObject({ id: 'HARB-2', waits: 'question' });
-    // It is on the Plan, but nobody can start it before the answer.
-    expect((await claude.use('next_task')).data.task?.id).toBe('HARB-1');
-    expect(await post('/api/tasks/HARB-2/answer', { question: 1, text: 'Red' })).toBe(200);
     expect((await claude.use('next_task')).data.task?.id).toBe('HARB-2');
   });
 

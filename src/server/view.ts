@@ -197,6 +197,14 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
   const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
     entries.map(({ by, at }) => ({ by, at, text, details: [] }));
   const work = [
+    // The new links come before the end of the work that they came with.
+    ...changes.map(({ by, at, ...change }): Entry => ({
+      by,
+      at,
+      text: CHANGED[change.field],
+      details: [],
+      change,
+    })),
     ...notes.map((note): Entry => {
       const { by, at, kind, text } = note;
       const move = moveOf(note, moves, taken);
@@ -208,13 +216,6 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
         change: move === undefined ? undefined : moveChange(move, before.get(move)),
       };
     }),
-    ...changes.map(({ by, at, ...change }): Entry => ({
-      by,
-      at,
-      text: CHANGED[change.field],
-      details: [],
-      change,
-    })),
     ...history.deletions.flatMap((deletion) =>
       plain(`Deleted ${deletion.kind === 'comment' ? 'a comment' : 'an image'}`, [deletion]),
     ),

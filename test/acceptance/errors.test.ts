@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { TOOL_ERRORS } from '../../scripts/tool-errors.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { address, FakeGitHub } from '../support/github.ts';
-import { approve, finish, submit } from '../support/steps.ts';
+import { finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -32,12 +32,9 @@ function table4(): string[] {
   return [...table.matchAll(/^\| `(\w+)` \|/gm)].map(([, code]) => code ?? '').toSorted();
 }
 
-/** The codes of today: Table 4 has the flow of slice 47, which ends the submissions. */
-const codes = (): string[] => [...table4(), 'submission_outdated'].toSorted();
-
 it('AC-013: the tools return the codes of Table 4 and no other', () => {
   expect(table4()).toHaveLength(11);
-  expect([...new Set(Object.values(TOOL_ERRORS).flat())].toSorted()).toEqual(codes());
+  expect([...new Set(Object.values(TOOL_ERRORS).flat())].toSorted()).toEqual(table4());
 });
 
 it('AC-013: each code happens and says what is wrong and what is next', async () => {
@@ -78,6 +75,8 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
 
   const { claim_id: claim } = (await claude.use('start_task', { task })).data;
   await codex.use('start_task', { task: other });
+  const done = await owner.task('HARB', 'Done before');
+  await finish(claude, done);
   await refused(
     'already_claimed',
     'start_task',
@@ -86,9 +85,9 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
   );
   await refused(
     'not_allowed',
-    'move_task',
-    { task, to: 'ready' },
-    { message: 'Active', next: 'move_task' },
+    'finish_task',
+    { task: done },
+    { message: 'Completed', next: 'move_task' },
   );
   const note = { claim_id: claim, request_id: 'one' };
   await claude.use('log_progress', { ...note, note: 'Read one tide' });
@@ -99,35 +98,22 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
     { message: 'request_id', next: 'new' },
   );
 
-  const handOver = {
+  const pulls = (name: string): Record<string, unknown> => ({
+    task,
     claim_id: claim,
-    summary: 'It works.',
-    how_to_check: 'Open it.',
-    ui_change: false,
-  };
-  await refused('not_ready_to_finish', 'finish_task', handOver, {
-    message: 'not submitted for review',
-    next: 'submit_for_review',
+    pull_requests: [address(name)],
+  });
+  github.set('octo/harbor#1', { state: 'CLOSED' });
+  await refused('not_ready_to_finish', 'finish_task', pulls('octo/harbor#1'), {
+    message: 'octo/harbor#1',
+    next: 'Remove it',
   });
   github.failure = 'error';
-  await refused(
-    'github_unavailable',
-    'submit_for_review',
-    { claim_id: claim, pull_requests: [address('octo/harbor#1')] },
-    { message: 'GitHub', next: 'Try again' },
-  );
-  await submit(claude, claim);
-  await refused('not_ready_to_finish', 'finish_task', handOver, {
-    message: 'no approval',
-    next: 'record_review',
+  await refused('github_unavailable', 'finish_task', pulls('octo/harbor#1'), {
+    message: 'GitHub',
+    next: 'Try again',
   });
-  const review = { task, submission: 2, reviewer: 'R', outcome: 'approve' };
-  await refused('submission_outdated', 'record_review', review, {
-    message: 'submission',
-    next: 'get_task',
-  });
-  await approve(codex, task);
-  expect((await finish(claude, claim)).ok).toBe(true);
+  expect((await finish(claude, task, claim)).ok).toBe(true);
   await refused(
     'claim_ended',
     'log_progress',
@@ -135,7 +121,7 @@ it('AC-013: each code happens and says what is wrong and what is next', async ()
     { message: task, next: 'Stop' },
   );
 
-  expect([...new Set(seen)].toSorted()).toEqual(codes());
+  expect([...new Set(seen)].toSorted()).toEqual(table4());
 });
 
 it('AC-086: a refused form names each wrong field, in words for the owner', async () => {

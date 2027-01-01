@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, finish, submit } from '../support/steps.ts';
+import { finish } from '../support/steps.ts';
 import { ok } from '../support/titles.ts';
 
 interface Actor {
@@ -543,27 +543,18 @@ describe('the form of the owner', () => {
 });
 
 describe('AC-064 for annotate_idea: a task in', () => {
-  it.each(['done', 'completed', 'cancelled'])('%s', async (category) => {
+  it.each(['completed', 'cancelled'])('%s', async (category) => {
     const number = await add('One');
     const id = await owner.task('HARB', 'Finished', 'Text');
-    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-    await submit(claude, claim);
-    await approve(codex, id);
-    await finish(claude, claim);
-    if (category !== 'done') {
-      await ok(
-        owner.post(
-          `/api/tasks/${id}/${category === 'completed' ? 'complete' : 'cancel'}`,
-          category === 'completed' ? {} : { reason: 'No use' },
-        ),
-      );
+    if (category === 'completed') {
+      await finish(claude, id);
+    } else {
+      await ok(owner.post(`/api/tasks/${id}/cancel`, { reason: 'No use' }));
     }
-    const before = await ok<{ handover: unknown }>(owner.get(`/api/tasks/${id}`));
     await annotate({ idea: number, tasks: [id] });
     expect(await ok(owner.get(`/api/tasks/${id}`))).toMatchObject({
       category,
       version: 1,
-      handover: before.handover,
       ideas: [{ number }],
     });
   });

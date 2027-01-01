@@ -2,7 +2,7 @@
 // update of the database.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { approve, code, finish, submit, takeOver } from '../support/steps.ts';
+import { code, finish, takeOver } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -73,20 +73,12 @@ describe('AC-012 in part: notes for the next agent', () => {
     expect(taken.data.notes).toHaveLength(3);
   });
 
-  it('ends the claim and the submission with a release', async () => {
-    const { id, claim } = await claimNew('Approved, then released');
-    await submit(claude, claim);
-    await approve(codex, id);
+  it('ends the claim with a release', async () => {
+    const { id, claim } = await claimNew('Released');
     await claude.use('release_task', { claim_id: claim, note: 'I must stop' });
-    const ended = await finish(claude, claim);
+    const ended = await finish(claude, id, claim);
     expect(code(ended)).toBe('claim_ended');
     expect(ended.data.error.message).toContain('released');
-    expect(code(await approve(codex, id))).toBe('submission_outdated');
-
-    const again = await codex.use('start_task', { task: id });
-    expect(code(await finish(codex, again.data.claim_id))).toBe('not_ready_to_finish');
-    expect((await submit(codex, again.data.claim_id)).data.submission).toBe(2);
-    expect(code(await finish(codex, again.data.claim_id))).toBe('not_ready_to_finish');
   });
 
   it('keeps an answer under 20,000 characters, with the newest notes and a count', async () => {
@@ -114,16 +106,6 @@ describe('AC-012 in part: notes for the next agent', () => {
     await claude.use('move_task', { task: id, to: 'ready' });
     const { claim_id: claim } = (await claude.use('next_task')).data;
     await claude.use('log_progress', { claim_id: claim, note: quotes(1_000) });
-    const handIn = { claim_id: claim, revision: quotes(200), note: quotes(500) };
-    expect(code(await claude.use('submit_for_review', handIn))).toBe('ok');
-    const review = {
-      task: id,
-      submission: 1,
-      reviewer: quotes(100),
-      outcome: 'request_changes',
-      findings: Array.from({ length: 10 }, () => quotes(200)),
-    };
-    expect(code(await codex.use('record_review', review))).toBe('ok');
     docket.advance(120);
     for (const answer of [await codex.use('get_task', { task: id }), await takeOver(codex, id)]) {
       expect(answer.data.task?.description).toBe(quotes(5_000));
@@ -136,9 +118,7 @@ describe('AC-012 in part: notes for the next agent', () => {
       ['create_tasks', { tasks: [{ ...task, description: quotes(5_001) }] }, 'description'],
       ['create_tasks', { tasks: [{ ...task, title: 'Two\nlines' }] }, 'title'],
       ['log_progress', { claim_id: claim, note: quotes(1_001) }, 'note'],
-      ['submit_for_review', { ...handIn, note: quotes(501) }, 'note'],
-      ['submit_for_review', { ...handIn, revision: 'a\u0001b' }, 'revision'],
-      ['record_review', { ...review, findings: Array(11).fill(quotes(200)) }, 'findings'],
+      ['finish_task', { task: id, claim_id: claim, note: quotes(4_001) }, 'note'],
     ];
     for (const [name, input, field] of refused) {
       const { data } = await claude.use(name, input);
@@ -197,17 +177,11 @@ describe('AC-070 in part: agents decide what is Ready', () => {
       code(await codex.use('move_task', { task: id, to: 'ready' })),
       code(await claude.use('move_task', { task: id, to: 'backlog' })),
     ];
-    const refused = ['not_allowed', 'not_allowed'];
+    const refused = ['already_claimed', 'already_claimed'];
     expect(await both()).toEqual(refused);
-    await submit(claude, claim);
-    expect(await both()).toEqual(refused);
-    await approve(codex, id);
-    await finish(claude, claim);
+    await finish(claude, id, claim);
     // R-064: a reason reopens a finished task.
-    const withoutReason = ['invalid_input', 'not_allowed'];
-    expect(await both()).toEqual(withoutReason);
-    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
-    expect(await both()).toEqual(withoutReason);
+    expect(await both()).toEqual(['invalid_input', 'invalid_input']);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({ category: 'completed' });
 
     const ready = await owner.task('HARB', 'Is Ready');
@@ -232,13 +206,6 @@ it('shows a takeover, a note and a release in the activity and in the log', asyn
     category: 'ready',
     holder: null,
     stale: false,
-    steps: [
-      { category: 'ready', state: 'current', minutes: 3 },
-      { category: 'active', state: 'open' },
-      { category: 'review', state: 'open' },
-      { category: 'done', state: 'open' },
-      { category: 'completed', state: 'open' },
-    ],
     activity: [
       { by: { ...CODEX, claim: 2 }, text: 'Gave the task back', details: ['Needs a chart'] },
       { by: { ...CODEX, claim: 2 }, text: 'Took the task over', details: [] },
@@ -248,16 +215,7 @@ it('shows a takeover, a note and a release in the activity and in the log', asyn
     ],
   });
   const third = (await claude.use('start_task', { task: id })).data.claim_id;
-  await submit(claude, third);
-  expect(await read(`/api/tasks/${id}`)).toMatchObject({
-    steps: [
-      { category: 'ready', state: 'passed', minutes: 3 },
-      { category: 'active', state: 'passed', by: { ...CLAUDE, claim: 3 }, minutes: 160 },
-      { category: 'review', state: 'current' },
-      {},
-      {},
-    ],
-  });
+  await finish(claude, id, third);
 
   const logged = (): unknown[] =>
     docket.log
@@ -273,7 +231,7 @@ it('shows a takeover, a note and a release in the activity and in the log', asyn
     ['Codex', 2, 'start_task', 'ok'],
     ['Codex', 2, 'release_task', 'ok'],
     ['Claude', 3, 'start_task', 'ok'],
-    ['Claude', 3, 'submit_for_review', 'ok'],
+    ['Claude', 3, 'finish_task', 'ok'],
   ]);
   expect(docket.log).not.toContain('Half of it works');
 });
@@ -283,18 +241,17 @@ it('AC-060 in part: updates a database of version 1 and keeps its data', async (
   await open({ database: 'version-1.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
   expect(await read('/api/tasks/HARB-1')).toMatchObject({
-    category: 'done',
+    category: 'active',
     priority: 'normal',
     due: null,
-    handover: { summary: 'It works.' },
   });
   // The last activity of this claim is the review at 10:40. The clock starts at 09:00.
   docket.advance(100 + 120 - SECOND);
   expect(code(await takeOver(codex, 'HARB-2'))).toBe('already_claimed');
   docket.advance(SECOND);
   const taken = await takeOver(codex, 'HARB-2');
-  expect(taken.data).toMatchObject({ task: { description: 'Text' }, review: { submission: 1 } });
-  expect(code(await finish(codex, taken.data.claim_id))).toBe('ok');
+  expect(taken.data).toMatchObject({ task: { description: 'Text' } });
+  expect(code(await finish(codex, 'HARB-2', taken.data.claim_id))).toBe('ok');
   await docket.restart();
   expect((await codex.use('next_task')).data.task?.id).toBe('HARB-3');
 });
