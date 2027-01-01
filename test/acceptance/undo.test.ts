@@ -180,6 +180,41 @@ describe('AC-078: Undo of another change', () => {
     expect((await undo(moved)).status).toBe(409);
   });
 
+  it('sets the earlier place also after a claim and a new pull request', async () => {
+    const first = await owner.task('HARB', 'One');
+    const second = await owner.task('HARB', 'Two');
+    for (const id of [first, second]) {
+      await change(`/api/tasks/${id}/state`, { to: 'doing' });
+    }
+    const order = async (): Promise<string[]> => {
+      const page = (await owner.get('/api/projects/HARB/tasks')).json() as ProjectTasks;
+      return page.doing.map(({ id }) => id);
+    };
+    const token = await change(`/api/tasks/${second}/place`, { before: first });
+    expect(await order()).toEqual([second, first]);
+    expect(code(await claude.use('start_task', { task: second }))).toBe('ok');
+    const changes = { pull_requests: [address(PULL)] };
+    expect(code(await claude.use('update_task', { task: second, changes }))).toBe('ok');
+    expect((await undo(token)).status).toBe(200);
+    expect(await order()).toEqual([first, second]);
+  });
+
+  it('sets the earlier place when an agent made the move of the owner first', async () => {
+    const first = await owner.task('HARB', 'One');
+    const late = await owner.task('HARB', 'Two');
+    await change(`/api/tasks/${late}/state`, { to: 'later' });
+    await claude.use('move_task', { task: late, to: 'next' });
+    const order = async (): Promise<string[]> => {
+      const page = (await owner.get('/api/projects/HARB/tasks')).json() as ProjectTasks;
+      return page.next.map(({ id }) => id);
+    };
+    const drag = { to: 'next', beside: { before: first } };
+    const token = await change(`/api/tasks/${late}/state`, drag);
+    expect(await order()).toEqual([late, first]);
+    expect((await undo(token)).status).toBe(200);
+    expect(await order()).toEqual([first, late]);
+  });
+
   it('sets the earlier place of a project', async () => {
     await owner.project('Anchor', 'ANCH');
     await owner.project('Buoy', 'BUOY');

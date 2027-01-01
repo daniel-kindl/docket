@@ -56,8 +56,6 @@ const NOT_KEPT = new Set([
   'find.filter.text',
   'find.filter.labels',
   'find.filter.created_by.name',
-  'report_time.from',
-  'report_time.to',
 ]);
 const NO_TEXT = /\.(?:claim_id|request_id|cursor)$/;
 

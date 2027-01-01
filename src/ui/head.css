@@ -1,10 +1,5 @@
 /* What a head has beside its title: the choice of what the page shows. */
 
-/* What it holds are parts of the frame. */
-.plan {
-  display: contents;
-}
-
 .segments {
   display: flex;
   gap: 2px;

@@ -33,3 +33,17 @@ it('AC-080 in part: the single keys are on until the owner turns them off, for e
   await one.send('PATCH', '/api/settings', { single_keys: true });
   expect(await singleKeys(one)).toBe(true);
 });
+
+it('shows the settings of the server in one column', () => {
+  const [, settings = ''] = docket.command([]).stderr.split('Settings:\n');
+  expect(settings).toContain('DOCKET_TIME_ZONE');
+  for (const line of settings.trimEnd().split('\n')) {
+    expect(line).toMatch(/^(?: {2}DOCKET_\w+| {19}\S.*| {2}(?=DOCKET_).{16} \S.*)$/);
+  }
+});
+
+it('R-008: refuses an unknown time zone', () => {
+  const result = docket.command(['serve'], '', { DOCKET_TIME_ZONE: 'Harbor/Town' });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('DOCKET_TIME_ZONE');
+});

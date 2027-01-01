@@ -1287,9 +1287,9 @@ export class Rules {
       if (position === null) {
         return null;
       }
-      const mark = this.placeMark(id);
+      const mark = this.orderMark(id);
       const run = (now: string): void => {
-        if (this.placeMark(id) !== mark) {
+        if (this.orderMark(id) !== mark) {
           throw cannotUndo(`${id} changed again.`, id);
         }
         this.changePlace(id, { position }, { kind: 'owner' }, null, now);
@@ -1325,11 +1325,12 @@ export class Rules {
     beside?: Exclude<Spot<string>, { position: number }>,
   ): Undo | null {
     return this.change((at) => {
-      const isSame = this.findRow(id).state === to;
+      if (this.findRow(id).state === to) {
+        // Somebody else moved it there already, so only its place can change.
+        return beside === undefined ? null : this.placeTask(id, beside);
+      }
       return this.offerPlace(id, at, () => {
-        if (!isSame) {
-          this.moveAsOwner(id, to, at);
-        }
+        this.moveAsOwner(id, to, at);
         if (beside !== undefined) {
           this.placeTask(id, beside);
         }
@@ -1394,6 +1395,23 @@ export class Rules {
       () => {
         this.undos.forget(word);
       },
+    );
+  }
+
+  /**
+   * The last change of the place of a task in its state. A claim or a pull request changes no
+   * place, but a task that left the state and came back has another one.
+   */
+  private orderMark(id: string): string {
+    return JSON.stringify(
+      this.db
+        .prepare(
+          `SELECT state,
+             (SELECT max(row) FROM moves WHERE task = id AND moves.state <> tasks.state) AS move,
+             (SELECT max(row) FROM changes WHERE task = id AND field = 'position') AS place
+           FROM tasks WHERE id = ?`,
+        )
+        .get(id),
     );
   }
 

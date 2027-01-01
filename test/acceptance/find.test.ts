@@ -912,6 +912,19 @@ describe('AC-011 in part: next_task for a project or a label', () => {
   });
 });
 
+it('a database of version 19 opens with all its rows', async () => {
+  docket = await Docket.start({ database: 'version-19.sql' });
+  const before = new Database(':memory:');
+  before.pragma('foreign_keys = OFF');
+  before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-19.sql'), 'utf8'));
+  const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
+  expectSameRows(before, after);
+  expect(after.pragma('foreign_key_check')).toEqual([]);
+  expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
+  before.close();
+  after.close();
+});
+
 describe('a database of version 9', () => {
   it('opens, and finds the old titles, comments and file names', async () => {
     docket = await Docket.start({ database: 'version-9.sql' });

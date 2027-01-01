@@ -281,6 +281,73 @@ test('the moves of one milestone reach the server in their order', async ({
   await expect(names(page, 'Next')).toHaveText(['Quay']);
 });
 
+test('a date waits for the move before it', async ({ page, docket, agent }) => {
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  const first = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  await page.route('**/api/projects/HARB/milestones/*', async (route) => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) {
+      await first.promise;
+    }
+    await route.continue();
+  });
+  await choose(page, 'Quay', 'Move to Now');
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
+  await choose(page, 'Quay', 'Set a date');
+  const dialog = page.getByRole('dialog', { name: 'Date of Quay' });
+  await dialog.getByLabel('Target date').fill('2027-03-31');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  // Without the wait, the second request is on its way by now.
+  await page.waitForTimeout(300);
+  expect(sent).toEqual([{ horizon: 'now' }]);
+  first.resolve(undefined);
+  await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
+  expect(sent).toEqual([{ horizon: 'now' }, { target: '2027-03-31' }]);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
+});
+
+test('a change of an agent leaves the date that the owner writes', async ({
+  page,
+  docket,
+  agent,
+}) => {
+  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await choose(page, 'Quay', 'Set a date');
+  const date = page.getByRole('dialog', { name: 'Date of Quay' }).getByLabel('Target date');
+  await date.fill('2027-03-31');
+  await agent.use('save_milestone', { milestone: number, horizon: 'now' });
+  await expect(page.locator('.lanes > section').first()).toContainText('Quay');
+  await expect(date).toHaveValue('2027-03-31');
+  await agent.use('save_milestone', { milestone: number, state: 'reached' });
+  await expect(page.locator('.goal-card')).toHaveCount(0);
+  await expect(date).toHaveValue('2027-03-31');
+  await agent.use('save_milestone', { milestone: number, state: 'open' });
+  await expect(page.locator('.goal-card')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
+  await expect(page.getByRole('button', { name: 'Move Quay' })).toBeFocused();
+});
+
+test('an agent that moves a milestone back at once counts', async ({ page, docket, agent }) => {
+  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+  await open(page, docket);
+  await page.route('**/api/projects/HARB/milestones/*', async (route) => {
+    const response = await route.fetch();
+    await agent.use('save_milestone', { milestone: number, horizon: 'later' });
+    await route.fulfill({ response });
+  });
+  const answer = saved(page);
+  await card(page, 'Quay').dragTo(part(page, 'Now'));
+  await answer;
+  await expect(names(page, 'Later')).toHaveText(['Quay']);
+  await expect(names(page, 'Now')).toHaveCount(0);
+});
+
 test('a change of an agent appears, and the headline says how many are now', async ({
   page,
   docket,

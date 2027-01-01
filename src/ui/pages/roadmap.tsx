@@ -23,8 +23,7 @@ import { formatDay, HORIZON_NAMES } from '../format.ts';
 import { useIsPhone } from '../media.ts';
 import { NewMilestone } from '../milestones.tsx';
 import { MoreActions, type MenuItem } from '../more-actions.tsx';
-import { Field, LaterError, Pending, SendForm, showProblem } from '../parts.tsx';
-import '../head.css';
+import { Dialog, Field, LaterError, Pending, SendForm, showProblem } from '../parts.tsx';
 import '../roadmap.css';
 
 const HORIZONS = Object.keys(HORIZON_NAMES) as Horizon[];
@@ -39,6 +38,8 @@ interface Move {
 type OnMove = (move: Move) => void;
 
 const MOVING = ['milestone'];
+/** All changes go one after the other, or an earlier one that arrives late undoes a later one. */
+const SCOPE = 'milestone';
 
 const pathOf = (project: string, milestone: number): string =>
   `/api/projects/${project}/milestones/${milestone}`;
@@ -51,12 +52,35 @@ const withMove = (milestones: RoadmapMilestone[], move: Move): RoadmapMilestone[
       : milestone,
   );
 
+function DateForm({
+  milestone: { milestone, project, target },
+  close,
+}: {
+  milestone: RoadmapMilestone;
+  close: () => void;
+}): JSX.Element {
+  return (
+    <SendForm
+      method="PATCH"
+      path={pathOf(project.key, milestone)}
+      label="Save"
+      scope={SCOPE}
+      onDone={close}
+      onCancel={close}
+    >
+      <Field label="Target date" name="target" type="date" defaultValue={target ?? ''} />
+    </SendForm>
+  );
+}
+
 function Milestone({
   milestone: { milestone, project, name, target, horizon, progress },
   onMove,
+  onDate,
 }: {
   milestone: RoadmapMilestone;
   onMove: OnMove;
+  onDate: () => void;
 }): JSX.Element {
   const [, navigate] = useLocation();
   const ref = useRef<HTMLLIElement>(null);
@@ -80,7 +104,6 @@ function Milestone({
         });
   }, [key, milestone, name, horizon, isPhone]);
   const href = `/projects/${key}?milestone=${milestone}`;
-  const dateLabel = target === null ? 'Set a date' : 'Change the date';
   const items: MenuItem[] = [
     ...HORIZONS.filter((other) => other !== horizon).map((other) => ({
       label: `Move to ${HORIZON_NAMES[other]}`,
@@ -88,21 +111,7 @@ function Milestone({
         onMove({ project: key, milestone, name, horizon: other });
       },
     })),
-    {
-      label: dateLabel,
-      title: `Date of ${name}`,
-      dialog: (close) => (
-        <SendForm
-          method="PATCH"
-          path={pathOf(key, milestone)}
-          label="Save"
-          onDone={close}
-          onCancel={close}
-        >
-          <Field label="Target date" name="target" type="date" defaultValue={target ?? ''} />
-        </SendForm>
-      ),
-    },
+    { label: target === null ? 'Set a date' : 'Change the date', onSelect: onDate },
   ];
   const facts = [
     ...(target === null ? [] : [formatDay(target)]),
@@ -115,8 +124,8 @@ function Milestone({
       className={`goal-card${isDragged ? ' dragged' : ''}`}
       data-milestone={milestone}
       onClick={({ target: clicked }: MouseEvent) => {
-        // The whole card opens the milestone. Its link, its menu and a dialog do their own.
-        if (clicked instanceof Element && clicked.closest('a, button, .popup, dialog') === null) {
+        // The whole card opens the milestone. Its link and its menu do their own.
+        if (clicked instanceof Element && clicked.closest('a, button, .popup') === null) {
           navigate(href);
         }
       }}
@@ -215,6 +224,8 @@ function RoadmapView({ milestones: saved }: { milestones: RoadmapMilestone[] }):
   const areaRef = useKeptFocus();
   const [announced, setAnnounced] = useState('');
   const [problem, setProblem] = useState<Error>();
+  /** The one whose date the owner sets. Its card can change or go away in the meantime. */
+  const [dating, setDating] = useState<RoadmapMilestone>();
   /** The milestones when a drag began. A card that leaves the page would end the drag. */
   const [held, setHeld] = useState<RoadmapMilestone[]>();
   const waiting = useMutationState({
@@ -224,8 +235,7 @@ function RoadmapView({ milestones: saved }: { milestones: RoadmapMilestone[] }):
   const shown = waiting.reduce(withMove, held ?? saved);
   const { mutate } = useMutation({
     mutationKey: MOVING,
-    // One after the other, in the order of the owner.
-    scope: { id: 'milestone' },
+    scope: { id: SCOPE },
     mutationFn: async ({ project, milestone, horizon }: Move) =>
       send('PATCH', pathOf(project, milestone), { horizon }),
     onError: (error) => {
@@ -259,7 +269,14 @@ function RoadmapView({ milestones: saved }: { milestones: RoadmapMilestone[] }):
       // A date has its order from the server. In a column, the oldest is first.
       .toSorted((one, other) => (horizon === null ? 0 : one.milestone - other.milestone))
       .map((milestone) => (
-        <Milestone key={milestone.milestone} milestone={milestone} onMove={onMove} />
+        <Milestone
+          key={milestone.milestone}
+          milestone={milestone}
+          onMove={onMove}
+          onDate={() => {
+            setDating(milestone);
+          }}
+        />
       ));
   const dated = cards(null);
   return (
@@ -277,13 +294,29 @@ function RoadmapView({ milestones: saved }: { milestones: RoadmapMilestone[] }):
           {dated}
         </ol>
       )}
-      <div className="lanes">
-        {HORIZONS.map((horizon) => (
-          <Column key={horizon} horizon={horizon} onMove={onMove}>
-            {cards(horizon)}
-          </Column>
-        ))}
-      </div>
+      {shown.length > 0 && (
+        <div className="lanes">
+          {HORIZONS.map((horizon) => (
+            <Column key={horizon} horizon={horizon} onMove={onMove}>
+              {cards(horizon)}
+            </Column>
+          ))}
+        </div>
+      )}
+      {dating !== undefined && (
+        // The card has the focus after the dialog, also in another list.
+        <div data-milestone={dating.milestone}>
+          <Dialog
+            title={`Date of ${dating.name}`}
+            isOpen
+            onChange={() => {
+              setDating(undefined);
+            }}
+          >
+            {(close) => <DateForm milestone={dating} close={close} />}
+          </Dialog>
+        </div>
+      )}
     </div>
   );
 }
@@ -315,7 +348,7 @@ export function RoadmapPage(): JSX.Element {
       ) : (
         <>
           <LaterError error={error} />
-          {data.milestones.length > 0 && <RoadmapView milestones={data.milestones} />}
+          <RoadmapView milestones={data.milestones} />
         </>
       )}
     </>
