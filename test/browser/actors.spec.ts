@@ -151,11 +151,6 @@ test('AC-067: the pages name who did each part of the work', async ({
   await expect(task.getByText('Done by').locator('.actor .cut')).toHaveText('Claude');
   const notes = page.getByRole('region', { name: 'Notes' }).getByRole('listitem');
   await expect(notes).toHaveText([/^It works\..*Claude/, /^Half of it.*Claude/]);
-  await page.getByRole('button', { name: 'Start timer' }).click();
-  await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
-  const times = page.getByRole('list', { name: 'Time entries' }).getByRole('listitem');
-  await expect(times).toHaveText([/^You.*timer/, /Claude.*Working/]);
-  await expect(times.locator('.actor .cut')).toHaveText(['You', 'Claude']);
 
   await codex.use('move_task', { task: id, to: 'next', reason: 'Again' });
   await expect(task.getByText('Reopened by').locator('.actor .cut')).toHaveText('Codex');

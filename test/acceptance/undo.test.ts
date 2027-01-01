@@ -1,6 +1,12 @@
 // Slice 35: the owner takes the last change back (SPEC.md, R-078).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ProjectPage, Task, Undo } from '../../src/shared/schemas.ts';
+import type {
+  ProjectList,
+  ProjectPage,
+  ProjectTasks,
+  Task,
+  Undo,
+} from '../../src/shared/schemas.ts';
 import { Agent, type Answer, Docket, type Owner } from '../support/docket.ts';
 import { address, FakeGitHub } from '../support/github.ts';
 import { picture } from '../support/pictures.ts';
@@ -132,16 +138,106 @@ describe('AC-078: Undo of another change', () => {
     expect((await undo(first)).status).toBe(409);
   });
 
-  it('sets the earlier due date of a task', async () => {
-    const id = await owner.task('HARB', 'A task', '', { due: '2027-01-10' });
-    const due = await change('/api/calendar/move', { kind: 'due', task: id, date: '2027-01-20' });
-    expect(await read(id)).toMatchObject({ due: '2027-01-20' });
-    expect((await undo(due)).status).toBe(200);
-    expect(await read(id)).toMatchObject({ due: '2027-01-10' });
-    expect((await read(id)).activity[0]).toMatchObject({
+  it('sets the earlier place of a task, also when others changed the order since', async () => {
+    const ids: string[] = [];
+    for (const title of ['One', 'Two', 'Three', 'Four']) {
+      ids.push(await owner.task('HARB', title));
+    }
+    const [one = '', two = '', three = '', four = ''] = ids;
+    const order = async (): Promise<string[]> => {
+      const page = (await owner.get('/api/projects/HARB/tasks')).json() as ProjectTasks;
+      return page.next.map(({ id }) => id);
+    };
+    expect(await order()).toEqual([one, two, three, four]);
+    const first = await change(`/api/tasks/${three}/place`, { before: one });
+    expect(await order()).toEqual([three, one, two, four]);
+    expect((await undo(first)).status).toBe(200);
+    expect(await order()).toEqual([one, two, three, four]);
+    expect((await read(three)).activity[0]).toMatchObject({
       by: { kind: 'owner' },
-      change: { field: 'due', old: '2027-01-20', new: '2027-01-10' },
+      change: { field: 'position', old: '1', new: '3' },
     });
+
+    const second = await change(`/api/tasks/${three}/place`, { before: one });
+    await change(`/api/tasks/${four}/place`, { before: one });
+    expect(await order()).toEqual([three, four, one, two]);
+    expect((await undo(second)).status).toBe(200);
+    expect(await order()).toEqual([four, one, three, two]);
+
+    // An agent gives the same number again, which is another change.
+    const third = await change(`/api/tasks/${two}/place`, { before: four });
+    await claude.use('update_task', { task: two, changes: { position: 4 } });
+    await claude.use('update_task', { task: two, changes: { position: 1 } });
+    expect((await undo(third)).status).toBe(409);
+    // Its place is in another state now.
+    const fourth = await change(`/api/tasks/${two}/place`, { after: four });
+    await change(`/api/tasks/${two}/state`, { to: 'later' });
+    expect((await undo(fourth)).status).toBe(409);
+    expect(await order()).toEqual([four, one, three]);
+    // A new place in the new state is a change of what the move set.
+    const moved = await change(`/api/tasks/${three}/state`, { to: 'later' });
+    await change(`/api/tasks/${three}/place`, { before: two });
+    expect((await undo(moved)).status).toBe(409);
+  });
+
+  it('sets the earlier place also after a claim and a new pull request', async () => {
+    const first = await owner.task('HARB', 'One');
+    const second = await owner.task('HARB', 'Two');
+    for (const id of [first, second]) {
+      await change(`/api/tasks/${id}/state`, { to: 'doing' });
+    }
+    const order = async (): Promise<string[]> => {
+      const page = (await owner.get('/api/projects/HARB/tasks')).json() as ProjectTasks;
+      return page.doing.map(({ id }) => id);
+    };
+    const token = await change(`/api/tasks/${second}/place`, { before: first });
+    expect(await order()).toEqual([second, first]);
+    expect(code(await claude.use('start_task', { task: second }))).toBe('ok');
+    const changes = { pull_requests: [address(PULL)] };
+    expect(code(await claude.use('update_task', { task: second, changes }))).toBe('ok');
+    expect((await undo(token)).status).toBe(200);
+    expect(await order()).toEqual([first, second]);
+  });
+
+  it('sets the earlier place when an agent made the move of the owner first', async () => {
+    const first = await owner.task('HARB', 'One');
+    const late = await owner.task('HARB', 'Two');
+    await change(`/api/tasks/${late}/state`, { to: 'later' });
+    await claude.use('move_task', { task: late, to: 'next' });
+    const order = async (): Promise<string[]> => {
+      const page = (await owner.get('/api/projects/HARB/tasks')).json() as ProjectTasks;
+      return page.next.map(({ id }) => id);
+    };
+    const drag = { to: 'next', beside: { before: first } };
+    const token = await change(`/api/tasks/${late}/state`, drag);
+    expect(await order()).toEqual([late, first]);
+    expect((await undo(token)).status).toBe(200);
+    expect(await order()).toEqual([first, late]);
+  });
+
+  it('sets the earlier place of a project', async () => {
+    await owner.project('Anchor', 'ANCH');
+    await owner.project('Buoy', 'BUOY');
+    const order = async (): Promise<string[]> =>
+      ((await owner.get('/api/projects')).json() as ProjectList).projects.map(({ key }) => key);
+    const place = async (key: string, spot: object): Promise<Word> =>
+      change(`/api/projects/${key}/place`, spot);
+    expect(await order()).toEqual(['HARB', 'ANCH', 'BUOY']);
+    const first = await place('BUOY', { before: 'HARB' });
+    expect(await order()).toEqual(['BUOY', 'HARB', 'ANCH']);
+    expect((await undo(first)).status).toBe(200);
+    expect(await order()).toEqual(['HARB', 'ANCH', 'BUOY']);
+    expect((await undo(first)).status).toBe(409);
+
+    const second = await place('BUOY', { before: 'HARB' });
+    await claude.use('save_project', { project: 'BUOY', position: 2 });
+    await claude.use('save_project', { project: 'BUOY', position: 1 });
+    expect((await undo(second)).status).toBe(409);
+    expect(await order()).toEqual(['BUOY', 'HARB', 'ANCH']);
+    const third = await place('BUOY', { after: 'ANCH' });
+    await owner.send('PATCH', '/api/projects/BUOY', { archived: true });
+    expect((await undo(third)).status).toBe(409);
+    expect(await place('HARB', { before: 'ANCH' })).toBeNull();
   });
 
   it('sets the earlier date and group of a milestone', async () => {
@@ -159,20 +255,19 @@ describe('AC-078: Undo of another change', () => {
     const path = '/api/projects/HARB/milestones';
     const target = await change(`${path}/${dated}`, { target: '2027-03-01' }, 'PATCH');
     const group = await change(`${path}/${later}`, { horizon: 'now' }, 'PATCH');
-    const drag = { kind: 'target', milestone: dated, date: '2027-04-01' };
-    const calendar = await change('/api/calendar/move', drag);
+    const again = await change(`${path}/${dated}`, { target: '2027-04-01' }, 'PATCH');
     expect((await undo(target)).status).toBe(409);
-    expect((await undo(calendar)).status).toBe(200);
+    expect((await undo(again)).status).toBe(200);
     expect(await when(dated)).toEqual(['2027-03-01', null]);
     expect((await undo(group)).status).toBe(200);
     expect(await when(later)).toEqual([null, 'later']);
 
     // An edit that changes no date has none, and a value that is the same again is another change.
     expect(await change(`${path}/${later}`, { name: 'Last' }, 'PATCH')).toBeNull();
-    const again = await change(`${path}/${later}`, { horizon: 'next' }, 'PATCH');
+    const last = await change(`${path}/${later}`, { horizon: 'next' }, 'PATCH');
     await claude.use('save_milestone', { milestone: later, horizon: 'now' });
     await claude.use('save_milestone', { milestone: later, horizon: 'next' });
-    expect((await undo(again)).status).toBe(409);
+    expect((await undo(last)).status).toBe(409);
     expect(await when(later)).toEqual([null, 'next']);
   });
 });
@@ -199,16 +294,34 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
   });
 
   it('after another change of the value, also when it is the same again', async () => {
-    const id = await owner.task('HARB', 'A task', '', { due: '2027-01-15' });
-    const drag = { kind: 'due', task: id, date: '2027-01-20' };
-    const token = await change('/api/calendar/move', drag);
-    await claude.use('update_task', { task: id, changes: { due: '2027-01-21' } });
-    await claude.use('update_task', { task: id, changes: { due: '2027-01-20' } });
-    await expectRefused(id, token);
+    const id = await owner.task('HARB', 'A task');
     const move = await change(`/api/tasks/${id}/state`, { to: 'later' });
     await claude.use('move_task', { task: id, to: 'next' });
     await claude.use('move_task', { task: id, to: 'later' });
     await expectRefused(id, move);
+  });
+
+  it('of a place, when the task left its state and came back', async () => {
+    const first = await owner.task('HARB', 'One');
+    const second = await owner.task('HARB', 'Two');
+    const token = await change(`/api/tasks/${second}/place`, { before: first });
+    const { claim_id } = (await claude.use('start_task', { task: second })).data;
+    const back = { claim_id, to: 'next', note: 'I stop' };
+    expect(code(await claude.use('release_task', back))).toBe('ok');
+    expect((await read(second)).state).toBe('next');
+    await expectRefused(second, token);
+  });
+
+  it('of a place, when another project has the key now', async () => {
+    await owner.project('Anchor', 'ANCH');
+    const token = await change('/api/projects/ANCH/place', { before: 'HARB' });
+    expect((await owner.send('DELETE', '/api/projects/ANCH', { key: 'ANCH' })).status).toBe(200);
+    await owner.project('Another', 'ANCH');
+    const order = async (): Promise<string[]> =>
+      ((await owner.get('/api/projects')).json() as ProjectList).projects.map(({ key }) => key);
+    const before = await order();
+    expect((await undo(token)).status).toBe(409);
+    expect(await order()).toEqual(before);
   });
 
   it('with the key of an agent', async () => {
@@ -266,9 +379,10 @@ describe('AC-078: there is no Undo', () => {
   });
 
   it('after no change', async () => {
-    const id = await owner.task('HARB', 'A task', '', { due: '2027-01-20' });
-    const same = { kind: 'due', task: id, date: '2027-01-20' };
-    expect(await change('/api/calendar/move', same)).toBeNull();
+    const id = await owner.task('HARB', 'A task');
+    const other = await owner.task('HARB', 'Another');
+    expect(await change(`/api/tasks/${id}/state`, { to: 'next' })).toBeNull();
+    expect(await change(`/api/tasks/${id}/place`, { before: other })).toBeNull();
   });
 });
 

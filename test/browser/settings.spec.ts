@@ -532,11 +532,11 @@ test('a project of an archived workspace comes back with it', async ({ page }) =
 test('a page that waits for its data shows its shape', async ({ page }) => {
   await login(page);
   const late = Promise.withResolvers<undefined>();
-  await page.route('**/api/time*', async (route) => {
+  await page.route('**/api/roadmap', async (route) => {
     await late.promise;
     await route.continue();
   });
-  await page.getByRole('link', { name: 'Time' }).click();
+  await page.getByRole('link', { name: 'Roadmap' }).click();
   await expect(page.locator('main .skeleton')).toBeVisible();
   await expect(page.getByRole('main').getByRole('status')).toHaveText('Loading');
   late.resolve(undefined);
@@ -633,7 +633,7 @@ test('a touched control does not keep the look of a pointer', async ({ page }) =
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   // The pages load their styles when they open.
-  for (const path of ['/', '/plan', '/plan/calendar', '/dump', '/projects', '/time', '/settings']) {
+  for (const path of ['/', '/roadmap', '/dump', '/projects', '/settings']) {
     await page.goto(docket.origin + path);
     await expect(page.locator('main h1').first()).toBeVisible();
     const outside = await page.evaluate(() => {

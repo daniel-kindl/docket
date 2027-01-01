@@ -17,7 +17,6 @@ import { Live } from './live.ts';
 import { createLog } from './log.ts';
 import { createNetwork } from './network.ts';
 import { Rules } from './rules.ts';
-import { TimeLog } from './time.ts';
 import { TitleReader } from './titles.ts';
 import { Updates } from './updates.ts';
 import { Versions } from './versions.ts';
@@ -97,18 +96,10 @@ function startServer(): void {
   const titles = new TitleReader(db, network, now, log, live.changed);
   const files = new FileStore(config.files);
   const ideaFiles = new FileStore(config.ideaFiles);
-  const rules = new Rules(
-    db,
-    now,
-    files,
-    ideaFiles,
-    new TimeLog(db, config.days),
-    config.days,
-    () => {
-      titles.wake();
-      live.changed();
-    },
-  );
+  const rules = new Rules(db, now, files, ideaFiles, config.days, () => {
+    titles.wake();
+    live.changed();
+  });
   files.clean(rules.listImageNumbers());
   ideaFiles.clean(rules.ideas.listFileNumbers());
   const github = new GitHub(config.github, now, (problem) => {

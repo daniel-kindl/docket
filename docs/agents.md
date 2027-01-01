@@ -71,7 +71,6 @@ The installer shows the ratings of [Snyk](https://skills.sh/daniel-kindl/docket/
 | `save_project`   | Creates or edits a project: name, repository, rules for agents, place, archive        |
 | `save_workspace` | Creates or edits a workspace                                                          |
 | `save_milestone` | Creates or edits a milestone with a target date or Now, Next or Later. You delete one |
-| `report_time`    | Returns the minutes of a period for each project and task                             |
 | `get_file`       | Returns a one-time address for an image or a file, and shows an image small           |
 | `get_idea`       | Reads an item of the Dump with its versions, files, tags, notes and relations         |
 | `save_idea`      | Adds an item of the Dump, or edits, archives or restores one. Only you delete one     |

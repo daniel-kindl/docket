@@ -16,11 +16,11 @@ const PAGES: Record<string, { path: string; mark: string }> = {
   '/work': { path: '/work', mark: 'create_tasks.title' },
   '/about': { path: '/about', mark: 'This Docket' },
   '/more': { path: '/more', mark: 'save_project.name' },
-  '/plan': { path: '/plan', mark: 'save_milestone.name' },
-  '/plan/calendar': { path: '/plan/calendar', mark: 'create_tasks.title' },
-  // The addresses of before, which lead to the two above.
   '/roadmap': { path: '/roadmap', mark: 'save_milestone.name' },
-  '/calendar': { path: '/calendar', mark: 'create_tasks.title' },
+  // The addresses of before, which lead to the roadmap.
+  '/plan': { path: '/plan', mark: 'save_milestone.name' },
+  '/plan/calendar': { path: '/plan/calendar', mark: 'save_milestone.name' },
+  '/calendar': { path: '/calendar', mark: 'save_milestone.name' },
   '/search': { path: '/search?q=onerror', mark: 'create_tasks.title' },
   '/dump': { path: '/dump?state=used', mark: 'save_idea.text' },
   '/dump/:number': { path: '/dump/1', mark: 'annotate_idea.note' },
@@ -56,8 +56,6 @@ const NOT_KEPT = new Set([
   'find.filter.text',
   'find.filter.labels',
   'find.filter.created_by.name',
-  'report_time.from',
-  'report_time.to',
 ]);
 const NO_TEXT = /\.(?:claim_id|request_id|cursor)$/;
 
@@ -222,7 +220,6 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
   const page = `${attack.line('file.name')}.html`;
   const place = await agent.use('prepare_upload', { idea: 1, name: page, size: file.length });
   expect((await docket.bytes('PUT', place.data.address, file)).status).toBe(201);
-  expect((await owner.post('/api/tasks/HARB-5/start-timer')).status).toBe(200);
   // An agent still works on HARB-5.
   const note = attack.line('log_progress.note');
   await must(agent.use('move_task', { task: 'HARB-5', to: 'next' }));

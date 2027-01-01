@@ -18,7 +18,6 @@ import {
 import { chunk } from '../chunk.tsx';
 import { Icon } from '../icons.tsx';
 import { LaterError, Pending } from '../parts.tsx';
-import '../head.css';
 import '../plan.css';
 
 // Only an empty Docket has it.

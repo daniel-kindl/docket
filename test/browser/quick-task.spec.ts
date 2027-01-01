@@ -28,7 +28,7 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
     '/projects/ANCH',
     '/projects/ANCH/settings',
     `/tasks/${id}`,
-    '/time',
+    '/roadmap',
     '/settings',
   ];
   for (const [index, path] of paths.entries()) {

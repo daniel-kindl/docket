@@ -499,39 +499,6 @@ nav > :is(section, .foot) > a[aria-current] {
   position: absolute;
 }
 
-.running {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 5px 5px 5px 10px;
-  border: 1px solid var(--ring);
-  border-radius: 10px;
-  background: var(--raised);
-  font-size: var(--small);
-}
-
-.running > a {
-  flex: 1 1 0;
-  min-width: 48px;
-  font-weight: var(--medium);
-  text-decoration: none;
-}
-
-.running > .danger {
-  flex-basis: 100%;
-}
-
-.sun-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--sun);
-  /* On white, the yellow alone has too little contrast. */
-  box-shadow: 0 0 0 1px light-dark(#8a6a00, transparent);
-}
-
 .foot > [role='status'] a {
   display: block;
   padding: 8px 12px;
@@ -2382,42 +2349,6 @@ th {
   background: var(--side);
 }
 
-/* On a card: for the pointer that is over it, and for the keyboard. A finger always sees it. */
-.move {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  min-width: 44px;
-  min-height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--card);
-  color: inherit;
-  font-size: var(--small);
-  font-weight: var(--medium);
-  opacity: 0;
-}
-
-.move:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  li:hover > .move {
-    opacity: 1;
-  }
-  .move:hover {
-    text-decoration: underline;
-  }
-}
-
-@media (pointer: coarse) {
-  .move {
-    opacity: 1;
-  }
-}
-
 @media (min-width: 801px) and (max-width: 1240px) {
   .task-parts {
     grid-template-columns: minmax(0, 1fr) 220px;
@@ -2472,22 +2403,7 @@ th {
   border-top: 1px solid var(--line);
 }
 
-@media (min-width: 801px) {
-  .running > .button {
-    min-height: 28px;
-    padding: 0 10px;
-  }
-}
-
 @media (max-width: 800px) {
-  .move {
-    right: 2px;
-    bottom: 0;
-    min-width: 52px;
-    min-height: 44px;
-    opacity: 1;
-  }
-
   :root {
     --control-height: 44px;
   }
@@ -2565,20 +2481,6 @@ th {
     margin: 8px;
     padding: 12px;
     text-align: center;
-  }
-
-  .running {
-    padding: 6px 16px;
-    border-width: 0 0 1px;
-    border-color: var(--line);
-    border-radius: 0;
-    background: none;
-  }
-
-  .running > a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
   }
 
   .task,
@@ -2763,21 +2665,6 @@ th {
     align-items: center;
     min-height: 44px;
   }
-}
-
-.entries {
-  display: grid;
-  gap: 8px;
-  padding-top: 8px;
-}
-
-.entries > li {
-  align-items: center;
-}
-
-.own {
-  display: flex;
-  margin-left: auto;
 }
 
 /* A page that is only a list or a text. */

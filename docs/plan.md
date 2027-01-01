@@ -94,7 +94,19 @@ What the slices after it take over:
 - The new limits of the search, the menu and the keys of slice 50 are not there yet.
 
 ### 49. The owner sees and moves the milestones of all projects
-The roadmap (R-039) and the Undo of each change that is left (R-078). The calendar and the time go away. AC-008 gets a proof without the calendar first.
+The roadmap (R-039) and the Undo of each change that is left (R-078). The calendar and the time go away. Changes stored data.
+
+Evidence first: AC-008 in `find.test.ts` and on the page of a task, AC-039 in the browser, and the Undo of a place of a task and of a project in `undo.test.ts`.
+
+Work:
+
+- The roadmap gets the address `/roadmap`. `/plan`, `/plan/calendar` and `/calendar` lead to it, and `/time` leads to the Plan.
+- The headline of the roadmap is the one of R-084 already.
+- A change of the order of tasks or projects has an Undo. The Undo of a move is refused after a later change of its place.
+- A due date has no Undo: only the calendar could drag it, and the form for it is an edit.
+- The timer, the time of agents, the tool `report_time` and the table `time_entries` go away. `docket-0.3.db` keeps the time (A-028).
+
+Done when: the owner drags a milestone from Later to Now, takes it back, and no page or tool speaks of the calendar or of time worked.
 
 ### 50. The owner finds each page in the new frame
 The sidebar, the bar of the phone, the way, the headlines, the search, the keys, the Dump and Settings (R-043, R-080, R-084 to R-086).

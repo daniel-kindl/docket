@@ -436,6 +436,11 @@ describe('AC-090 in part: a database that 0.3.1 wrote', () => {
     expect(read('SELECT count(*) FROM time_entries')).not.toEqual([0]);
     expect(read(`SELECT id FROM tasks WHERE labels = '["owner"]'`)).toEqual(['HARB-6']);
     db.close();
+    // The new one has no time (SPEC.md, A-028).
+    const own = new Database(join(docket.data, 'docket.db'), { readonly: true });
+    const measured = own.prepare(`SELECT name FROM sqlite_schema WHERE sql LIKE '%time_entries%'`);
+    expect(measured.all()).toEqual([]);
+    own.close();
     // A later start does not write it again.
     const before = readFileSync(copy);
     await claude.use('update_task', { task: 'HARB-4', changes: { title: 'Another title' } });

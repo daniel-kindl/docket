@@ -57,6 +57,37 @@ test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 });
 
+test('AC-078: a change of the order of tasks and of projects has Undo', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Anchor', 'ANCH');
+  for (const title of ['Read the sensor', 'Paint the pier']) {
+    await owner.task('HARB', title);
+  }
+  await owner.task('ANCH', 'Oil the chain');
+  await page.goto(docket.origin);
+  const tasks = page.getByRole('list', { name: 'Next in Harbor' }).getByRole('listitem');
+  const move = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name: `Move ${name}` }).click();
+    await page.getByRole('button', { name: 'Move up' }).click();
+  };
+  await move('HARB-2');
+  await expect(tasks).toContainText(['Paint the pier', 'Read the sensor']);
+  await expect(offer(page)).toContainText('HARB-2 moved');
+  await offer(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(tasks).toContainText(['Read the sensor', 'Paint the pier']);
+
+  const projects = page.getByRole('main').getByRole('heading', { level: 2 });
+  await expect(projects).toHaveText(['Harbor', 'Anchor']);
+  await move('Anchor');
+  await expect(projects).toHaveText(['Anchor', 'Harbor']);
+  await expect(offer(page)).toContainText('Anchor moved');
+  await offer(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(projects).toHaveText(['Harbor', 'Anchor']);
+});
+
 test('AC-078: the offer is above the bar of the phone', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await complete(page, docket, owner);

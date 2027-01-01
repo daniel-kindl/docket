@@ -1083,6 +1083,10 @@ const MIGRATIONS = [
   DROP TABLE statuses;
   DROP TABLE views;
   `,
+  `
+  -- Nothing measures the time any more (SPEC.md, A-028).
+  DROP TABLE time_entries;
+  `,
 ];
 
 /** The last version of the database that 0.3 wrote. */

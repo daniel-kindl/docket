@@ -36,9 +36,8 @@ test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only'
   await expect(page.getByRole('heading', { name: /new ideas?$/, level: 1 })).toBeVisible();
   for (const [text, name, path] of [
     ['search', 'Search Page', '/search'],
-    ['road', 'Roadmap Page', '/plan'],
+    ['road', 'Roadmap Page', '/roadmap'],
     ['coast', 'Coast Workspace', '/projects?workspace=2'],
-    ['calen', 'Calendar Page', '/plan/calendar'],
     ['an', 'Anchor Project', '/projects/ANCH'],
     ['paint pier', 'Paint the pier Harbor', `/tasks/${id}`],
   ] as const) {

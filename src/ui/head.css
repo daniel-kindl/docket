@@ -1,9 +1,4 @@
-/* What a head has beside its title: the choice of a layout, and the way to another period. */
-
-/* What it holds are parts of the frame. */
-.plan {
-  display: contents;
-}
+/* What a head has beside its title: the choice of what the page shows. */
 
 .segments {
   display: flex;
@@ -44,18 +39,6 @@
   color: var(--ink);
 }
 
-.period-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.period-links > h2 {
-  margin-right: 8px;
-  font-size: var(--body);
-}
-
 @media (max-width: 800px) {
   .segments {
     order: 1;
@@ -71,21 +54,5 @@
     flex: 1 1 auto;
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .period-links {
-    flex: 1 0 100%;
-  }
-
-  .period-links > h2 {
-    flex: 1;
-  }
-
-  .way > .period-links {
-    flex: none;
-  }
-
-  .way > .segments > :is(a, button) {
-    padding-inline: 10px;
   }
 }

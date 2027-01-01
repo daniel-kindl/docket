@@ -2,8 +2,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 const PHONE = window.matchMedia('(max-width: 800px)');
-/** Beside the sidebar, there is no room for two columns or a time line here. */
-const NARROW = window.matchMedia('(max-width: 1100px)');
 
 function useMatches(query: MediaQueryList): boolean {
   const follow = useCallback(
@@ -16,10 +14,6 @@ function useMatches(query: MediaQueryList): boolean {
     [query],
   );
   return useSyncExternalStore(follow, () => query.matches);
-}
-
-export function useIsNarrow(): boolean {
-  return useMatches(NARROW);
 }
 
 export function useIsPhone(): boolean {

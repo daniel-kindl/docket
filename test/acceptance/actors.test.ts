@@ -141,7 +141,6 @@ interface Work {
   notes: { by: Who }[];
   comments: { text: string; by: Who }[];
   activity: { by: Who; text?: string }[];
-  time_entries: { kind: string; by: Who }[];
   holder: Who | null;
   completion: { by: Who } | null;
   cancellation: { by: Who } | null;
@@ -168,7 +167,6 @@ describe('AC-067: the work on a task', () => {
     const done = await work(id);
     expect(done.notes.map(({ by }) => by)).toEqual([mine, mine]);
     expect(done.completion?.by).toEqual(mine);
-    expect(done.time_entries.map(({ kind, by }) => [kind, by])).toEqual([['working', mine]]);
     const answer = (await call(other, 'get_task', { task: id })) as { notes: { by: Who }[] };
     expect(answer.notes.map(({ by }) => by)).toEqual([mine, mine]);
   });

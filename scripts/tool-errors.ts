@@ -45,7 +45,6 @@ export const TOOL_ERRORS: Record<ToolName, readonly ErrorCode[]> = {
   get_file: ['invalid_input', 'not_found'],
   get_idea: ['invalid_input', 'not_found'],
   save_idea: ['invalid_input', 'not_found', 'version_conflict', 'request_id_reused'],
-  report_time: ['invalid_input', 'not_found'],
   annotate_idea: ['invalid_input', 'not_found', 'request_id_reused'],
   list_projects: ['invalid_input', 'not_found'],
   save_milestone: ['invalid_input', 'not_found', 'request_id_reused'],

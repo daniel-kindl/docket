@@ -386,6 +386,7 @@ export function SendForm({
   path,
   label,
   draft,
+  scope,
   onDone,
   onCancel,
   cancelLabel,
@@ -398,6 +399,8 @@ export function SendForm({
   label: string;
   /** Keeps what the owner wrote under this name, until they send it or select "Cancel". */
   draft?: string | undefined;
+  /** It waits for the earlier changes with this name. */
+  scope?: string;
   onDone?: (answer: unknown) => void;
   onCancel?: () => void;
   cancelLabel?: string;
@@ -408,6 +411,7 @@ export function SendForm({
   const formRef = useRef<HTMLFormElement>(null);
   const { keep, forget, sending } = useDraft(formRef, draft);
   const { mutate, isPending, error } = useMutation({
+    ...(scope === undefined ? {} : { scope: { id: scope } }),
     mutationFn: async ({ body }: Sending) => send(method, path, body),
     onSuccess: (answer, { onSent }) => {
       onSent();

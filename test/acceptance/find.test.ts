@@ -602,6 +602,25 @@ describe('the filter by milestone', () => {
 });
 
 describe('dates that are relative, in the time zone of Docket', () => {
+  // Europe/Prague is one hour ahead of UTC in winter and two in summer.
+  it.each([
+    ['2027-07-01T23:30:00Z', '2027-07-02', '2027-07-01'],
+    ['2027-03-27T22:30:00Z', '2027-03-27', '2027-03-28'],
+    ['2027-03-27T23:30:00Z', '2027-03-28', '2027-03-27'],
+    ['2027-03-28T22:30:00Z', '2027-03-29', '2027-03-28'],
+    ['2027-10-30T22:30:00Z', '2027-10-31', '2027-10-30'],
+    ['2027-10-31T23:30:00Z', '2027-11-01', '2027-10-31'],
+  ])('AC-008: a task completed at %s is found for %s and not for %s', async (time, day, other) => {
+    await open({ time: new Date(time) });
+    await owner.project('Harbor', 'HARB');
+    const id = await owner.task('HARB', 'Late');
+    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
+    const on = async (date: string): Promise<string[]> =>
+      by({ completed: { from: date, to: date } });
+    expect(await on(day)).toEqual([id]);
+    expect(await on(other)).toEqual([]);
+  });
+
   // Europe/Prague. At 23:30 UTC on Sunday 31 January, it is Monday 1 February there.
   const days = [
     '2026-12-31',
@@ -891,6 +910,19 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     expect(all.stale_total).toBe(12);
     expect(all.next).toContain('find');
   });
+});
+
+it('a database of version 19 opens with all its rows', async () => {
+  docket = await Docket.start({ database: 'version-19.sql' });
+  const before = new Database(':memory:');
+  before.pragma('foreign_keys = OFF');
+  before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-19.sql'), 'utf8'));
+  const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
+  expectSameRows(before, after, { without: "AND name NOT LIKE '%search%'" });
+  expect(after.pragma('foreign_key_check')).toEqual([]);
+  expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
+  before.close();
+  after.close();
 });
 
 describe('a database of version 9', () => {

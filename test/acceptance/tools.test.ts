@@ -58,7 +58,6 @@ const valid: Record<string, Record<string, unknown>> = {
   comment: { task: 'HARB-1', text: 't', claim_id: 'c', request_id: 'q' },
   prepare_upload: { task: 'HARB-1', idea: 1, name: 'a.png', size: 1, claim_id: 'c' },
   get_file: { file: 1 },
-  report_time: { from: '2027-01-04', to: '2027-01-10', project: 'HARB', cursor: 'c' },
   list_projects: { workspace: 1, cursor: 'c' },
   save_project: {
     project: 'HARB',
@@ -113,7 +112,6 @@ const required: Record<string, string[]> = {
   comment: ['task', 'text'],
   prepare_upload: ['name', 'size'],
   get_file: ['file'],
-  report_time: ['from', 'to'],
   update_task: ['task', 'changes'],
   list_projects: [],
   save_project: [],
