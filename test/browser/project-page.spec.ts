@@ -248,6 +248,7 @@ test('AC-035: Done takes tasks of the other states and has no order to change', 
 }) => {
   await prepare(docket, owner, agent);
   await owner.post('/api/tasks/HARB-7/state', { to: 'done' });
+  docket.advance(1);
   await page.setViewportSize({ width: 1280, height: 1200 });
   await page.goto(`${docket.origin}/projects/HARB`);
   const sent: string[] = [];
@@ -268,6 +269,33 @@ test('AC-035: Done takes tasks of the other states and has no order to change', 
   await expect(trips).toContainText('31 Mar 2027 · 0 of 1');
   await owner.send('PATCH', '/api/projects/HARB/milestones/2', { state: 'reached' });
   await expect(trips).toContainText('Reached · 31 Mar 2027 · 0 of 1');
+});
+
+test('AC-035: a refused move says why, also when another one follows it', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  await page.goto(`${docket.origin}/projects/HARB`);
+  const { promise: isLate, resolve: answer } = Promise.withResolvers<undefined>();
+  await page.route('**/HARB-5/state', async (route) => {
+    await isLate;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: 'conflict', message: 'Not now.' } },
+    });
+  });
+  for (const id of ['HARB-5', 'HARB-6']) {
+    await page.getByRole('button', { name: `Move ${id}` }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+  await expect(titles(page, 'Next')).toHaveText([...NEXT, 'Light the lamp', 'Write the sign']);
+  answer(undefined);
+  await expect(titles(page, 'Next')).toHaveText([...NEXT, 'Write the sign']);
+  await expect(titles(page, 'Later in Night trips')).toHaveText(['Light the lamp']);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Not now.');
 });
 
 test('AC-089: a task on its way to Doing has no prompt to copy', async ({

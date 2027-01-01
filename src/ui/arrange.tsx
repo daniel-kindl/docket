@@ -108,11 +108,17 @@ export function useArrange<Data>(
     select: ({ state }) => state.variables as Move,
   });
   const shown = waiting.reduce(apply, held ?? saved);
-  const { mutate, error, reset } = useMutation({
+  /** Why the server refused a move, also one that is not the last. */
+  const [problem, setProblem] = useState<Error>();
+  const { mutate } = useMutation({
     mutationKey: MOVING,
     // One after the other, in the order of the owner.
     scope: { id: 'place' },
     mutationFn: sendMove,
+    onError: (error) => {
+      setProblem(error);
+      setAnnounced('');
+    },
   });
   const hold = useEffectEvent(() => {
     setHeld(shown);
@@ -166,25 +172,21 @@ export function useArrange<Data>(
   const onMove: OnMove = (move) => {
     const { id, spot, to } = move;
     movedRef.current = id;
-    reset();
+    setProblem(undefined);
     const place = spot === undefined ? undefined : `${spot.edge} ${nameOf(move, spot.other)}`;
     const state = to === undefined ? undefined : `in ${STATE_NAMES[to]}`;
     const where = [state, place].filter((part) => part !== undefined).join(', ');
     setAnnounced(`${nameOf(move, id)} is ${where}`);
-    mutate(move, {
-      onError: () => {
-        setAnnounced('');
-      },
-    });
+    mutate(move);
   };
   const status = (
     <>
       <p role="status" className="hidden-text">
         {announced}
       </p>
-      {error !== null && (
+      {problem !== undefined && (
         <p ref={showProblem} className="danger" role="alert">
-          {error.message}
+          {problem.message}
         </p>
       )}
     </>
