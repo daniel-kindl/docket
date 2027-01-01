@@ -212,6 +212,7 @@ describe('AC-054 and AC-055: the login', () => {
     ['PATCH', '/api/settings'],
     ['POST', '/api/undo'],
     ['GET', '/api/find'],
+    ['GET', '/api/find/choices'],
     ['POST', '/api/tasks/HARB-1/comments'],
     ['DELETE', '/api/comments/1'],
     ['POST', '/api/tasks/HARB-1/images'],

@@ -92,7 +92,10 @@ test('AC-078: the offer is above the bar of the phone', async ({ page, docket, o
   await page.setViewportSize({ width: 360, height: 740 });
   await complete(page, docket, owner);
   const button = await offer(page).getByRole('button', { name: 'Undo' }).boundingBox();
-  const bar = await page.getByRole('link', { name: 'Plan', exact: true }).boundingBox();
+  const bar = await page
+    .getByRole('navigation')
+    .getByRole('link', { name: 'Plan', exact: true })
+    .boundingBox();
   expect(button?.height).toBeGreaterThanOrEqual(44);
   expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
 });

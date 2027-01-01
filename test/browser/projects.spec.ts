@@ -343,9 +343,15 @@ test('the longest names fit on a small phone', async ({ page }) => {
   await owner.post('/api/workspaces', { name: 'w'.repeat(100) });
   await owner.post('/api/projects', { name: 'p'.repeat(100), key: 'LONG', workspace: 2 });
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/projects', '/projects/LONG', '/projects/LONG/settings']) {
+  for (const [path, letter] of [
+    ['/projects', 'w'],
+    ['/projects?workspace=2', 'w'],
+    ['/projects/LONG', 'p'],
+    ['/projects/LONG/settings', 'p'],
+    ['/more', 'w'],
+  ] as const) {
     await page.goto(docket.origin + path);
-    await expect(page.getByRole('main').getByText('w'.repeat(100)).last()).toBeVisible();
+    await expect(page.getByRole('main').getByText(letter.repeat(100)).last()).toBeVisible();
     expect(
       await page.getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth),
       path,

@@ -1518,6 +1518,8 @@ export interface Project {
   description: string;
   workspace: number;
   open_tasks: number;
+  /** The tasks in Doing, also those that no agent holds. */
+  doing: number;
   /** The tasks in Next. */
   planned: number;
   /** The keys that hold its tasks. */
@@ -1544,6 +1546,18 @@ export interface ProjectList {
   deleted: Deletion[];
   /** Where the owner created a task last. */
   last_used: string | null;
+}
+
+/** What the page Search can limit the tasks to: the projects that are not archived. */
+export interface FindChoices {
+  /** Of all these projects. Labels that differ in small and capital letters only are one. */
+  labels: string[];
+  projects: {
+    key: string;
+    name: string;
+    labels: string[];
+    milestones: Pick<TaskMilestone, 'milestone' | 'name'>[];
+  }[];
 }
 
 /** What the login page needs. */

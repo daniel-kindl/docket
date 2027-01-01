@@ -17,7 +17,7 @@ import type { Watcher } from './watcher.ts';
 import { Refusal, WrongFields, type ErrorCode } from './errors.ts';
 import { describeFailure } from './failure.ts';
 import type { UiFiles } from './files.ts';
-import { commentExcerpt, excerptOf, matchesIn, missingIn } from './find.ts';
+import { choicesOf, commentExcerpt, excerptOf, matchesIn, missingIn } from './find.ts';
 import { readPulls, type GitHub } from './github.ts';
 import { readInput } from './input.ts';
 import type { FileStore } from './images.ts';
@@ -620,6 +620,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       comments_total: comments.length,
     });
   });
+  app.get('/api/find/choices', (c) => c.json(choicesOf(rules.projects.describe())));
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
   app.get('/api/projects/:key/tasks', (c) =>
     c.json(

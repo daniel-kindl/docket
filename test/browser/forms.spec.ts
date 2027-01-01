@@ -137,7 +137,7 @@ test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
     });
   };
   await page.goto(docket.origin);
-  await page.getByRole('navigation').getByRole('link', { name: 'General' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Projects' }).click();
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   await dialogOf(page, 'New project').getByLabel('Name').fill('Late');
   await dialogOf(page, 'New project').getByLabel('Key').fill('LATE');
@@ -148,7 +148,7 @@ test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
   answer(undefined);
   await created;
   await expect(page.getByRole('link', { name: 'Late' }).first()).toBeAttached();
-  await expect(page).toHaveURL(`${docket.origin}/projects?workspace=1`);
+  await expect(page).toHaveURL(`${docket.origin}/projects`);
 });
 
 test('AC-086: the last text of an idea and a text after a conflict have their error too', async ({

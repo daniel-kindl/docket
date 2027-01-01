@@ -212,8 +212,7 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   });
   const page = await context.newPage();
   await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
   await page.getByRole('button', { name: 'Move to Now' }).tap();
   await expect(names(page, 'Now')).toHaveText(['Quay']);
@@ -460,19 +459,6 @@ test('"Move" does not cover a long name on a phone', async ({ page, docket, agen
   });
   expect(move).not.toBeNull();
   expect(right).toBeLessThanOrEqual(move?.x ?? 0);
-});
-
-test('the addresses of before lead to the roadmap and to the Plan', async ({ page, docket }) => {
-  await open(page, docket);
-  for (const [from, to] of [
-    ['/plan?scale=quarter', '/roadmap'],
-    ['/plan/calendar?date=2027-02-15', '/roadmap'],
-    ['/calendar', '/roadmap'],
-    ['/time?from=2027-01-04&to=2027-01-10', '/'],
-  ] as const) {
-    await page.goto(docket.origin + from);
-    await expect(page).toHaveURL(docket.origin + to);
-  }
 });
 
 test('the owner adds a milestone on the roadmap', async ({ page, docket, owner }) => {

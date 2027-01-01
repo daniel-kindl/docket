@@ -22,6 +22,7 @@ import { send } from './api.ts';
 import { CopyPrompt } from './copy.tsx';
 import { PULL_WARNINGS, STATE_NAMES } from './format.ts';
 import { StatusCircle } from './icons.tsx';
+import { useMoveKey } from './keys.ts';
 import { useIsPhone } from './media.ts';
 import { ActorLabel, DueMark, PriorityMark, showProblem, StaleMark } from './parts.tsx';
 import { keepInPage, usePopup } from './popup.tsx';
@@ -128,6 +129,12 @@ export function useArrange<Data>(
         ?.querySelector<HTMLElement>(`[data-place="${movedRef.current}"]`)
         ?.focus({ preventScroll: true });
     }
+  });
+  useMoveKey((id) => {
+    const button = rootRef.current?.querySelector<HTMLElement>(`[data-place="${id}"]`);
+    // The menu follows the button, so Tab leads into it.
+    button?.focus();
+    button?.click();
   });
   const moves = waiting.length;
   useEffect(() => {

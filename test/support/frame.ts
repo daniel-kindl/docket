@@ -1,10 +1,10 @@
 // The ways through the frame of the UI.
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Opens the first workspace from the sidebar, without a new document. */
+/** Opens the page of the projects from the sidebar, without a new document. */
 export async function openProjects(page: Page): Promise<void> {
-  await page.getByRole('navigation').getByRole('link', { name: 'General', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'General', level: 1 })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /projects?$/, level: 1 })).toBeVisible();
 }
 
 /** What the settings say about a connection, beside its name. */

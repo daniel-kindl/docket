@@ -110,6 +110,110 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await expect(page).toHaveURL(`${docket.origin}/search`);
 });
 
+test('AC-043: each limit alone selects its tasks, and the address keeps it', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Beacon', 'BEAC');
+  for (const [project, name] of [
+    ['HARB', 'First crossing'],
+    ['BEAC', 'First light'],
+  ]) {
+    const path = `/api/projects/${project}/milestones`;
+    expect((await owner.post(path, { name, horizon: 'now' })).status).toBe(201);
+  }
+  await owner.task('HARB', 'needle one', '', { labels: ['map'] });
+  await owner.task('HARB', 'needle two', '', { milestone: 1 });
+  await owner.task('HARB', 'needle three', '', { for_owner: true });
+  await owner.task('BEAC', 'needle four', '', { labels: ['lamp'] });
+  await owner.task('BEAC', 'needle five', '', { state: 'later' });
+  await owner.post('/api/ideas', { content: 'needle' });
+  await open(page, docket, '/search?q=needle');
+  await expect(rows(page)).toHaveCount(5);
+  await expect(group(page, 'Ideas')).toBeVisible();
+  const limit = (name: string): Locator => main(page).getByRole('combobox', { name });
+  for (const [name, value, address, titles] of [
+    ['State', 'Later', 'state=later', ['five']],
+    ['Project', 'Harbor', 'project=HARB', ['one', 'two', 'three']],
+    ['Label', 'map', 'label=map', ['one']],
+    ['Milestone', 'First crossing, Harbor', 'milestone=1', ['two']],
+  ] as const) {
+    await limit(name).selectOption(value);
+    await expect(page).toHaveURL(`${docket.origin}/search?q=needle&${address}`);
+    await expect(rows(page).locator('.hit-title')).toHaveText(titles.map((one) => `needle ${one}`));
+    // What is not a task leaves.
+    await expect(group(page, 'Ideas')).toHaveCount(0);
+    await limit(name).selectOption(`Any ${name.toLowerCase()}`);
+    await expect(page).toHaveURL(`${docket.origin}/search?q=needle`);
+    await expect(rows(page)).toHaveCount(5);
+  }
+  const you = main(page).getByRole('checkbox', { name: 'You' });
+  await you.check();
+  await expect(rows(page).locator('.hit-title')).toHaveText(['needle three']);
+
+  // The limits also work without a text, and stay after a reload.
+  await field(page).fill('');
+  await expect(page).toHaveURL(`${docket.origin}/search?you=true`);
+  await page.reload();
+  await expect(you).toBeChecked();
+  await expect(rows(page).locator('.hit-title')).toHaveText(['needle three']);
+  await expect(main(page).getByRole('checkbox', { name: 'Archived ideas' })).toHaveCount(0);
+  await you.uncheck();
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test('another project takes away a label and a milestone that it does not have', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await owner.project('Beacon', 'BEAC');
+  const goal = { name: 'First crossing', horizon: 'now' };
+  expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
+  await owner.task('HARB', 'needle one', '', { labels: ['Map'], milestone: 1 });
+  await owner.task('BEAC', 'needle two', '', { labels: ['map'] });
+  await open(page, docket, '/search?label=map&milestone=1');
+  await expect(rows(page)).toHaveText([/needle one/]);
+  const limit = (name: string): Locator => main(page).getByRole('combobox', { name });
+  await expect(limit('Milestone')).toHaveValue('1');
+  await limit('Project').selectOption('Beacon');
+  await expect(page).toHaveURL(`${docket.origin}/search?project=BEAC&label=map`);
+  await expect(rows(page)).toHaveText([/needle two/]);
+  await expect(limit('Milestone').getByRole('option')).toHaveText(['Any milestone']);
+  // The spelling of the address is not a second choice.
+  await page.goto(`${docket.origin}/search?project=BEAC&label=MAP`);
+  await expect(rows(page)).toHaveText([/needle two/]);
+  await expect(limit('Label').getByRole('option')).toHaveText(['Any label', 'map']);
+  await expect(limit('Label')).toHaveValue('map');
+
+  // Back leads to the same limits.
+  await rows(page).getByRole('link').click();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/BEAC-1`);
+  await page.goBack();
+  await expect(rows(page)).toHaveText([/needle two/]);
+  await expect(limit('Project')).toHaveValue('BEAC');
+});
+
+test('a limit that is gone says so, until the owner takes it away', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const goal = { name: 'First crossing', horizon: 'now' };
+  expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
+  await owner.task('HARB', 'needle one', '', { milestone: 1 });
+  await open(page, docket, '/search?q=needle&milestone=1');
+  await expect(rows(page)).toHaveCount(1);
+  await owner.send('DELETE', '/api/projects/HARB/milestones/1');
+  await expect(main(page).getByRole('alert')).toHaveText(
+    'What the search is limited to is not there any more.',
+  );
+  await main(page).getByRole('combobox', { name: 'Milestone' }).selectOption('Any milestone');
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+});
+
 test('AC-043: Enter opens the task of an ID, also at once', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'First');
   await owner.task('HARB', 'Second');

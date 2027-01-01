@@ -206,7 +206,7 @@ test('the quick form remembers another project, and leads to the first one', asy
   await expect(dialog.getByText('No projects')).toBeVisible();
   await dialog.getByRole('link', { name: 'Open projects' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No projects', level: 1 })).toBeVisible();
 
   await owner.project('Anchor', 'ANCH');
   await owner.project('Harbor', 'HARB');

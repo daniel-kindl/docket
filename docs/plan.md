@@ -111,5 +111,18 @@ Done when: the owner drags a milestone from Later to Now, takes it back, and no 
 ### 50. The owner finds each page in the new frame
 The sidebar, the bar of the phone, the way, the headlines, the search, the keys, the Dump and Settings (R-043, R-080, R-084 to R-086).
 
+Evidence first: each limit alone in `find.spec.ts`, M on the Plan in `plan.spec.ts`, the headlines in `plan.spec.ts` and `dump.spec.ts`, and the sidebar, the bar, the way and the addresses of 0.3 in `frame.spec.ts` and `way.spec.ts`. AC-086 and the login have their tests already.
+
+Work:
+
+- The sidebar has the word "Projects", which opens the page of the projects, and a half circle for a task in Doing in place of the agents. The names of the workspaces are there only when there are several.
+- The bar of the phone has the Roadmap in place of the projects, which are on the page More.
+- The way to a project and to a task starts at the Plan.
+- The page Search has a choice for the state, the project, the label, the milestone and the mark "You". The address keeps them. With one of them, it shows tasks and their comments only.
+- M works on the Plan too.
+- The field of the Dump is above the ideas. It opens the form, which has the project and the files.
+
+Done when: the owner reaches each page from the sidebar and from the bar, and the search shows only the tasks with the mark "You" of one project.
+
 ### 51. The owner installs the new version
 The documentation, the pictures with invented data and the website, the runs in each client and on the phone, the measurement on the home server, and the release 0.4.0. Needs OK: the release, and the update of the home server.

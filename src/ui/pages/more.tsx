@@ -16,7 +16,6 @@ export function MorePage(): JSX.Element {
       <h1>More</h1>
       <section>
         <Link href="/search">Search</Link>
-        <Link href="/roadmap">Roadmap</Link>
         <Link href={settingsPath(home)}>
           Settings
           <SettingsMarks home={home} />
