@@ -47,31 +47,14 @@ const valid: Record<string, Record<string, unknown>> = {
   start_task: { task: 'HARB-1', take_over: true },
   move_task: { task: 'HARB-1', to: 'backlog', position: 1, reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
-  release_task: { claim_id: 'c', note: 'n', request_id: 'q' },
-  submit_for_review: {
+  release_task: { claim_id: 'c', note: 'n', to: 'backlog', request_id: 'q' },
+  finish_task: {
+    task: 'HARB-1',
     claim_id: 'c',
     pull_requests: ['https://github.com/octo/harbor/pull/1'],
-    revision: 'r',
     note: 'n',
     request_id: 'q',
   },
-  record_review: {
-    task: 'HARB-1',
-    submission: 1,
-    reviewer: 'r',
-    outcome: 'approve',
-    findings: [],
-    request_id: 'q',
-  },
-  finish_task: {
-    claim_id: 'c',
-    summary: 's',
-    how_to_check: 'h',
-    not_tested: 'n',
-    ui_change: false,
-    request_id: 'q',
-  },
-  ask_owner: { claim_id: 'c', question: 'q', options: ['o'], request_id: 'q' },
   cancel_task: { task: 'HARB-1', reason: 'r', claim_id: 'c', request_id: 'q' },
   comment: { task: 'HARB-1', text: 't', claim_id: 'c', request_id: 'q' },
   prepare_upload: { task: 'HARB-1', idea: 1, name: 'a.png', size: 1, claim_id: 'c' },
@@ -93,7 +76,7 @@ const valid: Record<string, Record<string, unknown>> = {
   save_status: {
     project: 'HARB',
     status: 1,
-    category: 'review',
+    category: 'active',
     name: 'N',
     position: 1,
     request_id: 'q',
@@ -144,10 +127,7 @@ const required: Record<string, string[]> = {
   move_task: ['task', 'to'],
   log_progress: ['claim_id'],
   release_task: ['claim_id', 'note'],
-  submit_for_review: ['claim_id'],
-  record_review: ['task', 'submission', 'reviewer', 'outcome'],
-  finish_task: ['claim_id', 'summary', 'how_to_check', 'ui_change'],
-  ask_owner: ['claim_id', 'question'],
+  finish_task: ['task'],
   cancel_task: ['task', 'reason'],
   comment: ['task', 'text'],
   prepare_upload: ['name', 'size'],
@@ -326,12 +306,13 @@ describe('AC-009: the tools of this version', () => {
   });
 
   it('explains the flow in the server instructions', () => {
-    for (const word of ['next_task', 'submit_for_review', 'record_review', 'finish_task']) {
+    for (const word of ['next_task', 'finish_task', 'conversation', 'to: backlog']) {
       expect(agent.instructions).toContain(word);
     }
-    expect(agent.instructions).toMatch(/another agent/i);
     expect(agent.instructions).toMatch(/merge/i);
-    expect(agent.instructions).toContain('no access to Docket');
+    // AC-014 in part: nothing sends the owner to Docket, and no gone tool is named.
+    expect(agent.instructions).toContain('Never send the owner to Docket');
+    expect(agent.instructions).not.toMatch(/submit_for_review|record_review|ask_owner|owner_reply/);
     for (const word of ['start_task', 'log_progress', 'release_task', 'move_task', 'two hours']) {
       expect(agent.instructions).toContain(word);
     }
@@ -341,7 +322,7 @@ describe('AC-009: the tools of this version', () => {
     for (const word of ['comment', 'prepare_upload', 'get_file', 'untrusted', 'reopening']) {
       expect(agent.instructions).toContain(word);
     }
-    for (const word of ['ask_owner', 'cancel_task', 'owner_reply', 'Three']) {
+    for (const word of ['cancel_task', 'for_owner']) {
       expect(agent.instructions).toContain(word);
     }
   });

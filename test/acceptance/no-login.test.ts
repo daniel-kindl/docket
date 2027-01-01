@@ -34,7 +34,7 @@ it('AC-072: the owner works without a password and a session', async () => {
   await expect.poll(() => live.text(), { timeout: 2_000 }).toContain('data: changed');
   expect(live.isOpen()).toBe(true);
   live.close();
-  expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+  expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(200);
 });
 
 it('AC-072: an agent still needs a key for MCP, and a key opens no web route', async () => {

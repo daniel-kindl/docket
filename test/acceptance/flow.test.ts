@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
+import { Agent, Docket, type Owner } from '../support/docket.ts';
+import { code, finish } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -18,88 +19,83 @@ afterAll(async () => {
   await docket.stop();
 });
 
-/** Takes the next task to Review and returns what the next steps need. */
-async function toReview(title: string): Promise<{ id: string; claim: string; submission: number }> {
+/** Claims a new task and returns what the next steps need. */
+async function claimNew(title: string): Promise<{ id: string; claim: string }> {
   const id = await owner.task('HARB', title);
-  const next = await claude.use('next_task');
-  expect(next.data.task?.id).toBe(id);
-  const submitted = await claude.use('submit_for_review', {
-    claim_id: next.data.claim_id,
-    revision: 'abc1234',
-  });
-  expect(submitted.ok).toBe(true);
-  return { id, claim: next.data.claim_id, submission: submitted.data.submission };
+  const next = await claude.use('start_task', { task: id });
+  expect(code(next)).toBe('ok');
+  return { id, claim: next.data.claim_id };
 }
 
-async function finish(claim: string): Promise<ToolResult> {
-  return claude.use('finish_task', {
-    claim_id: claim,
-    summary: 'It works.',
-    how_to_check: 'Open it.',
-    ui_change: false,
-  });
+async function read(id: string): Promise<unknown> {
+  return (await owner.get(`/api/tasks/${id}`)).json();
 }
 
 describe('the flow of a task', () => {
-  it('AC-010: takes four calls from Ready to Done, and the owner completes it', async () => {
+  it('AC-010: takes two calls from Ready to Completed', async () => {
     const id = await owner.task('HARB', 'Show tide times', 'For the selected harbor');
-
     const next = await claude.use('next_task');
-    expect(next.ok).toBe(true);
     expect(next.data.task).toMatchObject({
       id,
       title: 'Show tide times',
       description: 'For the selected harbor',
       category: 'active',
       created_by: { kind: 'owner' },
+      waits_for_merge: false,
     });
-    expect(next.data.next).toContain('submit_for_review');
-
-    const submitted = await claude.use('submit_for_review', {
-      claim_id: next.data.claim_id,
-      revision: 'abc1234',
-      note: 'Please look at the time zone',
-    });
-    expect(submitted.data).toMatchObject({ task: id, category: 'review', submission: 1 });
-    expect(submitted.data.next).toContain('record_review');
-
-    const seen = await codex.use('get_task', { task: id });
-    expect(seen.data.submission).toMatchObject({
-      number: 1,
-      revision: 'abc1234',
-      note: 'Please look at the time zone',
-    });
-
-    const reviewed = await codex.use('record_review', {
-      task: id,
-      submission: 1,
-      reviewer: 'Codex reviewer',
-      outcome: 'approve',
-    });
-    expect(reviewed.data).toMatchObject({ task: id, category: 'review' });
-    expect(reviewed.data.next).toContain('finish_task');
+    // AC-013 in part: the next steps.
+    expect(next.data.next).toContain('finish_task');
+    expect(next.data.next).toContain('release_task');
 
     const finished = await claude.use('finish_task', {
+      task: id,
       claim_id: next.data.claim_id,
-      summary: 'The map shows the next tides.',
-      how_to_check: 'Open the map.',
-      ui_change: false,
+      note: 'The map shows the next tides.',
     });
-    expect(finished.data).toMatchObject({ task: id, category: 'done' });
-
-    const home = (await owner.get('/api/home')).json() as { done: { id: string }[] };
-    expect(home.done.map((task) => task.id)).toEqual([id]);
-
-    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+    expect(finished.data).toMatchObject({
+      task: id,
+      category: 'completed',
+      waits_for_merge: false,
+      open_items: [],
+    });
     await docket.restart();
-    const after = (await owner.get(`/api/tasks/${id}`)).json();
-    expect(after).toMatchObject({
+    expect(await read(id)).toMatchObject({
       id,
       category: 'completed',
-      handover: { summary: 'The map shows the next tides.', how_to_check: 'Open the map.' },
-      reviews: [{ submission: 1, outcome: 'approve', reviewer: 'Codex reviewer' }],
+      holder: null,
+      notes: [{ by: { kind: 'agent', name: 'Claude' }, text: 'The map shows the next tides.' }],
+      activity: [
+        {
+          by: { kind: 'agent', name: 'Claude', claim: 1 },
+          text: 'Finished the work',
+          details: ['The map shows the next tides.'],
+        },
+        { text: 'Started the work' },
+        { text: 'Created in Ready' },
+      ],
     });
   });
+
+  it.each(['backlog', 'ready', 'active'])(
+    'AC-010 and AC-025: finishes work that is already done from %s without a claim',
+    async (category) => {
+      const id = await owner.task('HARB', `Done before in ${category}`);
+      const to = { backlog: 'later', ready: 'next', active: 'doing' }[category];
+      if (category !== 'ready') {
+        expect((await owner.post(`/api/tasks/${id}/state`, { to })).status).toBe(200);
+      }
+      const finished = await finish(codex, id);
+      expect(finished.data).toMatchObject({ task: id, category: 'completed' });
+      expect(await read(id)).toMatchObject({
+        category: 'completed',
+        activity: [
+          { by: { kind: 'agent', name: 'Codex' }, text: 'Finished the work' },
+          {},
+          {},
+        ].slice(0, category === 'ready' ? 2 : 3),
+      });
+    },
+  );
 
   it('says so when there is no work', async () => {
     const next = await claude.use('next_task');
@@ -129,7 +125,7 @@ describe('the flow of a task', () => {
     expect(created.data.tasks[0].category).toBe('backlog');
     expect((await codex.use('next_task')).data.task).toBeNull();
 
-    expect((await owner.post(`/api/tasks/${id}/release`)).status).toBe(200);
+    expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(200);
     const next = await codex.use('next_task');
     expect(next.data.task).toMatchObject({
       id,
@@ -152,107 +148,84 @@ describe('the flow of a task', () => {
     expect(after.tasks).toHaveLength(before.tasks.length);
   });
 
-  it('refuses each step that comes too early, and names the right one', async () => {
-    const id = await owner.task('HARB', 'Too early');
-    const { claim_id: claim } = (await claude.use('next_task')).data;
-
-    const noSubmission = await finish(claim);
-    expect(noSubmission.data.error.code).toBe('not_ready_to_finish');
-    expect(noSubmission.data.error.next).toContain('submit_for_review');
-
-    await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
-    const noReview = await finish(claim);
-    expect(noReview.data.error.code).toBe('not_ready_to_finish');
-    expect(noReview.data.error.next).toContain('record_review');
-
-    const task = (await owner.get(`/api/tasks/${id}`)).json();
-    expect(task).toMatchObject({ category: 'review', handover: null });
-    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
+  it('AC-025: an open item of the checklist does not refuse it, and the answer has its ID', async () => {
+    const { id, claim } = await claimNew('With a checklist');
+    const checklist = [{ text: 'One' }, { text: 'Two' }, { text: 'Three' }];
+    const change = { task: id, version: 1, changes: { checklist } };
+    expect(code(await claude.use('update_task', change))).toBe('ok');
+    const { checklist: items } = (await read(id)) as { checklist: { id: number }[] };
+    const [first, second, third] = items.map((item) => item.id);
+    await claude.use('log_progress', { claim_id: claim, tick: [second] });
+    const finished = await finish(claude, id, claim);
+    expect(finished.data).toMatchObject({ category: 'completed', open_items: [first, third] });
   });
 
-  it('a request for changes goes back to Active, and only a new approval allows Done', async () => {
-    const { id, claim, submission } = await toReview('With findings');
-    const bare = { task: id, submission, reviewer: 'R', outcome: 'request_changes' };
-    expect((await codex.use('record_review', bare)).data.error.code).toBe('invalid_input');
+  it('AC-025: only the holder finishes a claimed task', async () => {
+    const { id, claim } = await claimNew('Held');
+    expect(code(await finish(codex, id))).toBe('already_claimed');
+    expect(code(await finish(claude, id))).toBe('already_claimed');
+    expect(await read(id)).toMatchObject({ category: 'active', holder: { name: 'Claude' } });
+    expect(code(await finish(claude, id, claim))).toBe('ok');
+    // A finished task cannot be finished again.
+    expect(code(await finish(codex, id))).toBe('not_allowed');
+  });
 
-    const refused = await codex.use('record_review', { ...bare, findings: ['Wrong time zone'] });
-    expect(refused.data.category).toBe('active');
-    expect((await finish(claim)).data.error.code).toBe('not_ready_to_finish');
-    const context = await claude.use('get_task', { task: id });
-    expect(context.data.review).toMatchObject({
-      outcome: 'request_changes',
-      findings: ['Wrong time zone'],
+  it('AC-088: a release goes to Ready or to Backlog and keeps its note', async () => {
+    const { id, claim } = await claimNew('Which map');
+    const released = await claude.use('release_task', { claim_id: claim, note: 'I stop' });
+    expect(released.data).toMatchObject({ task: id, category: 'ready' });
+    const next = await codex.use('next_task');
+    expect(next.data).toMatchObject({ task: { id }, notes: [{ text: 'I stop' }] });
+
+    docket.advance(1);
+    const question = 'Do you want the vector map or the satellite map?';
+    const waits = await codex.use('release_task', {
+      claim_id: next.data.claim_id,
+      note: question,
+      to: 'backlog',
     });
-
-    const again = await claude.use('submit_for_review', { claim_id: claim, revision: 'r2' });
-    expect(again.data.submission).toBe(2);
-    const old = { task: id, submission: 1, reviewer: 'R', outcome: 'approve' };
-    expect((await codex.use('record_review', old)).data.error.code).toBe('submission_outdated');
-    expect((await codex.use('record_review', { ...old, submission: 2 })).ok).toBe(true);
-    const second = await codex.use('record_review', { ...old, submission: 2 });
-    expect(second.data.error.code).toBe('submission_outdated');
-
-    expect((await finish(claim)).data.category).toBe('done');
-  });
-
-  it('an approval does not count for a later submission', async () => {
-    const { id, claim, submission } = await toReview('New work after the approval');
-    await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' });
-    await claude.use('submit_for_review', { claim_id: claim, revision: 'later' });
-    expect((await finish(claim)).data.error.code).toBe('not_ready_to_finish');
-  });
-
-  it('a UI change needs an image', async () => {
-    const { id, claim, submission } = await toReview('A UI change');
-    await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' });
-    const result = await claude.use('finish_task', {
-      claim_id: claim,
-      summary: 's',
-      how_to_check: 'c',
-      ui_change: true,
+    expect(waits.data).toMatchObject({ task: id, category: 'backlog' });
+    expect(await read(id)).toMatchObject({ category: 'backlog', holder: null });
+    expect((await claude.use('next_task')).data.task).toBeNull();
+    const started = await claude.use('start_task', { task: id });
+    expect(started.data).toMatchObject({
+      task: { id, category: 'active' },
+      notes: [{ text: question, by: { name: 'Codex' } }, { text: 'I stop' }],
     });
-    expect(result.data.error.code).toBe('not_ready_to_finish');
-    expect(result.data.error.message).toContain('image');
+    expect(code(await finish(claude, id, started.data.claim_id))).toBe('ok');
   });
 
   it('AC-020 in part: only the claim allows its steps, and no answer shows it again', async () => {
-    const { id, claim, submission } = await toReview('Secret claim');
-    const wrong = await codex.use('submit_for_review', { claim_id: 'clm_wrong', revision: 'x' });
-    expect(wrong.data.error.code).toBe('claim_ended');
+    const { id, claim } = await claimNew('Secret claim');
+    expect(code(await finish(codex, id, 'clm_wrong'))).toBe('claim_ended');
     const seen = [
       await codex.use('get_task', { task: id }),
       await claude.use('get_task', { task: id }),
-      await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' }),
+      await claude.use('log_progress', { claim_id: claim }),
     ];
     expect(JSON.stringify(seen)).not.toContain(claim);
     expect((await owner.get(`/api/tasks/${id}`)).text).not.toContain(claim);
     expect(docket.storedBytes()).not.toContain(claim);
     expect(docket.log).not.toContain(claim);
 
-    expect((await finish(claim)).ok).toBe(true);
-    expect((await finish(claim)).data.error.code).toBe('claim_ended');
+    const finished = await finish(claude, id, claim);
+    expect(code(finished)).toBe('ok');
+    expect(JSON.stringify(finished)).not.toContain(claim);
+    expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('claim_ended');
   });
 
-  it('AC-020 in part: a claim_id does not work with the key of another agent', async () => {
-    const { id, claim, submission } = await toReview('Stolen claim');
-    await codex.use('record_review', { task: id, submission, reviewer: 'R', outcome: 'approve' });
-    const stolen = [
-      await codex.use('submit_for_review', { claim_id: claim, revision: 'x' }),
-      await codex.use('finish_task', {
-        claim_id: claim,
-        summary: 's',
-        how_to_check: 'c',
-        ui_change: false,
-      }),
-    ];
-    expect(stolen.map((result) => result.data.error.code)).toEqual(['claim_ended', 'claim_ended']);
-    expect((await finish(claim)).ok).toBe(true);
+  it('AC-020 in part: a claim_id works with its key and its task only', async () => {
+    const { id, claim } = await claimNew('Stolen claim');
+    const other = await owner.task('HARB', 'Other');
+    expect(code(await finish(codex, id, claim))).toBe('claim_ended');
+    expect(code(await finish(claude, other, claim))).toBe('claim_ended');
+    expect(await read(other)).toMatchObject({ category: 'ready' });
+    expect(code(await finish(claude, id, claim))).toBe('ok');
   });
 
-  it('a task that the owner completes ends the claim', async () => {
-    const { id, claim } = await toReview('Completed early');
-    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(200);
-    expect((await finish(claim)).data.error.code).toBe('claim_ended');
-    expect((await owner.post(`/api/tasks/${id}/complete`)).status).toBe(409);
+  it('a task that the owner moves ends the claim', async () => {
+    const { id, claim } = await claimNew('Completed early');
+    expect((await owner.post(`/api/tasks/${id}/state`, { to: 'done' })).status).toBe(200);
+    expect(code(await finish(claude, id, claim))).toBe('claim_ended');
   });
 });

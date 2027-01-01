@@ -1,14 +1,12 @@
 // Slice 35: the owner takes the last change back (SPEC.md, R-078).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Home, ProjectPage, Task, TimePage, Undo } from '../../src/shared/schemas.ts';
+import type { ProjectPage, Task, Undo } from '../../src/shared/schemas.ts';
 import { Agent, type Answer, Docket, type Owner } from '../support/docket.ts';
 import { address, FakeGitHub } from '../support/github.ts';
-import { FakeNtfy } from '../support/ntfy.ts';
 import { picture } from '../support/pictures.ts';
-import { approve, code, finish } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
-let ntfy: FakeNtfy;
 let docket: Docket;
 let owner: Owner;
 let claude: Agent;
@@ -20,8 +18,7 @@ const SECOND = 1 / 60;
 beforeEach(async () => {
   github = await FakeGitHub.start();
   github.set(PULL);
-  ntfy = await FakeNtfy.start();
-  docket = await Docket.start({ env: { ...github.env, ...ntfy.env } });
+  docket = await Docket.start({ env: github.env });
   owner = await docket.login();
   claude = await Agent.connect(docket, (await owner.key('Claude')).key);
   codex = await Agent.connect(docket, (await owner.key('Codex')).key);
@@ -32,7 +29,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await docket.stop();
   await github.stop();
-  await ntfy.stop();
 });
 
 async function read(id: string): Promise<Task> {
@@ -52,15 +48,13 @@ async function undo(token: Word): Promise<Answer> {
   return owner.post('/api/undo', { undo: token });
 }
 
-/** A Done task with an approved pull request and an image. */
-async function done(title = 'A task'): Promise<string> {
+/** A task that waits for the merge of its pull request. */
+async function waiting(title = 'A task'): Promise<string> {
   const id = await owner.task('HARB', title);
   await owner.upload(id, 'proof.png', await picture(40, 30));
   const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-  const input = { claim_id: claim, pull_requests: [address(PULL)] };
-  expect(code(await claude.use('submit_for_review', input))).toBe('ok');
-  await approve(codex, id);
-  expect(code(await finish(claude, claim))).toBe('ok');
+  const finished = await finish(claude, id, claim, [address(PULL)]);
+  expect(finished.data).toMatchObject({ waits_for_merge: true });
   return id;
 }
 
@@ -70,86 +64,59 @@ async function next(): Promise<string | undefined> {
 }
 
 const MOVES = [
-  ['Complete', 'complete', {}],
-  ['a move to Cancelled', 'cancel', {}],
-  ['a move to Backlog', 'column', { column: 'backlog' }],
+  ['a move to Done', 'state', { to: 'done' }],
+  ['a cancellation', 'cancel', {}],
+  ['a move to Later', 'state', { to: 'later' }],
   ['a move on the board', 'column', { column: 'completed' }],
 ] as const;
 
-describe('AC-078: Undo of a move out of Done', () => {
-  it.each(MOVES)('after %s brings the hand-over back', async (_, action, body) => {
-    const id = await done();
+describe('AC-078: Undo of the move of a task that waits for its merge', () => {
+  it.each(MOVES)('after %s brings the wait back', async (_, action, body) => {
+    const id = await waiting();
     const before = await read(id);
     docket.advance(20);
     const token = await change(`/api/tasks/${id}/${action}`, body);
-    expect((await read(id)).category).not.toBe('done');
+    expect(await read(id)).toMatchObject({ waits_for_merge: false });
+    expect((await read(id)).category).not.toBe('active');
     docket.advance(29 * SECOND);
     expect((await undo(token)).status).toBe(200);
 
     const after = await read(id);
-    const { category, since, handover, images, reviews, submissions, pull_requests } = before;
+    const { category, since, notes, images, pull_requests } = before;
     expect(after).toMatchObject({
       category,
       since,
-      handover,
+      notes,
       images,
-      reviews,
-      submissions,
       pull_requests,
+      waits_for_merge: true,
       completion: null,
       cancellation: null,
-      owner_reply: null,
       reopening: null,
     });
-    expect(after.submissions.at(-1)?.valid).toBe(true);
-    expect(after.steps.at(-2)).toMatchObject({ category: 'done', state: 'current' });
-    expect(after.steps.at(-2)?.by).toMatchObject({ kind: 'agent', name: 'Claude' });
-    const home = (await owner.get('/api/home')).json() as Home;
-    expect(home.done.map((task) => task.id)).toEqual([id]);
     expect(await next()).toBeUndefined();
 
-    // The history has the change and the Undo.
+    // The history has the change and the Undo, also in the same millisecond.
     const [undone, moved] = after.activity;
     expect(undone).toMatchObject({
       by: { kind: 'owner' },
       text: 'Took the change back',
-      change: { field: 'category', old: moved?.change?.new, new: 'done' },
+      change: { field: 'category', old: moved?.change?.new, new: 'active' },
     });
-    expect(moved).toMatchObject({ by: { kind: 'owner' }, change: { old: 'done' } });
+    expect(moved).toMatchObject({ by: { kind: 'owner' }, change: { old: 'active' } });
 
     github.set(PULL, { state: 'MERGED' });
     await github.round(docket);
     await expect.poll(async () => (await read(id)).category).toBe('completed');
     expect((await read(id)).completion?.by).toEqual({ kind: 'system' });
-    expect(ntfy.messages).toEqual([]);
   });
 
-  it('leaves the wait as if it had not ended', async () => {
-    const id = await done();
-    docket.advance(90);
-    const token = await change(`/api/tasks/${id}/complete`);
-    docket.advance(20 * SECOND);
-    expect((await undo(token)).status).toBe(200);
-    docket.advance(30);
-    const waits = (await read(id)).time_entries.filter(({ kind }) => kind === 'waiting');
-    expect(waits).toMatchObject([{ minutes: 120, to: null }]);
-    const page = (await owner.get('/api/time')).json() as TimePage;
-    expect(page.minutes.waiting).toBe(120);
-    const { data } = await claude.use('report_time', { from: '2020-01-01', to: '2040-01-01' });
-    expect(data).toMatchObject({ minutes: { waiting: 120 } });
-  });
-
-  it('brings back a wait of no length', async () => {
-    const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
-    expect((await undo(token)).status).toBe(200);
-    docket.advance(3);
-    const waits = (await read(id)).time_entries.filter(({ kind }) => kind === 'waiting');
-    expect(waits).toMatchObject([{ minutes: 3, to: null }]);
-    // Also in the same millisecond, the Undo is after the change.
-    const [last, before] = (await read(id)).activity;
-    expect(last?.text).toBe('Took the change back');
-    expect(before?.text).toBe('Completed the task');
+  it('a merge during the move does not complete it', async () => {
+    const id = await waiting();
+    await change(`/api/tasks/${id}/state`, { to: 'later' });
+    github.set(PULL, { state: 'MERGED' });
+    await github.round(docket);
+    expect((await read(id)).category).toBe('backlog');
   });
 });
 
@@ -164,7 +131,7 @@ describe('AC-078: Undo of another change', () => {
     const first = await change(`/api/tasks/${id}/column`, { column: number });
     const { since } = await read(id);
     docket.advance(SECOND);
-    const second = await change(`/api/tasks/${id}/move`, { to: 'active' });
+    const second = await change(`/api/tasks/${id}/state`, { to: 'doing' });
     expect((await undo(second)).status).toBe(200);
     expect(await read(id)).toMatchObject({ category: 'ready', status: { name: 'Soon' }, since });
     // Another change of the place came after this one.
@@ -188,7 +155,7 @@ describe('AC-078: Undo of another change', () => {
     await owner.post('/api/projects/HARB/statuses', { name: 'Shipped', category: 'completed' });
     const { statuses } = (await owner.get('/api/projects/HARB')).json() as ProjectPage;
     const shipped = statuses.find(({ name }) => name === 'Shipped')?.status;
-    await change(`/api/tasks/${id}/complete`);
+    await change(`/api/tasks/${id}/state`, { to: 'done' });
     const moved = await owner.post(`/api/tasks/${id}/column`, { column: shipped });
     expect(moved.json()).toMatchObject({ undo: { text: `${id} moved to Shipped` } });
   });
@@ -252,12 +219,12 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
   }
 
   it('after 31 seconds, for a second time, and for a text that is none', async () => {
-    const id = await done();
-    const late = await change(`/api/tasks/${id}/complete`);
+    const id = await waiting();
+    const late = await change(`/api/tasks/${id}/state`, { to: 'done' });
     docket.advance(31 * SECOND);
     await expectRefused(id, late);
     await change(`/api/tasks/${id}/column`, { column: 'ready' });
-    const once = await change(`/api/tasks/${id}/move`, { to: 'backlog' });
+    const once = await change(`/api/tasks/${id}/state`, { to: 'later' });
     expect((await undo(once)).status).toBe(200);
     await expectRefused(id, once);
     await expectRefused(id, 'something else', 409);
@@ -269,15 +236,15 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     await claude.use('update_task', { task: id, changes: { priority: 'urgent' } });
     await claude.use('update_task', { task: id, changes: { priority: 'high' } });
     await expectRefused(id, token);
-    const move = await change(`/api/tasks/${id}/move`, { to: 'backlog' });
+    const move = await change(`/api/tasks/${id}/state`, { to: 'later' });
     await claude.use('move_task', { task: id, to: 'ready' });
     await claude.use('move_task', { task: id, to: 'backlog' });
     await expectRefused(id, move);
   });
 
   it('with the key of an agent', async () => {
-    const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
+    const id = await waiting();
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     const { key } = await owner.key('Third');
     const answer = await docket.call('/api/undo', {
       method: 'POST',
@@ -291,7 +258,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
 
   it('when an agent has the task now', async () => {
     const id = await owner.task('HARB', 'A task');
-    const token = await change(`/api/tasks/${id}/move`, { to: 'active' });
+    const token = await change(`/api/tasks/${id}/state`, { to: 'doing' });
     expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
     await expectRefused(id, token);
     expect((await read(id)).holder).not.toBeNull();
@@ -303,7 +270,7 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     const { status } = (await owner.post('/api/projects/HARB/statuses', input)).json() as {
       status: number;
     };
-    await owner.post(`/api/tasks/${id}/move`, { to: 'active' });
+    await owner.post(`/api/tasks/${id}/state`, { to: 'doing' });
     const token = await change(`/api/tasks/${id}/column`, { column: status });
     expect(token).not.toBeNull();
     expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
@@ -323,14 +290,14 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     });
     const { status: number } = status.json() as { status: number };
     await owner.post(`/api/tasks/${id}/column`, { column: number });
-    const token = await change(`/api/tasks/${id}/complete`);
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     const gone = await owner.send('DELETE', `/api/projects/HARB/statuses/${number}`);
     expect(gone.json()).toEqual({ undo: null });
     await expectRefused(id, token);
   });
 
   it('when the pull requests changed since the move', async () => {
-    const id = await done();
+    const id = await waiting();
     const token = await change(`/api/tasks/${id}/column`, { column: 'backlog' });
     const changes = { pull_requests: [] };
     expect(code(await claude.use('update_task', { task: id, changes }))).toBe('ok');
@@ -338,8 +305,8 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
   });
 
   it('when the task is deleted', async () => {
-    const id = await done();
-    const token = await change(`/api/tasks/${id}/complete`);
+    const id = await waiting();
+    const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
     await owner.send('DELETE', `/api/tasks/${id}`);
     expect((await undo(token)).status).toBe(409);
   });
@@ -355,36 +322,10 @@ describe('AC-078: there is no Undo', () => {
     expect((await owner.send('DELETE', `/api/tasks/${id}`)).json()).toEqual({ undo: null });
   });
 
-  it('after a move from Done to Ready', async () => {
-    const id = await done();
-    expect(await change(`/api/tasks/${id}/send-back`, { comment: 'Again' })).toBeNull();
-  });
-
-  it('after a send-back on the board', async () => {
-    const id = await done();
-    const body = { column: 'ready', comment: 'Again' };
-    expect(await change(`/api/tasks/${id}/column`, body)).toBeNull();
-  });
-
   it('after a move that ended a claim', async () => {
     const id = await owner.task('HARB', 'A task');
     await claude.use('start_task', { task: id });
-    expect(await change(`/api/tasks/${id}/complete`)).toBeNull();
-  });
-
-  it('after an answer and after a move that ended a question', async () => {
-    const ask = async (): Promise<string> => {
-      const id = await owner.task('HARB', 'A task');
-      const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-      await claude.use('ask_owner', { claim_id: claim, question: 'Which one?' });
-      return id;
-    };
-    const answered = await owner.post(`/api/tasks/${await ask()}/answer`, {
-      question: 1,
-      text: 'That',
-    });
-    expect(answered.json()).toEqual({ undo: null });
-    expect(await change(`/api/tasks/${await ask()}/complete`)).toBeNull();
+    expect(await change(`/api/tasks/${id}/state`, { to: 'done' })).toBeNull();
   });
 
   it('after a change of several tasks, and after no change', async () => {
@@ -400,10 +341,10 @@ describe('AC-078: there is no Undo', () => {
 });
 
 it('AC-078: a task that became startable through the completion stays with its agent', async () => {
-  const blocker = await done('First');
+  const blocker = await waiting('First');
   const id = await owner.task('HARB', 'Second');
   await claude.use('update_task', { task: id, changes: { blocked_by: [blocker] } });
-  const token = await change(`/api/tasks/${blocker}/complete`);
+  const token = await change(`/api/tasks/${blocker}/state`, { to: 'done' });
   expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
   expect((await undo(token)).status).toBe(200);
   expect(await read(id)).toMatchObject({ category: 'active', blocked: true });

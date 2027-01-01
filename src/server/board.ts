@@ -1,7 +1,6 @@
 // A board: its columns, its cards in their order, and where each card can go (SPEC.md, R-035).
 import {
   PRIORITIES,
-  WAITING,
   type BoardCard,
   type BoardColumn,
   type BoardMove,
@@ -12,16 +11,7 @@ import {
   type ViewScope,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
-import {
-  daysLate,
-  fold,
-  isStale,
-  listOrder,
-  PROJECT_ORDER,
-  todayOf,
-  WAITS,
-  type Moment,
-} from './find.ts';
+import { daysLate, fold, isStale, listOrder, PROJECT_ORDER, todayOf, type Moment } from './find.ts';
 import { MILESTONE_ORDER } from './milestones.ts';
 import { OPEN_BLOCKERS, PRIORITY_RANK } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
@@ -29,32 +19,17 @@ import { minutesBetween } from './view.ts';
 
 /** A column of statuses or categories, without its cards. */
 export interface Place {
-  column: Category | number | typeof WAITING;
+  column: Category | number;
   name: string;
   category: Category;
-}
-
-/** Only a hand-over leads to Done (SPEC.md, Table 2). Inside Done, only the status changes. */
-export function entersDone(from: Category, to: Category): boolean {
-  return to === 'done' && from !== 'done';
-}
-
-/** The send-back of R-027. */
-export function needsComment(from: Category, to: Category): boolean {
-  return from === 'done' && to === 'ready';
 }
 
 const isCapped = (category: Category): boolean =>
   category === 'completed' || category === 'cancelled';
 
 /** The other places that the owner can move a task to (SPEC.md, Table 2). */
-export function movesFrom(
-  places: Place[],
-  { column, category }: Pick<Place, 'column' | 'category'>,
-): BoardMove[] {
-  return places
-    .filter((place) => place.column !== column && !entersDone(category, place.category))
-    .map((place) => ({ ...place, comment: needsComment(category, place.category) }));
+function movesFrom(places: Place[], { column }: Pick<Place, 'column'>): BoardMove[] {
+  return places.filter((place) => place.column !== column).map((place) => ({ ...place }));
 }
 
 /** The other priorities, for a board that groups by priority. */
@@ -63,16 +38,7 @@ function movesOfPriority(from: Priority): BoardMove[] {
     column: priority,
     name: priorityName(priority),
     category: null,
-    comment: false,
   }));
-}
-
-/** From the column "Needs you", a card goes to another category. */
-function movesOfWaiting(places: Place[], category: Category): BoardMove[] {
-  return movesFrom(
-    places.filter((place) => place.category !== category),
-    { column: WAITING, category },
-  );
 }
 
 interface CardRow {
@@ -83,14 +49,12 @@ interface CardRow {
   priority: Priority;
   due: string | null;
   since: string;
-  needs_you: 0 | 1;
+  waits: number | null;
   /** The IDs, as JSON. */
   blocked_by: string;
   active_at: string | null;
   holder: string | null;
   holder_claim: number | null;
-  handed_by: string | null;
-  handed_claim: number | null;
   project: string;
   milestone: string | null;
   checks: number;
@@ -100,11 +64,8 @@ interface CardRow {
 /** A row of a board of statuses or categories. */
 interface Row extends CardRow {
   total: number;
-  waits: 0 | 1;
   rank: number;
   status_name: string;
-  /** How many statuses its category has in its project. */
-  choices: number;
 }
 
 const isFinished = `category IN ('completed', 'cancelled')`;
@@ -116,7 +77,7 @@ const isFinished = `category IN ('completed', 'cancelled')`;
 const SAME_PRIORITY_ORDER = `due IS NULL, due, ${isFinished},
   CASE WHEN ${isFinished} THEN since END DESC,
   CASE WHEN ${isFinished} THEN tasks.row END DESC,
-  CASE WHEN ${WAITS} OR category IN ('active', 'review') THEN since END,
+  CASE WHEN category = 'active' THEN since END,
   tasks.created_at, tasks.row`;
 const CARD_ORDER = `${PRIORITY_RANK}, ${SAME_PRIORITY_ORDER}`;
 
@@ -140,10 +101,9 @@ export interface BoardCards extends Cards {
 
 /** What a card shows, for the tasks that a query joins with `tasks`. */
 const CARD_FIELDS = `tasks.id, title, category, status, priority, due, since,
-  questions.number IS NOT NULL AS needs_you, claims.active_at,
+  waits, claims.active_at,
   (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
   holders.name AS holder, claims.number AS holder_claim,
-  handers.name AS handed_by, ifnull(questions.claim, handovers.claim) AS handed_claim,
   projects.name AS project, milestones.name AS milestone, json_array_length(checklist) AS checks,
   (SELECT count(*) FROM json_each(checklist) WHERE value ->> 'done') AS checked`;
 
@@ -151,13 +111,9 @@ const CARD_JOINS = `
   JOIN projects ON projects.key = tasks.project
   LEFT JOIN milestones ON milestones.number = tasks.milestone
   LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
-  LEFT JOIN keys AS holders ON holders.number = claims.key
-  LEFT JOIN handovers ON category = 'done' AND handovers.task = tasks.id AND handovers.submission = (
-    SELECT max(submission) FROM handovers AS others WHERE others.task = tasks.id)
-  LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL
-  LEFT JOIN keys AS handers ON handers.number = ifnull(questions.key, handovers.key)`;
+  LEFT JOIN keys AS holders ON holders.number = claims.key`;
 
-/** One query for all cards. `by` says what a column is, besides the one of the waiting tasks. */
+/** One query for all cards. `by` says what a column is. */
 function readRows(
   db: Db,
   by: 'category' | 'status',
@@ -168,16 +124,13 @@ function readRows(
   return db
     .prepare<(string | number)[], Row>(
       `WITH ranked AS (
-         SELECT tasks.row, ${WAITS} AS waits,
-           count(*) OVER (PARTITION BY ${WAITS}, ${by}) AS total,
-           row_number() OVER (PARTITION BY ${WAITS}, CASE WHEN ${WAITS} THEN 0 ELSE ${by} END
-             ORDER BY ${isSorted ? ranks : NEWEST}) AS place,
+         SELECT tasks.row,
+           count(*) OVER (PARTITION BY ${by}) AS total,
+           row_number() OVER (PARTITION BY ${by} ORDER BY ${isSorted ? ranks : NEWEST}) AS place,
            row_number() OVER (ORDER BY ${ranks}) AS rank
          FROM tasks WHERE ${where})
-       SELECT ${CARD_FIELDS}, waits, total, rank,
-         (SELECT name FROM statuses WHERE number = tasks.status) AS status_name,
-         (SELECT count(*) FROM statuses AS other WHERE other.project = tasks.project
-            AND other.category = tasks.category) AS choices
+       SELECT ${CARD_FIELDS}, total, rank,
+         (SELECT name FROM statuses WHERE number = tasks.status) AS status_name
        FROM ranked
        JOIN tasks ON tasks.row = ranked.row
        ${CARD_JOINS}
@@ -196,9 +149,7 @@ function toCard(
   status: BoardCard['status'] = null,
 ): BoardCard {
   const { now } = moment;
-  const { category, holder, holder_claim, handed_by, handed_claim, active_at } = row;
-  const isWaiting = row.needs_you === 1 || category === 'done';
-  const isWork = category === 'active' || category === 'review';
+  const { category, holder, holder_claim, active_at } = row;
   return {
     id: row.id,
     title: row.title,
@@ -209,30 +160,22 @@ function toCard(
       holder === null || holder_claim === null
         ? null
         : { kind: 'agent', name: holder, claim: holder_claim },
-    handed_by:
-      handed_by === null || handed_claim === null
-        ? null
-        : { kind: 'agent', name: handed_by, claim: handed_claim },
-    minutes: isWaiting || isWork ? minutesBetween(row.since, now) : null,
+    minutes: category === 'active' ? minutesBetween(row.since, now) : null,
     priority: row.priority === 'normal' ? null : row.priority,
     due: row.due,
     late: daysLate(row, todayOf(moment)),
     silent: active_at !== null && isStale(active_at, now) ? minutesBetween(active_at, now) : null,
     blocked_by: isCapped(category) ? [] : (JSON.parse(row.blocked_by) as string[]),
-    needs_you: row.needs_you === 1,
-    waiting: isWaiting,
+    waits_for_merge: row.waits !== null,
     category,
-    state: row.needs_you === 1 ? 'Question' : state,
+    state,
     status,
     moves,
     rank,
   };
 }
 
-/**
- * Puts the tasks of the board into its columns. The tasks that wait for the owner have a column
- * together, in the place of Done (SPEC.md, R-035).
- */
+/** Puts the tasks of the board into its columns. */
 export function readColumns(
   db: Db,
   moment: Moment,
@@ -240,47 +183,23 @@ export function readColumns(
   by: 'category' | 'status',
   cards: BoardCards,
 ): BoardColumn[] {
-  const isDone = ({ category }: Place): boolean => category === 'done';
-  const open = places.filter((place) => !isDone(place));
-  const needsYou: BoardColumn = {
-    column: WAITING,
-    name: 'Needs you',
-    category: null,
-    waits: true,
-    total: 0,
-    more: false,
-    cards: [],
-  };
   const columns = new Map<Place['column'], BoardColumn>(
-    open.map((place) => [
-      place.column,
-      { ...place, waits: false, total: 0, more: false, cards: [] },
-    ]),
+    places.map((place) => [place.column, { ...place, total: 0, more: false, cards: [] }]),
   );
   // Each card of one column can go to the same places.
-  const moves = new Map(open.map((place) => [place.column, movesFrom(open, place)]));
+  const moves = new Map(places.map((place) => [place.column, movesFrom(places, place)]));
   for (const row of readRows(db, by, cards)) {
     const id = by === 'category' ? row.category : row.status;
     const column = columns.get(id);
-    if (row.waits === 1) {
-      // The mark of the card says the category, but not which of its statuses.
-      const status = row.choices > 1 ? { name: row.status_name, category: row.category } : null;
-      needsYou.total += 1;
-      needsYou.cards.push(
-        toCard(row, moment, row.rank, movesOfWaiting(open, row.category), row.status_name, status),
-      );
-    } else if (column !== undefined) {
+    if (column !== undefined) {
       column.total = row.total;
       column.cards.push(toCard(row, moment, row.rank, moves.get(id) ?? [], row.status_name));
     }
   }
-  return [
-    needsYou,
-    ...[...columns.values()].map((column) => ({
-      ...column,
-      more: column.cards.length < column.total,
-    })),
-  ];
+  return [...columns.values()].map((column) => ({
+    ...column,
+    more: column.cards.length < column.total,
+  }));
 }
 
 /** A task of a grouped board, before it is known whether it has a card. */
@@ -512,15 +431,14 @@ export function readGroups(
   );
   // Only a priority is a value that a card changes with its column. The other boards offer the
   // statuses of its project (SPEC.md, R-035).
-  const movesOf = ({ project }: Placement, { priority, status, category }: CardRow): BoardMove[] =>
+  const movesOf = ({ project }: Placement, { priority, status }: CardRow): BoardMove[] =>
     by === 'priority'
       ? movesOfPriority(priority)
-      : movesFrom(places.get(project) ?? [], { column: status, category });
+      : movesFrom(places.get(project) ?? [], { column: status });
   return [...columns.values()].map(({ column, name, total, members }) => ({
     column,
     name,
     category: null,
-    waits: false,
     total,
     more: members.length < total,
     cards: members

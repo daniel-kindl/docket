@@ -1,7 +1,7 @@
 // Slice 2: several agents at the same time, and one continues the work of another.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { approve, code, finish, submit, takeOver } from '../support/steps.ts';
+import { code, finish, takeOver } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -151,7 +151,7 @@ describe('AC-020 in part: start_task', () => {
       notes: [],
     });
     expect(started.data.claim_id).toMatch(/^clm_/);
-    expect(started.data.next).toContain('submit_for_review');
+    expect(started.data.next).toContain('finish_task');
   });
 
   it('gives a task to one of two parallel calls, and names the holder to the other', async () => {
@@ -166,19 +166,15 @@ describe('AC-020 in part: start_task', () => {
     expect(loser?.data.error.message).toContain(winner);
   });
 
-  it('starts a task in Backlog, and refuses one in Done and Completed', async () => {
+  it('starts a task in Backlog, and refuses one in Completed', async () => {
     const created = await claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'B' }] });
     const backlog = created.data.tasks[0].id;
     expect((await codex.use('start_task', { task: backlog })).ok).toBe(true);
     const { id, claim } = await claimNew('Done soon');
-    await submit(claude, claim);
-    await approve(codex, id);
-    await finish(claude, claim);
+    await finish(claude, id, claim);
     const refused = await takeOver(codex, id);
     expect(code(refused)).toBe('not_startable');
-    expect(refused.data.error.message).toContain('Done');
-    await owner.post(`/api/tasks/${id}/complete`);
-    expect((await takeOver(codex, id)).data.error.message).toContain('Completed');
+    expect(refused.data.error.message).toContain('Completed');
     expect(code(await codex.use('start_task', { task: 'HARB-99' }))).toBe('not_found');
   });
 });
@@ -194,7 +190,6 @@ describe('AC-021 in part: stale claims and takeovers', () => {
 
     docket.advance(SECOND);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({ stale: true });
-    expect(await read('/api/home')).toMatchObject({ working: [{ id, stale: true }] });
     expect((await codex.use('get_task', { task: id })).data.task).toMatchObject({ stale: true });
     const plain = await codex.use('start_task', { task: id });
     expect(code(plain)).toBe('already_claimed');
@@ -207,32 +202,8 @@ describe('AC-021 in part: stale claims and takeovers', () => {
     const old = await claude.use('log_progress', { claim_id: claim, note: 'Late' });
     expect(code(old)).toBe('claim_ended');
     expect(old.data.error.message).toContain('Codex');
-    expect(code(await submit(codex, taken.data.claim_id))).toBe('ok');
-  });
-
-  it('keeps the category, the submission and its review in a takeover in Review', async () => {
-    const { id, claim } = await claimNew('Almost done');
-    await submit(claude, claim);
-    await approve(codex, id);
-    docket.advance(120 - SECOND);
-    expect(code(await takeOver(codex, id))).toBe('already_claimed');
-    docket.advance(SECOND);
-    const taken = await takeOver(codex, id);
-    expect(taken.data).toMatchObject({
-      task: { category: 'review' },
-      submission: { number: 1 },
-      review: { outcome: 'approve' },
-    });
-    expect(taken.data.next).toContain('finish_task');
-    expect(code(await finish(claude, claim))).toBe('claim_ended');
-    expect(code(await finish(codex, taken.data.claim_id))).toBe('ok');
-  });
-
-  it('says what comes next after a takeover in Review without a review', async () => {
-    const { id, claim } = await claimNew('Not reviewed');
-    await submit(claude, claim);
-    docket.advance(120);
-    expect((await takeOver(codex, id)).data.next).toContain('record_review');
+    expect(code(await finish(claude, id, claim))).toBe('claim_ended');
+    expect(code(await finish(codex, id, taken.data.claim_id))).toBe('ok');
   });
 
   it('lets the holder continue with a stale claim, and then it is not stale', async () => {
@@ -243,12 +214,8 @@ describe('AC-021 in part: stale claims and takeovers', () => {
     expect(code(await takeOver(codex, id))).toBe('already_claimed');
   });
 
-  it('counts a submission, a review and progress as activity, and nothing else', async () => {
+  it('counts progress as activity, and no read', async () => {
     const { id, claim } = await claimNew('Busy');
-    docket.advance(100);
-    await submit(claude, claim);
-    docket.advance(100);
-    await approve(codex, id);
     docket.advance(100);
     await claude.use('log_progress', { claim_id: claim, note: 'Still here' });
     docket.advance(100);

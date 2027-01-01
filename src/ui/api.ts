@@ -4,7 +4,6 @@ import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
   About,
-  Startable,
   Board,
   Calendar,
   Connections,
@@ -435,10 +434,6 @@ export const queries = {
   about: queryOptions({
     queryKey: ['about'],
     queryFn: async () => (await send('GET', '/api/about')) as About,
-  }),
-  startable: queryOptions({
-    queryKey: ['startable'],
-    queryFn: async () => (await send('GET', '/api/startable')) as Startable,
   }),
   projects: queryOptions({
     queryKey: ['projects'],

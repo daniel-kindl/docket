@@ -69,8 +69,8 @@ function StatusForm(props: Changing): JSX.Element {
   return (
     <MoveForm
       moves={data.columns}
-      onMove={async ({ column }, comment) => {
-        await mutateAsync({ column, ...(comment === undefined ? {} : { comment }) });
+      onMove={async ({ column }) => {
+        await mutateAsync({ column });
       }}
       close={props.close}
     />
@@ -260,12 +260,8 @@ function MoveOne({
   ) : (
     <MoveForm
       moves={targets}
-      draft={`send-back ${id}`}
-      onMove={async ({ column, name, category }, comment) => {
-        const undo = await sendMove(id, column, {
-          isPriority: category === null,
-          ...(comment === undefined ? {} : { comment }),
-        });
+      onMove={async ({ column, name, category }) => {
+        const undo = await sendMove(id, column, { isPriority: category === null });
         onMoved(undo === null ? name : undefined);
       }}
       close={close}

@@ -60,30 +60,17 @@ const layout = (page: Page, name: string): Locator =>
 const project = async (page: Page, name: string): Promise<Locator> =>
   (await openPlaces(page)).getByRole('group', { name: 'Projects' }).getByRole('link', { name });
 
-async function ask(docket: Docket, owner: Owner, id: string): Promise<void> {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const claim = (await agent.use('start_task', { task: id })).data.claim_id;
-  await agent.use('ask_owner', { claim_id: claim, question: 'Which map?' });
-  await agent.close();
-}
-
 const priorityOf = async (owner: Owner, id: string): Promise<string> =>
   ((await owner.get(`/api/tasks/${id}`)).json() as { priority: string }).priority;
 
-test('a question names its status when the category has several', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('a row names the agent at work, and a status of its own', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Pick a map');
-  await ask(docket, owner, id);
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  await agent.use('start_task', { task: id });
+  await agent.close();
   await open(page, docket, '/projects/HARB/board?layout=list');
-  await expect(rows(page).getByRole('cell', { name: 'Question', exact: true })).toBeVisible();
+  await expect(rows(page).getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
   await expect(rows(page).getByRole('img', { name: 'Agent Claude' })).toBeVisible();
-  await owner.post('/api/projects/HARB/statuses', { category: 'ready', name: 'Prepared' });
-  await expect(
-    rows(page).getByRole('cell', { name: 'Question, Ready', exact: true }),
-  ).toBeVisible();
 });
 
 test('the board and the list are one page, for all projects and for one', async ({
@@ -96,7 +83,7 @@ test('the board and the list are one page, for all projects and for one', async 
   await open(page, docket, '/board');
   await layout(page, 'List').click();
   await expect(page).toHaveURL(`${docket.origin}/board?layout=list`);
-  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 tasks' })).toBeVisible();
   await expect(layout(page, 'List')).toHaveAttribute('aria-current', 'true');
   await expect(rows(page)).toHaveText([/Show tide times/, /Light the lamp/]);
   await (await project(page, 'Lantern')).click();
@@ -120,10 +107,10 @@ test('the tasks are in the order of the work, and some are folded', async ({
   docket,
   owner,
 }) => {
-  const asked = await owner.task('HARB', 'Pick a map');
-  await ask(docket, owner, asked);
+  const started = await owner.task('HARB', 'Pick a map');
+  await owner.post(`/api/tasks/${started}/state`, { to: 'doing' });
   const backlog = await owner.task('HARB', 'An idea');
-  await owner.post(`/api/tasks/${backlog}/move`, { to: 'backlog' });
+  await owner.post(`/api/tasks/${backlog}/state`, { to: 'later' });
   await open(page, docket);
   await owner.task('HARB', 'Light the lamp', '', { priority: 'low', due: '2027-02-01' });
   await expect(main(page).getByRole('columnheader')).toHaveText([
@@ -135,8 +122,8 @@ test('the tasks are in the order of the work, and some are folded', async ({
     'Due',
   ]);
   await expect(rows(page)).toHaveText([
-    /Pick a map.*Harbor.*Question/,
     /Light the lamp.*Harbor.*Ready.*Low.*1 Feb/,
+    /Pick a map.*Harbor.*Active/,
   ]);
   await expect(main(page).locator('[data-fold]')).toHaveText([
     'Backlog 1',
@@ -146,7 +133,7 @@ test('the tasks are in the order of the work, and some are folded', async ({
   const folds = fold(page, 'Backlog');
   await expect(folds).toHaveAttribute('aria-expanded', 'false');
   await folds.press('Enter');
-  await expect(rows(page)).toHaveText([/Pick a map/, /Light the lamp/, /An idea.*Backlog/]);
+  await expect(rows(page)).toHaveText([/Light the lamp/, /Pick a map/, /An idea.*Backlog/]);
   await box(page, backlog).check();
   // What is folded is not selected any more.
   await folds.click();
@@ -163,29 +150,29 @@ test('the owner changes the selected tasks, also a range over two groups', async
   docket,
   owner,
 }) => {
-  const asked = await owner.task('HARB', 'Pick a map');
-  await ask(docket, owner, asked);
+  const started = await owner.task('HARB', 'Pick a map');
+  await owner.post(`/api/tasks/${started}/state`, { to: 'doing' });
+  const other = await owner.task('HARB', 'Other');
   const first = await owner.task('HARB', 'One');
-  const second = await owner.task('HARB', 'Two');
-  const other = await owner.task('LANT', 'Other');
+  const second = await owner.task('LANT', 'Two');
   await open(page, docket);
-  await box(page, asked).check();
-  await box(page, second).click({ modifiers: ['Shift'] });
+  await box(page, first).check();
+  await box(page, started).click({ modifiers: ['Shift'] });
   await expect(bar(page)).toContainText('3 selected');
-  await expect(box(page, first)).toBeChecked();
+  await expect(box(page, second)).toBeChecked();
   await bar(page).getByRole('button', { name: 'Priority' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Low' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: '3 tasks changed' })).toHaveCount(
     1,
   );
-  for (const id of [asked, first, second]) {
+  for (const id of [started, first, second]) {
     expect(await priorityOf(owner, id)).toBe('low');
   }
   expect(await priorityOf(owner, other)).toBe('normal');
   // The focus stays in the list when the bar leaves.
   await bar(page).getByRole('button', { name: 'Clear' }).press('Enter');
   await expect(bar(page)).toHaveCount(0);
-  await expect(box(page, second)).toBeFocused();
+  await expect(box(page, started)).toBeFocused();
 });
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -200,8 +187,10 @@ for (const scheme of ['light', 'dark'] as const) {
       for (let number = 0; number < 8; number++) {
         await owner.project(`A project with a long name ${number}`, `LONG${number}`);
       }
-      const asked = await owner.task('HARB', 'Pick a map', '', { priority: 'low' });
-      await ask(docket, owner, asked);
+      const started = await owner.task('HARB', 'Pick a map', '', { priority: 'low' });
+      const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+      await agent.use('start_task', { task: started });
+      await agent.close();
       await owner.post('/api/projects/HARB/milestones', { name: 'm'.repeat(90), horizon: 'now' });
       const long = await owner.task('HARB', `Long ${'x'.repeat(190)}`, '', {
         priority: 'urgent',

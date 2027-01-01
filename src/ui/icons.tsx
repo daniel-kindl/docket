@@ -1,6 +1,6 @@
 // The icons of the frame. Each stands next to a word, or its button has a name.
 import type { JSX } from 'react';
-import type { BoardColumn } from '../shared/schemas.ts';
+import type { Category } from '../shared/schemas.ts';
 
 const SHAPES = {
   back: <path d="M12 5l-5 5 5 5" />,
@@ -25,24 +25,13 @@ export function Icon({ name }: { name: IconName }): JSX.Element {
 const ring = <circle cx="7" cy="7" r="5.6" />;
 const full = <circle className="full" cx="7" cy="7" r="6.4" />;
 
-/** A category, or what waits for the owner. */
-type State = NonNullable<BoardColumn['category']> | 'waiting';
-
-const CIRCLES: Record<State, JSX.Element> = {
-  waiting: full,
-  done: full,
+const CIRCLES: Record<Category, JSX.Element> = {
   backlog: <circle cx="7" cy="7" r="5.6" strokeDasharray="2 2.4" />,
   ready: ring,
   active: (
     <>
       {ring}
       <path className="full" d="M7 7V3.4a3.6 3.6 0 0 1 0 7.2z" />
-    </>
-  ),
-  review: (
-    <>
-      {ring}
-      <path className="full" d="M7 7V3.4A3.6 3.6 0 1 1 3.4 7z" />
     </>
   ),
   completed: (
@@ -60,7 +49,7 @@ const CIRCLES: Record<State, JSX.Element> = {
 };
 
 /** The state of a task as a circle. The word for it is beside it. */
-export function StatusCircle({ of }: { of: State }): JSX.Element {
+export function StatusCircle({ of }: { of: Category }): JSX.Element {
   return (
     <svg className={`circle ${of}`} viewBox="0 0 14 14" aria-hidden="true">
       {CIRCLES[of]}

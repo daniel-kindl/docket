@@ -25,7 +25,6 @@ import type { Live } from './live.ts';
 import { readLicenses } from './licenses.ts';
 import type { Log } from './log.ts';
 import { answerMcp, ONCE_PATH } from './mcp.ts';
-import type { Notifier } from './notifier.ts';
 import type { Doer, OnceAddress, Rules } from './rules.ts';
 import { toSetup } from './setup.ts';
 import type { Updates } from './updates.ts';
@@ -62,7 +61,6 @@ export interface Parts {
   github: GitHub;
   backup: Backup;
   watcher: Watcher;
-  notifier: Notifier;
   live: Live;
   log: Log;
   ui: UiFiles;
@@ -143,7 +141,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     github,
     backup,
     watcher,
-    notifier,
     live,
     log,
     ui,
@@ -487,13 +484,11 @@ export function createWeb(parts: Parts): Hono<Env> {
       login,
       github: github.problem,
       backup: backup.state,
-      notifications: notifier.state,
       version: versions.state,
       update: updates.state,
       problems: [
         backup.state?.failed === true,
         github.problem !== null && github.problem !== 'missing',
-        notifier.state === 'failed',
       ].filter(Boolean).length,
     }),
   );
@@ -505,7 +500,6 @@ export function createWeb(parts: Parts): Hono<Env> {
         open: rules.countOpenPulls(),
       },
       backup: await backup.readFacts(),
-      notifications: notifier.state,
       login,
       addresses: [...origins.values()].map(({ origin }) => origin),
     };
@@ -521,13 +515,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     const online = {
       github: github.problem !== 'missing',
       versions: check !== null,
-      ntfy: notifier.state !== 'off',
     };
     return c.json(rules.getAbout({ version, since, online }));
   });
   app.get('/licenses.txt', (c) => c.text(readLicenses()));
   app.get('/api/plan', (c) => c.json(rules.getPlan()));
-  app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);
     return c.json({ began: await updates.ask(version) });
@@ -538,12 +530,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('update_settings');
     return c.json({});
   });
-  app.post('/api/notifications/test', async (c) => {
-    await notifier.test();
-    ok('test_notifications');
-    return c.json({});
-  });
-
   app.get('/api/projects', (c) => c.json({ ...rules.projects.list(), views: rules.views.names() }));
   app.post('/api/projects', async (c) => {
     const input = await readBody(c, webInputs.project);
@@ -878,17 +864,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     ok('update_task', task);
     return c.json({ undo });
   });
-  app.post('/api/tasks/:id/release', (c) => {
-    const undo = rules.release(c.req.param('id'));
-    ok('release_task', c.req.param('id'));
-    return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/move', async (c) => {
-    const { to, position } = await readBody(c, webInputs.move);
-    const undo = rules.moveByOwner(c.req.param('id'), to, position);
-    ok('move_task', c.req.param('id'));
-    return c.json({ undo });
-  });
   app.post('/api/tasks/:id/place', async (c) => {
     const task = c.req.param('id');
     rules.placeTask(task, await readBody(c, webInputs.placeTask));
@@ -903,15 +878,10 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ undo });
   });
   app.post('/api/tasks/:id/column', async (c) => {
-    const { column, comment, from } = await readBody(c, webInputs.column);
-    const undo = rules.moveToColumn(c.req.param('id'), column, comment, from);
+    const { column } = await readBody(c, webInputs.column);
+    const undo = rules.moveToColumn(c.req.param('id'), column);
     ok('move_task', c.req.param('id'));
     return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/free', async (c) => {
-    rules.freeClaim(c.req.param('id'), (await readBody(c, webInputs.free)).claim);
-    ok('move_task', c.req.param('id'));
-    return c.json({});
   });
   app.post('/api/tasks/:id/start-timer', (c) => {
     const stopped = rules.startTimer(c.req.param('id'));
@@ -922,28 +892,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     rules.stopTimer(c.req.param('id'));
     ok('stop_timer', c.req.param('id'));
     return c.json({});
-  });
-  app.post('/api/tasks/:id/complete', (c) => {
-    const undo = rules.complete(c.req.param('id'));
-    ok('complete_task', c.req.param('id'));
-    return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/reopen', (c) => {
-    const undo = rules.reopen(c.req.param('id'));
-    ok('reopen_task', c.req.param('id'));
-    return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/answer', async (c) => {
-    const { question, text, note } = await readBody(c, webInputs.answer);
-    rules.answer(c.req.param('id'), question, { text, note: note ?? null });
-    ok('answer_question', c.req.param('id'));
-    return c.json({ undo: null });
-  });
-  app.post('/api/tasks/:id/send-back', async (c) => {
-    const { comment } = await readBody(c, webInputs.sendBack);
-    const undo = rules.sendBack(c.req.param('id'), comment);
-    ok('send_back_task', c.req.param('id'));
-    return c.json({ undo });
   });
   app.post('/api/tasks/:id/cancel', async (c) => {
     const { reason } = await readBody(c, webInputs.cancel);

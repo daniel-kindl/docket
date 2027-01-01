@@ -10,9 +10,10 @@ import { picture } from '../support/pictures.ts';
 /** An address of each page, and a mark that it shows when it is loaded. */
 const PAGES: Record<string, { path: string; mark: string }> = {
   '/': { path: '/', mark: 'create_tasks.title' },
-  '/inbox': { path: '/inbox', mark: 'ask_owner.question' },
-  '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.summary' },
-  '/work': { path: '/work', mark: 'log_progress.note' },
+  // The addresses of before, which lead to the Plan and to the task.
+  '/inbox': { path: '/inbox', mark: 'create_tasks.title' },
+  '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.note' },
+  '/work': { path: '/work', mark: 'create_tasks.title' },
   '/about': { path: '/about', mark: 'This Docket' },
   '/more': { path: '/more', mark: 'save_view.name' },
   '/board': { path: '/board', mark: 'create_tasks.title' },
@@ -41,10 +42,9 @@ const PAGES: Record<string, { path: string; mark: string }> = {
 };
 /** The other tasks, which have texts of their own. */
 const MORE = [
-  { path: '/tasks/HARB-2', mark: 'ask_owner.question' },
+  { path: '/tasks/HARB-2', mark: 'release_task.note' },
   { path: '/tasks/HARB-3', mark: 'update_task.changes.title' },
   { path: '/tasks/HARB-4', mark: 'cancel_task.reason' },
-  { path: '/waiting/HARB-2', mark: 'ask_owner.options.answer' },
   { path: '/views/2', mark: 'save_view.name' },
 ];
 
@@ -199,7 +199,7 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
     }),
   );
 
-  // HARB-1 is handed over after one refused review.
+  // HARB-1 is done.
   const claim = await start(agent, 'HARB-1');
   await must(
     agent.use('log_progress', {
@@ -212,60 +212,17 @@ async function fill(docket: Docket, owner: Owner, attack: Attack): Promise<Agent
   const name = `${attack.line('prepare_upload.name')}.png`;
   const prepared = await agent.use('prepare_upload', { task: 'HARB-1', name, size: image.length });
   expect((await docket.bytes('PUT', prepared.data.address, image)).status).toBe(201);
-  for (const [submission, outcome] of ['request_changes', 'approve'].entries()) {
-    await must(
-      agent.use('submit_for_review', {
-        claim_id: claim,
-        revision: attack.line('submit_for_review.revision'),
-        note: attack.line('submit_for_review.note'),
-      }),
-    );
-    await must(
-      agent.use('record_review', {
-        task: 'HARB-1',
-        submission: submission + 1,
-        reviewer: attack.line('record_review.reviewer'),
-        outcome,
-        ...(outcome === 'approve' ? {} : { findings: [attack.line('record_review.findings')] }),
-      }),
-    );
-  }
   await must(
     agent.use('finish_task', {
+      task: 'HARB-1',
       claim_id: claim,
-      summary: attack.text('finish_task.summary'),
-      how_to_check: attack.text('finish_task.how_to_check'),
-      not_tested: attack.text('finish_task.not_tested'),
-      ui_change: false,
+      note: attack.text('finish_task.note'),
     }),
   );
   await must(agent.use('comment', { task: 'HARB-1', text: attack.text('comment.text') }));
 
-  // HARB-2 waits for an answer, and HARB-3 has one.
-  for (const id of ['HARB-2', 'HARB-3']) {
-    const own = await start(agent, id);
-    await must(
-      agent.use('ask_owner', {
-        claim_id: own,
-        question: attack.line('ask_owner.question'),
-        options: [
-          attack.line('ask_owner.options'),
-          {
-            answer: attack.line('ask_owner.options.answer'),
-            result: attack.line('ask_owner.options.result'),
-          },
-        ],
-      }),
-    );
-    if (id === 'HARB-3') {
-      const answer = { question: 1, text: attack.text('answer.text') };
-      expect((await owner.post(`/api/tasks/${id}/answer`, answer)).status).toBe(200);
-      const next = await start(agent, id);
-      await must(
-        agent.use('release_task', { claim_id: next, note: attack.line('release_task.note') }),
-      );
-    }
-  }
+  const given = { claim_id: await start(agent, 'HARB-2'), note: attack.line('release_task.note') };
+  await must(agent.use('release_task', given));
   await must(
     agent.use('update_task', { task: 'HARB-3', version: 1, changes: task('update_task.changes') }),
   );
@@ -401,7 +358,7 @@ test('AC-057: attack texts in each field are only text on each page', async ({ p
       .flatMap(({ name, inputSchema }) => textFields(inputSchema as Schema, name))
       .map((field) => field.replace('create_tasks.tasks.', 'create_tasks.'))
       .filter((field) => !NOT_KEPT.has(field) && !NO_TEXT.test(field));
-    expect(fields.length).toBeGreaterThan(30);
+    expect(fields.length).toBeGreaterThanOrEqual(30);
     expect(fields.filter((field) => !attack.marks.has(field))).toEqual([]);
 
     let seen = '';

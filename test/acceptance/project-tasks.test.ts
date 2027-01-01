@@ -244,15 +244,13 @@ describe('what can start', () => {
   it('AC-089 in part: says at each task whether the owner can copy its prompt', async () => {
     await start();
     await owner.project('Harbor', 'HARB');
-    for (const title of ['Plain', 'For me', 'Blocked', 'At work', 'Later', 'Asked']) {
+    for (const title of ['Plain', 'For me', 'Blocked', 'At work', 'Later']) {
       await owner.task('HARB', title);
     }
     await mark('HARB-2');
     await claude.use('update_task', { task: 'HARB-3', changes: { blocked_by: ['HARB-1'] } });
     await claude.use('start_task', { task: 'HARB-4' });
     await move('HARB-5', 'later');
-    const claim = (await claude.use('start_task', { task: 'HARB-6' })).data.claim_id;
-    await claude.use('ask_owner', { claim_id: claim, question: 'Which color?' });
     const startable = (tasks: PlanTask[]): string[] =>
       ids(tasks.filter((task) => task.startable)).toSorted();
     const { doing, next, later } = await tasksOf('HARB');

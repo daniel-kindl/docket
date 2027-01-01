@@ -9,12 +9,13 @@ import type {
   Priority,
   ProjectTask,
   ProjectTasks,
+  PullWarning,
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import { daysLate, isStale, todayOf, type Moment } from './find.ts';
 import { OPEN_BLOCKERS, STATE_OF, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
-import { minutesBetween } from './view.ts';
+import { minutesBetween, pullWarnings } from './view.ts';
 
 /** How many tasks of Next each project shows. */
 const SHOWN = 5;
@@ -32,7 +33,9 @@ interface Row {
   holder: string | null;
   claim: number | null;
   active_at: string | null;
-  has_question: 0 | 1;
+  waits: number | null;
+  /** The pull requests, as JSON. */
+  pulls: string;
   for_owner: 0 | 1;
   archived: 0 | 1;
 }
@@ -44,7 +47,8 @@ function readRows(db: Db, where: string, ...values: (string | number)[]): Row[] 
       `SELECT tasks.id, project, title, category, priority, due, milestone,
          (SELECT json_group_array(blocking.id ORDER BY blocking.row) ${OPEN_BLOCKERS}) AS blocked_by,
          keys.name AS holder, claims.number AS claim, claims.active_at,
-         EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL) AS has_question,
+         waits, (SELECT json_group_array(json_object('state', state, 'checks', checks))
+           FROM task_pulls JOIN pulls ON number = pull WHERE task = tasks.id) AS pulls,
          for_owner, project IN (${ARCHIVED_PROJECTS}) AS archived
        FROM tasks
        LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
@@ -54,14 +58,10 @@ function readRows(db: Db, where: string, ...values: (string | number)[]): Row[] 
     .all(...values);
 }
 
-function waitsFor({ has_question, category }: Row): PlanTask['waits'] {
-  if (has_question === 1) {
-    return 'question';
-  }
-  if (category === 'review') {
-    return 'review';
-  }
-  return category === 'done' ? 'accept' : null;
+/** What could stop the merge that a task waits for, each once. */
+function warningsOf({ waits, pulls }: Row): PullWarning[] {
+  const linked = JSON.parse(pulls) as Parameters<typeof pullWarnings>[0][];
+  return waits === null ? [] : [...new Set(linked.flatMap(pullWarnings))];
 }
 
 function toTask(row: Row, moment: Moment): PlanTask {
@@ -77,12 +77,13 @@ function toTask(row: Row, moment: Moment): PlanTask {
     blocked_by: blockers,
     holder: holder === null || claim === null ? null : { kind: 'agent', name: holder, claim },
     silent: isSilent ? minutesBetween(active_at, moment.now) : null,
-    waits: waitsFor(row),
+    waits_for_merge: row.waits !== null,
+    warnings: warningsOf(row),
     for_owner: row.for_owner === 1,
     startable:
       ['later', 'next'].includes(STATE_OF[row.category]) &&
       blockers.length === 0 &&
-      row.for_owner + row.has_question + row.archived === 0,
+      row.for_owner + row.archived === 0,
   };
 }
 
@@ -118,7 +119,7 @@ export function readPlan(
 ): Plan {
   const rows = readRows(
     db,
-    `category IN ('ready', 'active', 'review', 'done') AND project NOT IN (${ARCHIVED_PROJECTS})`,
+    `category IN ('ready', 'active') AND project NOT IN (${ARCHIVED_PROJECTS})`,
   );
   const later = new Map(
     db

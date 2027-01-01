@@ -181,7 +181,7 @@ const circleOf = (
   if (entry.kind === 'completed') {
     return 'completed';
   }
-  return entry.waiting ? 'waiting' : entry.category;
+  return entry.category;
 };
 
 function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }): JSX.Element {

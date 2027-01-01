@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Agent, Docket, type Owner } from '../support/docket.ts';
+import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
 import { address } from '../support/github.ts';
-import { approve, code, finish } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 const tokenFile = process.env['DOCKET_GITHUB_TOKEN_FILE'] ?? '';
 // Merged, with passed checks. Its state does not change any more.
@@ -22,13 +22,11 @@ async function read(id: string): Promise<unknown> {
   return (await owner.get(`/api/tasks/${id}`)).json();
 }
 
-async function submitted(name: string): Promise<{ id: string; claim: string }> {
+/** Finishes a task with this pull request. */
+async function finished(name: string): Promise<{ id: string; result: ToolResult }> {
   const id = await owner.task('HARB', 'A task');
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
-  const input = { claim_id: claim, pull_requests: [address(name)] };
-  expect(code(await agent.use('submit_for_review', input))).toBe('ok');
-  await approve(agent, id);
-  return { id, claim };
+  return { id, result: await finish(agent, id, claim, [address(name)]) };
 }
 
 beforeAll(async () => {
@@ -44,8 +42,9 @@ afterAll(async () => {
 });
 
 describe('the real GitHub', () => {
-  it('completes a Done task whose pull request is merged', async () => {
-    const { id, claim } = await submitted(MERGED);
+  it('completes a task whose pull request is merged', async () => {
+    const { id, result } = await finished(MERGED);
+    expect(code(result)).toBe('ok');
     expect(await read(id)).toMatchObject({
       pull_requests: [
         {
@@ -55,19 +54,14 @@ describe('the real GitHub', () => {
           head: expect.stringMatching(MERGED_HEAD) as string,
         },
       ],
+      category: 'completed',
     });
-    expect(code(await finish(agent, claim))).toBe('ok');
-    docket.advance(1);
-    await expect
-      .poll(async () => ((await read(id)) as { category: string }).category, { timeout: 10_000 })
-      .toBe('completed');
   });
 
-  it('does not hand over a closed one', async () => {
-    const { claim } = await submitted(CLOSED);
-    const refused = await finish(agent, claim);
-    expect(refused.data.error).toMatchObject({ code: 'not_ready_to_finish' });
-    expect(refused.data.error.message).toContain('closed');
+  it('does not finish with a closed one', async () => {
+    const { result } = await finished(CLOSED);
+    expect(result.data.error).toMatchObject({ code: 'not_ready_to_finish' });
+    expect(result.data.error.message).toContain('closed');
   });
 
   it('does not link one that does not exist', async () => {

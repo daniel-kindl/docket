@@ -12,7 +12,6 @@ import './styles.css';
 
 // The start does not wait for the pages that are not open.
 const PlanPage = chunk('plan', async () => (await import('./pages/plan.tsx')).PlanPage);
-const HomePage = chunk('inbox', async () => (await import('./pages/home.tsx')).HomePage);
 const BoardPage = chunk('board', async () => (await import('./pages/board.tsx')).BoardPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
@@ -37,7 +36,6 @@ const SettingsPage = chunk(
   'settings',
   async () => (await import('./pages/settings.tsx')).SettingsPage,
 );
-const WorkPage = chunk('work', async () => (await import('./pages/work.tsx')).WorkPage);
 const loadTask = async (): Promise<ComponentType<{ id: string }>> =>
   (await import('./pages/task.tsx')).TaskPage;
 const TaskPage = chunk('task', loadTask);
@@ -63,13 +61,11 @@ function App(): JSX.Element {
               <PlanPage />
             </Route>
             <Route path="/inbox">
-              <HomePage />
+              <Moved to="/" />
             </Route>
-            <Route path="/waiting/:id">
-              <HomePage />
-            </Route>
+            <Route path="/waiting/:id">{({ id }) => <Moved to={`/tasks/${id}`} />}</Route>
             <Route path="/work">
-              <WorkPage />
+              <Moved to="/" />
             </Route>
             <Route path="/about">
               <AboutPage />

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, type Owner, PASSWORD } from '../support/docket.ts';
+import { taskState } from '../support/frame.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -32,8 +33,8 @@ test.afterEach(async () => {
 });
 
 const section = (page: Page): Locator => page.getByRole('region', { name: 'Statuses' });
-const review = (page: Page): Locator =>
-  section(page).getByRole('listitem').filter({ hasText: 'Review' });
+const active = (page: Page): Locator =>
+  section(page).getByRole('listitem').filter({ hasText: 'Active' });
 
 /** Opens a status and asks to remove it. */
 async function startRemoval(page: Page, name: string): Promise<Locator> {
@@ -48,7 +49,7 @@ async function startRemoval(page: Page, name: string): Promise<Locator> {
 async function addPlaytest(): Promise<void> {
   const added = await claude.use('save_status', {
     project: 'HARB',
-    category: 'review',
+    category: 'active',
     name: 'Playtest',
   });
   expect(added.ok).toBe(true);
@@ -56,12 +57,11 @@ async function addPlaytest(): Promise<void> {
 
 test('AC-003: the owner arranges the statuses, and changes one of a task', async ({ page }) => {
   const id = await owner.task('HARB', 'Show tide times');
-  const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-  await claude.use('submit_for_review', { claim_id: claim, revision: 'r1' });
+  await claude.use('start_task', { task: id });
   await page.goto(`${docket.origin}/projects/HARB/settings`);
-  await expect(section(page).getByRole('listitem')).toHaveCount(7);
-  await section(page).getByRole('button', { name: 'Edit status Review' }).click();
-  const first = page.getByRole('dialog', { name: 'Edit status Review' });
+  await expect(section(page).getByRole('listitem')).toHaveCount(5);
+  await section(page).getByRole('button', { name: 'Edit status Active' }).click();
+  const first = page.getByRole('dialog', { name: 'Edit status Active' });
   await expect(first).toContainText('Created by Docket');
   // The last status of a category stays.
   await expect(first.getByRole('button', { name: 'Remove' })).toHaveCount(0);
@@ -70,26 +70,29 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await section(page).getByRole('button', { name: 'New status' }).focus();
   await page.keyboard.press('Enter');
   const add = page.getByRole('dialog', { name: 'New status' });
-  await add.getByLabel('Beside').selectOption({ label: 'Review' });
+  await add.getByLabel('Beside').selectOption({ label: 'Active' });
   await add.getByLabel('Name').fill('Play');
   await page.keyboard.press('Enter');
-  await expect(review(page)).toHaveCount(2);
-  await expect(review(page).nth(1)).toContainText('Play');
-  await expect(review(page).nth(1)).toContainText('You');
+  await expect(active(page)).toHaveCount(2);
+  await expect(active(page).nth(1)).toContainText('Play');
+  await expect(active(page).nth(1)).toContainText('You');
 
   await section(page).getByRole('button', { name: 'Edit status Play' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit status Play' });
   await edit.getByLabel('Name').fill('Playtest');
   await edit.getByLabel('Place').fill('1');
   await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(review(page).first()).toContainText('Playtest');
+  await expect(active(page).first()).toContainText('Playtest');
 
-  await page.goto(`${docket.origin}/tasks/${id}`);
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.goto(`${docket.origin}/projects/HARB/board`);
+  await page.getByRole('button', { name: `Move ${id}` }).click();
   const change = page.getByRole('dialog', { name: `Move ${id}` });
   await change.getByRole('button', { name: 'Playtest' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.task-status')).toHaveText('Playtest');
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(taskState(page)).toHaveText('Doing');
+  const facts = page.getByRole('complementary', { name: 'Facts' });
+  await expect(facts).toContainText('StatusPlaytest');
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Changed the status');
 
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
@@ -99,12 +102,12 @@ test('AC-003: the owner arranges the statuses, and changes one of a task', async
   await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
   const remove = await startRemoval(page, 'Playtest');
   await expect(remove.getByLabel('Move its task to')).toBeVisible();
-  await remove.getByLabel('Move its task to').selectOption({ label: 'Review' });
+  await remove.getByLabel('Move its task to').selectOption({ label: 'Active' });
   await remove.getByRole('button', { name: 'Remove status' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(review(page)).toHaveCount(1);
+  await expect(active(page)).toHaveCount(1);
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-  await expect(row).toContainText('Review');
+  await expect(row).toContainText('Active');
 });
 
 test('AC-003: a status without a task needs no target', async ({ page }) => {
@@ -120,7 +123,7 @@ test('AC-003: a status without a task needs no target', async ({ page }) => {
   await expect(edit.getByLabel('Name')).toBeFocused();
   await edit.getByRole('button', { name: 'Remove', exact: true }).click();
   await remove.getByRole('button', { name: 'Remove status' }).click();
-  await expect(review(page)).toHaveCount(1);
+  await expect(active(page)).toHaveCount(1);
 });
 
 test('AC-086: a status cannot go away while its change is saved', async ({ page }) => {
@@ -205,7 +208,7 @@ test('AC-044 in part: the statuses fit on a phone, in both themes', async ({ pag
     await page.goto(`${docket.origin}/tasks/${id}`);
     await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
     await fits('task');
-    await page.getByRole('button', { name: 'More actions' }).click();
-    await open('Move');
+    await page.goto(`${docket.origin}/projects/HARB/board`);
+    await open(`Move ${id}`);
   }
 });

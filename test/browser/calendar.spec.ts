@@ -131,7 +131,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
 }) => {
   await due(owner, 'Open', '2027-01-06');
   const finished = await due(owner, 'Finished', '2027-01-20');
-  await owner.post(`/api/tasks/${finished}/complete`);
+  await owner.post(`/api/tasks/${finished}/state`, { to: 'done' });
   await target(agent, 'Pier', '2027-01-13');
   await owner.post('/api/tasks/HARB-1/start-timer');
   docket.advance(15);
@@ -185,7 +185,7 @@ test('AC-008: a task completed at 23:30 UTC on 1 July is on 2 July', async ({
 }) => {
   const id = await owner.task('HARB', 'Late');
   docket.advance((Date.parse('2027-07-01T23:30:00Z') - docket.now.getTime()) / 60_000);
-  await (await docket.login()).post(`/api/tasks/${id}/complete`);
+  await (await docket.login()).post(`/api/tasks/${id}/state`, { to: 'done' });
   await open(page, docket);
   await expect(title(page)).toHaveText('July 2027');
   await expect(day(page, '2 Jul 2027').getByRole('listitem')).toContainText(['HARB-1 Late']);
@@ -295,7 +295,7 @@ test('AC-037: a completed entry and tracked time cannot be dragged', async ({
   await owner.post(`/api/tasks/${id}/start-timer`);
   docket.advance(15);
   await owner.post(`/api/tasks/${id}/stop-timer`);
-  await owner.post(`/api/tasks/${id}/complete`);
+  await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
   await open(page, docket);
   const sent = changes(page);
   await expect(entry(page, 'HARB-1 Finished')).toBeVisible();
@@ -715,7 +715,7 @@ test('the old address of the calendar leads to the plan, with what it shows', as
   await expect(title(page)).toHaveText('15 – 21 Feb 2027');
 });
 
-test('the time of agents and of the owner stay apart in a day, without the waiting', async ({
+test('the time of agents and of the owner stay apart in a day', async ({
   page,
   docket,
   owner,
@@ -725,7 +725,7 @@ test('the time of agents and of the owner stay apart in a day, without the waiti
   const other = await owner.task('HARB', 'Timed');
   const { data } = await agent.use('start_task', { task: id });
   docket.advance(70);
-  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  await agent.use('release_task', { claim_id: data.claim_id, note: 'Stopped' });
   await open(page, docket);
   const total = calendar(page).getByLabel('Time on 4 Jan 2027:');
   await expect(total).toHaveText('1\u00a0h\u00a010');
@@ -739,19 +739,13 @@ test('the time of agents and of the owner stay apart in a day, without the waiti
   await total.press('Enter');
   await expect(time(page, '4 Jan 2027')).toContainText('Working 1\u00a0h\u00a010');
   await expect(time(page, '4 Jan 2027')).toContainText('Your timer 20\u00a0min');
-  await expect(calendar(page)).not.toContainText('Waiting');
 });
 
-test('AC-037: a day that has only waiting shows no time', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
+test('AC-037: a day without work shows no time', async ({ page, docket, owner, agent }) => {
   const id = await owner.task('HARB', 'Ask first');
   const { data } = await agent.use('start_task', { task: id });
   docket.advance(10);
-  await agent.use('ask_owner', { claim_id: data.claim_id, question: 'Which one?' });
+  await agent.use('release_task', { claim_id: data.claim_id, note: 'Stopped' });
   docket.advance(26 * 60);
   await open(page, docket);
   await expect(calendar(page).getByLabel('Time on 4 Jan 2027:')).toHaveText('10\u00a0min');

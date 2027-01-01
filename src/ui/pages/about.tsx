@@ -140,7 +140,6 @@ export function AboutPage(): JSX.Element {
                 rows={[
                   ['GitHub', about.online.github ? 'Pull requests, each minute' : 'Off'],
                   ['New versions', about.online.versions ? 'Once a day' : 'Off'],
-                  ['ntfy', about.online.ntfy ? 'A message for each question' : 'Off'],
                   ['Links in the Dump', 'The title, once'],
                 ]}
               />

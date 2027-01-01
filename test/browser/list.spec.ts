@@ -2,8 +2,7 @@
 // (R-015, R-034, R-036, R-044, AC-036).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { approve, finish, submit } from '../support/steps.ts';
+import { Docket, PASSWORD, type Owner } from '../support/docket.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -86,15 +85,6 @@ async function addView(owner: Owner, view: Record<string, unknown> = {}): Promis
     ...view,
   });
   expect(answer.status, answer.text).toBe(201);
-}
-
-async function handOver(owner: Owner, docket: Docket, id: string): Promise<void> {
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const claim = (await agent.use('start_task', { task: id })).data.claim_id;
-  await submit(agent, claim);
-  await approve(agent, id);
-  expect((await finish(agent, claim)).ok).toBe(true);
-  await agent.close();
 }
 
 async function expectClean(page: Page, name: string): Promise<void> {
@@ -272,14 +262,9 @@ test('AC-036: priority, due date and status of the selected tasks', async ({
   expect((await stored(owner, 'HARB-3')).category).toBe('backlog');
 });
 
-test('Done to Ready asks for the comment, and a refusal changes nothing', async ({
-  page,
-  docket,
-  owner,
-}) => {
+test('a refused change says why and changes nothing', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Handed over');
   await owner.task('HARB', 'Open one');
-  await handOver(owner, docket, 'HARB-1');
   await addView(owner);
   await open(page, docket, '/views/1');
   await box(page, 'HARB-1').check();
@@ -291,45 +276,14 @@ test('Done to Ready asks for the comment, and a refusal changes nothing', async 
   });
   await act(page, 'Status').click();
   const dialog = dialogOf(page, 'Status');
-  await expect(dialog.getByRole('button', { name: 'Done' })).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('What is wrong').fill('Please fix it');
-  await dialog.getByRole('button', { name: 'Send back' }).click();
+  await dialog.getByRole('button', { name: 'Active' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('There is no task HARB-99.');
-  expect((await stored(owner, 'HARB-1')).category).toBe('done');
+  expect((await stored(owner, 'HARB-1')).category).toBe('ready');
   await page.unroute('**/api/tasks/changes');
-  await dialog.getByRole('button', { name: 'Send back' }).click();
+  await dialog.getByRole('button', { name: 'Active' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(announced(page, '1 task changed')).toHaveCount(1);
-  expect(await stored(owner, 'HARB-1')).toMatchObject({
-    category: 'ready',
-    owner_reply: { text: 'Please fix it' },
-  });
-});
-
-test('a live update keeps the comment that the owner writes', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'Handed over');
-  await owner.task('HARB', 'Open one', '', { priority: 'high' });
-  await handOver(owner, docket, 'HARB-1');
-  await addView(owner);
-  await open(page, docket, '/views/1?sort=priority');
-  await expect(rows(page).first()).toContainText('Open one');
-  await all(page).check();
-  await act(page, 'Status').click();
-  const dialog = dialogOf(page, 'Status');
-  await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('What is wrong').fill('Please fix it');
-  // The list gets another order, and with it the selection.
-  const change = { tasks: ['HARB-2'], changes: { priority: 'low' } };
-  expect((await owner.post('/api/tasks/changes', change)).status).toBe(200);
-  await expect(rows(page).first()).toContainText('Handed over');
-  await expect(dialog.getByLabel('What is wrong')).toHaveValue('Please fix it');
-  await dialog.getByRole('button', { name: 'Send back' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(await stored(owner, 'HARB-1')).toMatchObject({
-    category: 'ready',
-    owner_reply: { text: 'Please fix it' },
-  });
+  await expect(announced(page, '2 tasks changed')).toHaveCount(1);
+  expect((await stored(owner, 'HARB-1')).category).toBe('active');
 });
 
 test('the selection stays over live updates and Show more, and drops what leaves', async ({
@@ -354,7 +308,7 @@ test('the selection stays over live updates and Show more, and drops what leaves
   await expect(rows(page)).toHaveCount(55);
   await expect(bar(page)).toContainText('1 selected');
   // It does not come back with the task.
-  expect((await owner.post('/api/tasks/HARB-2/reopen')).status).toBe(200);
+  expect((await owner.post('/api/tasks/HARB-2/state', { to: 'next' })).status).toBe(200);
   await expect(rows(page)).toHaveCount(56);
   await expect(bar(page)).toContainText('1 selected');
   await expect(box(page, 'HARB-2')).not.toBeChecked();
@@ -464,20 +418,4 @@ test('a click beside a checkbox does not open the task', async ({ page, docket, 
   await cell.click({ position: { x: 3, y: 3 } });
   await expect(page).toHaveURL(`${docket.origin}/views/1`);
   await expect(bar(page)).toContainText('1 selected');
-});
-
-test('the words for a task stay when it leaves the list', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'Paint the pier');
-  await owner.task('HARB', 'Oil the crane');
-  await handOver(owner, docket, 'HARB-1');
-  await open(page, docket, '/board?layout=list');
-  await page.getByRole('link', { name: 'Paint the pier' }).focus();
-  await page.keyboard.press('m');
-  const dialog = page.getByRole('dialog', { name: 'Move HARB-1' });
-  await dialog.getByRole('button', { name: 'Ready' }).click();
-  await dialog.getByLabel('What is wrong').fill('The paint is wet.');
-  // Another page completes it, and Completed is folded.
-  expect((await owner.post('/api/tasks/HARB-1/complete', {})).status).toBe(200);
-  await expect(rows(page)).toHaveCount(1);
-  await expect(dialog.getByLabel('What is wrong')).toHaveValue('The paint is wet.');
 });

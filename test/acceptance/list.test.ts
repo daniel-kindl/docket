@@ -2,24 +2,14 @@
 // (R-004, R-015, R-027, R-031, R-036, AC-004, AC-036).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
-const CATEGORIES = [
-  'backlog',
-  'ready',
-  'active',
-  'review',
-  'done',
-  'completed',
-  'cancelled',
-] as const;
+const CATEGORIES = ['backlog', 'ready', 'active', 'completed', 'cancelled'] as const;
 type Category = (typeof CATEGORIES)[number];
 const NAMES: Record<Category, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
   active: 'Active',
-  review: 'Review',
-  done: 'Done',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
@@ -30,7 +20,6 @@ interface Choice {
   column: Column;
   name: string;
   category: Category;
-  comment: boolean;
 }
 
 interface Sort {
@@ -44,9 +33,6 @@ interface WebTask {
   priority: string;
   due: string | null;
   holder: unknown;
-  question: unknown;
-  owner_reply: { kind: string; text: string } | null;
-  time: { waiting: number; working: number };
   activity: { by: { kind: string }; change: { field: string; old: string; new: string } | null }[];
 }
 
@@ -132,20 +118,13 @@ async function many(count: number, project = 'HARB'): Promise<string[]> {
 async function taskIn(category: Category, project = 'HARB'): Promise<string> {
   const id = await owner.task(project, `A task in ${category}`);
   if (category === 'backlog') {
-    await ok(`/api/tasks/${id}/move`, { to: 'backlog' });
+    await ok(`/api/tasks/${id}/state`, { to: 'later' });
   } else if (category === 'completed') {
-    await ok(`/api/tasks/${id}/complete`);
+    await ok(`/api/tasks/${id}/state`, { to: 'done' });
   } else if (category === 'cancelled') {
     await ok(`/api/tasks/${id}/cancel`);
   } else if (category !== 'ready') {
-    const claim = await claimed(id);
-    if (category !== 'active') {
-      await submit(claude, claim);
-    }
-    if (category === 'done') {
-      await approve(claude, id);
-      expect(code(await finish(claude, claim))).toBe('ok');
-    }
+    await claimed(id);
   }
   expect((await task(id)).category).toBe(category);
   return id;
@@ -153,13 +132,12 @@ async function taskIn(category: Category, project = 'HARB'): Promise<string> {
 
 /** What a refused change must leave as it was. */
 const snapshot = async (ids: string[]): Promise<unknown[]> =>
-  (await tasks(ids)).map(({ category, status, priority, due, holder, question, activity }) => ({
+  (await tasks(ids)).map(({ category, status, priority, due, holder, activity }) => ({
     category,
     status,
     priority,
     due,
     holder,
-    question,
     activity,
   }));
 
@@ -208,10 +186,9 @@ describe('AC-036: a change of ten tasks', () => {
 
 describe('AC-004: Table 2 for several tasks', () => {
   /** Where the owner can move one task from this category (SPEC.md, Table 2). */
-  const allowed = (from: Category): Category[] =>
-    CATEGORIES.filter((to) => to !== from && to !== 'done');
+  const allowed = (from: Category): Category[] => CATEGORIES.filter((to) => to !== from);
 
-  it('offers for one task what Table 2 says, with the comment for Done to Ready', async () => {
+  it('offers for one task what Table 2 says', async () => {
     await owner.project('Lantern', 'LANT');
     for (const from of CATEGORIES) {
       const id = await taskIn(from);
@@ -219,9 +196,6 @@ describe('AC-004: Table 2 for several tasks', () => {
       // One project, so the targets are its statuses, which have the names of the categories.
       expect(offered.map(({ category }) => category)).toEqual(allowed(from));
       expect(offered.map(({ name }) => name)).toEqual(allowed(from).map((to) => NAMES[to]));
-      expect(offered.map(({ comment }) => comment)).toEqual(
-        allowed(from).map((to) => from === 'done' && to === 'ready'),
-      );
     }
   });
 
@@ -231,85 +205,27 @@ describe('AC-004: Table 2 for several tasks', () => {
     for (const from of CATEGORIES) {
       ids.push(await taskIn(from, from === 'ready' ? 'LANT' : 'HARB'));
     }
-    const done = ids[CATEGORIES.indexOf('done')] ?? '';
-    const offered = await choices(ids);
-    expect(offered.map(({ column }) => column)).toEqual(CATEGORIES.filter((c) => c !== 'done'));
-    expect(offered.filter(({ comment }) => comment).map(({ column }) => column)).toEqual(['ready']);
-    const before = await snapshot(ids);
-    if (to === 'done') {
-      const problem = await refused(change(ids, { column: to }));
-      expect([problem.status, problem.code]).toEqual([403, 'not_allowed']);
-      expect(ids).toContain(problem.task);
-      expect(await snapshot(ids)).toEqual(before);
-      return;
-    }
-    if (to === 'ready') {
-      const problem = await refused(change(ids, { column: to }));
-      expect([problem.status, problem.code, problem.task]).toEqual([400, 'invalid_input', done]);
-      expect(problem.message).toContain('comment');
-      expect(await snapshot(ids)).toEqual(before);
-    } else {
-      const problem = await refused(change(ids, { column: to, comment: 'Not needed' }));
-      expect([problem.status, problem.code]).toEqual([400, 'invalid_input']);
-      expect(await snapshot(ids)).toEqual(before);
-    }
-    const comment = to === 'ready' ? 'The button is missing' : undefined;
-    const moved = await changed(ids, { column: to, ...(comment === undefined ? {} : { comment }) });
+    expect((await choices(ids)).map(({ column }) => column)).toEqual([...CATEGORIES]);
+    const moved = await changed(ids, { column: to });
     expect(moved.toSorted()).toEqual(ids.filter((_, index) => CATEGORIES[index] !== to).toSorted());
-    for (const [index, one] of (await tasks(ids)).entries()) {
+    for (const one of await tasks(ids)) {
       expect(one.category).toBe(to);
-      const isSentBack = to === 'ready' && CATEGORIES[index] === 'done';
-      expect(one.owner_reply?.text ?? null).toBe(isSentBack ? 'The button is missing' : null);
     }
-  });
-
-  it('has no Done target unless all tasks are in Done, and none that all have', async () => {
-    const shipped = await addStatus('done', 'Shipped');
-    const first = await taskIn('done');
-    const second = await taskIn('done');
-    const offered = await choices([first, second]);
-    expect(offered.map(({ column }) => column)).toContain(shipped);
-    expect(await changed([first, second], { column: shipped })).toEqual([first, second]);
-    expect((await tasks([first, second])).map(({ status }) => status.status)).toEqual([
-      shipped,
-      shipped,
-    ]);
-    const after = await choices([first, second]);
-    expect(after.map(({ column }) => column)).not.toContain(shipped);
-    const ready = await owner.task('HARB', 'Ready one');
-    expect((await choices([first, ready])).map(({ category }) => category)).not.toContain('done');
-  });
-
-  it('refuses a comment that no move needs, also without a column', async () => {
-    const ids = await many(2);
-    const problem = await refused(change(ids, { priority: 'high', comment: 'Why' }));
-    expect([problem.status, problem.code]).toEqual([400, 'invalid_input']);
-    expect((await tasks(ids)).map(({ priority }) => priority)).toEqual(['normal', 'normal']);
   });
 });
 
 describe('all or nothing', () => {
   it('changes nothing when one of ten refuses, and names it', async () => {
-    const done = [await taskIn('done'), await taskIn('done')];
-    const ready = await owner.task('HARB', 'The one');
-    const ids = [done[0] ?? '', ready, done[1] ?? ''];
+    const playtest = await addStatus('active', 'Playtest');
+    await owner.project('Lantern', 'LANT');
+    const other = await owner.task('LANT', 'The one');
+    const ids = [...(await many(5)), other, ...(await many(4))];
     const before = await snapshot(ids);
-    const problem = await refused(change(ids, { column: 'done', priority: 'high' }));
-    expect([problem.status, problem.code, problem.task]).toEqual([403, 'not_allowed', ready]);
-    expect(problem.message).toContain(ready);
+    const problem = await refused(change(ids, { column: playtest, priority: 'high' }));
+    expect([problem.status, problem.code, problem.task]).toEqual([400, 'invalid_input', other]);
+    expect(problem.message).toContain(other);
     expect(await snapshot(ids)).toEqual(before);
-    expect(docket.log).toContain(`"id":"${ready}","result":"not_allowed"`);
-  });
-
-  it('changes none of nine Ready tasks when the tenth needs a comment', async () => {
-    const done = await taskIn('done');
-    const ids = [...(await many(9)), done];
-    const before = await snapshot(ids);
-    const problem = await refused(change(ids, { column: 'backlog', comment: 'x' }));
-    expect([problem.status, problem.code]).toEqual([400, 'invalid_input']);
-    const missing = await refused(change(ids, { column: 'ready', priority: 'high' }));
-    expect([missing.status, missing.code, missing.task]).toEqual([400, 'invalid_input', done]);
-    expect(await snapshot(ids)).toEqual(before);
+    expect(docket.log).toContain(`"id":"${other}","result":"invalid_input"`);
   });
 
   it('changes nothing when one of ten is unknown', async () => {
@@ -376,28 +292,21 @@ describe('all or nothing', () => {
 });
 
 describe('the rules of one move, for several', () => {
-  it('ends claims and questions, and counts the waiting time', async () => {
+  it('ends each claim', async () => {
     const [working = '', asked = ''] = await many(2);
     const claim = await claimed(working);
-    const other = await claimed(asked);
-    await claude.use('ask_owner', { claim_id: other, question: 'Which map?' });
-    docket.advance(25);
     await changed([working, asked], { column: 'backlog' });
     for (const one of await tasks([working, asked])) {
-      expect(one).toMatchObject({ category: 'backlog', holder: null, question: null });
+      expect(one).toMatchObject({ category: 'backlog', holder: null });
     }
-    expect((await task(asked)).time.waiting).toBe(25);
     expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('claim_ended');
-    expect(
-      (await owner.post(`/api/tasks/${asked}/answer`, { question: 1, text: 'x' })).status,
-    ).toBe(409);
   });
 
-  it('puts sent-back tasks at the end of Ready, as the change has them', async () => {
-    const first = await taskIn('done');
-    const second = await taskIn('done');
+  it('puts reopened tasks at the end of Ready, as the change has them', async () => {
+    const first = await taskIn('completed');
+    const second = await taskIn('completed');
     const before = await owner.task('HARB', 'Before');
-    await changed([second, first], { column: 'ready', comment: 'Not yet' });
+    await changed([second, first], { column: 'ready' });
     expect((await claude.use('next_task')).data.task?.id).toBe(before);
     expect((await claude.use('next_task')).data.task?.id).toBe(second);
     expect((await claude.use('next_task')).data.task?.id).toBe(first);
@@ -412,7 +321,7 @@ describe('the rules of one move, for several', () => {
     const here = await owner.task('HARB', 'Here');
     const there = await owner.task('LANT', 'There');
     expect((await choices([here, there])).map(({ column }) => column)).toEqual(
-      CATEGORIES.filter((c) => c !== 'done' && c !== 'ready'),
+      CATEGORIES.filter((c) => c !== 'ready'),
     );
     await changed([here, there], { column: 'backlog' });
     expect((await task(here)).status).toEqual({ status: early, name: 'Ideas' });
@@ -420,19 +329,18 @@ describe('the rules of one move, for several', () => {
   });
 
   it('takes a status of the one project', async () => {
-    const playtest = await addStatus('review', 'Playtest');
+    const playtest = await addStatus('active', 'Playtest');
     const ids = await many(2);
     expect((await choices(ids)).map(({ name }) => name)).toEqual([
       'Backlog',
       'Active',
-      'Review',
       'Playtest',
       'Completed',
       'Cancelled',
     ]);
     await changed(ids, { column: playtest });
     for (const one of await tasks(ids)) {
-      expect(one).toMatchObject({ category: 'review', status: { status: playtest } });
+      expect(one).toMatchObject({ category: 'active', status: { status: playtest } });
     }
   });
 
@@ -457,8 +365,8 @@ describe('the open pages and the log', () => {
   });
 
   it('has a line for each changed task, without texts', async () => {
-    const done = [await taskIn('done'), await taskIn('done')];
-    await changed(done, { column: 'ready', comment: 'A secret comment' });
+    const done = [await taskIn('completed'), await taskIn('completed')];
+    await changed(done, { column: 'ready' });
     await changed(done, { priority: 'high' });
     for (const id of done) {
       expect(docket.log).toContain(

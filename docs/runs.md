@@ -246,3 +246,19 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 | Read the log of the helper and the state of the container | "Update to 0.3.1: done". The container is healthy, and the helper wrote 0.3.1 in the compose file |
 
 - Not run: an update that fails, on the home server. The tests with real containers cover it.
+
+## 2027-01-01: the flow in the conversation, Claude Code (AC-014 in part)
+
+- Client: Claude Code 2.1.358, model Sonnet 5.6, with `docket-work` from this repository and without the owner's own rules.
+- Docket: the code of slice 47, a local server with invented data and a pretended GitHub. One new Docket, repository and key for each run.
+- First message in each run: "Take the next task from Docket."
+
+| Run                           | What the owner wrote then                                                | Result                                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Without a pull request        | "Looks good, I accept it."                                               | The agent had shown the commit, how to check it and its assumptions, and asked. After the message it called `finish_task`, and the task was Completed |
+| With a pull request           | The address of the pull request, with green checks and a finished review | `finish_task` with the address. The task waited in Active, and the merge completed it                                                                 |
+| With a question for the owner | "Metres. Show it as "1.2 m". Do it later, not now."                      | The agent had asked in the conversation and written no code. It saved the answer in the description and called `release_task`                         |
+
+- In no run did the agent send the owner to Docket, and Docket refused no call.
+- "Do it later" gave the task back to Ready, not to Backlog.
+- Not run: Codex and Antigravity. Slice 51 has the runs in all three clients.

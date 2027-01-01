@@ -72,7 +72,7 @@ function Row({ name, children }: { name: string; children: ReactNode }): JSX.Ele
 }
 
 function Connections({ home }: { home: Home }): JSX.Element {
-  const { github, notifications, counts } = home;
+  const { github, counts } = home;
   const { keys, projects } = counts;
   return (
     <section>
@@ -91,11 +91,6 @@ function Connections({ home }: { home: Home }): JSX.Element {
         </Row>
         <Row name="Projects">
           <span className="muted">{projects}</span>
-        </Row>
-        <Row name="Notifications">
-          <span className={notifications === 'failed' ? 'danger' : 'muted'}>
-            {{ on: 'On', off: 'Off', failed: 'ntfy did not take the last message' }[notifications]}
-          </span>
         </Row>
         <Row name="GitHub">
           <span className={github === null || github === 'missing' ? 'muted' : 'danger'}>

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
-import { openProjects } from '../support/frame.ts';
+import { openProjects, taskState } from '../support/frame.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -40,41 +40,18 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
-/** Brings one task to Done through MCP. */
-async function handOver(
+/** An agent does a task and writes what it did. */
+async function finished(
   docket: Docket,
   owner: Owner,
   title: string,
-  text: { description?: string; summary?: string; check?: string } = {},
+  text: { description?: string; note?: string } = {},
 ): Promise<string> {
   const id = await owner.task('HARB', title, text.description ?? '');
-  const keys = (await owner.get('/api/keys')).json() as { keys: unknown[] };
-  const suffix = keys.keys.length === 0 ? '' : ` ${keys.keys.length}`;
-  const worker = await Agent.connect(docket, (await owner.key(`Claude${suffix}`)).key);
-  const reviewer = await Agent.connect(docket, (await owner.key(`Codex${suffix}`)).key);
-  const { claim_id: claim } = (await worker.use('next_task')).data;
-  await worker.use('submit_for_review', { claim_id: claim, revision: 'r1' });
-  await reviewer.use('record_review', {
-    task: id,
-    submission: 1,
-    reviewer: 'A reviewer',
-    outcome: 'request_changes',
-    findings: ['Use the local time'],
-  });
-  await worker.use('submit_for_review', { claim_id: claim, revision: 'r2' });
-  await reviewer.use('record_review', {
-    task: id,
-    submission: 2,
-    reviewer: 'A reviewer',
-    outcome: 'approve',
-  });
-  const done = await worker.use('finish_task', {
-    claim_id: claim,
-    summary: text.summary ?? 'The map shows the tides.',
-    how_to_check: text.check ?? 'Open the map.',
-    ui_change: false,
-  });
-  expect(done.ok).toBe(true);
+  const worker = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const { claim_id } = (await worker.use('next_task')).data;
+  const note = text.note ?? 'The map shows the tides.';
+  expect((await worker.use('finish_task', { task: id, claim_id, note })).ok).toBe(true);
   return id;
 }
 
@@ -116,65 +93,27 @@ test('UC-1: the owner writes a task, an agent does it, and the owner completes i
     .getByRole('link', { name: /Show tide times/ })
     .click();
   await expect(page.getByRole('heading', { name: 'Show tide times', level: 1 })).toBeVisible();
-  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await expect(taskState(page)).toHaveText('Next');
 
   const agent = await Agent.connect(docket, key);
   const next = await agent.use('next_task');
   expect(next.data.task?.description).toBe('For the selected harbor');
   const claim = next.data.claim_id;
-  await agent.use('submit_for_review', { claim_id: claim, revision: 'abc1234' });
-  await agent.use('record_review', {
-    task: 'HARB-1',
-    submission: 1,
-    reviewer: 'Second pair of eyes',
-    outcome: 'approve',
-  });
   await agent.use('finish_task', {
+    task: 'HARB-1',
     claim_id: claim,
-    summary: 'The map shows the next tides.',
-    how_to_check: 'Open the map and select a harbor.',
-    ui_change: false,
+    note: 'The map shows the next tides. Open it and select a harbor.',
   });
 
-  await page.getByRole('link', { name: /Inbox/ }).click();
-  await page.reload();
-  const task = page.getByRole('region', { name: 'HARB-1' });
-  await expect(task.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
-  await expect(task).toContainText('The map shows the next tides.');
-  await expect(task).toContainText('Open the map and select a harbor.');
-  await expect(task).toContainText('Second pair of eyes');
-  await expect(task).toContainText('Approved');
-  await task.getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  // The open page follows the agent.
+  await expect(taskState(page)).toHaveText('Done');
+  await expect(page.getByRole('region', { name: 'Notes' })).toContainText(
+    'The map shows the next tides. Open it and select a harbor.',
+  );
 
   await docket.restart();
   await page.goto(`${docket.origin}/tasks/HARB-1`);
-  await expect(page.locator('.task-status')).toHaveText('Completed');
-});
-
-test('of equal entries, the oldest is first, and an agent at work is shown', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await owner.project('Harbor', 'HARB');
-  await handOver(docket, owner, 'The older one');
-  docket.advance(60);
-  await handOver(docket, owner, 'The newer one');
-  await owner.task('HARB', 'In progress');
-  const agent = await Agent.connect(docket, (await owner.key('Antigravity')).key);
-  await agent.use('next_task');
-  docket.advance(42);
-
-  await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  const queue = page.getByRole('list', { name: 'Waiting for you' }).getByRole('listitem');
-  await expect(queue).toHaveCount(2);
-  await expect(queue.nth(0)).toContainText('The older one');
-  await expect(queue.nth(1)).toContainText('The newer one');
-  const working = page.getByRole('list', { name: 'At work', exact: true });
-  await expect(working).toContainText('In progress');
-  await expect(working.getByRole('img', { name: 'Agent Antigravity' })).toBeVisible();
+  await expect(taskState(page)).toHaveText('Done');
 });
 
 test('the owner sets a priority and a due date, and sees them and a stale task', async ({
@@ -199,10 +138,10 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   docket.advance(120);
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`${docket.origin}/inbox`);
-    await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
+    await page.goto(`${docket.origin}/projects/HARB`);
+    await expect(page.getByRole('main')).toContainText('Stale');
     await page.goto(`${docket.origin}/tasks/HARB-1`);
-    await expect(page.getByRole('main').getByText('Stale', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText(/^Stale/)).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((violation) => violation.id)).toEqual([]);
     const sideways = await page.evaluate(
@@ -219,13 +158,14 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
   owner,
 }) => {
   await owner.project('Harbor', 'HARB');
-  const id = await handOver(docket, owner, 'Who did it');
+  const id = await finished(docket, owner, 'Who did it');
+  await owner.post(`/api/tasks/${id}/state`, { to: 'next' });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/${id}`);
   const activity = page.getByRole('list', { name: 'Activity' });
-  await expect(activity).toContainText('Use the local time');
-  const shape = async (name: string): Promise<object> => {
-    const icon = activity.getByRole('img', { name }).first();
+  await expect(activity).toContainText('Finished the work');
+  const shape = async (name: string, place = activity): Promise<object> => {
+    const icon = place.getByRole('img', { name }).first();
     await expect(icon).toBeVisible();
     return icon.evaluate((node) => ({
       round: getComputedStyle(node).borderRadius === '50%',
@@ -241,10 +181,11 @@ test('AC-067 in part: owner, agent and Docket differ without color', async ({
     logo: 'claude',
     gear: false,
   });
-  expect(await shape('Docket')).toEqual({ round: false, text: '', logo: undefined, gear: true });
-  await expect(activity.getByRole('listitem').filter({ hasText: 'Submission 2' })).toContainText(
-    'Claude',
-  );
+  // Docket itself made the first workspace.
+  await page.goto(`${docket.origin}/projects`);
+  const made = page.getByRole('main');
+  const gear = { round: false, text: '', logo: undefined, gear: true };
+  expect(await shape('Docket', made)).toEqual(gear);
 });
 
 test('an agent has the logo of its product, or letters without one', async ({
@@ -300,15 +241,13 @@ test('AC-057 in part: text of an agent runs no script and loads nothing from els
     '<a href="javascript:window.hit=1">raw</a>',
   ].join('\n\n');
   await owner.project('Harbor', 'HARB');
-  const id = await handOver(docket, owner, '<img src=x onerror="window.hit = 1">', {
+  const id = await finished(docket, owner, '<img src=x onerror="window.hit = 1">', {
     description: attack,
-    summary: attack,
-    check: attack,
+    note: attack,
   });
   await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  await expect(page.getByRole('region', { name: id })).toContainText('<img src=x');
   await page.goto(`${docket.origin}/tasks/${id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('<img src=x');
   await expect(page.getByRole('link', { name: 'picture' }).first()).toHaveAttribute(
     'href',
     'https://evil.example/b.png',
@@ -440,8 +379,8 @@ test('the owner releases a task of an agent, and renames and revokes a key', asy
   await agent.use('create_tasks', { tasks: [{ project: 'HARB', title: 'An idea' }] });
   await login(page, docket);
   await page.goto(`${docket.origin}/tasks/HARB-1`);
-  await page.getByRole('button', { name: 'Move to Ready' }).click();
-  await expect(page.locator('.task-status')).toHaveText('Ready');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(taskState(page)).toHaveText('Next');
 
   await page.goto(`${docket.origin}/settings`);
   await page.getByRole('button', { name: 'Edit Claude' }).click();
@@ -467,7 +406,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 800 });
       await owner.project('Harbor', 'HARB');
-      const id = await handOver(docket, owner, 'A task with a title that is quite long to read');
+      const id = await finished(docket, owner, 'A task with a title that is quite long to read');
       const check = async (path: string): Promise<void> => {
         await page.goto(docket.origin + path);
         await expect(page.getByRole('heading').first()).toBeVisible();
@@ -484,7 +423,6 @@ for (const scheme of ['light', 'dark'] as const) {
       await login(page, docket);
       for (const path of [
         '/',
-        '/inbox',
         '/projects',
         '/projects/HARB',
         '/projects/HARB/settings',
@@ -504,15 +442,15 @@ test('the owner completes a task on a phone with the keyboard only', async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await owner.project('Harbor', 'HARB');
-  const id = await handOver(docket, owner, 'On the phone');
+  const id = await owner.task('HARB', 'On the phone');
   await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
+  await page.goto(`${docket.origin}/projects/HARB`);
   await page.getByRole('main').getByRole('link', { name: 'On the phone' }).focus();
   await page.keyboard.press('Enter');
-  const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
-  await complete.focus();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'Done', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Nothing waits for you')).toBeVisible();
+  await expect(taskState(page)).toHaveText('Done');
 });
 
 const position = async (page: Page): Promise<number> =>
@@ -593,58 +531,3 @@ for (const [name, width] of [
     });
   });
 }
-
-test('Back finds the place in an entry of the Inbox on the phone', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await page.setViewportSize({ width: 390, height: 740 });
-  await owner.project('Harbor', 'HARB');
-  const id = await owner.task('HARB', 'Show tide times', 'A line of a long text\n\n'.repeat(60));
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  const { claim_id } = (await agent.use('start_task', { task: id })).data;
-  await agent.use('ask_owner', { claim_id, question: 'Which harbor?' });
-  await page.goto(`${docket.origin}/login`);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  await page.goto(`${docket.origin}/waiting/${id}`);
-  // The actions stay at the bottom while the text scrolls.
-  const link = page.getByRole('link', { name: 'Open task' });
-  await expect(link).toBeInViewport();
-  await page.getByText('A line of a long text').last().scrollIntoViewIfNeeded();
-  const before = await position(page);
-  expect(before).toBeGreaterThan(400);
-  await link.click();
-  await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
-  await page.goBack();
-  await expect(link).toBeInViewport();
-  expect(await position(page)).toBe(before);
-});
-
-test('Back from an entry finds the place in the list of the Inbox', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await page.setViewportSize({ width: 390, height: 740 });
-  await owner.project('Harbor', 'HARB');
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  for (let count = 1; count <= 20; count++) {
-    const task = await owner.task('HARB', `Draw map ${count}.`);
-    await agent.use('cancel_task', { task, reason: 'There is a map.' });
-  }
-  await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  const link = page.getByRole('main').getByRole('link', { name: 'Draw map 19.' });
-  await link.scrollIntoViewIfNeeded();
-  const before = await position(page);
-  expect(before).toBeGreaterThan(400);
-  await link.click();
-  await expect(page.getByRole('heading', { name: 'Draw map 19.' })).toBeFocused();
-  expect(await position(page)).toBe(0);
-  await page.getByRole('main').getByRole('button', { name: 'Back to Inbox' }).click();
-  await expect(link).toBeInViewport();
-  expect(await position(page)).toBe(before);
-});

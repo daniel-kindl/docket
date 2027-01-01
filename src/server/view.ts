@@ -2,54 +2,29 @@
 import type {
   Activity,
   Actor,
-  Category,
   Comment,
   FieldChange,
-  Handover,
   Image,
   Note,
-  Notification,
-  OwnerAction,
-  OwnerForm,
-  PullRequest,
+  PastCategory,
+  PullChecks,
+  PullState,
   PullWarning,
-  Review,
-  Step,
-  Submission,
-  Suggestion,
 } from '../shared/schemas.ts';
-
-const FLOW: Category[] = ['backlog', 'ready', 'active', 'review', 'done', 'completed'];
 
 /** One entry of the stored history. */
 export interface Move {
   /** Its place in the history of all tasks. */
   row: number;
-  to: Category;
+  to: PastCategory;
   by: Actor;
   at: string;
-  /** The comment of a send-back or the reason of a cancellation. */
+  /** The reason of a cancellation or of a reopening. */
   note: string;
-  /** For a move to Review, the submission itself. Otherwise the one whose review caused the move. */
-  submission: number | null;
+  /** The task was finished with this move, and waited for its merge. */
+  waits: boolean;
   /** 1 when the owner took it back, 2 when it is the Undo itself (SPEC.md, R-078). */
   undone: 0 | 1 | 2;
-}
-
-/** A question with its end. Without an answer, a move by the owner closed it. */
-export interface StoredQuestion {
-  number: number;
-  by: Actor;
-  at: string;
-  text: string;
-  options: Suggestion[];
-  ended_at: string | null;
-  answer: string | null;
-  /** What the owner added to the answer. */
-  note: string | null;
-  /** The last move of the task before the end. */
-  last_move: number | null;
-  notification: Notification;
 }
 
 export interface StoredChange extends FieldChange {
@@ -57,26 +32,30 @@ export interface StoredChange extends FieldChange {
   at: string;
 }
 
+/** `submission` and the kinds after it come from the flow of 0.3 (SPEC.md, R-090). */
 export interface StoredNote extends Note {
-  kind: 'progress' | 'release';
+  kind:
+    | 'progress'
+    | 'release'
+    | 'finish'
+    | 'submission'
+    | 'review'
+    | 'handover'
+    | 'question'
+    | 'answer'
+    | 'send_back';
 }
 
-export interface History {
-  /** A takeover is a move to the same category. The ones that the owner took back are not here. */
-  moves: Move[];
+interface History {
   notes: StoredNote[];
-  submissions: Submission[];
-  reviews: Review[];
-  handovers: Pick<Handover, 'by' | 'at'>[];
-  questions: StoredQuestion[];
   changes: StoredChange[];
   comments: Pick<Comment, 'number' | 'by' | 'at'>[];
   images: Pick<Image, 'by' | 'at'>[];
   deletions: { kind: 'comment' | 'image'; by: Actor; at: string }[];
 }
 
-/** An agent may change these, but it needs a reason to open them again (SPEC.md, R-064). */
-export function isFinished(category: Category): boolean {
+/** Also Done of 0.3. An agent needs a reason to open such a task again (SPEC.md, R-064). */
+export function isFinished(category: PastCategory): boolean {
   return category === 'done' || category === 'completed' || category === 'cancelled';
 }
 
@@ -95,7 +74,7 @@ export function toActor({
   return { kind: 'agent', name: key_name ?? '', ...(claim === null ? {} : { claim }) };
 }
 
-export function categoryName(category: Category): string {
+export function categoryName(category: PastCategory): string {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
@@ -103,114 +82,23 @@ export function minutesBetween(from: string, to: string): number {
   return Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 60_000));
 }
 
-/** The rules use this list too, so the UI never offers an action that Docket refuses. */
-export function ownerActions(category: Category): OwnerAction[] {
-  switch (category) {
-    case 'backlog':
-      return ['release', 'complete'];
-    case 'ready':
-    case 'active':
-    case 'review':
-    case 'done':
-      return ['complete'];
-    case 'completed':
-      return [];
-    case 'cancelled':
-      return ['reopen'];
-  }
-}
-
-/** The categories of the work that is not finished. Only a hand-over leads to Done. */
-export function ownerMoves(category: Category): Category[] {
-  const open: Category[] = ['backlog', 'ready', 'active', 'review'];
-  return open.includes(category) ? open.filter((other) => other !== category) : [];
-}
-
 /** Such as owner/repository#12. */
 export function pullName(url: string): string {
   return new URL(url).pathname.slice(1).replace('/pull/', '#');
 }
 
-/** What the owner must know before they accept a Done task (SPEC.md, R-029). */
+/** What can stop the merge that a task waits for (SPEC.md, R-029). */
 export function pullWarnings({
   state,
   checks,
-  head,
-  submitted,
-}: Pick<PullRequest, 'state' | 'checks' | 'head' | 'submitted'>): PullWarning[] {
-  if (submitted === null) {
-    return [];
-  }
+}: {
+  state: PullState;
+  checks: PullChecks;
+}): PullWarning[] {
   return [
-    ...(head === submitted ? [] : (['new_commit'] as const)),
     ...(checks === 'failing' ? (['failing_check'] as const) : []),
     ...(state === 'closed' ? (['closed'] as const) : []),
   ];
-}
-
-export function ownerForms(category: Category): OwnerForm[] {
-  switch (category) {
-    case 'backlog':
-    case 'ready':
-    case 'active':
-    case 'review':
-      return ['cancel'];
-    case 'done':
-      return ['send_back', 'cancel'];
-    case 'completed':
-    case 'cancelled':
-      return [];
-  }
-}
-
-/** Who did the work of a step: the worker, the reviewer, or who moved the task there. */
-function stepActor(category: Category, { moves, reviews }: History): Actor | null {
-  const arrivals = moves.filter((move) => move.to === category);
-  if (category === 'review') {
-    return reviews.at(-1)?.by ?? null;
-  }
-  if (category === 'active') {
-    return arrivals.findLast((move) => move.by.kind === 'agent')?.by ?? null;
-  }
-  return arrivals.at(-1)?.by ?? null;
-}
-
-/** The time in a category, over all visits. */
-function minutesIn(category: Category, moves: Move[], now: string): number {
-  const time = moves.reduce(
-    (sum, move, index) =>
-      move.to === category
-        ? sum + Math.max(0, Date.parse(moves[index + 1]?.at ?? now) - Date.parse(move.at))
-        : sum,
-    0,
-  );
-  return Math.floor(time / 60_000);
-}
-
-export function toSteps(history: History, category: Category, now: string): Step[] {
-  const visited = new Set(history.moves.map((move) => move.to));
-  const minutes = (step: Category): number => minutesIn(step, history.moves, now);
-  if (category === 'cancelled') {
-    return [...FLOW.filter((step) => visited.has(step)), category].map((step) => ({
-      category: step,
-      state: step === category ? 'current' : 'passed',
-      by: stepActor(step, history),
-      minutes: minutes(step),
-    }));
-  }
-  const current = FLOW.indexOf(category);
-  return FLOW.filter((step) => step !== 'backlog' || visited.has(step)).map((step): Step => {
-    const position = FLOW.indexOf(step);
-    if (position > current || !visited.has(step)) {
-      return { category: step, state: 'open', by: null, minutes: null };
-    }
-    return {
-      category: step,
-      state: position === current ? 'current' : 'passed',
-      by: stepActor(step, history),
-      minutes: step === 'completed' ? null : minutes(step),
-    };
-  });
 }
 
 function moveText(move: Move, previous: Move | undefined): string {
@@ -220,17 +108,17 @@ function moveText(move: Move, previous: Move | undefined): string {
   if (move.undone === 2) {
     return 'Took the change back';
   }
+  if (move.waits) {
+    return 'Finished the work, which waits for its merge';
+  }
   if (previous.to === move.to) {
     return 'Took the task over';
   }
   if (move.to === 'completed') {
-    return 'Completed the task';
+    return move.by.kind === 'agent' ? 'Finished the work' : 'Completed the task';
   }
   if (move.to === 'cancelled') {
     return 'Cancelled the task';
-  }
-  if (previous.to === 'done' && move.by.kind === 'owner') {
-    return 'Sent the task back';
   }
   if (isFinished(previous.to)) {
     return 'Reopened the task';
@@ -270,113 +158,90 @@ function moveChange(move: Move, previous: Move | undefined): FieldChange | undef
     : { field: 'category', old: previous.to, new: move.to };
 }
 
-function reviewEntries(review: Review, moves: Move[]): Entry[] {
-  const { by, at, reviewer, findings } = review;
-  const verdict = review.outcome === 'approve' ? 'Approved' : 'Requested changes';
-  const result = moves.find(
-    (move) => move.to !== 'review' && move.submission === review.submission,
-  );
-  return [
-    { by, at, text: `${verdict} as ${reviewer}`, details: findings },
-    ...(result === undefined
-      ? []
-      : [
-          {
-            by: result.by,
-            at,
-            text: `Moved to ${categoryName(result.to)}`,
-            details: [],
-            change: { field: 'category' as const, old: 'review', new: result.to },
-          },
-        ]),
-  ];
-}
+/** What the activity calls a note, and the moves that the same call made with it. */
+const NOTES: Record<StoredNote['kind'], { text: string; moves: PastCategory[] }> = {
+  progress: { text: 'Progress', moves: [] },
+  release: { text: 'Gave the task back', moves: ['backlog', 'ready'] },
+  finish: { text: 'Finished the work', moves: ['active', 'completed'] },
+  submission: { text: 'Submitted the work', moves: ['review'] },
+  review: { text: 'Reviewed the work', moves: [] },
+  handover: { text: 'Handed the task over', moves: ['done'] },
+  question: { text: 'Asked you', moves: ['ready'] },
+  answer: { text: 'Answered', moves: [] },
+  send_back: { text: 'Sent the task back', moves: ['ready'] },
+};
 
-/** Another entry stands for this move: a submission, a review, a release, a question or a hand-over. */
-function hasOwnEntry({ to, by, undone }: Move): boolean {
-  return (
-    undone === 0 &&
-    ((by.kind === 'system' && to !== 'completed') ||
-      (to === 'review' && by.kind === 'agent') ||
-      to === 'done' ||
-      (to === 'ready' && by.claim !== undefined))
-  );
-}
-
-/** The change of the category that came with the end of a claim. */
-function changeWith(
-  entry: { by: Actor; at: string },
-  to: Category,
+/** The move of the same moment that a note stands for. Each move has one note at most. */
+function moveOf(
+  { kind, text, by, at }: StoredNote,
   moves: Move[],
-): FieldChange | undefined {
-  const index = moves.findIndex(
+  taken: Set<Move>,
+): Move | undefined {
+  const found = moves.find(
     (move) =>
-      move.to === to &&
-      move.at === entry.at &&
-      move.by.claim === entry.by.claim &&
-      move.submission === null &&
-      hasOwnEntry(move),
+      move.at === at &&
+      move.by.kind === by.kind &&
+      move.by.claim === by.claim &&
+      move.undone === 0 &&
+      NOTES[kind].moves.includes(move.to) &&
+      !taken.has(move) &&
+      // The first one created the task or started the work.
+      move !== moves[0] &&
+      (kind !== 'send_back' || text === `Sent back: ${move.note}`) &&
+      (kind !== 'finish' || move.to === 'completed' || move.waits),
   );
-  return moveAt(index, moves);
-}
-
-/** Only the first of several submissions in Review moved the task. */
-function submissionChange(number: number, moves: Move[]): FieldChange | undefined {
-  return moveAt(
-    moves.findIndex((move) => move.to === 'review' && move.submission === number),
-    moves,
-  );
-}
-
-function moveAt(index: number, moves: Move[]): FieldChange | undefined {
-  const move = moves[index];
-  return move === undefined ? undefined : moveChange(move, moves[index - 1]);
-}
-
-function questionEntries(question: StoredQuestion, moves: Move[]): Entry[] {
-  const { by, at, text, options, ended_at, answer, note, notification } = question;
-  // The question itself is gone from the page when it has an end.
-  const result = notification === 'failed' ? '. The notification failed' : '';
-  const asked = {
-    by,
-    at,
-    text: `Asked you${result}`,
-    details: [
-      text,
-      ...options.map(({ answer: words, result: then }) =>
-        then === null ? words : `${words}: ${then}`,
-      ),
-    ],
-    change: changeWith(question, 'ready', moves),
-  };
-  return ended_at === null
-    ? [asked]
-    : [
-        asked,
-        {
-          by: { kind: 'owner' },
-          at: ended_at,
-          text: answer === null ? 'Closed the question without an answer' : 'Answered',
-          details: [answer, note].filter((part) => part !== null),
-        },
-      ];
+  if (found !== undefined) {
+    taken.add(found);
+  }
+  return found;
 }
 
 /** The newest entry first. `moves` has all of them, also what the owner took back. */
 export function toActivity(history: History, moves: Move[]): Activity[] {
-  const { notes, submissions, reviews, handovers, questions, changes } = history;
+  const { notes, changes } = history;
+  const before = new Map(moves.map((move, index) => [move, moves[index - 1]]));
+  const taken = new Set<Move>();
   const plain = (text: string, entries: { by: Actor; at: string }[]): Entry[] =>
     entries.map(({ by, at }) => ({ by, at, text, details: [] }));
+  const work = [
+    // The new links come before the end of the work that they came with.
+    ...changes.map(({ by, at, ...change }): Entry => ({
+      by,
+      at,
+      text: CHANGED[change.field],
+      details: [],
+      change,
+    })),
+    ...notes.map((note): Entry => {
+      const { by, at, kind, text } = note;
+      const move = moveOf(note, moves, taken);
+      return {
+        by,
+        at,
+        text: move?.waits === true ? moveText(move, before.get(move)) : NOTES[kind].text,
+        details: [text],
+        change: move === undefined ? undefined : moveChange(move, before.get(move)),
+      };
+    }),
+    ...history.deletions.flatMap((deletion) =>
+      plain(`Deleted ${deletion.kind === 'comment' ? 'a comment' : 'an image'}`, [deletion]),
+    ),
+  ];
   const own = moves
-    .map((move, index) => ({ move, previous: moves[index - 1] }))
-    .filter(({ move, previous }) => previous?.to === move.to || !hasOwnEntry(move))
-    .map(({ move, previous }) => ({
+    .filter((move) => !taken.has(move))
+    .map((move) => ({
       by: move.by,
       at: move.at,
-      text: moveText(move, previous),
+      text: moveText(move, before.get(move)),
       details: move.note === '' ? [] : [move.note],
-      change: moveChange(move, previous),
-      last: move.to === 'completed' || move.to === 'cancelled' || move.undone !== 0,
+      change: moveChange(move, before.get(move)),
+      last:
+        move.to === 'completed' ||
+        move.to === 'cancelled' ||
+        move.waits ||
+        move.undone !== 0 ||
+        // Docket moves a task because of something, such as a review in 0.3.
+        move.by.kind === 'system',
     }));
   const added = [
     ...plain('Added an image', history.images),
@@ -388,67 +253,6 @@ export function toActivity(history: History, moves: Move[]): Activity[] {
       comment: number,
     })),
   ];
-  // A submission can link the pull requests. This comes first, also in the same millisecond.
-  const linking = (submission: Submission): StoredChange[] =>
-    changes.filter(
-      ({ field, by, at }) =>
-        field === 'pull_requests' &&
-        at === submission.at &&
-        by.claim === submission.by.claim &&
-        submissions.find((other) => other.at === at) === submission,
-    );
-  const linked = new Set(submissions.flatMap(linking));
-  const changeEntry = ({ by, at, ...change }: StoredChange): Entry => ({
-    by,
-    at,
-    text: CHANGED[change.field],
-    details: [],
-    change,
-  });
-  const work = submissions.flatMap((submission): Entry[] => {
-    const { number, revision, pull_requests, note, by, at } = submission;
-    return [
-      ...linking(submission).map(changeEntry),
-
-      {
-        by,
-        at,
-        text: `Submission ${number}`,
-        details: [
-          ...(revision === null ? [] : [revision]),
-          ...pull_requests.map(({ name, commit }) => `${name} ${commit}`),
-          ...(note === '' ? [] : [note]),
-        ],
-        change: submissionChange(number, moves),
-      },
-      ...reviews
-        .filter((review) => review.submission === number)
-        .flatMap((review) => reviewEntries(review, moves)),
-    ];
-  });
-  work.push(
-    ...notes.map(({ by, at, text, kind }) => ({
-      by,
-      at,
-      text: kind === 'release' ? 'Gave the task back' : 'Progress',
-      details: [text],
-      change: kind === 'release' ? changeWith({ by, at }, 'ready', moves) : undefined,
-    })),
-  );
-  work.push(
-    ...handovers.map(({ by, at }) => ({
-      by,
-      at,
-      text: 'Handed the task over',
-      details: [],
-      change: changeWith({ by, at }, 'done', moves),
-    })),
-    ...questions.flatMap((question) => questionEntries(question, moves)),
-    ...changes.filter((change) => !linked.has(change)).map(changeEntry),
-    ...history.deletions.flatMap((deletion) =>
-      plain(`Deleted ${deletion.kind === 'comment' ? 'a comment' : 'an image'}`, [deletion]),
-    ),
-  );
   // The sort is stable. This order decides between entries of the same millisecond.
   const entries: Entry[] = [
     ...own.filter((entry) => !entry.last),

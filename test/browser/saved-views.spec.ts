@@ -234,10 +234,10 @@ test('AC-035: a drag and the Move button work on a view board', async ({ page, d
   const id = await owner.task('HARB', 'Show tide times');
   await addView(owner, { name: 'Moving', layout: 'board' });
   await open(page, docket, '/views/1');
-  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Review'));
-  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await card(page, 'Ready', 'Show tide times').dragTo(column(page, 'Active'));
+  await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
   await page.reload();
-  await expect(card(page, 'Review', 'Show tide times')).toBeVisible();
+  await expect(card(page, 'Active', 'Show tide times')).toBeVisible();
   await page.getByRole('button', { name: `Move ${id}` }).click();
   await dialogOf(page, `Move ${id}`).getByRole('button', { name: 'Ready' }).click();
   await expect(card(page, 'Ready', 'Show tide times')).toBeVisible();
@@ -352,7 +352,7 @@ async function saveByAgent(agent: Agent, view: Record<string, unknown>): Promise
 }
 
 async function addStatus(owner: Owner, key: string, name: string): Promise<number> {
-  const answer = await owner.post(`/api/projects/${key}/statuses`, { category: 'review', name });
+  const answer = await owner.post(`/api/projects/${key}/statuses`, { category: 'active', name });
   return (answer.json() as { status: number }).status;
 }
 
@@ -506,7 +506,7 @@ test('each field that an agent set is in the form, and a save keeps it', async (
     scope: { projects: ['ANCH', 'HARB'] },
     filter: {
       text: 'tide times',
-      categories: ['ready', 'review'],
+      categories: ['ready', 'active'],
       statuses: [playtest, mooring],
       priorities: ['urgent', 'high'],
       labels: ['night shift', 'map'],
@@ -535,7 +535,7 @@ test('each field that an agent set is in the form, and a save keeps it', async (
   const group = (name: string): Locator => edit.getByRole('group', { name, exact: true });
   for (const [name, checked] of [
     ['Projects', ['Anchor', 'Harbor']],
-    ['Category', ['Ready', 'Review']],
+    ['Category', ['Ready', 'Active']],
     ['Status', ['Harbor: Playtest', 'Pier: Mooring']],
     ['Priority', ['Urgent', 'High']],
     ['Created by', ['Owner', 'Former', 'Any agent', 'Docket']],

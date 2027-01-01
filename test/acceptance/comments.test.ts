@@ -1,7 +1,7 @@
 // Slice 6: the owner and agents comment on a task.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
-import { approve, code, finish, submit, takeOver } from '../support/steps.ts';
+import { code, takeOver } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -89,13 +89,9 @@ describe('a comment', () => {
     expect(docket.log).not.toContain('With a claim');
   });
 
-  it('is possible in each category, and changes neither the task nor its hand-over', async () => {
+  it('is possible in each category, and does not change the task', async () => {
     const id = await owner.task('HARB', 'A task');
-    const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-    await submit(claude, claim);
-    await approve(codex, id);
-    await finish(claude, claim);
-    for (const category of ['done', 'completed']) {
+    for (const category of ['ready', 'completed']) {
       expect((await codex.use('comment', { task: id, text: 'Later' })).data).toMatchObject({
         category,
       });
@@ -103,9 +99,8 @@ describe('a comment', () => {
       expect(await read(id)).toMatchObject({
         category,
         version: 1,
-        handover: { summary: 'It works.' },
       });
-      await owner.post(`/api/tasks/${id}/complete`);
+      await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
     }
     const other = await owner.task('HARB', 'Cancelled');
     await owner.post(`/api/tasks/${other}/cancel`);

@@ -1,8 +1,8 @@
-// Slice 7: Docket reads the linked pull requests each minute, and a merge completes a Done task.
+// Docket reads the linked pull requests each minute, and a merge completes a task that waits for it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
 import { address, commit, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, code, finish } from '../support/steps.ts';
+import { code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -45,18 +45,24 @@ async function category(id: string): Promise<string> {
   return ((await read(`/api/tasks/${id}`)) as { category: string }).category;
 }
 
-async function submitted(...names: string[]): Promise<{ id: string; claim: string }> {
+/** A task in work with these pull requests. */
+async function linked(...names: string[]): Promise<{ id: string; claim: string }> {
   const id = await owner.task('HARB', 'A task');
   const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-  const input = { claim_id: claim, pull_requests: names.map(address) };
-  expect(code(await claude.use('submit_for_review', input))).toBe('ok');
+  await link(id, ...names);
   return { id, claim };
 }
 
-async function done(...names: string[]): Promise<string> {
-  const { id, claim } = await submitted(...names);
-  await approve(codex, id);
-  expect(code(await finish(claude, claim))).toBe('ok');
+async function link(id: string, ...names: string[]): Promise<void> {
+  const changes = { pull_requests: names.map(address) };
+  expect(code(await claude.use('update_task', { task: id, changes }))).toBe('ok');
+}
+
+/** A task that waits for the merge of these. */
+async function waiting(...names: string[]): Promise<string> {
+  const { id, claim } = await linked();
+  const finished = await finish(claude, id, claim, names.map(address));
+  expect(finished.data).toMatchObject({ category: 'active', waits_for_merge: true });
   return id;
 }
 
@@ -67,17 +73,22 @@ function readSince(count: number): string[] {
 
 describe('AC-028: after a merge', () => {
   it('the task is Completed by Docket within a minute', async () => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      category: 'active',
+      waits_for_merge: true,
+      holder: null,
+    });
     github.set(FIRST, { state: 'MERGED', checks: 'FAILURE' });
     await github.round(docket);
     await expect.poll(async () => category(id)).toBe('completed');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      pull_requests: [{ state: 'merged' }],
-      steps: [{}, {}, {}, {}, { category: 'completed', by: { kind: 'system' } }],
+      waits_for_merge: false,
+      pull_requests: [{ state: 'merged', warnings: [] }],
       newest: {
         by: { kind: 'system' },
         text: 'Completed the task',
-        change: { field: 'category', old: 'done', new: 'completed' },
+        change: { field: 'category', old: 'active', new: 'completed' },
       },
     });
     expect(docket.log).toMatch(
@@ -90,11 +101,12 @@ describe('AC-028: after a merge', () => {
   });
 
   it('and not after one of two', async () => {
-    const id = await done(FIRST, SECOND);
+    const id = await waiting(FIRST, SECOND);
     github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'done',
+      category: 'active',
+      waits_for_merge: true,
       pull_requests: [{ state: 'merged' }, { state: 'open' }],
     });
     github.set(SECOND, { state: 'MERGED' });
@@ -102,98 +114,139 @@ describe('AC-028: after a merge', () => {
     expect(await category(id)).toBe('completed');
   });
 
-  it('and not with another commit than the one that was handed over', async () => {
-    const id = await done(FIRST);
-    github.set(FIRST, { state: 'MERGED', head: commit(2) });
+  it('also with a newer commit than at the end of the work', async () => {
+    const id = await waiting(FIRST);
+    github.set(FIRST, { head: commit(2) });
     await github.round(docket);
-    await github.round(docket);
-    expect(await read('/api/home')).toMatchObject({
-      done: [{ id, pull_requests: [{ state: 'merged', warnings: ['new_commit'] }] }],
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({
+      waits_for_merge: true,
+      pull_requests: [{ head: commit(2), warnings: [] }],
     });
+    github.set(FIRST, { state: 'MERGED', head: commit(3) });
+    await github.round(docket);
+    expect(await category(id)).toBe('completed');
   });
 
-  it('and in Review only the shown state changes, until the task is Done', async () => {
-    const { id, claim } = await submitted(FIRST);
+  it('during the work only the shown state changes, and finish_task completes it', async () => {
+    const { id, claim } = await linked(FIRST);
     github.set(FIRST, { state: 'MERGED', title: 'New title', checks: null });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'review',
+      category: 'active',
+      waits_for_merge: false,
+      holder: { name: 'Claude' },
       pull_requests: [{ state: 'merged', title: 'New title', checks: 'none', warnings: [] }],
     });
-    await approve(codex, id);
-    expect(code(await finish(claude, claim))).toBe('ok');
-    expect(await category(id)).toBe('done');
-    await github.round(docket);
-    expect(await category(id)).toBe('completed');
+    const finished = await finish(claude, id, claim);
+    expect(finished.data).toMatchObject({ category: 'completed', waits_for_merge: false });
   });
 
-  it('and not when the owner linked it after the hand-over', async () => {
-    const { id, claim } = await submitted(FIRST);
-    await claude.use('submit_for_review', { claim_id: claim, pull_requests: [], revision: 'r1' });
-    await approve(codex, id, 2);
-    await finish(claude, claim);
-    const edit = { changes: { pull_requests: [address(FIRST)] } };
-    expect((await owner.send('PATCH', `/api/tasks/${id}`, edit)).status).toBe(200);
+  it.each(['agent', 'owner'])(
+    'AC-025: and not when the %s changed the links while it waited',
+    async (who) => {
+      const changeLinks = async (id: string, names: string[]): Promise<void> => {
+        if (who === 'agent') {
+          await link(id, ...names);
+        } else {
+          const edit = { changes: { pull_requests: names.map(address) } };
+          expect((await owner.send('PATCH', `/api/tasks/${id}`, edit)).status).toBe(200);
+        }
+      };
+      const third = 'octo/harbor#3';
+      const fourth = 'octo/harbor#4';
+      github.set(third);
+      github.set(fourth);
+      const removed = await waiting(FIRST, SECOND);
+      await changeLinks(removed, [FIRST]);
+      const replaced = await waiting(FIRST, SECOND);
+      await changeLinks(replaced, [third, fourth]);
+      const cleared = await waiting(FIRST, SECOND);
+      await changeLinks(cleared, []);
+      const ids = [removed, replaced, cleared];
+      for (const name of [FIRST, SECOND, third, fourth]) {
+        github.set(name, { state: 'MERGED' });
+      }
+      await github.round(docket);
+      for (const id of ids) {
+        expect(await read(`/api/tasks/${id}`)).toMatchObject({
+          category: 'active',
+          waits_for_merge: false,
+          holder: null,
+        });
+        expect((await finish(codex, id)).data).toMatchObject({ category: 'completed' });
+      }
+    },
+  );
+
+  it('and the same links in another order or spelling do not end the wait', async () => {
+    const id = await waiting(FIRST, SECOND);
+    await link(id, SECOND, 'Octo/Harbor#1');
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ waits_for_merge: true });
+  });
+
+  it('AC-020 in part: and not when an agent claimed the task again', async () => {
+    const id = await waiting(FIRST);
+    const again = await codex.use('start_task', { task: id });
+    expect(again.data.task).toMatchObject({ category: 'active', waits_for_merge: false });
     github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'done',
-      pull_requests: [{ state: 'merged', submitted: null, linked: true }],
+      category: 'active',
+      pull_requests: [{ state: 'merged' }],
     });
   });
 
-  it('also when the owner took the link away after the hand-over', async () => {
-    const id = await done(FIRST);
-    const edit = { changes: { pull_requests: null } };
-    expect((await owner.send('PATCH', `/api/tasks/${id}`, edit)).status).toBe(200);
-    expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      pull_requests: [{ url: address(FIRST), linked: false, submitted: commit(1) }],
-    });
-    github.set(FIRST, { state: 'MERGED' });
-    await github.round(docket);
-    expect(await category(id)).toBe('completed');
-  });
-
-  it('and a late answer does not complete a later hand-over', async () => {
-    const id = await done(FIRST);
+  it('and a late answer does not complete a later wait', async () => {
+    const id = await waiting(FIRST);
     github.set(FIRST, { state: 'MERGED' });
     const before = github.queries.length;
     github.hold();
     docket.advance(1);
     await github.queried(before + 1);
-    const reason = 'More work';
-    expect(code(await claude.use('move_task', { task: id, to: 'ready', reason }))).toBe('ok');
     const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
-    const again = claude.use('submit_for_review', { claim_id: claim });
+    // The pull request is open again for the new call, such as after a wrong answer of GitHub.
+    github.set(FIRST, { state: 'OPEN' });
+    const again = finish(claude, id, claim);
     await github.queried(before + 2);
-    const [round, ...rest] = github.waitingAnswers();
-    rest.forEach((send) => {
-      send();
-    });
-    expect(code(await again)).toBe('ok');
-    await approve(codex, id, 2);
-    const finished = finish(claude, claim);
-    await github.queried(before + 3);
-    github.waitingAnswers().forEach((send) => {
-      send();
-    });
-    expect(code(await finished)).toBe('ok');
+    const [round, second] = github.waitingAnswers();
+    second?.();
+    expect((await again).data).toMatchObject({ waits_for_merge: true });
     round?.();
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(await category(id)).toBe('done');
+    expect(await category(id)).toBe('active');
     github.release();
+    github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
     expect(await category(id)).toBe('completed');
   });
 
+  it('within a minute after an hour without quota', async () => {
+    const id = await waiting(FIRST);
+    github.set(FIRST, { state: 'MERGED' });
+    github.budget = 0;
+    github.quotaReturns = new Date(docket.now.getTime() + 60 * 60_000);
+    await github.round(docket);
+    docket.advance(30);
+    expect(await category(id)).toBe('active');
+    github.budget = Infinity;
+    github.quotaReturns = undefined;
+    docket.advance(30);
+    await expect
+      .poll(async () => {
+        docket.advance(1);
+        return category(id);
+      })
+      .toBe('completed');
+  });
+
   it('and a late answer does not replace a newer one', async () => {
-    const { id, claim } = await submitted(FIRST);
+    const { id, claim } = await linked(FIRST);
     const before = github.queries.length;
     github.hold();
     docket.advance(1);
     await github.queried(before + 1);
     github.set(FIRST, { head: commit(2) });
-    const again = claude.use('submit_for_review', { claim_id: claim });
+    const again = finish(claude, id, claim);
     await github.queried(before + 2);
     const [round, newer] = github.waitingAnswers();
     newer?.();
@@ -201,21 +254,21 @@ describe('AC-028: after a merge', () => {
     round?.();
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      pull_requests: [{ head: commit(2), submitted: commit(2) }],
+      pull_requests: [{ head: commit(2) }],
     });
   });
 });
 
 describe('AC-028: the reads', () => {
-  it('ask once for one that several tasks link, and Done tasks come first', async () => {
+  it('ask once for one that several tasks link, and tasks that wait come first', async () => {
     const others = Array.from({ length: 30 }, (_, index) => `octo/other#${index + 1}`);
     others.forEach((name) => github.set(name));
     for (const first of [0, 10, 20]) {
-      await submitted(...others.slice(first, first + 10));
+      await linked(...others.slice(first, first + 10));
     }
-    await submitted(FIRST);
-    await done(SECOND);
-    await submitted(SECOND);
+    await linked(FIRST);
+    await waiting(SECOND);
+    await linked(SECOND);
     const before = github.queries.length;
     await github.round(docket);
     const pulls = readSince(before);
@@ -230,28 +283,27 @@ describe('AC-028: the reads', () => {
   });
 
   it('go on after one pull request for which GitHub fails', async () => {
-    const first = await done(FIRST);
-    const second = await done(SECOND);
+    const first = await waiting(FIRST);
+    const second = await waiting(SECOND);
     github.broken = FIRST;
     github.set(FIRST, { state: 'MERGED' });
     github.set(SECOND, { state: 'MERGED' });
     await github.round(docket);
     expect(await category(second)).toBe('completed');
     expect(await read(`/api/tasks/${first}`)).toMatchObject({
-      category: 'done',
+      category: 'active',
       pull_requests: [{ state: 'open' }],
     });
     const next = await owner.task('HARB', 'Next');
     const { claim_id: claim } = (await claude.use('start_task', { task: next })).data;
-    const link = { claim_id: claim, pull_requests: [address(FIRST)] };
-    expect(code(await claude.use('submit_for_review', link))).toBe('github_unavailable');
+    expect(code(await finish(claude, next, claim, [address(FIRST)]))).toBe('github_unavailable');
     github.broken = undefined;
     await github.round(docket);
     expect(await category(first)).toBe('completed');
   });
 
   it('happen once a minute and wait for no page', async () => {
-    await submitted(FIRST);
+    await linked(FIRST);
     const before = github.queries.length;
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     expect(github.queries).toHaveLength(before);
@@ -261,7 +313,7 @@ describe('AC-028: the reads', () => {
   });
 
   it('tell the open pages about a change, and only then', async () => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
     const live = await owner.live();
     await expect.poll(() => live.text()).not.toBe('');
     const start = live.text();
@@ -271,43 +323,56 @@ describe('AC-028: the reads', () => {
     await github.round(docket);
     await expect.poll(() => live.text(), { timeout: 2_000 }).not.toBe(start);
     live.close();
-    expect(await category(id)).toBe('done');
+    expect(await category(id)).toBe('active');
   });
 
   it('find a merge that happened while Docket was off', async () => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
     github.set(FIRST, { state: 'MERGED' });
     await docket.restart();
     await expect.poll(async () => category(id)).toBe('completed');
   });
 });
 
-describe('AC-029: a Done task warns about its pull request', () => {
+describe('AC-029: a task that waits for its merge warns about its pull request', () => {
   it.each([
-    ['new_commit', { head: commit(2) }],
-    ['failing_check', { checks: 'FAILURE' }],
-    ['closed', { state: 'CLOSED' }],
-  ] as const)('with %s', async (warning, change) => {
-    const id = await done(FIRST);
-    expect(await read('/api/home')).toMatchObject({
-      done: [{ pull_requests: [{ warnings: [] }] }],
-    });
+    ['failing_check', { checks: 'FAILURE' }, { checks: 'SUCCESS' }],
+    ['closed', { state: 'CLOSED' }, { state: 'OPEN' }],
+  ] as const)('with %s, until the cause is gone', async (warning, change, back) => {
+    const id = await waiting(FIRST);
+    const expectWarnings = async (warnings: string[]): Promise<void> => {
+      const shown = { category: 'active', waits_for_merge: true, pull_requests: [{ warnings }] };
+      expect(await read(`/api/tasks/${id}`)).toMatchObject(shown);
+      const { data } = await codex.use('get_task', { task: id });
+      expect(data).toMatchObject({ pull_requests: [{ warnings }] });
+      expect(JSON.stringify((await owner.get('/api/plan')).json())).toContain(
+        `"warnings":${JSON.stringify(warnings)}`,
+      );
+    };
+    await expectWarnings([]);
     github.set(FIRST, change);
     await github.round(docket);
-    expect(await read('/api/home')).toMatchObject({
-      done: [{ id, category: 'done', pull_requests: [{ warnings: [warning] }] }],
-    });
-    const { data } = await codex.use('get_task', { task: id });
-    expect(data).toMatchObject({ pull_requests: [{ warnings: [warning] }] });
+    await expectWarnings([warning]);
+    github.set(FIRST, back);
+    await github.round(docket);
+    await expectWarnings([]);
+  });
+
+  it('and not during the work', async () => {
+    const { id } = await linked(FIRST);
+    github.set(FIRST, { checks: 'FAILURE' });
+    await github.round(docket);
+    expect(await read(`/api/tasks/${id}`)).toMatchObject({ pull_requests: [{ warnings: [] }] });
   });
 
   it('and shows one that cannot be read any more', async () => {
-    const id = await done(FIRST);
+    const id = await waiting(FIRST);
     github.remove(FIRST);
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'done',
-      pull_requests: [{ state: 'unreadable', submitted: commit(1) }],
+      category: 'active',
+      waits_for_merge: true,
+      pull_requests: [{ state: 'unreadable' }],
     });
   });
 });
@@ -329,21 +394,13 @@ it('AC-060 in part: updates a database of version 5 and keeps its data', async (
   await open({ database: 'version-5.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
   const task = async (number: number): Promise<unknown> => read(`/api/tasks/HARB-${number}`);
-  expect(await task(1)).toMatchObject({
-    category: 'done',
-    pull_requests: [],
-    submissions: [{ revision: 'r1', valid: true, pull_requests: [] }],
-    handover: { revision: 'r1' },
-  });
-  expect(await task(2)).toMatchObject({ category: 'active', submissions: [{ valid: false }] });
-  expect(await task(3)).toMatchObject({ category: 'review', submissions: [{ valid: true }] });
-  expect(await task(4)).toMatchObject({ category: 'ready', submissions: [{ valid: false }] });
-  expect(await task(5)).toMatchObject({ category: 'completed', submissions: [{ valid: true }] });
-  // The approval of a task that was sent back does not return.
-  await owner.post('/api/tasks/HARB-4/move', { to: 'review' });
+  expect(await task(1)).toMatchObject({ category: 'active', pull_requests: [] });
+  expect(await task(2)).toMatchObject({ category: 'active' });
+  expect(await task(3)).toMatchObject({ category: 'active' });
+  expect(await task(4)).toMatchObject({ category: 'ready' });
+  expect(await task(5)).toMatchObject({ category: 'completed' });
   const { claim_id: claim } = (await codex.use('start_task', { task: 'HARB-4' })).data;
-  expect(code(await finish(codex, claim))).toBe('not_ready_to_finish');
-  const link = { claim_id: claim, pull_requests: [address(FIRST)] };
-  expect(code(await codex.use('submit_for_review', link))).toBe('ok');
+  const finished = await finish(codex, 'HARB-4', claim, [address(FIRST)]);
+  expect(finished.data).toMatchObject({ waits_for_merge: true });
   expect((await owner.send('DELETE', '/api/tasks/HARB-1')).status).toBe(200);
 });

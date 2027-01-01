@@ -4,7 +4,6 @@ import {
   CATEGORIES,
   isTaskId,
   PRIORITIES,
-  WAITING,
   type Category,
   type DayWord,
   type Filter,
@@ -32,14 +31,6 @@ export const isStale = (activeAt: string | null, now: string): boolean =>
   activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
 
 const ENDED = `tasks.category IN ('completed', 'cancelled')`;
-const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
-
-const HAS_QUESTION = `EXISTS (
-  SELECT 1 FROM questions WHERE questions.task = tasks.id AND questions.ended_at IS NULL)`;
-
-/** The tasks that wait for the owner, as in the column "Needs you". */
-export const WAITS = `(tasks.category = 'done' OR ${HAS_QUESTION})`;
-
 /** A part of a WHERE clause about the table `tasks`, and the values of its placeholders. */
 export interface Condition {
   where: string;
@@ -411,9 +402,7 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
     conditions.push(searchCondition(text));
   }
   if (categories !== undefined) {
-    const own = inList('tasks.category', categories);
-    const waiting = { where: WAITS, values: [] };
-    conditions.push(categories.includes(WAITING) ? join([own, waiting], 'OR') : own);
+    conditions.push(inList('tasks.category', categories));
   }
   if (priorities !== undefined) {
     conditions.push(inList('tasks.priority', priorities));
@@ -476,7 +465,7 @@ const listIn = (first: string | null, finished: string, order: string): string =
      CASE WHEN ${finished} THEN tasks.row END DESC, ${order}`;
 
 /** The order of the board and the calendar, on which a Done task is finished. */
-export const listOrder = (first: string | null): string => listIn(first, FINISHED, PRIORITY_ORDER);
+export const listOrder = (first: string | null): string => listIn(first, ENDED, PRIORITY_ORDER);
 
 /** The order of `find` (SPEC.md, R-087), in which a task that waits for the owner is in Doing. */
 const findOrder = (first: string): string => listIn(first, ENDED, WORK_ORDER);

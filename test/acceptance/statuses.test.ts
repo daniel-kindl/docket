@@ -4,25 +4,16 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
+import { expectSameRows } from '../support/upgrade.ts';
 import { address, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, code, finish, requestChanges, submit, takeOver } from '../support/steps.ts';
+import { code, finish, takeOver } from '../support/steps.ts';
 
-const CATEGORIES = [
-  'backlog',
-  'ready',
-  'active',
-  'review',
-  'done',
-  'completed',
-  'cancelled',
-] as const;
+const CATEGORIES = ['backlog', 'ready', 'active', 'completed', 'cancelled'] as const;
 type Category = (typeof CATEGORIES)[number];
 const NAMES: Record<Category, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
   active: 'Active',
-  review: 'Review',
-  done: 'Done',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
@@ -182,11 +173,9 @@ async function claimed(id: string, agent: Agent = claude): Promise<string> {
   return (await good(agent.use('start_task', { task: id }))).claim_id;
 }
 
-async function inReview(project = 'HARB'): Promise<{ id: string; claim: string }> {
-  const id = await owner.task(project, 'Show tide times');
-  const claim = await claimed(id);
-  await good(submit(claude, claim));
-  return { id, claim };
+async function inWork(): Promise<{ id: string; claim: string }> {
+  const id = await owner.task('HARB', 'Show tide times');
+  return { id, claim: await claimed(id) };
 }
 
 const statusName = async (id: string): Promise<string> => (await task(id)).status.name;
@@ -207,26 +196,7 @@ describe('a database of version 8', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-8.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(15);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after);
     expect(after.pragma('foreign_key_check')).toEqual([]);
     const tasks = after
       .prepare(
@@ -238,14 +208,14 @@ describe('a database of version 8', () => {
       .all();
     expect(tasks).toEqual(
       [
-        ['HARB-1', 'Done'],
+        ['HARB-1', 'Active'],
         ['HARB-2', 'Completed'],
-        ['HARB-3', 'Review'],
+        ['HARB-3', 'Active'],
         ['HARB-4', 'Active'],
         ['HARB-5', 'Ready'],
         ['HARB-6', 'Cancelled'],
         ['HARB-7', 'Backlog'],
-        ['HARB-8', 'Ready'],
+        ['HARB-8', 'Backlog'],
         ['ANCH-1', 'Ready'],
       ].map(([id, name]) => ({ id, name })),
     );
@@ -253,7 +223,7 @@ describe('a database of version 8', () => {
     after.close();
   });
 
-  it('lists seven statuses of each project, with the creators that are known', async () => {
+  it('lists five statuses of each project, with the creators that are known', async () => {
     const listing = await listAll();
     for (const project of ['HARB', 'ANCH', 'BUOY']) {
       const statuses = listing.statuses.filter((entry) => entry.project === project);
@@ -264,7 +234,7 @@ describe('a database of version 8', () => {
         new Set(['system']),
       );
     }
-    expect(new Set(listing.statuses.map(({ status }) => status)).size).toBe(21);
+    expect(new Set(listing.statuses.map(({ status }) => status)).size).toBe(15);
     expect(listing.projects.map(({ created_by }) => created_by.kind)).toEqual([
       'owner',
       'owner',
@@ -280,7 +250,7 @@ describe('a database of version 8', () => {
         { workspace: 3, created_by: { kind: 'owner' } },
       ],
     });
-    expect((await task('HARB-3')).status.name).toBe('Review');
+    expect((await task('HARB-3')).status.name).toBe('Active');
     // The statuses of an archived project can be edited, as its other fields can.
     const extra = await add('ANCH', 'ready', 'Soon');
     await good(claude.use('save_status', { project: 'ANCH', status: extra, position: 1 }));
@@ -296,44 +266,41 @@ describe('AC-003: statuses of a project', () => {
     await owner.project('Harbor', 'HARB');
   });
 
-  it('adds a second Review status, and moves a task between both without a move', async () => {
-    const playtest = await add('HARB', 'review', 'Playtest');
-    const review = await numberOf('HARB', 'Review');
+  it('adds a second Active status, and moves a task between both without a move', async () => {
+    const playtest = await add('HARB', 'active', 'Playtest');
+    const first = await numberOf('HARB', 'Active');
     expect(
-      (await statusesOf('HARB', 'review')).map(({ name, position }) => [name, position]),
+      (await statusesOf('HARB', 'active')).map(({ name, position }) => [name, position]),
     ).toEqual([
-      ['Review', 1],
+      ['Active', 1],
       ['Playtest', 2],
     ]);
-    const { id, claim } = await inReview();
+    const { id, claim } = await inWork();
     const before = await task(id);
-    expect(before.status).toEqual({ status: review, name: 'Review' });
-    const targets = before.moves.map(({ column }) => column);
-    expect(targets).toContain(playtest);
-    expect(targets).not.toContain(review);
+    expect(before.status).toEqual({ status: first, name: 'Active' });
     docket.advance(5);
     const saved = await good(change(id, playtest));
-    expect(saved).toMatchObject({ task: id, category: 'review', version: 1 });
+    expect(saved).toMatchObject({ task: id, category: 'active', version: 1 });
     expect(await task(id)).toMatchObject({
-      category: 'review',
+      category: 'active',
       status: { status: playtest, name: 'Playtest' },
       since: before.since,
       holder: { name: 'Antigravity' },
     });
     // The claim goes on.
     await good(claude.use('log_progress', { claim_id: claim, note: 'Playing' }));
-    await ok(owner.send('PATCH', `/api/tasks/${id}`, { changes: { status: String(review) } }));
-    expect(await task(id)).toMatchObject({ category: 'review', status: { name: 'Review' } });
+    await ok(owner.send('PATCH', `/api/tasks/${id}`, { changes: { status: String(first) } }));
+    expect(await task(id)).toMatchObject({ category: 'active', status: { name: 'Active' } });
     expect(await statusChanges(id)).toEqual([
-      ['agent', 'Review', 'Playtest'],
-      ['owner', 'Playtest', 'Review'],
+      ['agent', 'Active', 'Playtest'],
+      ['owner', 'Playtest', 'Active'],
     ]);
     // Without a change, there is no entry.
-    await good(change(id, review));
+    await good(change(id, first));
     expect(await statusChanges(id)).toHaveLength(2);
     expect((await good(claude.use('get_task', { task: id }))).task).toMatchObject({
-      category: 'review',
-      status: { status: review, name: 'Review' },
+      category: 'active',
+      status: { status: first, name: 'Active' },
     });
   });
 
@@ -365,25 +332,25 @@ describe('AC-003: statuses of a project', () => {
   });
 
   it('removes a status only with a target of the same category, and moves its tasks', async () => {
-    const playtest = await add('HARB', 'review', 'Playtest');
-    const spare = await add('HARB', 'review', 'Spare');
-    const review = await numberOf('HARB', 'Review');
-    const held = await inReview();
-    const other = await inReview();
+    const playtest = await add('HARB', 'active', 'Playtest');
+    const spare = await add('HARB', 'active', 'Spare');
+    const first = await numberOf('HARB', 'Active');
+    const held = await inWork();
+    const other = await inWork();
     await good(change(held.id, playtest));
     await good(change(other.id, playtest));
     const before = await task(held.id);
     const path = `/api/projects/HARB/statuses/${playtest}`;
     const remove = (body: object = {}): Promise<Answer> => owner.send('DELETE', path, body);
-    const shown = (await page('HARB')).statuses.filter((entry) => entry.category === 'review');
+    const shown = (await page('HARB')).statuses.filter((entry) => entry.category === 'active');
     expect(shown).toMatchObject([
-      { status: review, tasks: 0, actions: ['delete'] },
+      { status: first, tasks: 0, actions: ['delete'] },
       {
         status: playtest,
         tasks: 2,
         actions: ['delete'],
         targets: [
-          { status: review, name: 'Review' },
+          { status: first, name: 'Active' },
           { status: spare, name: 'Spare' },
         ],
       },
@@ -391,8 +358,8 @@ describe('AC-003: statuses of a project', () => {
     ]);
     const targets = [
       undefined,
-      await numberOf('HARB', 'Active'),
-      await numberOf('ANCH', 'Review'),
+      await numberOf('HARB', 'Ready'),
+      await numberOf('ANCH', 'Active'),
       playtest,
       999,
     ];
@@ -404,7 +371,7 @@ describe('AC-003: statuses of a project', () => {
     }
     expect(await read(`/api/tasks/${held.id}`)).toMatchObject({ status: { name: 'Playtest' } });
     // A status of another project is not one of this project.
-    const foreign = await numberOf('ANCH', 'Review');
+    const foreign = await numberOf('ANCH', 'Active');
     expect(await refused(owner.send('DELETE', `/api/projects/HARB/statuses/${foreign}`))).toEqual([
       404,
       'not_found',
@@ -414,28 +381,28 @@ describe('AC-003: statuses of a project', () => {
     await ok(remove({ target: String(spare) }));
     for (const id of [held.id, other.id]) {
       expect(await task(id)).toMatchObject({
-        category: 'review',
+        category: 'active',
         status: { status: spare, name: 'Spare' },
       });
       expect((await statusChanges(id)).at(-1)).toEqual(['owner', 'Playtest', 'Spare']);
     }
     expect((await task(held.id)).since).toBe(before.since);
     expect(
-      (await statusesOf('HARB', 'review')).map(({ name, position }) => [name, position]),
+      (await statusesOf('HARB', 'active')).map(({ name, position }) => [name, position]),
     ).toEqual([
-      ['Review', 1],
+      ['Active', 1],
       ['Spare', 2],
     ]);
     await good(claude.use('log_progress', { claim_id: held.claim, note: 'More' }));
-    expect(await refused(remove({ target: review }))).toEqual([
+    expect(await refused(remove({ target: first }))).toEqual([
       404,
       'not_found',
       expect.any(String),
     ]);
     // A status without a task needs no target.
-    const empty = await add('HARB', 'done', 'Shipped');
+    const empty = await add('HARB', 'completed', 'Shipped');
     await ok(owner.send('DELETE', `/api/projects/HARB/statuses/${empty}`));
-    expect(await statusesOf('HARB', 'done')).toHaveLength(1);
+    expect(await statusesOf('HARB', 'completed')).toHaveLength(1);
   });
 
   it('refuses the removal of the last status of each category', async () => {
@@ -445,14 +412,14 @@ describe('AC-003: statuses of a project', () => {
         category,
       ).toEqual([409, 'conflict', expect.any(String)]);
     }
-    expect(await statusesOf('HARB')).toHaveLength(7);
-    expect((await page('HARB')).statuses.map(({ actions }) => actions)).toEqual(Array(7).fill([]));
+    expect(await statusesOf('HARB')).toHaveLength(5);
+    expect((await page('HARB')).statuses.map(({ actions }) => actions)).toEqual(Array(5).fill([]));
   });
 
   it('has no tool that removes a status', async () => {
     const tools = await claude.tools();
     expect(tools.map(({ name }) => name).filter((name) => /delete|remove/.test(name))).toEqual([]);
-    const extra = await add('HARB', 'review', 'Playtest');
+    const extra = await add('HARB', 'active', 'Playtest');
     for (const field of ['remove', 'delete', 'archived', 'target']) {
       const result = await claude.use('save_status', {
         project: 'HARB',
@@ -463,7 +430,7 @@ describe('AC-003: statuses of a project', () => {
       expect(code(result)).toBe('invalid_input');
       expect(result.data.error.message).toContain(field);
     }
-    expect(await statusesOf('HARB')).toHaveLength(8);
+    expect(await statusesOf('HARB')).toHaveLength(6);
   });
 });
 
@@ -475,25 +442,25 @@ describe('R-003: save_status', () => {
   });
 
   it('refuses what is missing or wrong', async () => {
-    const review = await numberOf('HARB', 'Review');
-    const foreign = await numberOf('ANCH', 'Review');
+    const first = await numberOf('HARB', 'Active');
+    const foreign = await numberOf('ANCH', 'Active');
     for (const [input, field] of [
       [{ project: 'HARB', name: 'A' }, 'category'],
-      [{ project: 'HARB', category: 'review' }, 'name'],
+      [{ project: 'HARB', category: 'active' }, 'name'],
       [{ project: 'HARB', category: 'later', name: 'A' }, 'category'],
-      [{ project: 'HARB', status: review, category: 'review', name: 'A' }, 'category'],
-      [{ project: 'HARB', status: review }, 'status'],
-      [{ project: 'HARB', status: review, position: 0 }, 'position'],
-      [{ project: 'HARB', category: 'review', name: '  ' }, 'name'],
-      [{ project: 'HARB', category: 'review', name: 'A\nB' }, 'name'],
-      [{ category: 'review', name: 'A' }, 'project'],
+      [{ project: 'HARB', status: first, category: 'active', name: 'A' }, 'category'],
+      [{ project: 'HARB', status: first }, 'status'],
+      [{ project: 'HARB', status: first, position: 0 }, 'position'],
+      [{ project: 'HARB', category: 'active', name: '  ' }, 'name'],
+      [{ project: 'HARB', category: 'active', name: 'A\nB' }, 'name'],
+      [{ category: 'active', name: 'A' }, 'project'],
     ] as const) {
       const result = await claude.use('save_status', input);
       expect(code(result), JSON.stringify(input)).toBe('invalid_input');
       expect(result.data.error.message).toContain(field);
     }
     for (const input of [
-      { project: 'PIER', category: 'review', name: 'A' },
+      { project: 'PIER', category: 'active', name: 'A' },
       { project: 'HARB', status: foreign, name: 'A' },
       { project: 'HARB', status: 999, name: 'A' },
     ]) {
@@ -503,7 +470,7 @@ describe('R-003: save_status', () => {
   });
 
   it('orders inside one category, and survives a restart', async () => {
-    const first = await add('HARB', 'ready', 'Next', { position: 1 });
+    const next = await add('HARB', 'ready', 'Next', { position: 1 });
     await add('HARB', 'ready', 'Later', { position: 99 });
     // A name needs not be unique.
     await add('HARB', 'ready', 'Later');
@@ -516,7 +483,7 @@ describe('R-003: save_status', () => {
       ['Later', 4],
     ]);
     await good(
-      claude.use('save_status', { project: 'HARB', status: first, position: 3, name: 'Queue' }),
+      claude.use('save_status', { project: 'HARB', status: next, position: 3, name: 'Queue' }),
     );
     await docket.restart();
     expect(await ready()).toEqual([
@@ -526,7 +493,7 @@ describe('R-003: save_status', () => {
       ['Later', 4],
     ]);
     // The other categories do not move.
-    expect((await statusesOf('HARB', 'review')).map(({ position }) => position)).toEqual([1]);
+    expect((await statusesOf('HARB', 'active')).map(({ position }) => position)).toEqual([1]);
     expect((await statusesOf('HARB')).map(({ category }) => category)).toEqual([
       'backlog',
       'ready',
@@ -534,8 +501,6 @@ describe('R-003: save_status', () => {
       'ready',
       'ready',
       'active',
-      'review',
-      'done',
       'completed',
       'cancelled',
     ]);
@@ -543,16 +508,16 @@ describe('R-003: save_status', () => {
 
   it('is done the same way in the web API', async () => {
     const { status } = (await ok(
-      owner.post('/api/projects/HARB/statuses', { category: 'review', name: 'Playtest' }),
+      owner.post('/api/projects/HARB/statuses', { category: 'active', name: 'Playtest' }),
     )) as { status: number };
     const path = `/api/projects/HARB/statuses/${status}`;
     await ok(owner.send('PATCH', path, { name: 'Play', position: '1' }));
-    expect((await statusesOf('HARB', 'review')).map(({ name }) => name)).toEqual([
+    expect((await statusesOf('HARB', 'active')).map(({ name }) => name)).toEqual([
       'Play',
-      'Review',
+      'Active',
     ]);
     for (const [body, field] of [
-      [{ category: 'done' }, 'category'],
+      [{ category: 'completed' }, 'category'],
       [{}, 'name'],
       [{ position: 0 }, 'position'],
     ] as const) {
@@ -566,33 +531,35 @@ describe('R-003: save_status', () => {
       expect.any(String),
     ]);
     expect(
-      await refused(owner.post('/api/projects/PIER/statuses', { category: 'done', name: 'A' })),
+      await refused(
+        owner.post('/api/projects/PIER/statuses', { category: 'completed', name: 'A' }),
+      ),
     ).toEqual([404, 'not_found', expect.any(String)]);
     expect(
       await refused(owner.send('PATCH', `/api/projects/ANCH/statuses/${status}`, { name: 'A' })),
     ).toEqual([404, 'not_found', expect.any(String)]);
-    expect(await statusesOf('HARB')).toHaveLength(8);
+    expect(await statusesOf('HARB')).toHaveLength(6);
   });
 
   it('runs once with a request_id, and its answer has no name', async () => {
-    const input = { project: 'HARB', category: 'review', name: 'Playtest', request_id: 's1' };
+    const input = { project: 'HARB', category: 'active', name: 'Playtest', request_id: 's1' };
     const first = await good(claude.use('save_status', input));
     expect(Object.keys(first).sort()).toEqual(['next', 'status']);
     expect(await good(claude.use('save_status', input))).toEqual(first);
     expect(code(await claude.use('save_status', { ...input, name: 'Other' }))).toBe(
       'request_id_reused',
     );
-    expect(await statusesOf('HARB', 'review')).toHaveLength(2);
-    const { id } = await inReview();
+    expect(await statusesOf('HARB', 'active')).toHaveLength(2);
+    const { id } = await inWork();
     const update = {
       task: id,
       changes: { status: await numberOf('HARB', 'Playtest') },
       request_id: 'u1',
     };
     const saved = await good(claude.use('update_task', update));
-    await good(change(id, await numberOf('HARB', 'Review')));
+    await good(change(id, await numberOf('HARB', 'Active')));
     expect(await good(claude.use('update_task', update))).toEqual(saved);
-    expect(await statusName(id)).toBe('Review');
+    expect(await statusName(id)).toBe('Active');
     expect(await statusChanges(id)).toHaveLength(2);
   });
 });
@@ -630,43 +597,21 @@ describe('R-003: each move to a category uses its default', () => {
     expect(next.task).toMatchObject({ id, status: { name: 'New active' } });
     let claim = next.claim_id;
     await expectDefault(id, 'active');
-    await good(submit(claude, claim));
-    await expectDefault(id, 'review');
-    // A second submission in Review is no move.
-    await good(change(id, await numberOf('HARB', 'Review')));
-    await good(submit(claude, claim));
-    expect(await statusName(id)).toBe('Review');
-    await good(requestChanges(codex, id, 2));
-    await expectDefault(id, 'active');
     await good(claude.use('release_task', { claim_id: claim, note: 'Later' }));
     await expectDefault(id, 'ready');
     claim = await claimed(id);
-    await good(claude.use('ask_owner', { claim_id: claim, question: 'Which?' }));
-    await expectDefault(id, 'ready');
-    await post(id, 'answer', { question: 1, text: 'This one' });
-    await expectDefault(id, 'ready');
-    claim = await claimed(id);
-    for (const submission of [3, 4, 5]) {
-      await good(submit(claude, claim));
-      await good(requestChanges(codex, id, submission));
-    }
-    await expectDefault(id, 'ready');
-    // The third review asked the owner, so only they can cancel it.
+    await good(claude.use('release_task', { claim_id: claim, note: 'Which?', to: 'backlog' }));
+    await expectDefault(id, 'backlog');
     await post(id, 'cancel');
     await expectDefault(id, 'cancelled');
     await good(claude.use('move_task', { task: id, to: 'ready', reason: 'Again' }));
     await expectDefault(id, 'ready');
     await good(claude.use('cancel_task', { task: id, reason: 'Old' }));
     await expectDefault(id, 'cancelled');
-    await post(id, 'reopen');
+    await post(id, 'state', { to: 'next' });
     await expectDefault(id, 'ready');
     claim = await claimed(id);
-    await good(submit(claude, claim));
-    await good(approve(codex, id, 6));
-    await good(finish(claude, claim));
-    await expectDefault(id, 'done');
-    await ok(owner.send('PATCH', '/api/projects/HARB', { agents_complete: true }));
-    await good(claude.use('move_task', { task: id, to: 'completed' }));
+    await good(finish(claude, id, claim));
     await expectDefault(id, 'completed');
     await good(claude.use('move_task', { task: id, to: 'ready', reason: 'Again' }));
     await expectDefault(id, 'ready');
@@ -675,32 +620,23 @@ describe('R-003: each move to a category uses its default', () => {
   it('through the moves of the owner and a merge', async () => {
     const id = await owner.task('HARB', 'A task');
     await expectDefault(id, 'ready');
-    for (const to of ['backlog', 'active', 'review', 'ready'] as const) {
-      await post(id, 'move', { to });
-      await expectDefault(id, to);
+    for (const [to, category] of [
+      ['later', 'backlog'],
+      ['doing', 'active'],
+      ['next', 'ready'],
+      ['done', 'completed'],
+    ] as const) {
+      await post(id, 'state', { to });
+      await expectDefault(id, category);
     }
-    await post(id, 'move', { to: 'backlog' });
-    await post(id, 'release');
-    await expectDefault(id, 'ready');
-    await post(id, 'complete');
-    await expectDefault(id, 'completed');
 
     const merged = await owner.task('HARB', 'Merged');
     const claim = await claimed(merged);
-    await good(
-      claude.use('submit_for_review', {
-        claim_id: claim,
-        pull_requests: [address('octo/harbor#1')],
-      }),
-    );
-    await good(approve(codex, merged));
-    await good(finish(claude, claim));
-    await post(merged, 'send-back', { comment: 'Again' });
-    await expectDefault(merged, 'ready');
-    const again = await claimed(merged);
-    await good(submit(claude, again));
-    await good(approve(codex, merged, 2));
-    await good(finish(claude, again));
+    const paused = await add('HARB', 'active', 'Paused');
+    await good(change(merged, paused));
+    // To wait for the merge is no move to another category.
+    await good(finish(claude, merged, claim, [address('octo/harbor#1')]));
+    expect(await statusName(merged)).toBe('Paused');
     github.set('octo/harbor#1', { state: 'MERGED' });
     await github.round(docket);
     await expect.poll(async () => (await task(merged)).category).toBe('completed');
@@ -738,23 +674,17 @@ describe('R-012: the status in rows and in the context of a task', () => {
 
   it('has the number and the name', async () => {
     const playing = await add('HARB', 'active', 'Playing', { position: 1 });
-    const playtest = await add('HARB', 'review', 'Playtest', { position: 1 });
     const id = await owner.task('HARB', 'Show tide times');
     const started = await good(claude.use('start_task', { task: id }));
     expect(started.task).toMatchObject({ status: { status: playing, name: 'Playing' } });
     const working = { id, status: { status: playing, name: 'Playing' } };
     expect((await page('HARB')).tasks).toMatchObject([working]);
-    expect(await read('/api/home')).toMatchObject({ working: [working] });
     docket.advance(121);
     const stale = await good(codex.use('next_task'));
     expect(stale.stale).toMatchObject([working]);
-    await good(submit(claude, started.claim_id));
     expect((await good(codex.use('get_task', { task: id }))).task).toMatchObject({
-      status: { status: playtest, name: 'Playtest' },
+      status: working.status,
     });
-    await good(approve(codex, id));
-    await good(finish(claude, started.claim_id));
-    expect(await read('/api/home')).toMatchObject({ done: [{ id, status: { name: 'Done' } }] });
   });
 
   it('lists many statuses in parts, and the cursor gives each one once', async () => {
@@ -762,8 +692,8 @@ describe('R-012: the status in rows and in the context of a task', () => {
       await add('HARB', 'ready', `${'Status '.repeat(6)}${count}`);
     }
     const { statuses } = await listAll();
-    expect(statuses).toHaveLength(137);
-    expect(new Set(statuses.map(({ status }) => status)).size).toBe(137);
+    expect(statuses).toHaveLength(135);
+    expect(new Set(statuses.map(({ status }) => status)).size).toBe(135);
   });
 });
 
@@ -780,11 +710,11 @@ describe('R-067 and R-068: who created it, and the log', () => {
     await good(
       claude.use('save_project', { workspace: byAgent.workspace, name: 'Harbor', key: 'HARB' }),
     );
-    await add('HARB', 'review', 'Playtest');
+    await add('HARB', 'active', 'Playtest');
     const mine = (await ok(owner.post('/api/workspaces', { name: 'Quay' }))) as {
       workspace: number;
     };
-    await ok(owner.post('/api/projects/HARB/statuses', { category: 'done', name: 'Shipped' }));
+    await ok(owner.post('/api/projects/HARB/statuses', { category: 'completed', name: 'Shipped' }));
     await ok(owner.send('PATCH', `/api/keys/${claudeKey}`, { name: 'Gemini' }));
 
     const agent = { kind: 'agent', name: 'Gemini' };
@@ -802,7 +732,7 @@ describe('R-067 and R-068: who created it, and the log', () => {
       (await statusesOf('HARB')).find((entry) => entry.name === name)?.created_by;
     expect(await created('Playtest')).toEqual(agent);
     expect(await created('Shipped')).toEqual({ kind: 'owner' });
-    expect(await created('Review')).toEqual({ kind: 'system' });
+    expect(await created('Active')).toEqual({ kind: 'system' });
     expect(await read('/api/projects')).toMatchObject({
       workspaces: [
         { created_by: { kind: 'system' } },
@@ -816,10 +746,10 @@ describe('R-067 and R-068: who created it, and the log', () => {
   });
 
   it('logs each action without a name', async () => {
-    const status = await add('ANCH', 'review', 'Marker playtest');
+    const status = await add('ANCH', 'active', 'Marker playtest');
     await good(claude.use('save_status', { project: 'ANCH', status, name: 'Marker play' }));
     const { status: second } = (await ok(
-      owner.post('/api/projects/ANCH/statuses', { category: 'done', name: 'Marker shipped' }),
+      owner.post('/api/projects/ANCH/statuses', { category: 'completed', name: 'Marker shipped' }),
     )) as { status: number };
     const path = `/api/projects/ANCH/statuses/${second}`;
     await ok(owner.send('PATCH', path, { name: 'Marker sent' }));
@@ -852,14 +782,14 @@ describe('R-067 and R-068: who created it, and the log', () => {
 
   it('deletes the statuses with an empty project', async () => {
     await owner.project('Harbor', 'HARB');
-    await add('HARB', 'review', 'Marker playtest');
+    await add('HARB', 'active', 'Marker playtest');
     const id = await owner.task('HARB', 'A task');
     await ok(owner.send('DELETE', `/api/tasks/${id}`));
     await ok(owner.send('DELETE', '/api/projects/HARB', { key: 'HARB' }));
-    expect((await listAll()).statuses.map(({ project }) => project)).toEqual(Array(7).fill('ANCH'));
+    expect((await listAll()).statuses.map(({ project }) => project)).toEqual(Array(5).fill('ANCH'));
     expect(docket.storedBytes()).not.toMatch(/marker/i);
-    // A key without a task is free again, with seven new statuses.
+    // A key without a task is free again, with five new statuses.
     await owner.project('Pier', 'PIER');
-    expect(await statusesOf('PIER')).toHaveLength(7);
+    expect(await statusesOf('PIER')).toHaveLength(5);
   });
 });

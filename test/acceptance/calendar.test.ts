@@ -102,7 +102,7 @@ const task = async (title: string, due?: string, project = 'HARB'): Promise<stri
   owner.task(project, title, '', due === undefined ? {} : { due });
 
 const complete = async (id: string): Promise<void> => {
-  await ok(owner.post(`/api/tasks/${id}/complete`));
+  await ok(owner.post(`/api/tasks/${id}/state`, { to: 'done' }));
 };
 
 const milestone = async (name: string, more: object, project = 'HARB'): Promise<number> =>
@@ -170,19 +170,13 @@ describe('AC-037: the days of the two layouts', () => {
     expect(days(data).every(({ time }) => time.length === 0)).toBe(true);
   });
 
-  it('says how late a task is, and that an open question waits for the owner', async () => {
+  it('says how late a task is', async () => {
     await openWithProjects();
     const late = await task('Late', '2027-01-01');
-    const asked = await task('Asked', '2027-01-04');
-    const { claim_id } = await use<{ claim_id: string }>('start_task', { task: asked });
-    await use('ask_owner', { claim_id, question: 'Which one?' });
+    const today = await task('Today', '2027-01-04');
     const month = await calendar();
-    expect(day(month, '2027-01-01').entries).toMatchObject([
-      { task: late, waiting: false, late: 3 },
-    ]);
-    expect(day(month, '2027-01-04').entries).toMatchObject([
-      { task: asked, waiting: true, late: null },
-    ]);
+    expect(day(month, '2027-01-01').entries).toMatchObject([{ task: late, late: 3 }]);
+    expect(day(month, '2027-01-04').entries).toMatchObject([{ task: today, late: null }]);
   });
 
   it('has the week of a day', async () => {
@@ -210,7 +204,8 @@ describe('AC-037: the days of the two layouts', () => {
   it('has each prepared entry on its day, with what the owner can do', async () => {
     await openWithProjects();
     const open = await task('Open', '2027-01-06');
-    const handed = await task('Handed over', '2027-01-06');
+    const started = await task('Started', '2027-01-06');
+    await use('start_task', { task: started });
     const finished = await task('Finished', '2027-01-20');
     const cancelled = await task('Cancelled', '2027-01-06');
     const outside = await task('Outside', '2027-03-01');
@@ -219,11 +214,10 @@ describe('AC-037: the days of the two layouts', () => {
     await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
     const pier = await milestone('Pier', { target: '2027-01-06', state: 'reached' });
     await milestone('Quay', { horizon: 'now' });
-    await fill(`UPDATE tasks SET category = 'done' WHERE id = '${handed}'`);
     const month = await calendar();
     expect(shown(month)).toEqual({
       '2027-01-04': [`completed ${finished}`],
-      '2027-01-06': ['target Pier', `due ${open}`, `due ${handed}`],
+      '2027-01-06': ['target Pier', `due ${open}`, `due ${started}`],
     });
     expect(day(month, '2027-01-06').entries).toEqual([
       {
@@ -242,7 +236,6 @@ describe('AC-037: the days of the two layouts', () => {
         task: open,
         title: 'Open',
         category: 'ready',
-        waiting: false,
         late: null,
         actions: ['move'],
       },
@@ -250,10 +243,9 @@ describe('AC-037: the days of the two layouts', () => {
         kind: 'due',
         project: 'HARB',
         project_name: 'Harbor',
-        task: handed,
-        title: 'Handed over',
-        category: 'done',
-        waiting: true,
+        task: started,
+        title: 'Started',
+        category: 'active',
         late: null,
         actions: ['move'],
       },
@@ -429,10 +421,7 @@ describe('R-033: the tracked time of each day', () => {
   async function expectAsTimePage(query: string): Promise<void> {
     const data = await calendar(query);
     for (const { date } of days(data)) {
-      // R-037: without the waiting. A project that only waited is not there.
-      const page = (await timePage(date))
-        .map(([key, { working, review, timer }]) => [key, { working, review, timer }] as const)
-        .filter(([, minutes]) => Object.values(minutes).some((count) => count > 0));
+      const page = await timePage(date);
       expect(byDay(data, date), date).toEqual(expect.arrayContaining(page));
       expect(byDay(data, date), date).toHaveLength(page.length);
     }
@@ -463,8 +452,7 @@ describe('R-033: the tracked time of each day', () => {
     const second = await task('Anchor work', undefined, 'ANCH');
     const { claim_id } = await use<{ claim_id: string }>('start_task', { task: first });
     docket.advance(30);
-    await use('log_progress', { claim_id, note: 'Half' });
-    await use('ask_owner', { claim_id, question: 'Which one?' });
+    await use('release_task', { claim_id, note: 'Half' });
     await ok(owner.post(`/api/tasks/${second}/start-timer`));
     docket.advance(50);
     const data = await calendar('?span=week');
@@ -475,25 +463,20 @@ describe('R-033: the tracked time of each day', () => {
     // R-033: the total of the day keeps the two apart too.
     expect(day(data, '2027-01-04').total).toEqual({ agents: 30, owner: 50, both: 80 });
     expect(day(data, '2027-01-05').total).toEqual({ agents: 0, owner: 0, both: 0 });
-    // A review is a part of what agents did.
+    // A review in the history is a part of what agents did.
     const third = await task('Checked work');
-    const { claim_id: other } = await use<{ claim_id: string }>('start_task', { task: third });
-    docket.advance(10);
-    await use('submit_for_review', { claim_id: other, revision: 'abc1234' });
-    docket.advance(20);
-    await use('log_progress', { claim_id: other, note: 'Still open' });
+    await fill(`INSERT INTO time_entries (task, kind, started_at, ended_at)
+      VALUES ('${third}', 'review', '2027-01-04T09:00:00.000Z', '2027-01-04T09:20:00.000Z')`);
     const { total } = day(await calendar('?span=week'), '2027-01-04');
-    expect(total.agents).toBe(60);
+    expect(total.agents).toBe(50);
     await expectAsTimePage('?span=week');
   });
 
   it('counts the long day of the change to winter time', async () => {
     await openWithProjects(new Date('2027-10-30T21:00:00Z'));
     const id = await task('Long');
-    const waits = await task('Waits', undefined, 'ANCH');
     await fill(`INSERT INTO time_entries (task, kind, started_at)
-      VALUES ('${id}', 'timer', '2027-10-30T21:00:00.000Z'),
-        ('${waits}', 'waiting', '2027-10-30T21:00:00.000Z')`);
+      VALUES ('${id}', 'timer', '2027-10-30T21:00:00.000Z')`);
     docket.advance(60 * 30);
     const data = await calendar('?date=2027-10-31');
     expect(byDay(data, '2027-10-31')).toEqual([['HARB', { ...nothing, timer: 25 * 60 }]]);
@@ -538,23 +521,23 @@ describe('the move of a due date or a target', () => {
     expect(JSON.stringify(data.activity)).toContain('2027-01-14');
   });
 
-  it.each(['complete', 'cancel'])(
-    'never moves the date of a task after "%s", and no completion',
-    async (action) => {
-      await openWithProjects();
-      const id = await task('Over', '2027-01-06');
-      await ok(owner.post(`/api/tasks/${id}/${action}`, {}));
-      expect(code(await move({ kind: 'due', task: id, date: '2027-01-14' }))).toEqual([
-        403,
-        'not_allowed',
-      ]);
-      expect(code(await move({ kind: 'completed', task: id, date: '2027-01-14' }))).toEqual([
-        400,
-        'invalid_input',
-      ]);
-      expect((await taskData(id)).due).toBe('2027-01-06');
-    },
-  );
+  it.each([
+    ['state', { to: 'done' }],
+    ['cancel', {}],
+  ])('never moves the date of a task after "%s", and no completion', async (action, body) => {
+    await openWithProjects();
+    const id = await task('Over', '2027-01-06');
+    await ok(owner.post(`/api/tasks/${id}/${action}`, body));
+    expect(code(await move({ kind: 'due', task: id, date: '2027-01-14' }))).toEqual([
+      403,
+      'not_allowed',
+    ]);
+    expect(code(await move({ kind: 'completed', task: id, date: '2027-01-14' }))).toEqual([
+      400,
+      'invalid_input',
+    ]);
+    expect((await taskData(id)).due).toBe('2027-01-06');
+  });
 
   it('gives no date to what has none any more', async () => {
     await openWithProjects();

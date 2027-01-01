@@ -1,5 +1,5 @@
 // What a project is and how it works, in sections (DESIGN.md). Its tasks are on its own page.
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
 import { Link } from 'wouter';
 import type { ProjectPage as ProjectData } from '../../shared/schemas.ts';
@@ -13,7 +13,7 @@ import { ActorLabel, DialogButton, LaterError, Markdown, OutsideLink, Pending } 
 import '../projects.css';
 import '../settings.css';
 import { ProjectStatuses } from '../statuses.tsx';
-import { ArchiveButton, Deleted, DeleteForm, Section, Switch } from '../structure.tsx';
+import { ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
 import { ProjectWay } from '../way.tsx';
 
 function Edit({ project }: { project: ProjectData }): JSX.Element {
@@ -85,32 +85,6 @@ function About({ project }: { project: ProjectData }): JSX.Element {
           </div>
         </dl>
         <Edit project={project} />
-      </div>
-    </Section>
-  );
-}
-
-function Agents({ project }: { project: ProjectData }): JSX.Element {
-  const { mutate, isPending, variables, error } = useMutation({
-    mutationFn: async (allowed: boolean) => saveProject(project.key, { agents_complete: allowed }),
-  });
-  return (
-    <Section title="Agents">
-      <div>
-        <Switch
-          name="May complete tasks"
-          isOn={isPending ? variables : project.agents_complete}
-          onChange={(allowed) => {
-            if (!isPending) {
-              mutate(allowed);
-            }
-          }}
-        />
-        {error !== null && (
-          <p className="danger" role="alert">
-            {error.message}
-          </p>
-        )}
       </div>
     </Section>
   );
@@ -191,7 +165,6 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }): JSX
         </div>
         <div>
           <ProjectStatuses project={key} statuses={statuses} />
-          <Agents project={data} />
           <Actions project={data} />
           <Deleted entries={deleted} />
         </div>

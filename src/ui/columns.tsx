@@ -38,11 +38,11 @@ export function useFolding(): {
 }
 
 /**
- * The order where the columns are one below the other: what waits for the owner first, and what
- * folds last.
+ * The order where the columns are one below the other: what folds comes
+ * last.
  */
 export const inOrder = (columns: BoardColumn[]): BoardColumn[] => {
-  const rank = (column: BoardColumn): number => (column.waits ? 0 : canFold(column) ? 2 : 1);
+  const rank = (column: BoardColumn): number => (canFold(column) ? 1 : 0);
   return columns.toSorted((a, b) => rank(a) - rank(b));
 };
 

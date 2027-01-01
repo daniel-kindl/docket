@@ -211,7 +211,7 @@ test('AC-035: the board of labels offers the statuses, and its cards cannot be d
   await button.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Move ${id}` });
-  const names = ['Backlog', 'Active', 'Review', 'Completed', 'Cancelled', 'Cancel'];
+  const names = ['Backlog', 'Active', 'Completed', 'Cancelled', 'Cancel'];
   await expect(dialog.getByRole('button')).toHaveText(names);
   await dialog.getByRole('button', { name: 'Active' }).press('Enter');
   await expect(announced(page, `${id} moved to Active`)).toHaveCount(1);

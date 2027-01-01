@@ -20,7 +20,7 @@ import {
   GROUP_NAMES,
   PRIORITY_NAMES,
   SORT_NAMES,
-  STATUS_NAMES,
+  CATEGORY_NAMES,
 } from './format.ts';
 import { FieldArea, Form } from './form.tsx';
 import { Field, FormEnd, Pending } from './parts.tsx';
@@ -43,7 +43,7 @@ interface State {
   workspaces: number[];
   projects: string[];
   text: string;
-  categories: (keyof typeof STATUS_NAMES)[];
+  categories: (keyof typeof CATEGORY_NAMES)[];
   priorities: Priority[];
   statuses: number[];
   /** The filter names statuses that are all deleted, so it selects nothing. */
@@ -485,7 +485,7 @@ function FilterFields({
       <Checks
         title="Category"
         name="categories"
-        options={Object.entries(STATUS_NAMES) as [keyof typeof STATUS_NAMES, string][]}
+        options={Object.entries(CATEGORY_NAMES) as [keyof typeof CATEGORY_NAMES, string][]}
         chosen={state.categories}
         onChange={(categories) => {
           set({ categories });

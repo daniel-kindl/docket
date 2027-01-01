@@ -1,8 +1,8 @@
 // Slice 10, second part: workspaces and projects, archive and deletion, and agents that complete.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
-import { address, FakeGitHub, TOKEN } from '../support/github.ts';
-import { approve, code, finish, requestChanges, submit } from '../support/steps.ts';
+import { FakeGitHub, TOKEN } from '../support/github.ts';
+import { code, finish } from '../support/steps.ts';
 
 let github: FakeGitHub;
 let docket: Docket;
@@ -117,21 +117,6 @@ async function claimed(task: string, agent: Agent = claude): Promise<string> {
   return started.data.claim_id;
 }
 
-/** A task that was handed over, with its passing review. */
-async function done(project: string, pulls: string[] = []): Promise<string> {
-  const id = await owner.task(project, 'Show tide times');
-  const claim = await claimed(id);
-  const handIn =
-    pulls.length === 0 ? { revision: 'r1' } : { pull_requests: pulls.map((name) => address(name)) };
-  expect(code(await claude.use('submit_for_review', { claim_id: claim, ...handIn }))).toBe('ok');
-  expect(code(await approve(codex, id))).toBe('ok');
-  expect(code(await finish(claude, claim))).toBe('ok');
-  return id;
-}
-
-const complete = async (task: string): Promise<string> =>
-  code(await claude.use('move_task', { task, to: 'completed' }));
-
 describe('a database of version 7', () => {
   it('gets the workspace General with all projects, in the old order', async () => {
     await open({ database: 'version-7.sql' });
@@ -141,14 +126,14 @@ describe('a database of version 7', () => {
     ]);
     expect(listing.projects).toMatchObject([
       { key: 'ANCH', name: 'Anchor', workspace: 1, repository: null, description: '' },
-      { key: 'HARB', name: 'Harbor', workspace: 1, archived: false, agents_complete: false },
+      { key: 'HARB', name: 'Harbor', workspace: 1, archived: false },
     ]);
     expect((await webList()).projects.map(({ key }) => key)).toEqual(['ANCH', 'HARB']);
     expect(await read('/api/projects/HARB')).toMatchObject({
       tasks: [{ id: 'HARB-4' }, { id: 'HARB-3' }, { id: 'HARB-2' }, { id: 'HARB-1' }],
       deleted: [{ kind: 'task', by: { kind: 'owner' } }],
     });
-    expect(await read('/api/tasks/HARB-1')).toMatchObject({ category: 'done' });
+    expect(await read('/api/tasks/HARB-1')).toMatchObject({ category: 'active' });
     // The numbers of the deleted tasks stay used.
     expect(await owner.task('HARB', 'Next')).toBe('HARB-6');
   });
@@ -302,7 +287,7 @@ describe('AC-001 in part: workspaces and projects', () => {
     await saveProject(project);
     await saveProject(project);
     await saveProject({ project: 'HARB', description: 'Secret tide rules.' });
-    await ok(patch('/api/projects/HARB', { agents_complete: true }));
+    await ok(patch('/api/projects/HARB', { description: 'Secret tide rules.' }));
     const listing = await list();
     expect(listing.workspaces).toHaveLength(2);
     expect(listing.projects).toHaveLength(1);
@@ -330,18 +315,10 @@ describe('an archived project', () => {
     await owner.project('Harbor', 'HARB');
   });
 
-  /** One task for each group of the home page, and one in each case of `start_task`. */
+  /** One task in each case of `start_task`. */
   async function prepare(): Promise<Record<string, string>> {
-    const handed = await done('HARB');
-    await ok(patch('/api/projects/HARB', { agents_complete: true }));
-    const completed = await done('HARB');
-    expect(await complete(completed)).toBe('ok');
-    const asked = await owner.task('HARB', 'Question');
-    const question = { claim_id: await claimed(asked), question: 'Which?' };
-    expect(code(await claude.use('ask_owner', question))).toBe('ok');
-    const cancelled = await owner.task('HARB', 'Cancelled');
-    expect(code(await claude.use('cancel_task', { task: cancelled, reason: 'Old' }))).toBe('ok');
-    const reopened = await done('HARB');
+    const reopened = await owner.task('HARB', 'Reopened');
+    expect(code(await finish(claude, reopened))).toBe('ok');
     const reason = { task: reopened, to: 'ready', reason: 'Again' };
     expect(code(await claude.use('move_task', reason))).toBe('ok');
     const held = await owner.task('HARB', 'Held');
@@ -349,40 +326,31 @@ describe('an archived project', () => {
     const stale = await owner.task('HARB', 'Stale');
     await claimed(stale);
     const free = await owner.task('HARB', 'Free');
-    await ok(owner.post(`/api/tasks/${free}/move`, { to: 'active' }));
+    await ok(owner.post(`/api/tasks/${free}/state`, { to: 'doing' }));
     docket.advance(121);
-    return { handed, completed, asked, cancelled, reopened, held, claim, stale, free };
+    return { reopened, held, claim, stale, free };
   }
 
-  const home = async (): Promise<unknown> => read('/api/home');
+  const shown = async (): Promise<unknown> => {
+    const { projects, quiet } = (await read('/api/plan')) as {
+      projects: { doing: { id: string }[]; next: { id: string }[] }[];
+      quiet: { key: string }[];
+    };
+    return [
+      projects.map(({ doing, next }) => [...doing, ...next].map(({ id }) => id)),
+      quiet.map(({ key }) => key),
+    ];
+  };
 
   it.each([
     ['the project', '/api/projects/HARB'],
     ['its workspace', '/api/workspaces/1'],
   ])('hides its tasks while %s is archived, and shows them after it', async (_name, path) => {
     const tasks = await prepare();
-    const before = {
-      waiting: 2,
-      done: [{ id: tasks['handed'] }],
-      questions: [{ id: tasks['asked'] }],
-      completed: [{ id: tasks['completed'] }],
-      cancelled: [{ id: tasks['cancelled'] }],
-      reopened: [{ id: tasks['reopened'] }],
-      working: [{}, {}],
-      claims: { total: 2, stale: 2 },
-    };
-    expect(await home()).toMatchObject(before);
+    const before = [[[tasks['held'], tasks['stale'], tasks['free'], tasks['reopened']]], ['ANCH']];
+    expect(await shown()).toEqual(before);
     await ok(patch(path, { archived: true }));
-    expect(await home()).toMatchObject({
-      waiting: 0,
-      done: [],
-      questions: [],
-      completed: [],
-      cancelled: [],
-      reopened: [],
-      working: [],
-      claims: { total: 0, stale: 0 },
-    });
+    expect(await shown()).toEqual([[], path.includes('HARB') ? ['ANCH'] : []]);
     const next = await codex.use('next_task');
     expect(next.data).toMatchObject({ task: null, stale: [], stale_total: 0 });
     // Startable, without a claim, and with a stale claim.
@@ -400,17 +368,9 @@ describe('an archived project', () => {
     const claim = tasks['claim'] ?? '';
     const held = tasks['held'] ?? '';
     expect(code(await claude.use('log_progress', { claim_id: claim, note: 'More' }))).toBe('ok');
-    expect(code(await submit(claude, claim))).toBe('ok');
-    expect(code(await approve(codex, held))).toBe('ok');
-    expect(code(await finish(claude, claim))).toBe('ok');
+    expect(code(await finish(claude, held, claim))).toBe('ok');
     await ok(patch(path, { archived: false }));
-    expect(await home()).toMatchObject({
-      ...before,
-      waiting: 3,
-      done: [{ id: tasks['handed'] }, { id: held }],
-      working: [{ id: tasks['stale'] }],
-      claims: { total: 1, stale: 1 },
-    });
+    expect(await shown()).toEqual([[[tasks['stale'], tasks['free'], tasks['reopened']]], ['ANCH']]);
     expect(code(await codex.use('next_task'))).toBe('ok');
     expect((await webList()).last_used).toBe('HARB');
   });
@@ -454,25 +414,19 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     const context = (await claude.use('start_task', { task: id })).data as unknown as Context;
     expect(context.task?.project).toEqual(project);
     expect(((await read(`/api/tasks/${id}`)) as { project: unknown }).project).toEqual(project);
-    expect(await read('/api/home')).toMatchObject({ working: [{ id, project }] });
   });
 
-  it('shows what waits, who works and the next milestone', async () => {
+  it('shows who works and the next milestone', async () => {
     await owner.project('Anchor', 'ANCH');
     const row = async (key: string): Promise<unknown> => {
       const { projects } = (await read('/api/projects')) as { projects: { key: string }[] };
       return projects.find((project) => project.key === key);
     };
-    expect(await row('HARB')).toMatchObject({ waiting: 0, ready: 0, agents: [], next: null });
+    expect(await row('HARB')).toMatchObject({ ready: 0, agents: [], next: null });
 
-    const done = await owner.task('HARB', 'Show tide times');
     const asked = await owner.task('HARB', 'Pick a color');
-    const { claim_id: first } = (await claude.use('start_task', { task: done })).data;
-    await submit(claude, first);
-    await approve(claude, done);
-    await finish(claude, first);
-    const { claim_id: second } = (await claude.use('start_task', { task: asked })).data;
-    await claude.use('ask_owner', { claim_id: second, question: 'Which color?' });
+    const { claim_id: claim } = (await claude.use('start_task', { task: asked })).data;
+    await claude.use('release_task', { claim_id: claim, note: 'Which?', to: 'backlog' });
     await claude.use('start_task', { task: await owner.task('HARB', 'Draw the map') });
     await owner.task('HARB', 'List the boats');
     // The nearest one that is not reached.
@@ -488,8 +442,6 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
     await saveProject({ project: 'HARB', description: 'The guests' });
     expect(await row('HARB')).toMatchObject({
       description: 'The guests',
-      waiting: 2,
-      // Neither the task with a question nor the one at work.
       ready: 1,
       agents: [{ kind: 'agent', name: 'Antigravity' }],
       next: {
@@ -500,14 +452,14 @@ describe('R-012 and AC-015 in part: the project of a task', () => {
         progress: { completed: 0, total: 1 },
       },
     });
-    expect(await row('ANCH')).toMatchObject({ waiting: 0, agents: [], next: null });
+    expect(await row('ANCH')).toMatchObject({ agents: [], next: null });
     expect(await read('/api/projects')).toMatchObject({ total: 2 });
     await owner.post('/api/projects/ANCH/milestones', { name: 'Chain', horizon: 'later' });
     expect(await row('ANCH')).toMatchObject({
       next: { name: 'Chain', target: null, horizon: 'later' },
     });
     const { data } = await claude.use('list_projects', {});
-    expect(JSON.stringify(data)).not.toMatch(/"(waiting|agents|next)"/);
+    expect(JSON.stringify(data)).not.toMatch(/"(agents|next)"/);
   });
 
   it('comes in parts when it is long, without a second claim', async () => {
@@ -655,155 +607,5 @@ describe('AC-006 in part: the owner deletes what is empty', () => {
     await saveProject({ workspace: 1, name: 'Pier', key: 'PIER' });
     await ok(owner.post('/api/projects', { name: 'Quay', key: 'QUAY' }));
     expect(await read('/api/projects/PIER')).toMatchObject({ deleted: [] });
-  });
-});
-
-describe('AC-069: agents complete tasks where the owner allows it', () => {
-  beforeEach(async () => {
-    await open();
-    await owner.project('Anchor', 'ANCH');
-    await owner.project('Harbor', 'HARB');
-    await github.queried(1);
-  });
-
-  const allow = async (value: boolean): Promise<unknown> =>
-    ok(patch('/api/projects/HARB', { agents_complete: value }));
-  const category = async (id: string): Promise<unknown> =>
-    ((await read(`/api/tasks/${id}`)) as { category: string }).category;
-
-  it('only in a project with the setting on, and list_projects shows it', async () => {
-    const here = await done('HARB');
-    const there = await done('ANCH');
-    expect(await complete(here)).toBe('not_allowed');
-    await allow(true);
-    expect((await list()).projects).toMatchObject([
-      { key: 'ANCH', agents_complete: false },
-      { key: 'HARB', agents_complete: true },
-    ]);
-    expect(await complete(there)).toBe('not_allowed');
-    const input = { task: here, to: 'completed', request_id: 'c1' };
-    const first = await claude.use('move_task', input);
-    expect(first.data).toMatchObject({ task: here, category: 'completed' });
-    expect((await claude.use('move_task', input)).data).toEqual(first.data);
-    expect(await read(`/api/tasks/${here}`)).toMatchObject({
-      category: 'completed',
-      completion: { by: { kind: 'agent', name: 'Antigravity' } },
-    });
-    const { activity } = (await read(`/api/tasks/${here}`)) as { activity: unknown[] };
-    expect(activity[0]).toMatchObject({ by: { name: 'Antigravity' }, text: 'Completed the task' });
-    const other = await done('HARB');
-    await allow(false);
-    expect(await complete(other)).toBe('not_allowed');
-    expect(await category(other)).toBe('done');
-  });
-
-  it('refuses each other category, and an open question', async () => {
-    await allow(true);
-    const ready = await owner.task('HARB', 'Ready');
-    const backlog = await owner.task('HARB', 'Backlog');
-    await ok(owner.post(`/api/tasks/${backlog}/move`, { to: 'backlog' }));
-    const active = await owner.task('HARB', 'Active');
-    await claimed(active);
-    const review = await owner.task('HARB', 'Review');
-    expect(code(await submit(claude, await claimed(review)))).toBe('ok');
-    const cancelled = await owner.task('HARB', 'Cancelled');
-    await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
-    const completed = await done('HARB');
-    await ok(owner.post(`/api/tasks/${completed}/complete`));
-    const asked = await owner.task('HARB', 'Question');
-    const question = { claim_id: await claimed(asked), question: 'Which?' };
-    expect(code(await claude.use('ask_owner', question))).toBe('ok');
-    // An open question is refused before the category is looked at.
-    for (const [task, refusal] of [
-      [ready, 'invalid_input'],
-      [backlog, 'invalid_input'],
-      [active, 'invalid_input'],
-      [review, 'invalid_input'],
-      [cancelled, 'invalid_input'],
-      [completed, 'invalid_input'],
-      [asked, 'not_allowed'],
-    ] as const) {
-      const before = await read(`/api/tasks/${task}`);
-      expect(await complete(task), task).toBe(refusal);
-      expect(await read(`/api/tasks/${task}`)).toEqual(before);
-    }
-  });
-
-  it('refuses a task with a pull request, also one that the owner linked or removed', async () => {
-    await allow(true);
-    const handed = await done('HARB', ['octo/harbor#1']);
-    expect(await complete(handed)).toBe('not_allowed');
-    // The owner removes the link. The hand-over still had the pull request.
-    await ok(patch(`/api/tasks/${handed}`, { changes: { pull_requests: '' } }));
-    expect(await complete(handed)).toBe('not_allowed');
-    const linked = await done('HARB');
-    await ok(
-      patch(`/api/tasks/${linked}`, { changes: { pull_requests: address('octo/harbor#1') } }),
-    );
-    const refusal = await claude.use('move_task', { task: linked, to: 'completed' });
-    expect(code(refusal)).toBe('not_allowed');
-    expect(refusal.data.error.message).toContain('pull request');
-    // Without the link again, the submission stays invalid.
-    await ok(patch(`/api/tasks/${linked}`, { changes: { pull_requests: '' } }));
-    expect(await complete(linked)).toBe('not_allowed');
-    expect([await category(handed), await category(linked)]).toEqual(['done', 'done']);
-  });
-
-  it('takes the last hand-over, also after failed reviews and a send-back', async () => {
-    await allow(true);
-    const id = await done('HARB');
-    await ok(owner.post(`/api/tasks/${id}/send-back`, { comment: 'Again' }));
-    const claim = await claimed(id);
-    await submit(claude, claim);
-    await requestChanges(codex, id, 2);
-    await submit(claude, claim);
-    await approve(codex, id, 3);
-    expect(code(await finish(claude, claim))).toBe('ok');
-    expect(await complete(id)).toBe('ok');
-  });
-
-  it('has no tool that changes the setting', async () => {
-    const tools = await claude.tools();
-    expect(JSON.stringify(tools.map((tool) => tool.inputSchema))).not.toContain('agents_complete');
-  });
-});
-
-describe('R-040 in part: what agents completed, on the home page', () => {
-  beforeEach(async () => {
-    await open();
-    await owner.project('Harbor', 'HARB');
-    await github.queried(1);
-    await ok(patch('/api/projects/HARB', { agents_complete: true }));
-  });
-
-  it('shows who and when for seven days, the oldest first', async () => {
-    const byOwner = await done('HARB');
-    await ok(owner.post(`/api/tasks/${byOwner}/complete`));
-    const byMerge = await done('HARB', ['octo/harbor#1']);
-    github.set('octo/harbor#1', { state: 'MERGED' });
-    await github.round(docket);
-    await expect
-      .poll(async () => ((await read(`/api/tasks/${byMerge}`)) as { category: string }).category)
-      .toBe('completed');
-    const first = await done('HARB');
-    const second = await done('HARB');
-    expect(await complete(second)).toBe('ok');
-    const when = docket.now.toISOString();
-    docket.advance(60);
-    expect(await complete(first)).toBe('ok');
-    expect(await read('/api/home')).toMatchObject({
-      completed: [
-        { id: second, completion: { by: { kind: 'agent', name: 'Antigravity' }, at: when } },
-        { id: first },
-      ],
-    });
-    docket.advance(7 * 24 * 60 - 61);
-    expect(await read('/api/home')).toMatchObject({ completed: [{ id: second }, { id: first }] });
-    docket.advance(2);
-    expect(await read('/api/home')).toMatchObject({ completed: [{ id: first }] });
-    // A task that was reopened is not Completed any more.
-    const reopen = { task: first, to: 'ready', reason: 'Again' };
-    expect(code(await claude.use('move_task', reopen))).toBe('ok');
-    expect(await read('/api/home')).toMatchObject({ completed: [] });
   });
 });

@@ -412,14 +412,17 @@ it('AC-065: each error of docket-plan happens, and its advice works', async () =
     });
     await done(agent, 'update_task', change);
 
+    const { claim_id } = await done(agent, 'start_task', { task: 'HARB-4' });
+    await refused('already_claimed', 'move_task', { task: 'HARB-4', to: 'ready' });
+    await done(agent, 'release_task', { claim_id, note: 'Not now.', to: 'backlog' });
     await done(agent, 'cancel_task', { task: 'HARB-4', reason: 'It is there already.' });
     const listed = await done(agent, 'find', example('"filter": {"projects"'));
     expect(listed.tasks).toContainEqual(
       expect.objectContaining({ id: 'HARB-4', category: 'cancelled' }),
     );
-    await refused('not_allowed', 'update_task', { task: 'HARB-4', changes: pulls });
+    await refused('not_allowed', 'cancel_task', { task: 'HARB-4', reason: 'Twice.' });
     await done(agent, 'update_task', { task: 'HARB-4', changes: { priority: 'low' } });
-    await refused('not_allowed', 'move_task', { task: 'HARB-4', to: 'backlog' });
+    await refused('invalid_input', 'move_task', { task: 'HARB-4', to: 'backlog' });
 
     const waiting = (blocker: string): object => ({ tasks: [task({ blocked_by: [blocker] })] });
     const unknownRef = await refused('invalid_input', 'create_tasks', { ...waiting('ref:sea') });

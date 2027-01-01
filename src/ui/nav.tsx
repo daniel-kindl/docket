@@ -1,8 +1,9 @@
 // The frame of each page: the sidebar, and on the phone the bar at the bottom.
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Home } from '../shared/schemas.ts';
-import { followChanges, useLostAt } from './api.ts';
+import { followChanges, queries, useLostAt } from './api.ts';
 import { chunk } from './chunk.tsx';
 import { formatClock } from './format.ts';
 import { Icon } from './icons.tsx';
@@ -18,7 +19,6 @@ import { Running } from './running.tsx';
 import { SayContext } from './say.ts';
 import { UndoOffer } from './undo.tsx';
 import { Updating } from './updating.tsx';
-import { InboxContext, useInbox } from './waiting.tsx';
 import './head.css';
 
 function NavLink({
@@ -96,18 +96,7 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = [
-  'more',
-  'inbox',
-  'waiting',
-  'work',
-  'plan',
-  'time',
-  'search',
-  'settings',
-  'about',
-  'views',
-];
+const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'about', 'views'];
 
 /** The entry of a page. In the sidebar, a project and a view have their own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -116,34 +105,12 @@ function entryOf(path: string, isPhone: boolean): string {
     return 'next';
   }
   if (!isPhone) {
-    return first === 'waiting' ? 'inbox' : first;
+    return first;
   }
   if (IN_MORE.includes(first) || path === '/projects') {
     return 'more';
   }
   return ['tasks', 'projects'].includes(first) ? 'board' : first;
-}
-
-/** The Inbox, with the number of what waits. */
-export function InboxLink({
-  data,
-  isCurrent = false,
-}: {
-  data: Home | undefined;
-  isCurrent?: boolean;
-}): JSX.Element {
-  const waiting = data?.waiting ?? 0;
-  return (
-    <NavLink href="/inbox" isCurrent={isCurrent}>
-      Inbox
-      {waiting > 0 && (
-        <>
-          {' '}
-          <span className="count">{waiting}</span>
-        </>
-      )}
-    </NavLink>
-  );
 }
 
 /** The bar at the bottom of the phone. */
@@ -169,27 +136,6 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
         <SettingsMarks home={data} isShort />
       </NavLink>
     </>
-  );
-}
-
-/** At work, with the number of claims that are silent. */
-export function WorkLink({
-  data,
-  isCurrent = false,
-}: {
-  data: Home | undefined;
-  isCurrent?: boolean;
-}): JSX.Element {
-  const stale = data?.claims.stale ?? 0;
-  return (
-    <NavLink href="/work" isCurrent={isCurrent}>
-      At work
-      {stale > 0 && (
-        <span className="nav-marks">
-          <span className="danger">{stale} stale</span>
-        </span>
-      )}
-    </NavLink>
   );
 }
 
@@ -227,8 +173,6 @@ function Entries({
         <NavLink href="/" isCurrent={entry === 'next'}>
           Plan
         </NavLink>
-        <InboxLink data={data} isCurrent={entry === 'inbox'} />
-        <WorkLink data={data} isCurrent={entry === 'work'} />
         {Object.entries(ENTRIES).map(([name, label]) => (
           <NavLink key={name} href={`/${name}`} isCurrent={entry === name}>
             {label}
@@ -302,7 +246,7 @@ const isNotShared = (): boolean => new URLSearchParams(location.search).has('not
 
 export function Shell({ children }: { children: ReactNode }): JSX.Element {
   const [path, navigate] = useLocation();
-  const inbox = useInbox();
+  const { data: home } = useQuery(queries.home);
   const isPhone = useIsPhone();
   const place = usePlace(path);
   useEffect(followChanges, []);
@@ -366,22 +310,22 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
   }, [showShare, navigate]);
   // From here on, only the new page of a version ends the update.
   const [isUpdating, setIsUpdating] = useState(false);
-  if (!isUpdating && typeof inbox.data?.update.running === 'string') {
+  if (!isUpdating && typeof home?.update.running === 'string') {
     setIsUpdating(true);
   }
   if (isUpdating) {
     return <Updating />;
   }
   const kind = share === undefined ? writing : 'idea';
-  const timer = inbox.data?.timer ?? null;
+  const timer = home?.timer ?? null;
   return (
-    <SingleKeysContext value={inbox.data?.single_keys === true}>
+    <SingleKeysContext value={home?.single_keys === true}>
       <div className="shell">
         <SearchKey />
         <Lost />
         <UndoOffer />
         <nav aria-label="Main">
-          {!isPhone && <Entries data={inbox.data} onFind={find} onNew={writeTask} />}
+          {!isPhone && <Entries data={home} onFind={find} onNew={writeTask} />}
           <div className="foot">
             <div role="status">
               {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
@@ -389,9 +333,9 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             {timer !== null && <Running key={timer.task} timer={timer} />}
             {!isPhone && (
               <>
-                <NavLink href={settingsPath(inbox.data)} isCurrent={path === '/settings'}>
+                <NavLink href={settingsPath(home)} isCurrent={path === '/settings'}>
                   Settings
-                  <SettingsMarks home={inbox.data} />
+                  <SettingsMarks home={home} />
                 </NavLink>
                 <NavLink href="/about" isCurrent={path === '/about'}>
                   About
@@ -399,7 +343,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
               </>
             )}
           </div>
-          {isPhone && <Bar data={inbox.data} onNew={writeTask} />}
+          {isPhone && <Bar data={home} onNew={writeTask} />}
         </nav>
         <Dialog
           title="Search"
@@ -408,9 +352,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           isOpen={isFinding}
           onChange={setIsFinding}
         >
-          {(close) => (
-            <Palette home={inbox.data} current={inbox.task} close={close} onNewTask={writeTask} />
-          )}
+          {(close) => <Palette close={close} onNewTask={writeTask} />}
         </Dialog>
         <Dialog
           title={kind === 'task' ? 'New task' : 'Add idea'}
@@ -503,9 +445,7 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
           )}
           <WriteTaskContext value={writeTask}>
             <AddIdeaContext value={addIdea}>
-              <SayContext value={say}>
-                <InboxContext value={inbox}>{children}</InboxContext>
-              </SayContext>
+              <SayContext value={say}>{children}</SayContext>
             </AddIdeaContext>
           </WriteTaskContext>
         </main>

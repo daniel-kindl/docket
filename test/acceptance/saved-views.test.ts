@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, submit } from '../support/steps.ts';
+import { expectSameRows } from '../support/upgrade.ts';
+import { code } from '../support/steps.ts';
 
 interface Actor {
   kind: string;
@@ -198,7 +199,7 @@ describe('AC-034: views of the owner and of an agent', () => {
     await owner.task('ANCH', 'Normal anchor');
     await owner.task('HARB', 'High harbor', '', { priority: 'high' });
     const done = await owner.task('HARB', 'Finished now');
-    await post(`/api/tasks/${done}/complete`);
+    await post(`/api/tasks/${done}/state`, { to: 'done' });
 
     const urgent = {
       name: 'High in Dílna',
@@ -240,7 +241,7 @@ describe('AC-034: views of the owner and of an agent', () => {
     docket.advance(7 * 24 * 60);
     expect(await shown(owned[1] ?? 0)).toEqual([]);
     const later = await owner.task('HARB', 'Finished later');
-    await post(`/api/tasks/${later}/complete`);
+    await post(`/api/tasks/${later}/state`, { to: 'done' });
     expect(await shown(owned[1] ?? 0)).toEqual([later]);
     expect(await shown(agents[1] ?? 0)).toEqual([later]);
   });
@@ -271,7 +272,7 @@ describe('AC-034: views of the owner and of an agent', () => {
 /** Tasks that differ in each field of a filter. */
 async function varied(): Promise<{ second: number; playtest: number; id: Record<string, string> }> {
   const second = await structure();
-  const playtest = await addStatus('HARB', 'review', 'Playtest');
+  const playtest = await addStatus('HARB', 'active', 'Playtest');
   const id: Record<string, string> = {};
   id['held'] = await owner.task('HARB', 'Held work');
   id['stale'] = await owner.task('HARB', 'Silent work');
@@ -290,11 +291,10 @@ async function varied(): Promise<{ second: number; playtest: number; id: Record<
   id['claude'] = await proposed(claude, { project: 'HARB', title: 'Proposed by Claude' });
   id['codex'] = await proposed(codex, { project: 'ANCH', title: 'Proposed by Codex' });
   id['done'] = await owner.task('PIER', 'Finished work');
-  await post(`/api/tasks/${id['done']}/complete`);
+  await post(`/api/tasks/${id['done']}/state`, { to: 'done' });
   id['cancelled'] = await owner.task('PIER', 'Dropped work');
   await post(`/api/tasks/${id['cancelled']}/cancel`);
   id['playtest'] = await owner.task('HARB', 'In playtest');
-  await submit(claude, await claimed(claude, id['playtest']));
   await post(`/api/tasks/${id['playtest']}/column`, { column: playtest });
   return { second, playtest, id };
 }
@@ -322,7 +322,7 @@ describe('each scope and each filter', () => {
     const filters: Record<string, unknown>[] = [
       { text: 'alpha' },
       { categories: ['backlog', 'completed'] },
-      { categories: ['waiting', 'backlog'] },
+      { categories: ['active', 'backlog'] },
       { statuses: [playtest] },
       { priorities: ['high'] },
       { labels: ['údržba'] },
@@ -395,8 +395,8 @@ describe('the sort order', () => {
       ids.push(await owner.task(key, title, '', more));
     }
     docket.advance(1);
-    await post(`/api/tasks/${ids[0]}/move`, { to: 'backlog' });
-    await post(`/api/tasks/${ids[0]}/move`, { to: 'ready' });
+    await post(`/api/tasks/${ids[0]}/state`, { to: 'later' });
+    await post(`/api/tasks/${ids[0]}/state`, { to: 'next' });
     return ids;
   }
 
@@ -434,8 +434,8 @@ describe('the sort order', () => {
     const [first = '', , third = '', , fifth = ''] = ids;
     const soon = await addStatus('HARB', 'ready', 'Soon');
     await post(`/api/tasks/${first}/column`, { column: soon });
-    await post(`/api/tasks/${third}/move`, { to: 'backlog' });
-    await post(`/api/tasks/${fifth}/move`, { to: 'review' });
+    await post(`/api/tasks/${third}/state`, { to: 'later' });
+    await post(`/api/tasks/${fifth}/state`, { to: 'doing' });
     const view = await save({ sort: { by: 'status' } });
     expect(await shown(view)).toEqual(places(ids, [3, 2, 4, 1, 5]));
     await edit(view, { sort: { by: 'status', descending: true } });
@@ -457,7 +457,7 @@ describe('the sort order', () => {
 describe('the columns of a board view', () => {
   it('are the statuses for exactly one project, else the categories', async () => {
     await structure();
-    await addStatus('HARB', 'review', 'Playtest');
+    await addStatus('HARB', 'active', 'Playtest');
     const id = await owner.task('HARB', 'Show tide times');
     await owner.task('ANCH', 'Other');
     const one = await page(await save({ scope: { projects: ['HARB'] }, layout: 'board' }));
@@ -465,18 +465,16 @@ describe('the columns of a board view', () => {
     expect(one.columns).toEqual(project_.columns);
     const two = await page(await save({ scope: { projects: ['HARB', 'ANCH'] }, layout: 'board' }));
     expect(two.columns?.map(({ column }) => column)).toEqual([
-      'waiting',
       'backlog',
       'ready',
       'active',
-      'review',
       'completed',
       'cancelled',
     ]);
     const workspaceOne = await save({ scope: { workspaces: [1] }, layout: 'board' });
     expect((await page(workspaceOne)).columns?.map(({ column }) => column).slice(0, 2)).toEqual([
-      'waiting',
       'backlog',
+      'ready',
     ]);
     expect(cards((await page(workspaceOne)).columns)).toEqual([id]);
     const limited = await save({
@@ -484,7 +482,7 @@ describe('the columns of a board view', () => {
       filter: { categories: ['backlog'] },
       layout: 'board',
     });
-    expect((await page(limited)).columns).toHaveLength(8);
+    expect((await page(limited)).columns).toHaveLength(6);
     expect(cards((await page(limited)).columns)).toEqual([]);
   });
 
@@ -826,8 +824,7 @@ describe('R-011: next_task with a view', () => {
     await structure();
     const back = await owner.task('HARB', 'Returned', '', { priority: 'low' });
     const claim = await claimed(claude, back);
-    await good(claude.use('ask_owner', { claim_id: claim, question: 'Which?' }));
-    await post(`/api/tasks/${back}/answer`, { question: 1, text: 'This one' });
+    await good(claude.use('release_task', { claim_id: claim, note: 'Not me' }));
     const first = await owner.task('HARB', 'First', '', { priority: 'urgent' });
     const blocked = await owner.task('HARB', 'Blocked', '', { priority: 'urgent' });
     await patch(`/api/tasks/${blocked}`, { changes: { blocked_by: [first] } });
@@ -892,14 +889,12 @@ function expectGone(words: string[]): void {
 describe('what a view names can be deleted', () => {
   it('a status selects nothing then, and the view does not fail', async () => {
     await structure();
-    const playtest = await addStatus('HARB', 'review', 'Playtest');
+    const playtest = await addStatus('HARB', 'active', 'Playtest');
     const id = await owner.task('HARB', 'A task');
     await owner.task('HARB', 'Ready one');
-    await submit(claude, await claimed(claude, id));
-    await approve(codex, id);
     await post(`/api/tasks/${id}/column`, { column: playtest });
-    const review = (await page(await save({ filter: { categories: ['review'] } }))).tasks;
-    expect(idsOf(review ?? [])).toEqual([id]);
+    const active = (await page(await save({ filter: { categories: ['active'] } }))).tasks;
+    expect(idsOf(active ?? [])).toEqual([id]);
     const only = await save({ filter: { statuses: [playtest] } });
     const board = await save({
       scope: { projects: ['HARB'] },
@@ -911,7 +906,7 @@ describe('what a view names can be deleted', () => {
       (await ok(owner.get('/api/projects/HARB'))) as {
         statuses: { status: number; name: string }[];
       }
-    ).statuses.find(({ name }) => name === 'Review')?.status;
+    ).statuses.find(({ name }) => name === 'Active')?.status;
     await remove(`/api/projects/HARB/statuses/${playtest}`, { target });
 
     expect(await shown(only)).toEqual([]);
@@ -1089,26 +1084,7 @@ describe('a database of version 10', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-10.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(15);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     const words = 'SELECT rowid, text, task FROM search ORDER BY rowid';
     expect(after.prepare(words).all()).toEqual(before.prepare(words).all());
     expect(after.pragma('foreign_key_check')).toEqual([]);
@@ -1129,26 +1105,7 @@ describe('a database of version 11', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-11.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables).toContain('views');
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     expect(after.pragma('foreign_key_check')).toEqual([]);
     expect(after.pragma('integrity_check', { simple: true })).toBe('ok');
     before.close();
@@ -1179,26 +1136,7 @@ describe('a database of version 12', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-12.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE 'search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables).toContain('deletions');
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE 'search%'" });
     const words = 'SELECT rowid, text, task FROM search ORDER BY rowid';
     expect(after.prepare(words).all()).toEqual(before.prepare(words).all());
     expect(after.pragma('foreign_key_check')).toEqual([]);

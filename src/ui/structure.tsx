@@ -4,7 +4,7 @@ import { useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'rea
 import { useLocation } from 'wouter';
 import type { Deletion, Workspace } from '../shared/schemas.ts';
 import { MOVES, send } from './api.ts';
-import { MoreActions, type MenuItem } from './decision.tsx';
+import { MoreActions, type MenuItem } from './more-actions.tsx';
 import { ChangeForm } from './edit.tsx';
 import { ActorLabel, DialogButton, Field, SendForm, Time } from './parts.tsx';
 

@@ -39,7 +39,7 @@ async function tasks(): Promise<void> {
   await owner.task('HARB', 'High', '', { priority: 'high' });
   await owner.task('HARB', 'Plain');
   await owner.task('LANT', 'High too', '', { priority: 'high', due: '2020-02-01' });
-  const answer = await owner.post('/api/tasks/HARB-3/move', { to: 'backlog' });
+  const answer = await owner.post('/api/tasks/HARB-3/state', { to: 'later' });
   expect(answer.status, answer.text).toBe(200);
 }
 
@@ -59,7 +59,7 @@ describe('the filter of a board', () => {
     const all = await board(search);
     expect(idsOf(all)).toEqual(expected);
     expect(all.total).toBe(expected.length);
-    expect(all.columns).toHaveLength(7);
+    expect(all.columns).toHaveLength(5);
     const own = await board(search, 'HARB');
     const mine = expected.filter((id) => id.startsWith('HARB'));
     expect(idsOf(own)).toEqual(mine);
@@ -76,17 +76,6 @@ describe('the filter of a board', () => {
     expect(idsOf(await board('claim=stale'))).toEqual(['HARB-2']);
   });
 
-  it('finds what waits for the owner, alone and with a category', async () => {
-    await tasks();
-    const claude = await Agent.connect(docket, (await owner.key('Claude')).key);
-    const { claim_id } = (await claude.use('start_task', { task: 'HARB-2' })).data;
-    await claude.use('ask_owner', { claim_id, question: 'Which one?' });
-    const waiting = await board('categories=waiting');
-    expect(idsOf(waiting)).toEqual(['HARB-2']);
-    expect(waiting).toMatchObject({ total: 1, waiting: 1, filtered: true });
-    expect(idsOf(await board('categories=waiting,backlog'))).toEqual(['HARB-2', 'HARB-3']);
-  });
-
   it('leaves the tasks of an archived project out, except on its own board', async () => {
     await tasks();
     await owner.send('PATCH', '/api/projects/LANT', { archived: true });
@@ -98,7 +87,8 @@ describe('the filter of a board', () => {
 
   it.each([
     'priorities=highest',
-    'categories=needs_you',
+    'categories=waiting',
+    'categories=review',
     'due=soon',
     'claim=me',
     'group=due',

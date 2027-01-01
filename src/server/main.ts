@@ -16,7 +16,6 @@ import { FileStore } from './images.ts';
 import { Live } from './live.ts';
 import { createLog } from './log.ts';
 import { createNetwork } from './network.ts';
-import { Notifier } from './notifier.ts';
 import { Rules } from './rules.ts';
 import { TimeLog } from './time.ts';
 import { TitleReader } from './titles.ts';
@@ -40,7 +39,6 @@ Settings:
   DOCKET_BACKUP    Folder for a complete copy each day. It must exist
   DOCKET_BACKUP_TIME
                    Time of the daily copy. Default: 03:00
-  DOCKET_NTFY_FILE File with the ntfy address for questions to you. It needs an HTTPS origin
   DOCKET_GITHUB_TOKEN_FILE
                    File with a GitHub token that can read your pull requests
   DOCKET_GITHUB_API
@@ -96,8 +94,6 @@ function startServer(): void {
   const db = openDatabase(config.database, config.backup?.folder);
   const log = createLog(now);
   const live = new Live();
-  const notifier = new Notifier(db, config.ntfy, log, live.changed);
-  notifier.wake();
   const titles = new TitleReader(db, network, now, log, live.changed);
   const files = new FileStore(config.files);
   const ideaFiles = new FileStore(config.ideaFiles);
@@ -109,7 +105,6 @@ function startServer(): void {
     new TimeLog(db, config.days),
     config.days,
     () => {
-      notifier.wake();
       titles.wake();
       live.changed();
     },
@@ -147,7 +142,6 @@ function startServer(): void {
     github,
     watcher,
     backup,
-    notifier,
     live,
     log,
     ui: readUi(join(import.meta.dirname, '../ui'), config.days.zone),
@@ -165,7 +159,6 @@ function startServer(): void {
     versions.stop();
     updates.stop();
     github.stop();
-    notifier.stop();
     titles.stop();
     live.stop();
     server.close(() => {

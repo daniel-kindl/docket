@@ -1,18 +1,10 @@
 // Slice 12, part D: the grouping of the board of a saved view (R-034, R-035, AC-035).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
-const CATEGORIES = [
-  'backlog',
-  'ready',
-  'active',
-  'review',
-  'done',
-  'completed',
-  'cancelled',
-] as const;
+const CATEGORIES = ['backlog', 'ready', 'active', 'completed', 'cancelled'] as const;
 type Category = (typeof CATEGORIES)[number];
 type Group = 'priority' | 'label' | 'project';
 
@@ -39,7 +31,6 @@ interface ViewPage {
 
 interface WebTask {
   status: { status: number };
-  moves: unknown[];
   priority: string;
   labels: string[];
   category: Category;
@@ -139,23 +130,16 @@ async function moved(id: string, body: Record<string, unknown>): Promise<void> {
 async function taskIn(category: Category): Promise<string> {
   const id = await owner.task('HARB', `In ${category}`);
   if (category === 'backlog') {
-    await ok('POST', `/api/tasks/${id}/move`, { to: 'backlog' });
+    await ok('POST', `/api/tasks/${id}/state`, { to: 'later' });
   }
   if (category === 'completed') {
-    await ok('POST', `/api/tasks/${id}/complete`);
+    await ok('POST', `/api/tasks/${id}/state`, { to: 'done' });
   }
   if (category === 'cancelled') {
     await ok('POST', `/api/tasks/${id}/cancel`);
   }
-  if (category === 'active' || category === 'review' || category === 'done') {
-    const claim = (await claude.use('start_task', { task: id })).data.claim_id;
-    if (category !== 'active') {
-      expect(code(await submit(claude, claim))).toBe('ok');
-    }
-    if (category === 'done') {
-      expect(code(await approve(claude, id))).toBe('ok');
-      expect(code(await finish(claude, claim))).toBe('ok');
-    }
+  if (category === 'active') {
+    expect(code(await claude.use('start_task', { task: id }))).toBe('ok');
   }
   expect((await task(id)).category).toBe(category);
   return id;
@@ -223,9 +207,7 @@ describe('R-034: a view stores its group', () => {
     ] as const) {
       const board = (await read(path)) as { by: string; columns: Column[] };
       expect(board.by).toBe(by);
-      expect(board.columns.filter(({ category }) => category === null)).toMatchObject([
-        { column: 'waiting', name: 'Needs you' },
-      ]);
+      expect(board.columns.filter(({ category }) => category === null)).toEqual([]);
       expect(board.columns.flatMap(({ cards }) => cards)).toMatchObject([{ status: null }]);
     }
   });
@@ -252,7 +234,7 @@ describe('the board by priority', () => {
       ['low', 'Low', null, 0],
     ]);
     const low = await owner.task('HARB', 'Low one', '', { priority: 'low' });
-    await ok('POST', `/api/tasks/${low}/complete`);
+    await ok('POST', `/api/tasks/${low}/state`, { to: 'done' });
     expect(cardIn((await page(view)).columns, 'low', low)).toMatchObject({
       status: { name: 'Completed', category: 'completed' },
     });
@@ -263,14 +245,14 @@ describe('the board by priority', () => {
     docket.advance(1);
     const apple = await owner.task('HARB', 'Apple');
     const soon = await owner.task('HARB', 'Mango', '', { due: '2027-01-05' });
-    const done = await taskIn('done');
+    const active = await taskIn('active');
     docket.advance(1);
     const early = await taskIn('completed');
     docket.advance(1);
     const late = await taskIn('cancelled');
     const view = await save({ group: 'priority' });
     const cards = cardIds(columnOf((await page(view)).columns, 'normal'));
-    expect(cards).toEqual([soon, zebra, apple, done, late, early]);
+    expect(cards).toEqual([soon, zebra, apple, active, late, early]);
     await good(claude.use('save_view', { view, sort: { by: 'title' } }));
     const sorted = cardIds(columnOf((await page(view)).columns, 'normal'));
     expect(sorted).toEqual(await found(view));
@@ -289,7 +271,7 @@ describe('the board by priority', () => {
     const first = [...(await make(0, 50)), ...(await make(50, 50)), ...(await make(100, 1))];
     for (const id of first) {
       docket.advance(1);
-      await ok('POST', `/api/tasks/${id}/complete`);
+      await ok('POST', `/api/tasks/${id}/state`, { to: 'done' });
     }
     const open = [...(await make(200, 50)), ...(await make(250, 50)), ...(await make(300, 20))];
     const view = await save({ group: 'priority' });
@@ -393,7 +375,6 @@ describe('the board by label', () => {
         column: '',
         name: 'No label',
         category: null,
-        waits: false,
         total: 0,
         more: false,
         cards: [],
@@ -443,7 +424,7 @@ describe('the board by label', () => {
       await labelled('Two', ['a', 'b']),
       await labelled('Three', ['b']),
     ];
-    await ok('POST', `/api/tasks/${ids[0] ?? ''}/complete`);
+    await ok('POST', `/api/tasks/${ids[0] ?? ''}/state`, { to: 'done' });
     const view = await save({ group: 'label' });
     const order = await found(view);
     for (const column of (await page(view)).columns) {
@@ -526,7 +507,6 @@ describe('AC-035: a move by priority', () => {
           column,
           name: `${column.charAt(0).toUpperCase()}${column.slice(1)}`,
           category: null,
-          comment: false,
         })),
       );
       await moved(id, { group: 'priority', to });
@@ -571,8 +551,8 @@ describe('AC-035: a move by priority', () => {
 describe('AC-035: a move on a board by label, milestone or project', () => {
   it.each(CATEGORIES)('leads a task in %s to the statuses of its project', async (category) => {
     await owner.project('Anchor', 'ANCH');
-    await ok('POST', '/api/projects/ANCH/statuses', { category: 'review', name: 'Elsewhere' });
-    await ok('POST', '/api/projects/HARB/statuses', { category: 'review', name: 'Playtest' });
+    await ok('POST', '/api/projects/ANCH/statuses', { category: 'active', name: 'Elsewhere' });
+    await ok('POST', '/api/projects/HARB/statuses', { category: 'active', name: 'Playtest' });
     const { statuses } = (await read('/api/projects/HARB')) as {
       statuses: { status: number; name: string; category: string }[];
     };
@@ -581,15 +561,12 @@ describe('AC-035: a move on a board by label, milestone or project', () => {
     const own = (await task(id)).status.status;
     const expected = statuses
       .filter(({ status }) => status !== own)
-      .filter((status) => status.category !== 'done' || category === 'done')
       .map(({ status, name, category: to }) => ({
         column: status,
         name,
         category: to,
-        comment: category === 'done' && to === 'ready',
       }));
     expect(expected.length).toBeGreaterThan(4);
-    expect((await task(id)).moves).toEqual(expected);
     for (const [group, column] of [
       ['label', 'a'],
       ['label', 'b'],

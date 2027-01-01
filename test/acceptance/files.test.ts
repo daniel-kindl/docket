@@ -5,11 +5,10 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { setTimeout } from 'node:timers/promises';
-import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner } from '../support/docket.ts';
 import { interlaced, picture, pictureOf, sizeOf, turned } from '../support/pictures.ts';
-import { approve, code, submit } from '../support/steps.ts';
+import { code } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -324,7 +323,7 @@ describe('prepare_upload', () => {
   });
 
   it('AC-064 in part: works for a finished task', async () => {
-    await owner.post(`/api/tasks/${task}/complete`);
+    await owner.post(`/api/tasks/${task}/state`, { to: 'done' });
     await upload(await picture(10, 10));
     expect(await read()).toMatchObject({ category: 'completed', images: [{}] });
     expect(code(await claude.use('prepare_upload', { task: 'HARB-9', name: 'a', size: 1 }))).toBe(
@@ -344,36 +343,6 @@ it('AC-047 in part: a small file with too many pixels has no preview', async () 
   expect(await read()).toMatchObject({ images: [{ preview: false }] });
   expect((await owner.get(`/api/files/${file}/preview`)).status).toBe(404);
   expect((await owner.bytes(`/api/files/${file}`)).bytes.equals(bytes)).toBe(true);
-});
-
-describe('AC-025: finish_task with a UI change', () => {
-  const handover = { summary: 'S', how_to_check: 'H', ui_change: true };
-
-  it('needs an image', async () => {
-    const { claim_id: claim } = (await claude.use('start_task', { task })).data;
-    await submit(claude, claim);
-    await approve(codex, task);
-    const refused = await claude.use('finish_task', { claim_id: claim, ...handover });
-    expect(code(refused)).toBe('not_ready_to_finish');
-    expect(refused.data.error.next).toContain('prepare_upload');
-    await upload(await picture(10, 10), { claim_id: claim });
-    expect(code(await claude.use('finish_task', { claim_id: claim, ...handover }))).toBe('ok');
-    expect((await owner.get('/api/home')).json()).toMatchObject({
-      done: [{ id: task, images: [{ type: 'image/png' }] }],
-    });
-  });
-
-  it('names all three missing conditions', async () => {
-    const edit = { version: 1, changes: { checklist: [{ text: 'One' }] } };
-    await owner.send('PATCH', `/api/tasks/${task}`, edit);
-    const { claim_id: claim } = (await claude.use('start_task', { task })).data;
-    await submit(claude, claim);
-    const refused = await claude.use('finish_task', { claim_id: claim, ...handover });
-    expect(code(refused)).toBe('not_ready_to_finish');
-    for (const word of ['approval', 'checklist', 'image']) {
-      expect(refused.data.error.message).toContain(word);
-    }
-  });
 });
 
 describe('the owner', () => {
@@ -526,44 +495,6 @@ it.each(['png', 'gif', 'jpeg', 'webp'] as const)(
     expect(files()).toEqual([]);
   },
 );
-
-/** After each change, Docket looks for questions to send. This makes only that step fail. */
-async function withoutQuestions(work: () => Promise<void>): Promise<void> {
-  const db = new Database(join(docket.folder, 'data', 'docket.db'));
-  db.exec('ALTER TABLE questions RENAME COLUMN notification TO hidden');
-  await work();
-  db.exec('ALTER TABLE questions RENAME COLUMN hidden TO notification');
-  db.close();
-}
-
-it('keeps the files of a stored image when what follows fails', async () => {
-  const bytes = await picture(300, 200);
-  const address = await prepare(bytes.length);
-  await withoutQuestions(async () => {
-    expect((await docket.bytes('PUT', address, bytes)).status).toBe(500);
-  });
-  expect(await read()).toMatchObject({ images: [{ file: 1, preview: true }] });
-  expect((await owner.bytes('/api/files/1')).bytes.equals(bytes)).toBe(true);
-  expect((await owner.bytes('/api/files/1/preview')).status).toBe(200);
-});
-
-it('AC-006 in part: removes the files and the text when what follows a deletion fails', async () => {
-  const marker = 'zzmarkerzz';
-  const bytes = await picture(300, 200);
-  const file = await upload(bytes, { name: `${marker}.png` });
-  await withoutQuestions(async () => {
-    await owner.send('DELETE', `/api/files/${file}`);
-    expect(files()).toEqual([]);
-    expect(docket.storedBytes()).not.toContain(marker);
-  });
-  await upload(bytes, { name: `${marker}.png` });
-  await owner.post(`/api/tasks/${task}/comments`, { text: marker });
-  await withoutQuestions(async () => {
-    await owner.send('DELETE', `/api/tasks/${task}`);
-    expect(files()).toEqual([]);
-    expect(docket.storedBytes()).not.toContain(marker);
-  });
-});
 
 it('R-047: an image without a preview is a download for the owner too', async () => {
   const small = await upload(await picture(300, 200));

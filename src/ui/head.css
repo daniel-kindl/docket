@@ -38,7 +38,9 @@
 
 .segments > [aria-current] {
   background: var(--raised);
-  box-shadow: var(--small-shadow);
+  box-shadow:
+    0 0 0 1px var(--ring),
+    var(--small-shadow);
   color: var(--ink);
 }
 

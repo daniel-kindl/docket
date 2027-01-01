@@ -142,7 +142,7 @@ describe('the roadmap', () => {
       await use('update_task', { task: id, changes: { milestone: number } });
       ids.push(id);
     }
-    await ok(owner.post(`/api/tasks/${ids[0]}/complete`));
+    await ok(owner.post(`/api/tasks/${ids[0]}/state`, { to: 'done' }));
     await ok(owner.post(`/api/tasks/${ids[1]}/cancel`, {}));
     expect(entry(await roadmap(), 'Pier')).toMatchObject({
       progress: { completed: 1, total: 3 },
@@ -271,7 +271,7 @@ describe('the roadmap', () => {
         await use('update_task', { task: id, changes: { milestone: pier, priority } });
         ids.push(id);
       }
-      await ok(owner.post(`/api/tasks/${ids[0]}/complete`));
+      await ok(owner.post(`/api/tasks/${ids[0]}/state`, { to: 'done' }));
     });
 
     it('shows the projects of its scope', async () => {

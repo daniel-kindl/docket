@@ -13,7 +13,6 @@ import { hashSecret } from './access.ts';
 import { clearLog, type Db } from './database.ts';
 import { Refusal, WrongFields } from './errors.ts';
 import type { Doer } from './rules.ts';
-import { WAITS } from './find.ts';
 import { Milestones, type DescribedMilestone } from './milestones.ts';
 import { placeProject, type Spot } from './order.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
@@ -52,7 +51,6 @@ interface StoredProject extends Creator {
   position: number;
   repository: string | null;
   description: string;
-  agents_complete: 0 | 1;
   /** Itself. */
   archived: 0 | 1;
   workspace_archived: 0 | 1;
@@ -70,7 +68,7 @@ const WORKSPACES = `
 // In the order of the workspaces, and in each one the archived projects last.
 const PROJECTS = `
   SELECT projects.key, projects.name, projects.workspace, workspaces.name AS workspace_name,
-    projects.position, repository, description, agents_complete, projects.actor, creator.name AS key_name,
+    projects.position, repository, description, projects.actor, creator.name AS key_name,
     projects.archived_at IS NOT NULL AS archived,
     workspaces.archived_at IS NOT NULL AS workspace_archived,
     (SELECT count(*) FROM tasks
@@ -99,7 +97,6 @@ export interface ProjectEdit {
   description?: string | null | undefined;
   position?: number | undefined;
   archived?: boolean | undefined;
-  agents_complete?: boolean | undefined;
 }
 
 export interface WorkspaceEdit {
@@ -119,7 +116,6 @@ export interface Structure {
     repository: string | null;
     description: string;
     archived: boolean;
-    agents_complete: boolean;
     open_tasks: number;
     created_by: Actor;
   }[];
@@ -222,13 +218,11 @@ export class Projects {
     };
     const counts = new Map(
       this.db
-        .prepare<[], { project: string; waiting: number; ready: number }>(
-          `SELECT project, sum(${WAITS}) AS waiting,
-             sum(category = 'ready' AND NOT ${WAITS}) AS ready
-           FROM tasks GROUP BY project`,
+        .prepare<[], { project: string; ready: number }>(
+          `SELECT project, sum(category = 'ready') AS ready FROM tasks GROUP BY project`,
         )
         .all()
-        .map(({ project, waiting, ready }) => [project, { waiting, ready }]),
+        .map(({ project, ready }) => [project, ready]),
     );
     const holders = this.db
       .prepare<[], { project: string; name: string }>(
@@ -257,7 +251,7 @@ export class Projects {
           description,
           workspace,
           open_tasks,
-          ...(counts.get(key) ?? { waiting: 0, ready: 0 }),
+          ready: counts.get(key) ?? 0,
           agents: holders
             .filter(({ project }) => project === key)
             .map((holder) => ({ kind: 'agent', name: holder.name })),
@@ -305,7 +299,6 @@ export class Projects {
       description,
       position: before.length + 1,
       archived: isArchived(project),
-      agents_complete: project.agents_complete === 1,
       created_by: toActor(project),
       actions: actions(project.archived, project.used === 0 && !this.hasMilestones(key)),
       statuses: this.statuses.page(key),
@@ -345,7 +338,6 @@ export class Projects {
         repository: project.repository,
         description: project.description,
         archived: isArchived(project),
-        agents_complete: project.agents_complete === 1,
         open_tasks: project.open_tasks,
         created_by: toActor(project),
       })),
@@ -466,7 +458,7 @@ export class Projects {
   edit(key: string, edit: ProjectEdit): void {
     this.change((at) => {
       this.find(key);
-      const { name, repository, description, position, archived, agents_complete } = edit;
+      const { name, repository, description, position, archived } = edit;
       const set = (column: string, value: string | number | null): void => {
         this.db.prepare(`UPDATE projects SET ${column} = ? WHERE key = ?`).run(value, key);
       };
@@ -478,9 +470,6 @@ export class Projects {
       }
       if (description !== undefined) {
         set('description', description ?? '');
-      }
-      if (agents_complete !== undefined) {
-        set('agents_complete', agents_complete ? 1 : 0);
       }
       if (archived !== undefined) {
         this.setArchived('projects', 'key', key, archived, at);

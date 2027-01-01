@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
 import { picture } from '../support/pictures.ts';
-import { approve, submit } from '../support/steps.ts';
+import { finish } from '../support/steps.ts';
 
 interface Fixtures {
   docket: Docket;
@@ -46,8 +46,8 @@ async function upload(
   expect((await docket.bytes('PUT', prepared.data.address, bytes)).status).toBe(201);
 }
 
-/** Hands a task over with one image. */
-async function handOver(
+/** Finishes a task that has one image. */
+async function finished(
   docket: Docket,
   owner: Owner,
   agent: Agent,
@@ -56,15 +56,7 @@ async function handOver(
   const id = await owner.task('HARB', title, 'Text');
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
   await upload(docket, agent, id, 'depth.png', await picture(1_600, 1_000));
-  await submit(agent, claim);
-  await approve(agent, id);
-  const finished = await agent.use('finish_task', {
-    claim_id: claim,
-    summary: 'It works.',
-    how_to_check: 'Open it.',
-    ui_change: true,
-  });
-  expect(finished.ok).toBe(true);
+  expect((await finish(agent, id, claim)).ok).toBe(true);
   return id;
 }
 
@@ -83,32 +75,12 @@ function commentsOf(page: Page): Locator {
     .filter({ has: page.getByRole('button', { name: /^Delete comment/ }) });
 }
 
-test('AC-040 in part: the owner sees the images of a Done task and what agents changed', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  const id = await handOver(docket, owner, agent, 'Show the depth');
+test('the owner sees the images of a finished task', async ({ page, docket, owner, agent }) => {
+  const id = await finished(docket, owner, agent, 'Show the depth');
   await login(page, docket);
-  await page.goto(`${docket.origin}/inbox`);
-  const decision = page.getByRole('region', { name: id });
-  await expect(decision.getByRole('img', { name: 'depth.png' })).toBeVisible();
-  await expect.poll(async () => isDrawn(page, 'depth.png')).toBe(true);
-  await expect(decision.getByText('after the hand-over')).toHaveCount(0);
-  await agent.use('update_task', { task: id, version: 1, changes: { description: 'Other' } });
-  await expect(decision.getByText('after the hand-over')).toBeVisible();
-  await decision.getByRole('button', { name: 'Complete' }).click();
   await page.goto(`${docket.origin}/tasks/${id}`);
-  await expect(page.getByText('after the hand-over')).toBeVisible();
-
-  await agent.use('move_task', { task: id, to: 'ready', reason: 'The unit is wrong' });
-  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('The unit is wrong');
-  await page.goto(`${docket.origin}/inbox`);
-  const reopened = page.getByRole('list', { name: 'Reopened by agents' });
-  await reopened.getByRole('link', { name: /Show the depth/ }).click();
-  await expect(page.getByRole('region', { name: id })).toContainText('The unit is wrong');
-  await expect(page.getByRole('region', { name: id })).toContainText('Claude');
+  await expect(page.getByRole('img', { name: 'depth.png' })).toBeVisible();
+  await expect.poll(async () => isDrawn(page, 'depth.png')).toBe(true);
 });
 
 test('the owner adds and deletes an image', async ({ page, docket, owner }) => {
@@ -230,15 +202,14 @@ for (const scheme of ['light', 'dark'] as const) {
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 800 });
-      const id = await handOver(docket, owner, agent, 'Show the depth');
+      const id = await finished(docket, owner, agent, 'Show the depth');
       await upload(docket, agent, id, `${'long-name-'.repeat(12)}.png`, await picture(30, 900));
       await owner.post(`/api/tasks/${id}/comments`, { text: 'word'.repeat(100) });
       await agent.use('comment', { task: id, text: 'An answer' });
       await agent.use('update_task', { task: id, version: 1, changes: { title: 'Changed' } });
-      const back = await handOver(docket, owner, agent, 'Came back');
+      const back = await finished(docket, owner, agent, 'Came back');
       await agent.use('move_task', { task: back, to: 'ready', reason: 'It fails' });
       await login(page, docket);
-      await page.goto(`${docket.origin}/inbox`);
       const check = async (): Promise<void> => {
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -249,13 +220,9 @@ for (const scheme of ['light', 'dark'] as const) {
         );
         expect(sideways).toBe(false);
       };
-      await expect(page.getByRole('list', { name: 'Reopened by agents' })).toBeVisible();
+      await page.goto(`${docket.origin}/tasks/${back}`);
+      await expect(page.getByRole('region', { name: back })).toContainText('It fails');
       await check();
-      for (const task of [id, back]) {
-        await page.goto(`${docket.origin}/waiting/${task}`);
-        await expect(page.getByRole('region', { name: task })).toBeVisible();
-        await check();
-      }
       await page.goto(`${docket.origin}/tasks/${id}`);
       await expect(commentsOf(page)).toHaveCount(2);
       await check();

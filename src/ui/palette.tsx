@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { useLocation } from 'wouter';
-import type { FindPage, Home, Task } from '../shared/schemas.ts';
+import type { FindPage } from '../shared/schemas.ts';
 import { client, queries } from './api.ts';
 
 /** How many tasks the field shows. The page Search has the rest. */
@@ -13,8 +13,6 @@ const PAUSE = 150;
 
 const PAGES = [
   ['Plan', '/'],
-  ['Inbox', '/inbox'],
-  ['At work', '/work'],
   ['Board', '/board'],
   ['Roadmap', '/plan'],
   ['Calendar', '/plan/calendar'],
@@ -48,42 +46,13 @@ interface Group {
   entries: Entry[];
 }
 
-/** Before the owner writes: what they can do, and the tasks that need them or are at work. */
-function atFirst(home: Home | undefined, current: Task | undefined): Group[] {
-  const newTask = { name: NEW_TASK, keys: 'Alt N' };
-  const tasks =
-    home === undefined
-      ? []
-      : [
-          ...[...home.questions, ...home.done].map((task) => ({ task, place: 'waiting' })),
-          ...home.working.map((task) => ({ task, place: 'tasks' })),
-        ]
-          .filter(({ task }) => task.id !== current?.id)
-          .map(({ task, place }) => ({
-            name: task.title,
-            detail: task.project.name,
-            href: `/${place}/${task.id}`,
-          }));
-  return [
-    current === undefined
-      ? { name: 'Create', entries: [newTask] }
-      : {
-          name: current.id,
-          entries: [{ name: 'Open task', href: `/tasks/${current.id}` }, newTask],
-        },
-    { name: 'Go to', entries: tasks.slice(0, TASKS) },
-  ];
-}
+/** Before the owner writes. */
+const AT_FIRST: Group[] = [{ name: 'Create', entries: [{ name: NEW_TASK, keys: 'Alt N' }] }];
 
 export function Palette({
-  home,
-  current,
   close,
   onNewTask,
 }: {
-  home: Home | undefined;
-  /** The entry that the Inbox shows. */
-  current: Task | undefined;
   close: () => void;
   onNewTask: () => void;
 }): JSX.Element {
@@ -119,7 +88,7 @@ export function Palette({
 
   const groupsFor = (answer: FindPage | undefined): Group[] => {
     if (wanted === '') {
-      return atFirst(home, current);
+      return AT_FIRST;
     }
     // The start of a word, or "an" would find Plan before Anchor.
     const has = (name: string): boolean =>

@@ -187,7 +187,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['GET', '/api/home'],
     ['GET', '/api/about'],
     ['GET', '/api/plan'],
-    ['GET', '/api/startable'],
     ['GET', '/api/projects'],
     ['POST', '/api/projects'],
     ['GET', '/api/projects/HARB'],
@@ -210,17 +209,10 @@ describe('AC-054 and AC-055: the login', () => {
     ['GET', '/api/tasks/HARB-1'],
     ['PATCH', '/api/tasks/HARB-1'],
     ['DELETE', '/api/tasks/HARB-1'],
-    ['POST', '/api/tasks/HARB-1/reopen'],
-    ['POST', '/api/tasks/HARB-1/answer'],
-    ['POST', '/api/tasks/HARB-1/send-back'],
     ['POST', '/api/tasks/HARB-1/cancel'],
-    ['POST', '/api/tasks/HARB-1/complete'],
-    ['POST', '/api/tasks/HARB-1/release'],
-    ['POST', '/api/tasks/HARB-1/move'],
     ['POST', '/api/tasks/HARB-1/place'],
     ['POST', '/api/tasks/HARB-1/state'],
     ['POST', '/api/tasks/HARB-1/column'],
-    ['POST', '/api/tasks/HARB-1/free'],
     ['POST', '/api/tasks/HARB-1/group'],
     ['GET', '/api/board'],
     ['GET', '/api/roadmap'],
@@ -270,7 +262,6 @@ describe('AC-054 and AC-055: the login', () => {
     ['POST', '/api/logout'],
     ['GET', '/api/connections'],
     ['POST', '/api/github/check'],
-    ['POST', '/api/notifications/test'],
     ['GET', '/api/unknown'],
   ];
 
@@ -309,7 +300,6 @@ describe('AC-054 and AC-055: the login', () => {
       '/',
       '/projects/HARB',
       '/tasks/HARB-1',
-      '/waiting/HARB-1',
       '/board',
       '/projects/HARB/board',
       '/roadmap',
@@ -467,12 +457,9 @@ describe('start and log', () => {
     await owner.project('Log', 'LOG');
     const id = await owner.task('LOG', 'marker-title', 'marker-description');
     const next = await agent.use('next_task');
-    await agent.use('finish_task', {
-      claim_id: next.data.claim_id,
-      summary: 'marker-summary',
-      how_to_check: 'x',
-      ui_change: false,
-    });
+    const { claim_id } = next.data;
+    await agent.use('finish_task', { task: id, claim_id: 'clm_marker-claim', note: 'marker-note' });
+    await agent.use('finish_task', { task: id, claim_id, note: 'marker-note' });
     await mcp({ authorization: 'Bearer dkt_nobody' });
 
     const entries = docket.log
@@ -499,7 +486,7 @@ describe('start and log', () => {
         key: number,
         action: 'finish_task',
         id,
-        result: 'not_ready_to_finish',
+        result: 'claim_ended',
       }),
     );
     expect(entries).toContainEqual(

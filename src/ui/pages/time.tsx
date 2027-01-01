@@ -11,7 +11,6 @@ import { useKeptFocus } from '../kept-focus.ts';
 import { ActorLabel, DialogButton, Field, FormEnd, LaterError, Pending } from '../parts.tsx';
 import '../time.css';
 
-/** The waiting goes on beside the work, so that a sum with it says nothing. */
 const KINDS = ['working', 'review', 'timer'] as const;
 type Kind = (typeof KINDS)[number];
 const TOTALS: Record<Kind, string> = {
@@ -308,7 +307,7 @@ function Agents({ agents }: Pick<Report, 'agents'>): JSX.Element {
   );
 }
 
-function Totals({ minutes, typical_wait }: Pick<Report, 'minutes' | 'typical_wait'>): JSX.Element {
+function Totals({ minutes }: Pick<Report, 'minutes'>): JSX.Element {
   return (
     <dl className="totals">
       {KINDS.filter((kind) => minutes[kind] > 0).map((kind) => (
@@ -317,12 +316,6 @@ function Totals({ minutes, typical_wait }: Pick<Report, 'minutes' | 'typical_wai
           <dd>{formatHours(minutes[kind])}</dd>
         </div>
       ))}
-      {typical_wait !== null && (
-        <div>
-          <dt>Typical wait for you</dt>
-          <dd>{formatHours(typical_wait)}</dd>
-        </div>
-      )}
     </dl>
   );
 }
@@ -358,7 +351,7 @@ export function TimePage(): JSX.Element {
             {toHeadline(data.minutes)}
           </h1>
           <LaterError error={error} />
-          <Totals minutes={data.minutes} typical_wait={data.typical_wait} />
+          <Totals minutes={data.minutes} />
           {sumOf(data.minutes) > 0 && (
             <div className="columns">
               {data.projects.length > 0 && (

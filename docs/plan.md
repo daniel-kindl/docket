@@ -75,6 +75,13 @@ The page of a project by state with its milestones (R-035, R-038), the mark "You
 ### 47. An agent finishes work that the owner accepted in the conversation
 The new `finish_task`, the merge with any commit, `release_task` with a target, the page of a task, the instructions and the skills. The Inbox, "At work", reviews, questions and notifications go away. Its migration turns their texts into notes and moves the tasks in Review and Done and those with an open question (R-090). Changes stored data, so it is reviewed twice. A recorded run in Claude Code.
 
+What slice 48 takes over from it in the database:
+
+- Migration 30 is the first half of R-090. The categories are `backlog`, `ready`, `active`, `completed` and `cancelled`, and no table or status of the old flow is left. The history in `moves` and the undone moves still name `review` and `done`, and slice 48 must convert or keep them.
+- `tasks.waits` is the number of the move that began the wait for the merge, and NULL when the task does not wait. Each move, each claim and each change of the linked pull requests ends the wait. Undo brings it back. `moves.waits` is 1 for the move that began one.
+- Each old text is a row in `notes` with its kind: `submission`, `review`, `handover`, `question`, `answer` and `send_back`. New notes have `progress`, `release` and `finish`.
+- The time that a task waited for the owner is deleted. The time of a review stays until slice 49.
+
 ### 48. The owner updates from 0.3 and keeps all work in four states
 The states in the database and in each tool (Tables 1 to 4), and the proof of the whole update (R-090). The board, the list, the saved views and the statuses go away. Changes stored data, so it is reviewed twice.
 

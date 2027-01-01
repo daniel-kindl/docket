@@ -2,7 +2,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, Owner } from '../support/docket.ts';
-import { approve, finish, submit } from '../support/steps.ts';
+import { taskState } from '../support/frame.ts';
 
 const test = base.extend<{ docket: Docket; owner: Owner }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
@@ -18,49 +18,39 @@ const test = base.extend<{ docket: Docket; owner: Owner }>({
   },
 });
 
-async function handOver(docket: Docket, owner: Owner, title = 'Read the sensor'): Promise<string> {
-  const agent = await Agent.connect(docket, (await owner.key(`Claude ${title}`)).key);
-  const id = await owner.task('HARB', title);
-  const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
-  await submit(agent, claim);
-  await approve(agent, id);
-  expect((await finish(agent, claim)).ok).toBe(true);
+/** Opens a new task, and completes it there. */
+async function complete(page: Page, docket: Docket, owner: Owner): Promise<string> {
+  const id = await owner.task('HARB', 'Read the sensor');
+  await page.goto(`${docket.origin}/tasks/${id}`);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(offer(page)).toContainText(`${id} completed`);
   return id;
 }
 
 const offer = (page: Page): Locator => page.locator('[role=status] .undo');
 
 test('AC-078: Complete has Undo for 8 seconds', async ({ page, docket, owner }) => {
-  await handOver(docket, owner);
   await page.clock.install();
-  await page.goto(`${docket.origin}/inbox`);
-  await page.getByRole('button', { name: 'Complete', exact: true }).click();
-  await expect(offer(page)).toContainText('HARB-1 completed');
+  await complete(page, docket, owner);
   await page.clock.runFor(7_000);
   await expect(offer(page)).toBeVisible();
   await page.clock.runFor(2_000);
   await expect(offer(page)).toHaveCount(0);
 });
 
-test('AC-078: Undo brings the task back to the Inbox', async ({ page, docket, owner }) => {
-  const id = await handOver(docket, owner);
-  await page.goto(`${docket.origin}/inbox`);
-  await page.getByRole('button', { name: 'Complete', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Read the sensor' })).toHaveCount(0);
+test('AC-078: Undo brings the task back', async ({ page, docket, owner }) => {
+  await complete(page, docket, owner);
+  await expect(taskState(page)).toHaveText('Done');
   const { violations } = await new AxeBuilder({ page }).include('.undo').analyze();
   expect(violations).toEqual([]);
   await offer(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByRole('heading', { name: 'Read the sensor' })).toBeVisible();
+  await expect(taskState(page)).toHaveText('Next');
   await expect(offer(page)).toHaveCount(0);
-  await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByText('Took the change back')).toBeVisible();
 });
 
 test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
-  const id = await handOver(docket, owner);
-  await page.goto(`${docket.origin}/inbox`);
-  await page.getByRole('button', { name: 'Complete', exact: true }).click();
-  await expect(offer(page)).toBeVisible();
+  const id = await complete(page, docket, owner);
   await owner.post(`/api/tasks/${id}/column`, { column: 'backlog' });
   await offer(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('This cannot be taken back. HARB-1 changed again.')).toBeVisible();
@@ -69,31 +59,28 @@ test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
 
 test('AC-078: the offer is above the bar of the phone', async ({ page, docket, owner }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await handOver(docket, owner);
-  await page.goto(`${docket.origin}/waiting/HARB-1`);
-  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await complete(page, docket, owner);
   const button = await offer(page).getByRole('button', { name: 'Undo' }).boundingBox();
   const bar = await page.getByRole('link', { name: 'Plan', exact: true }).boundingBox();
   expect(button?.height).toBeGreaterThanOrEqual(44);
   expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
 });
 
-test('AC-078: a send-back has no Undo, and ends the offer from before', async ({
+test('AC-078: a move that ends a claim has no Undo, and ends the offer from before', async ({
   page,
   docket,
   owner,
 }) => {
-  await handOver(docket, owner);
-  await handOver(docket, owner, 'Show tide times');
-  await page.goto(`${docket.origin}/waiting/HARB-1`);
-  await page.getByRole('button', { name: 'Complete', exact: true }).click();
-  await expect(offer(page)).toContainText('HARB-1 completed');
-  await expect(page.getByRole('heading', { name: 'Show tide times' })).toBeVisible();
-  await page.getByRole('button', { name: 'Send back' }).click();
-  await page.getByRole('dialog').getByRole('textbox').fill('Again');
-  await page.getByRole('dialog').getByRole('button', { name: 'Send back' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
+  const claimed = await owner.task('HARB', 'Show tide times');
+  await agent.use('start_task', { task: claimed });
+  await agent.close();
+  await complete(page, docket, owner);
+  await page.getByRole('navigation').getByRole('link', { name: 'Board' }).click();
+  await page.getByRole('link', { name: 'Show tide times' }).click();
+  await page.getByRole('button', { name: 'Later', exact: true }).click();
+  await expect(taskState(page)).toHaveText('Later');
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 2_000 });
 });
 
 test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => {
@@ -101,9 +88,9 @@ test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => 
   await page.goto(`${docket.origin}/board`);
   const column = (name: string): Locator => page.getByRole('region', { name, exact: true });
   const card = page.getByRole('link', { name: 'Show tide times' });
-  await column('Ready').locator(card).dragTo(column('Review'));
-  await expect(offer(page)).toContainText('HARB-1 moved to Review');
-  await expect(column('Review').locator(card)).toBeVisible();
+  await column('Ready').locator(card).dragTo(column('Active'));
+  await expect(offer(page)).toContainText('HARB-1 moved to Active');
+  await expect(column('Active').locator(card)).toBeVisible();
   await offer(page).getByRole('button', { name: 'Undo' }).click();
   await expect(column('Ready').locator(card)).toBeVisible();
 });

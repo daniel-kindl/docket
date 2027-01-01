@@ -27,7 +27,6 @@ function toReport(facts: Omit<About, 'report'>): string {
     `Files: ${files} bytes`,
     `GitHub: ${toSwitch(online.github)}`,
     `New versions: ${toSwitch(online.versions)}`,
-    `ntfy: ${toSwitch(online.ntfy)}`,
   ].join('\n');
 }
 

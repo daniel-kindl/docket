@@ -1,7 +1,7 @@
 // Slice 36: the palette, and the switch of the single keys (SPEC.md, R-080).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { Agent, Docket, Owner } from '../support/docket.ts';
+import { Docket, Owner } from '../support/docket.ts';
 
 const test = base.extend<{ docket: Docket; owner: Owner }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads this pattern
@@ -113,30 +113,15 @@ test('AC-080: the palette selects with the arrows and leads to the whole search'
   await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
 });
 
-test('AC-080: the palette creates a task, and shows what waits', async ({
+test('AC-080: the palette creates a task, and shows only that before typing', async ({
   page,
   docket,
   owner,
 }) => {
-  const [first, second] = [await owner.task('HARB', 'Paint'), await owner.task('HARB', 'Sail')];
-  const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
-  for (const task of [first, second]) {
-    const { claim_id: claim } = (await agent.use('start_task', { task })).data;
-    await agent.use('ask_owner', { claim_id: claim, question: 'Which one?' });
-  }
-  await agent.close();
-  await page.goto(`${docket.origin}/inbox`);
-  await expect(menu(page).getByText('2', { exact: true }).first()).toBeVisible();
+  await owner.task('HARB', 'Paint the pier');
+  await page.goto(`${docket.origin}/board`);
   await page.keyboard.press('Control+k');
-  // The entry on the page can open, and the other one is a place to go to.
-  await expect(page.getByRole('group', { name: first })).toBeVisible();
-  await expect(marked(page)).toHaveAccessibleName('Open task');
-  await expect(option(page, 'Paint Harbor')).toHaveCount(0);
-  await option(page, 'Sail Harbor').click();
-  await expect(page).toHaveURL(`${docket.origin}/waiting/${second}`);
-
-  await page.keyboard.press('Control+k');
-  await expect(field(page)).toBeFocused();
+  await expect(page.getByRole('option')).toHaveCount(1);
   await page.keyboard.type('new');
   await expect(option(page, 'New task Alt N')).toBeVisible();
   await page.keyboard.press('Enter');
@@ -183,22 +168,27 @@ test('Enter does not ask again for an answer that is there', async ({ page, dock
   expect(asked).toBe(0);
 });
 
-test('a switch shows whether it is on also with forced colors', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'Paint the pier');
+test('the settings name each key that works, and no other', async ({ page, docket }) => {
+  await page.goto(`${docket.origin}/settings`);
+  const keys = page.getByRole('region', { name: 'Keyboard' }).locator('kbd');
+  await expect(keys).toHaveText(['Ctrl K', 'Alt N', 'Alt I', '/', 'M']);
+});
+
+test('a switch shows whether it is on also with forced colors', async ({ page, docket }) => {
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto(`${docket.origin}/projects/HARB/settings`);
-  const complete = page.getByRole('switch', { name: 'May complete tasks' });
-  await expect(complete).not.toBeChecked();
+  await page.goto(`${docket.origin}/settings`);
+  const single = page.getByRole('switch', { name: 'Single-key shortcuts' });
+  await expect(single).toBeChecked();
   const seen = async (): Promise<string> => {
     await page.mouse.move(0, 0);
-    return (await complete.screenshot({ animations: 'disabled' })).toString('base64');
+    return (await single.screenshot({ animations: 'disabled' })).toString('base64');
   };
-  await complete.focus();
-  const off = await seen();
-  await complete.press('Space');
-  await expect(complete).toBeChecked();
-  await expect(complete).toBeFocused();
-  expect(await seen()).not.toBe(off);
+  await single.focus();
+  const on = await seen();
+  await single.press('Space');
+  await expect(single).not.toBeChecked();
+  await expect(single).toBeFocused();
+  expect(await seen()).not.toBe(on);
 });
 
 test('AC-080: the switch turns the single keys off, also in another browser', async ({

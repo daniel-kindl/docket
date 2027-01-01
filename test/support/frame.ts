@@ -53,3 +53,7 @@ export const connectionState = (page: Page, name: string): Locator =>
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name, exact: true }) })
     .locator('summary > [role="status"]');
+
+/** The state that the page of a task has selected. */
+export const taskState = (page: Page): Locator =>
+  page.getByRole('group', { name: 'State' }).locator('[aria-current]');

@@ -37,31 +37,15 @@ test('React has no warning on any page', async ({ page }) => {
     const owner = await docket.login();
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     await owner.project('Harbor', 'HARB');
-    for (const title of ['Done', 'In work', 'Ready']) {
+    for (const title of ['Done', 'In work', 'Ready', 'Also ready']) {
       await owner.task('HARB', title, 'Text');
     }
     // All of this happens at one moment of the test clock, with repeated text.
     const { claim_id: claim } = (await agent.use('next_task')).data;
-    for (const [submission, outcome] of [
-      'request_changes',
-      'request_changes',
-      'approve',
-    ].entries()) {
-      await agent.use('submit_for_review', { claim_id: claim, revision: 'same', note: 'same' });
-      await agent.use('record_review', {
-        task: 'HARB-1',
-        submission: submission + 1,
-        reviewer: 'R',
-        outcome,
-        ...(outcome === 'approve' ? {} : { findings: ['same', 'same'] }),
-      });
+    for (const request of ['a', 'b', 'c']) {
+      await agent.use('log_progress', { claim_id: claim, note: 'same', request_id: request });
     }
-    await agent.use('finish_task', {
-      claim_id: claim,
-      summary: 's',
-      how_to_check: 'c',
-      ui_change: false,
-    });
+    await agent.use('finish_task', { task: 'HARB-1', claim_id: claim, note: 'same' });
     await agent.use('next_task');
 
     // Not the start: route.fetch follows its redirect to the login without a change of the address.
@@ -69,13 +53,11 @@ test('React has no warning on any page', async ({ page }) => {
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('region', { name: 'Harbor' })).toBeVisible();
-    await page.getByRole('button', { name: 'Move HARB-1' }).click();
+    await page.getByRole('button', { name: 'Move HARB-3' }).click();
     await page.getByRole('button', { name: 'Move down' }).click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'HARB-1 is after HARB-2' }),
+      page.getByRole('status').filter({ hasText: 'HARB-3 is after HARB-4' }),
     ).toHaveCount(1);
-    await page.goto(`${docket.origin}/inbox`);
-    await expect(page.getByRole('region', { name: 'HARB-1' })).toBeVisible();
     for (const path of [
       '/projects',
       '/projects/HARB',
@@ -164,7 +146,7 @@ test('React has no warning on any page', async ({ page }) => {
     await page.keyboard.press('Alt+i');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: /HARB-4/ }).click();
+    await page.getByRole('link', { name: /HARB-5/ }).click();
     await expect(page.getByRole('link', { name: 'Idea 1' })).toBeVisible();
     // A page that is open when the server stops loses its live updates, which the browser logs.
     await page.goto('about:blank');

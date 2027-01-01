@@ -1,7 +1,7 @@
 // What happened to a task: who did it, when, and what changed.
 import type { JSX } from 'react';
-import type { Category, FieldChange, Priority, Task } from '../shared/schemas.ts';
-import { CATEGORY_NAMES, formatDay, PRIORITY_NAMES } from './format.ts';
+import type { FieldChange, PastCategory, Priority, Task } from '../shared/schemas.ts';
+import { formatDay, PAST_NAMES, PRIORITY_NAMES } from './format.ts';
 import { ActorLabel, DeletePart, Markdown, Time } from './parts.tsx';
 
 function shortValue(field: FieldChange['field'], value: string): string {
@@ -9,7 +9,7 @@ function shortValue(field: FieldChange['field'], value: string): string {
     return 'None';
   }
   if (field === 'category') {
-    return CATEGORY_NAMES[value as Category];
+    return PAST_NAMES[value as PastCategory];
   }
   if (field === 'priority') {
     return PRIORITY_NAMES[value as Priority];
@@ -40,10 +40,13 @@ function Change({ change }: { change: FieldChange }): JSX.Element {
   );
 }
 
+/** The page has the notes on their own, so they are not here again. */
 export function ActivityList({ task }: { task: Task }): JSX.Element {
+  const noted = new Set(task.notes.map(({ text }) => text));
   return (
     <ul className="activity" aria-label="Activity">
       {task.activity.map(({ number, by, at, text, details, change, comment }) => {
+        const more = details.filter((detail) => !noted.has(detail));
         const written = task.comments.find((other) => other.number === comment);
         return (
           <li key={number}>
@@ -65,7 +68,7 @@ export function ActivityList({ task }: { task: Task }): JSX.Element {
               </div>
             )}
             {change !== null && <Change change={change} />}
-            {details.length > 0 && <div className="detail">{details.join('\n')}</div>}
+            {more.length > 0 && <div className="detail">{more.join('\n')}</div>}
           </li>
         );
       })}

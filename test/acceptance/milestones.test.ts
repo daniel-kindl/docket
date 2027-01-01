@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, Docket, type Answer, type Owner, type ToolResult } from '../support/docket.ts';
-import { approve, code, finish, submit } from '../support/steps.ts';
+import { expectSameRows } from '../support/upgrade.ts';
+import { code } from '../support/steps.ts';
 
 let docket: Docket;
 let owner: Owner;
@@ -182,26 +183,7 @@ describe('a database of version 18', () => {
     before.pragma('foreign_keys = OFF');
     before.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-18.sql'), 'utf8'));
     const after = new Database(join(docket.data, 'docket.db'), { readonly: true });
-    const tables = before
-      .prepare<[], string>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE '%search%' AND name NOT IN ('settings', 'sessions', 'login_failures', 'keys')`,
-      )
-      .pluck()
-      .all();
-    expect(tables.length).toBeGreaterThan(20);
-    for (const table of tables) {
-      const columns = before
-        .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
-        .pluck()
-        .all(table)
-        // The one order of version 28 replaces these (SPEC.md, R-087).
-        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
-        .map((column) => `"${column}"`)
-        .join(', ');
-      const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
-      expect(after.prepare(rows).all(), table).toEqual(before.prepare(rows).all());
-    }
+    expectSameRows(before, after, { without: "AND name NOT LIKE '%search%'" });
     expect(after.pragma('foreign_key_check')).toEqual([]);
     expect(after.pragma('integrity_check')).toEqual([{ integrity_check: 'ok' }]);
     before.close();
@@ -231,14 +213,10 @@ describe('milestones', () => {
         expect((await assign(id, number)).ok).toBe(true);
         ids.push(id);
       }
-      const [completed = '', cancelled = '', done = ''] = ids;
-      await ok(owner.post(`/api/tasks/${completed}/complete`));
+      const [completed = '', cancelled = '', started = ''] = ids;
+      await ok(owner.post(`/api/tasks/${completed}/state`, { to: 'done' }));
       await ok(owner.post(`/api/tasks/${cancelled}/cancel`, {}));
-      const { claim_id: claim } = await use<{ claim_id: string }>('start_task', { task: done });
-      await submit(claude, claim);
-      await approve(codex, done);
-      expect((await finish(claude, claim)).ok).toBe(true);
-      expect((await task(done)).category).toBe('done');
+      await use('start_task', { task: started });
       const progress = { completed: 1, total: 3 };
       expect((await onPage(number))?.progress).toEqual(progress);
       expect((await onPage(empty))?.progress).toEqual({ completed: 0, total: 0 });
@@ -564,7 +542,7 @@ describe('milestones', () => {
       const number = await create('Pier', { state: 'reached' });
       const id = await owner.task('HARB', 'One');
       expect((await assign(id, number)).ok).toBe(true);
-      await ok(owner.post(`/api/tasks/${id}/complete`));
+      await ok(owner.post(`/api/tasks/${id}/state`, { to: 'done' }));
       expect((await assign(id, null)).ok).toBe(true);
       expect((await assign(id, number)).ok).toBe(true);
       expect((await task(id)).category).toBe('completed');
@@ -738,7 +716,7 @@ describe('milestones', () => {
       const finished = await owner.task('HARB', 'Two');
       await assign(id, number);
       await assign(finished, number);
-      await ok(owner.post(`/api/tasks/${finished}/complete`));
+      await ok(owner.post(`/api/tasks/${finished}/state`, { to: 'done' }));
       expect((await refused(owner.send('DELETE', '/api/projects/HARB/milestones/99')))[0]).toBe(
         404,
       );

@@ -14,9 +14,8 @@ function Row({
   ...picking
 }: Picking & { card: BoardCard; hasProject: boolean }): JSX.Element {
   const [, navigate] = useLocation();
-  const { id, title, project, needs_you, waiting, state, status, category } = card;
+  const { id, title, project, state, category, holder } = card;
   const { silent, blocked_by, priority } = card;
-  const actor = card.holder ?? card.handed_by;
   return (
     <tr
       data-task={id}
@@ -33,7 +32,7 @@ function Row({
       </td>
       <td className="subject">
         <span className="with-circle">
-          <StatusCircle of={waiting ? 'waiting' : category} />
+          <StatusCircle of={category} />
           <Link href={`/tasks/${id}`} className="card-title">
             {title}
           </Link>
@@ -42,13 +41,12 @@ function Row({
       {hasProject && <td className="muted">{project}</td>}
       <td className="muted state">
         {silent === null ? state : <StaleMark silent={silent} isShort />}
-        {needs_you && status !== null && `, ${status.name}`}
         {blocked_by.length > 0 && (
           <span className="strong"> Blocked by {blocked_by.join(', ')}</span>
         )}
       </td>
       <td>{priority !== null && <PriorityMark priority={priority} />}</td>
-      <td className="muted">{actor !== null && <ActorLabel actor={actor} />}</td>
+      <td className="muted">{holder !== null && <ActorLabel actor={holder} />}</td>
       <td className="muted short">
         <DueMark task={card} isNamed />
       </td>
