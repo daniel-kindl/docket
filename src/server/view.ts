@@ -172,7 +172,11 @@ const NOTES: Record<StoredNote['kind'], { text: string; moves: PastCategory[] }>
 };
 
 /** The move of the same moment that a note stands for. Each move has one note at most. */
-function moveOf({ kind, by, at }: StoredNote, moves: Move[], taken: Set<Move>): Move | undefined {
+function moveOf(
+  { kind, text, by, at }: StoredNote,
+  moves: Move[],
+  taken: Set<Move>,
+): Move | undefined {
   const found = moves.find(
     (move) =>
       move.at === at &&
@@ -183,6 +187,7 @@ function moveOf({ kind, by, at }: StoredNote, moves: Move[], taken: Set<Move>): 
       !taken.has(move) &&
       // The first one created the task or started the work.
       move !== moves[0] &&
+      (kind !== 'send_back' || text === `Sent back: ${move.note}`) &&
       (kind !== 'finish' || move.to === 'completed' || move.waits),
   );
   if (found !== undefined) {

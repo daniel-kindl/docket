@@ -228,6 +228,8 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
       `('HARB-14', '${category}', '${actor}', '${at}', '${note}', ${undone})`;
     await update(`
       UPDATE handovers SET at = '${AT(40)}' WHERE task = 'HARB-14';
+      UPDATE moves SET actor = 'owner', key = NULL, at = '${AT(40)}'
+        WHERE task = 'HARB-14' AND category = 'ready';
       INSERT INTO moves (task, category, actor, at, note, undone) VALUES
         ${move('ready', 'owner', AT(40), 'Taken back', 1)},
         ${move('done', 'owner', AT(40), '', 2)},
@@ -248,6 +250,28 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
     const told = activity.filter(({ details }) => details.join().includes('Too slow on a phone'));
     expect(told).toMatchObject([
       { text: 'Sent the task back', change: { field: 'category', old: 'done', new: 'ready' } },
+    ]);
+  });
+
+  it('puts such a comment before the next hand-over of the same moment', async () => {
+    await update(`
+      INSERT INTO submissions (task, number, revision, note, key, claim, at)
+        SELECT task, 2, 'second', '', key, 2, at FROM submissions
+        WHERE task = 'HARB-14';
+      INSERT INTO handovers (task, submission, summary, how_to_check, key, claim, at, last_change)
+        SELECT task, 2, 'Faster now.', 'Open it.', key, 2, at, last_change FROM handovers
+        WHERE task = 'HARB-14';
+      INSERT INTO moves (task, category, actor, key, claim, at, note) VALUES
+        ('HARB-14', 'ready', 'owner', NULL, NULL, '${AT(16)}', 'Too slow'),
+        ('HARB-14', 'active', 'agent', 1, 2, '${AT(16)}', ''),
+        ('HARB-14', 'review', 'agent', 1, 2, '${AT(16)}', ''),
+        ('HARB-14', 'done', 'agent', 1, 2, '${AT(16)}', '');`);
+    const texts = (await notesOf('HARB-14')).map(({ text }) => text.split('\n')[0]);
+    expect(texts.slice(-4)).toEqual([
+      'It works.',
+      'Sent back: Too slow',
+      'Submission 2 for a review.',
+      'Faster now.',
     ]);
   });
 

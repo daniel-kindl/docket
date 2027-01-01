@@ -79,7 +79,7 @@ What slice 48 takes over from it in the database:
 
 - Migration 30 is the first half of R-090. The categories are `backlog`, `ready`, `active`, `completed` and `cancelled`, and no table or status of the old flow is left. The history in `moves` and the undone moves still name `review` and `done`, and slice 48 must convert or keep them.
 - `tasks.waits` is the number of the move that began the wait for the merge, and NULL when the task does not wait. Each move, each claim and each change of the linked pull requests ends the wait. Undo brings it back. `moves.waits` is 1 for the move that began one.
-- Each old text is a row in `notes` with its kind: `submission`, `review`, `handover`, `question` and `answer`. New notes have `progress`, `release` and `finish`.
+- Each old text is a row in `notes` with its kind: `submission`, `review`, `handover`, `question`, `answer` and `send_back`. New notes have `progress`, `release` and `finish`.
 - The time that a task waited for the owner is deleted. The time of a review stays until slice 49.
 
 ### 48. The owner updates from 0.3 and keeps all work in four states
