@@ -156,6 +156,15 @@ export function NewMilestone(): JSX.Element | null {
   );
 }
 
+/** The button on the page of a project. */
+export function NewProjectMilestone({ project }: { project: string }): JSX.Element {
+  return (
+    <DialogButton label="New milestone" title="New milestone" className="button quiet">
+      {(close) => <MilestoneForm path={pathOf(project)} close={close} />}
+    </DialogButton>
+  );
+}
+
 function MilestoneRow({
   path,
   milestone,
@@ -256,9 +265,7 @@ export function ProjectMilestones({
             ))}
           </ul>
         )}
-        <DialogButton label="New milestone" title="New milestone">
-          {(close) => <MilestoneForm path={path} close={close} />}
-        </DialogButton>
+        <NewProjectMilestone project={project} />
       </div>
     </Section>
   );

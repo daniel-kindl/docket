@@ -56,7 +56,7 @@ The installer shows the ratings of [Snyk](https://skills.sh/daniel-kindl/docket/
 | ------------------- | --------------------------------------------------------------------------------------- |
 | `next_task`         | Claims the first Ready task in the order of the Plan                                    |
 | `find`              | Lists tasks, milestones and Dump items by words or a task ID, and tasks by filters      |
-| `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours             |
+| `start_task`        | Claims a named task, also of Backlog, or takes over one silent for two hours            |
 | `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim              |
 | `release_task`      | Gives a task back with a note                                                           |
 | `move_task`         | Moves a task between Backlog and Ready, reopens one with a reason, or completes one     |

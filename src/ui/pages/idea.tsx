@@ -569,7 +569,7 @@ function AddProject({ number }: { number: number }): JSX.Element | null {
 /** The projects, the tasks and the other items of an item, in one list. */
 const relationsOf = ({ projects, tasks, ideas }: Idea): (Added & Relation)[] => [
   ...projects.map(({ key, name, by, at }) => ({
-    href: `/projects/${key}/board`,
+    href: `/projects/${key}`,
     name,
     is: `Project ${key}`,
     by,

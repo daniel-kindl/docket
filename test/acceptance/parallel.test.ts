@@ -166,22 +166,17 @@ describe('AC-020 in part: start_task', () => {
     expect(loser?.data.error.message).toContain(winner);
   });
 
-  it('refuses a task in Backlog, Done and Completed, and says why', async () => {
+  it('starts a task in Backlog, and refuses one in Done and Completed', async () => {
     const created = await claude.use('create_tasks', { tasks: [{ project: 'HARB', title: 'B' }] });
     const backlog = created.data.tasks[0].id;
+    expect((await codex.use('start_task', { task: backlog })).ok).toBe(true);
     const { id, claim } = await claimNew('Done soon');
     await submit(claude, claim);
     await approve(codex, id);
     await finish(claude, claim);
-    const states: [string, string][] = [
-      [backlog, 'Backlog'],
-      [id, 'Done'],
-    ];
-    for (const [task, name] of states) {
-      const refused = await takeOver(codex, task);
-      expect(code(refused)).toBe('not_startable');
-      expect(refused.data.error.message).toContain(name);
-    }
+    const refused = await takeOver(codex, id);
+    expect(code(refused)).toBe('not_startable');
+    expect(refused.data.error.message).toContain('Done');
     await owner.post(`/api/tasks/${id}/complete`);
     expect((await takeOver(codex, id)).data.error.message).toContain('Completed');
     expect(code(await codex.use('start_task', { task: 'HARB-99' }))).toBe('not_found');

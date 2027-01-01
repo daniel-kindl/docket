@@ -146,7 +146,7 @@ function Milestone({
   const canMove = actions.includes('move');
   const isDraggable = canMove && canDrag;
   const hasDate = target !== null;
-  const href = `/projects/${project}#milestone-${number}`;
+  const href = `/projects/${project}?milestone=${number}`;
   useEffect(() => {
     const element = ref.current;
     return element === null || !isDraggable

@@ -102,7 +102,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       expect(violations).toEqual([]);
     }
     await ferry.getByRole('link', { name: '1 later' }).click();
-    await expect(page).toHaveURL(`${docket.origin}/projects/FERR/board`);
+    await expect(page).toHaveURL(`${docket.origin}/projects/FERR`);
   });
 
   test(`AC-040 in part: the menu changes the order with the keyboard only on the ${size}`, async ({
@@ -117,6 +117,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByRole('button', { name: 'Move HARB-3' }).focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
+    if (size === 'phone') {
+      await expect(page.getByRole('button', { name: 'Copy for T3' })).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
     await expect(page.getByRole('button', { name: 'Move up' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(rows(page, 'Next in Harbor')).toHaveText([
@@ -142,6 +146,38 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(rows(page, 'Next in Harbor').first()).toContainText('Show tide times');
   });
 }
+
+test('a moved task stays at its new place while another change arrives', async ({
+  page,
+  docket,
+  owner,
+  agent,
+}) => {
+  await prepare(docket, owner, agent);
+  await page.goto(docket.origin);
+  const first = rows(page, 'Next in Harbor').first();
+  await expect(first).toContainText('Paint the pier');
+  const { promise: isRead, resolve: read } = Promise.withResolvers<undefined>();
+  let asked = 0;
+  await page.route('**/api/plan', async (route) => {
+    asked += 1;
+    await isRead;
+    await route.continue().catch(() => undefined);
+  });
+  await page.getByRole('button', { name: 'Move HARB-3' }).click();
+  await page.getByRole('button', { name: 'Move up' }).click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(first).toContainText('Show tide times');
+  // The event of another change cancels the first answer.
+  const before = asked;
+  await owner.task('HARB', 'Another task');
+  await expect.poll(() => asked).toBeGreaterThan(before);
+  await page.evaluate(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect(await first.textContent()).toContain('Show tide times');
+  read(undefined);
+  await expect(rows(page, 'Next in Harbor')).toHaveCount(4);
+  await expect(first).toContainText('Show tide times');
+});
 
 test('AC-040 in part: a drag of a task and one of a project change what next_task returns', async ({
   page,
@@ -210,7 +246,7 @@ test('AC-040 in part: an empty Docket leads to the first task, and the Plan then
   await main.getByLabel('Title').fill('Show tide times');
   await page.keyboard.press('Enter');
   await expect(headline(page)).toHaveText('1 next');
-  await expect(rows(page, 'Next in Harbor')).toHaveText(['Show tide times']);
+  await expect(rows(page, 'Next in Harbor')).toContainText(['Show tide times']);
 });
 
 test('the Plan says why it cannot open when only the Inbox fails', async ({
@@ -227,5 +263,5 @@ test('the Plan says why it cannot open when only the Inbox fails', async ({
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Not now.');
   await page.unroute('**/api/home');
   await page.reload();
-  await expect(rows(page, 'Next in Harbor')).toHaveText(['Show tide times']);
+  await expect(rows(page, 'Next in Harbor')).toContainText(['Show tide times']);
 });

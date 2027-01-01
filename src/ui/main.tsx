@@ -23,6 +23,10 @@ const CalendarPage = chunk(
 const ViewPage = chunk('view', async () => (await import('./pages/view.tsx')).ViewPage);
 const DumpPage = chunk('dump', async () => (await import('./pages/dump.tsx')).DumpPage);
 const ProjectPage = chunk('project', async () => (await import('./pages/project.tsx')).ProjectPage);
+const ProjectSettingsPage = chunk(
+  'project-settings',
+  async () => (await import('./pages/project-settings.tsx')).ProjectSettingsPage,
+);
 const ProjectsPage = chunk(
   'projects',
   async () => (await import('./pages/projects.tsx')).ProjectsPage,
@@ -111,7 +115,7 @@ function App(): JSX.Element {
               {({ key }) => <Moved to={`/projects/${key}`} />}
             </Route>
             <Route path="/projects/:key/settings">
-              {({ key }) => <Moved to={`/projects/${key}`} />}
+              {({ key }) => <ProjectSettingsPage key={key} projectKey={key} />}
             </Route>
             <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
             <Route path="/time">

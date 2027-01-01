@@ -355,7 +355,10 @@ function creatorCondition(db: Db, creators: NonNullable<Filter['created_by']>): 
   );
 }
 
-/** Each label in a spelling that a task has. */
+/**
+ * Each label in a spelling that a task has. The label "owner" of 0.3 is the mark "You" now, and a
+ * saved view can still name it.
+ */
 function labelCondition(db: Db, labels: string[]): Condition {
   const wanted = new Set(labels.map(fold));
   const spellings = db
@@ -364,8 +367,9 @@ function labelCondition(db: Db, labels: string[]): Condition {
     .all()
     .filter((label) => wanted.has(fold(label)));
   const own = inList('value', spellings);
+  const where = `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`;
   return {
-    where: `EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE ${own.where})`,
+    where: wanted.has('owner') ? `(${where} OR tasks.for_owner = 1)` : where,
     values: own.values,
   };
 }
@@ -384,7 +388,7 @@ function milestoneCondition(db: Db, choices: NonNullable<ViewFilter['milestones'
 /** All fields of a filter. It does not leave out the tasks of archived projects. */
 export function filterCondition(db: Db, filter: Filter, moment: Moment): Condition {
   const { workspaces, projects, statuses, text, categories, priorities } = filter;
-  const { labels, milestones, due, completed, created_by, claim } = filter;
+  const { labels, milestones, due, completed, created_by, claim, for_owner } = filter;
   const conditions: Condition[] = [];
   if (workspaces !== undefined) {
     const sql = 'SELECT 1 FROM workspaces WHERE number = ?';
@@ -431,6 +435,9 @@ export function filterCondition(db: Db, filter: Filter, moment: Moment): Conditi
   }
   if (claim !== undefined) {
     conditions.push(claimCondition(claim, moment));
+  }
+  if (for_owner !== undefined) {
+    conditions.push({ where: 'tasks.for_owner = ?', values: [for_owner ? 1 : 0] });
   }
   return join(conditions, 'AND');
 }

@@ -520,10 +520,12 @@ function isNext(task: Task, name: OwnerAction | OwnerForm): boolean {
 function ActionButton({
   label,
   shortcut,
+  isMain,
   isPending,
   onPress,
 }: {
   label: string;
+  isMain: boolean;
   shortcut: string | undefined;
   isPending: boolean;
   onPress: () => void;
@@ -533,7 +535,7 @@ function ActionButton({
   return (
     <button
       type="button"
-      className="button main"
+      className={`button ${isMain ? 'main' : ''}`}
       aria-keyshortcuts={keyName}
       disabled={isPending}
       onClick={onPress}
@@ -593,6 +595,8 @@ export function TaskActions({
             key={action}
             label={ACTIONS[action]}
             shortcut={shortcuts?.[action]}
+            // "Copy for T3" is the main action of a task that can start.
+            isMain={!task.startable}
             isPending={isPending}
             onPress={() => {
               mutate(action);

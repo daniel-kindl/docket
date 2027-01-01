@@ -113,7 +113,7 @@ test('AC-078: a long name keeps Undo on the phone', async ({ page, docket, owner
   const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
   const name = 'W'.repeat(100);
   await agent.use('save_milestone', { project: 'HARB', name, target: '2027-01-07' });
-  await page.goto(`${docket.origin}/projects/HARB`);
+  await page.goto(`${docket.origin}/projects/HARB/settings`);
   const milestones = page.getByRole('region', { name: 'Milestones' });
   await milestones.getByRole('button', { name: 'Actions of' }).click();
   await milestones.getByRole('button', { name: 'Edit', exact: true }).click();

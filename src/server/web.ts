@@ -661,6 +661,11 @@ export function createWeb(parts: Parts): Hono<Env> {
     c.json(rules.getBoard(undefined, readInput(webInputs.board, c.req.query()))),
   );
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
+  app.get('/api/projects/:key/tasks', (c) =>
+    c.json(
+      rules.getProjectTasks(c.req.param('key'), readInput(webInputs.projectTasks, c.req.query())),
+    ),
+  );
   app.get('/api/projects/:key/board', (c) =>
     c.json(rules.getBoard(c.req.param('key'), readInput(webInputs.board, c.req.query()))),
   );
@@ -889,6 +894,13 @@ export function createWeb(parts: Parts): Hono<Env> {
     rules.placeTask(task, await readBody(c, webInputs.placeTask));
     ok('update_task', task);
     return c.json({});
+  });
+  app.post('/api/tasks/:id/state', async (c) => {
+    const task = c.req.param('id');
+    const { to, beside } = await readBody(c, webInputs.state);
+    const undo = rules.moveToState(task, to, beside);
+    ok('move_task', task);
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/column', async (c) => {
     const { column, comment, from } = await readBody(c, webInputs.column);

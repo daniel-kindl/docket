@@ -61,6 +61,8 @@ interface State {
   agents: number[];
   system: boolean;
   claim: string;
+  /** The form does not show it, and keeps it. */
+  forOwner: boolean | undefined;
   sort: string;
   direction: 'asc' | 'desc';
 }
@@ -101,6 +103,7 @@ function toState(view: ViewPage | undefined): State {
     ),
     system: creators.some(({ kind }) => kind === 'system'),
     claim: filter.claim ?? '',
+    forOwner: filter.for_owner,
     sort: view?.saved_sort?.by ?? '',
     direction: view?.saved_sort?.descending === true ? 'desc' : 'asc',
   };
@@ -158,6 +161,7 @@ function filterOf(state: State): object {
     completed: dayOf(state.completed),
     ...list('created_by', creators),
     claim: state.claim,
+    ...(state.forOwner === undefined ? {} : { for_owner: state.forOwner }),
   };
 }
 

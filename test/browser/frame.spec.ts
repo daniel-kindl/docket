@@ -42,7 +42,7 @@ test('AC-085: the sidebar has each project in the group of its workspace', async
   await expect(current(page)).toHaveText(['Beacon']);
 
   await menu(page).getByRole('link', { name: 'Harbor' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
   await expect(current(page)).toHaveText(['Harbor']);
   await menu(page).getByRole('link', { name: 'Web' }).click();
   await expect(page.getByRole('heading', { name: 'Web', level: 1 })).toBeVisible();
@@ -180,7 +180,7 @@ test('the bar of the phone leads to each page', async ({ page, docket, owner }) 
   }
   await page.goto(`${docket.origin}/more`);
   await page.getByRole('main').getByRole('link', { name: 'Harbor' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
   await expect(current(page)).toHaveText(['Board']);
   await menu(page).getByRole('button', { name: 'New' }).click();
   await expect(page.getByRole('dialog').getByLabel('Title')).toBeFocused();

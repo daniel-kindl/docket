@@ -79,6 +79,7 @@ test('React has no warning on any page', async ({ page }) => {
     for (const path of [
       '/projects',
       '/projects/HARB',
+      '/projects/HARB/settings',
       '/tasks/HARB-1',
       '/settings',
       '/search?q=same',

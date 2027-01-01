@@ -108,18 +108,22 @@ test('AC-085: without a page before, Back goes to the page above', async ({ page
   await expect(back(page)).toHaveAccessibleName('Back to Harbor');
   await expect(back(page).getByText('Harbor')).toBeHidden();
   await back(page).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB/board`);
-  await expect(headline(page, 'Nothing needs you')).toBeVisible();
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB`);
+  await expect(headline(page, 'Harbor')).toBeVisible();
 });
 
-test('Back passes over the filters of the page itself', async ({ page, docket, id }) => {
+test('Back passes over the filters of the page itself', async ({ page, docket, owner, id }) => {
+  for (const name of ['Spring', 'Summer']) {
+    await owner.post('/api/projects/HARB/milestones', { name, horizon: 'now' });
+  }
   await page.goto(`${docket.origin}/tasks/${id}`);
   await path(page).getByRole('link', { name: 'Harbor' }).click();
   await expect(back(page)).toHaveText(id);
-  for (const layout of ['List', 'Board', 'List']) {
-    await main(page).getByRole('group', { name: 'Layout' }).getByText(layout).click();
+  for (const name of ['Spring', 'Summer']) {
+    await main(page).getByRole('button', { name }).click();
+    await expect(main(page).getByRole('button', { pressed: true })).toContainText(name);
   }
-  await expect(page).toHaveURL(/layout=list/);
+  await expect(page).toHaveURL(/milestone=/);
   await expect(back(page)).toHaveText(id);
   await back(page).click();
   await expect(headline(page, 'Paint the pier')).toBeVisible();
@@ -128,10 +132,10 @@ test('Back passes over the filters of the page itself', async ({ page, docket, i
 test('AC-085: each step of a path opens its page', async ({ page, docket, owner, id }) => {
   await owner.post('/api/ideas', { content: 'A map of the harbor' });
   for (const [from, steps, link, to] of [
-    [`/tasks/${id}`, ['General', 'Harbor', id], 'Harbor', '/projects/HARB/board'],
+    [`/tasks/${id}`, ['General', 'Harbor', id], 'Harbor', '/projects/HARB'],
     [`/tasks/${id}`, ['General', 'Harbor', id], 'General', '/projects?workspace=1'],
-    ['/projects/HARB', ['General', 'Harbor', 'Project'], 'Harbor', '/projects/HARB/board'],
-    ['/projects/HARB/board', ['General', 'Harbor'], 'General', '/projects?workspace=1'],
+    ['/projects/HARB/settings', ['General', 'Harbor', 'Settings'], 'Harbor', '/projects/HARB'],
+    ['/projects/HARB', ['General', 'Harbor'], 'General', '/projects?workspace=1'],
     ['/projects?workspace=1', ['Projects', 'General'], 'Projects', '/projects'],
     ['/dump/1', ['Dump', 'Idea 1'], 'Dump', '/dump'],
   ] as const) {
