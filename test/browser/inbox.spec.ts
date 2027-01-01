@@ -31,6 +31,8 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.goto(`${docket.origin}/inbox`);
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 }
 
@@ -147,7 +149,7 @@ test('AC-080: 1 to 5 select an answer in the Inbox, and nowhere else', async ({
   await page.keyboard.press('1');
   await expect(none).toHaveCount(0);
 
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(radio('Vector')).toHaveAttribute('aria-keyshortcuts', '1');
   await owner.send('PATCH', '/api/settings', { single_keys: false });
   await expect(radio('Vector')).not.toHaveAttribute('aria-keyshortcuts');
@@ -245,7 +247,7 @@ test('no part of a question is lost', async ({ page, docket, owner, agent }) => 
 
   // The phone has the list first, with all of them, and then the entry.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   const queue = page.getByRole('list', { name: 'Waiting for you' });
   await expect(queue.getByRole('listitem')).toHaveCount(cases.length);
   await expect(queue.locator('[aria-current=true]')).toHaveCount(0);
@@ -313,7 +315,7 @@ test('the owner reopens a task from the list of what agents did', async ({
   await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
   await page.getByRole('region', { name: id }).getByRole('button', { name: 'Reopen' }).click();
   await expect(list).toHaveCount(0);
-  await expect(page).toHaveURL(`${docket.origin}/`);
+  await expect(page).toHaveURL(`${docket.origin}/inbox`);
 
   await agent.use('cancel_task', { task: id, reason: 'Still enough rope' });
   await expect(list).toContainText('Still enough rope');
@@ -447,7 +449,7 @@ test('R-044: the running timer is large enough for a finger', async ({ page, doc
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: 'Stop timer' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   const box = await page.getByRole('group', { name: 'Timer' }).getByRole('link').boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
@@ -588,7 +590,7 @@ test('AC-022 and AC-025 in part: an answer has its result, and a hand-over its g
   const options = [{ answer: 'Vector', result: 'It stays sharp' }, { answer: 'Satellite' }];
   await agent.use('ask_owner', { claim_id: claimId, question: 'Which map?', options });
   await login(page, docket);
-  for (const path of ['/', `/tasks/${id}`]) {
+  for (const path of ['/inbox', `/tasks/${id}`]) {
     await page.goto(docket.origin + path);
     const answers = page.getByRole('radiogroup', { name: 'Suggested answers' }).locator('label');
     await expect(answers).toHaveCount(2);
@@ -667,7 +669,7 @@ test('AC-080: J and K go through the Inbox, C completes and S sends back', async
   await page.keyboard.press('s');
   await page.keyboard.press('/');
   await expect(page).toHaveURL(`${docket.origin}/search`);
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(queue(page)).toHaveCount(1);
 
   // Without the single keys, C does nothing, and its cap is gone.
@@ -728,7 +730,7 @@ test('AC-078: an answer from before a login offers no Undo after it', async ({
   await owner.task('HARB', 'Show tide times');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   const late = page.waitForResponse(path);
   resolve(undefined);
   await (await late).finished();

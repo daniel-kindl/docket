@@ -307,9 +307,9 @@ describe('R-006: the index keeps nothing that the owner deleted', () => {
 
 /**
  * Seven tasks that differ in each field. All of them, in the order of `find`: the unfinished ones
- * in the order of work, then the finished ones with the newest first.
+ * of each project in Doing, Next and Later, then the finished ones with the newest first.
  */
-const ALL = ['HARB-1', 'ANCH-1', 'HARB-4', 'HARB-3', 'ANCH-2', 'HARB-5', 'HARB-2'];
+const ALL = ['HARB-3', 'HARB-1', 'HARB-4', 'ANCH-2', 'ANCH-1', 'HARB-5', 'HARB-2'];
 
 async function prepareSet(): Promise<{ playtest: number; claim: string }> {
   await open();
@@ -382,24 +382,24 @@ describe('AC-034 in part: the filter', () => {
 
   it('selects by each field alone', async () => {
     const { playtest } = await prepareSet();
-    expect(await by({ workspaces: [2] })).toEqual(['ANCH-1', 'ANCH-2']);
+    expect(await by({ workspaces: [2] })).toEqual(['ANCH-2', 'ANCH-1']);
     expect(await by({ workspaces: [1, 2] })).toEqual(ALL);
-    expect(await by({ projects: ['ANCH'] })).toEqual(['ANCH-1', 'ANCH-2']);
+    expect(await by({ projects: ['ANCH'] })).toEqual(['ANCH-2', 'ANCH-1']);
     expect(await by({ text: 'lantern' })).toEqual(['HARB-1']);
     expect(await by({ text: '"' })).toEqual([]);
     expect(await by({ categories: ['ready'] })).toEqual(['HARB-1', 'ANCH-1']);
-    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-4', 'HARB-3']);
+    expect(await by({ categories: ['backlog', 'active'] })).toEqual(['HARB-3', 'HARB-4']);
     // It is in Done.
     expect(await by({ categories: ['waiting'] })).toEqual(['ANCH-2']);
     expect(await by({ statuses: [playtest] })).toEqual(['ANCH-1']);
-    expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-1', 'HARB-3']);
+    expect(await by({ priorities: ['urgent', 'low'] })).toEqual(['HARB-3', 'HARB-1']);
     expect(await by({ labels: ['LIGHT'] })).toEqual(['HARB-1', 'HARB-2']);
     expect(await by({ labels: ['údržba'] })).toEqual(['HARB-4']);
     expect(await by({ labels: ['ÚDRŽBA', 'paint'] })).toEqual(['HARB-4', 'HARB-2']);
     expect(await by({ labels: ['udrzba'] })).toEqual([]);
     expect(await by({ due: { from: '2027-01-04', to: '2027-01-05' } })).toEqual([
-      'ANCH-1',
       'HARB-3',
+      'ANCH-1',
     ]);
     expect(await by({ due: { to: '2027-01-03' } })).toEqual(['HARB-1', 'HARB-2']);
     expect(await by({ due: { from: '2027-01-05' } })).toEqual(['ANCH-1']);
@@ -409,10 +409,10 @@ describe('AC-034 in part: the filter', () => {
     expect(await by({ completed: 'yesterday' })).toEqual([]);
     expect(await by({ completed: { from: '2027-01-01', to: '2027-01-04' } })).toEqual(['HARB-2']);
     expect(await by({ created_by: [{ kind: 'owner' }] })).toEqual([
-      'HARB-1',
-      'ANCH-1',
       'HARB-3',
+      'HARB-1',
       'ANCH-2',
+      'ANCH-1',
       'HARB-2',
     ]);
     expect(await by({ created_by: [{ kind: 'agent' }] })).toEqual(['HARB-4', 'HARB-5']);
@@ -420,7 +420,7 @@ describe('AC-034 in part: the filter', () => {
     expect(await by({ created_by: [{ kind: 'system' }] })).toEqual([]);
     expect(
       await by({ created_by: [{ kind: 'agent', name: 'Claude' }, { kind: 'owner' }] }),
-    ).toEqual(['HARB-1', 'ANCH-1', 'HARB-4', 'HARB-3', 'ANCH-2', 'HARB-2']);
+    ).toEqual(['HARB-3', 'HARB-1', 'HARB-4', 'ANCH-2', 'ANCH-1', 'HARB-2']);
     expect(await by({ claim: 'held' })).toEqual(['HARB-3']);
     expect(await by({ claim: 'stale' })).toEqual([]);
     expect(await by({ claim: 'none' })).toEqual(ALL.filter((id) => id !== 'HARB-3'));
@@ -758,7 +758,7 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     expect(await next({})).toBe('ANCH-1');
   });
 
-  it('keeps the order inside the limit: returned first, blocked left out', async () => {
+  it('keeps the order inside the limit, also of a returned one, and leaves a blocked one out', async () => {
     await prepare();
     await labelled('HARB', 'Blocker', []);
     await labelled('HARB', 'Returned', ['x']);
@@ -769,8 +769,8 @@ describe('AC-011 in part: next_task for a project or a label', () => {
     const claim = (await claude.use('start_task', { task: 'HARB-2' })).data.claim_id;
     await claude.use('ask_owner', { claim_id: claim, question: 'Which?' });
     await send('POST', '/api/tasks/HARB-2/answer', { question: 1, text: 'This one' });
-    expect(await next({ label: 'x' })).toBe('HARB-2');
     expect(await next({ label: 'x' })).toBe('HARB-3');
+    expect(await next({ label: 'x' })).toBe('HARB-2');
     expect(await next({ label: 'x' })).toBeUndefined();
   });
 
@@ -869,6 +869,8 @@ describe('a database of version 9', () => {
         .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
         .pluck()
         .all(table)
+        // The one order of version 28 replaces these (SPEC.md, R-087).
+        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
         .map((column) => `"${column}"`)
         .join(', ');
       const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;

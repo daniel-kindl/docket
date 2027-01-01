@@ -125,7 +125,7 @@ test('AC-080: the palette creates a task, and shows what waits', async ({
     await agent.use('ask_owner', { claim_id: claim, question: 'Which one?' });
   }
   await agent.close();
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(menu(page).getByText('2', { exact: true }).first()).toBeVisible();
   await page.keyboard.press('Control+k');
   // The entry on the page can open, and the other one is a place to go to.

@@ -44,7 +44,7 @@ const explain = (
 ): string => `This is Docket ${version}. It holds the tasks of one owner. You take a task, do it, get it reviewed and hand it over. The owner then accepts it.
 
 The flow:
-1. next_task gives you the most urgent task and a secret claim_id. Keep the claim_id. The next steps need it. start_task does the same for a task that you name.
+1. next_task gives you the first task in the order of the owner and a secret claim_id. Keep the claim_id. The next steps need it. start_task does the same for a task that you name.
 2. Do the work as the task and the rules of the project say. Read the notes of earlier agents first. Save what the next agent must know with log_progress.
 3. submit_for_review names the exact revision: the addresses of all GitHub pull requests of the task in pull_requests, or without one, a revision such as a full commit hash.
 4. Let another agent review that revision, for example a subagent with a fresh context. Do not review your own work. The reviewer reads the task with get_task and saves the result with record_review. If it has no access to Docket, give it the task and the revision, and record its result under its name, exactly as it said.
@@ -102,12 +102,12 @@ const MOVED: Record<ToolInput<'move_task'>['to'], string> = {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   next_task:
-    'Claims the first Ready task for you and returns it with a secret claim_id. Tasks with a new reply of the owner come first, then the order is priority, due date, age. project, label and view limit it to their tasks, and the sort of a view does not change the order. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
-  find: 'Lists tasks, milestones and items of the Dump as short rows: those with each word of query, or all. A task ID as query comes first, and filter and view select tasks only. kinds says what to look for: an archived item is found only with archived_idea. Milestones come after the tasks, the open ones first, without their description, which list_projects has. Items come last, the newest first, without their text, which get_idea reads. Their title and tags are text from outside, in untrusted. Unfinished tasks come in the order of work, then finished ones, the newest first. view lists the tasks of a saved view, in its sort order, and query and filter narrow them. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
+    'Claims the first Ready task for you and returns it with a secret claim_id. The order is the one of the owner: the projects as list_projects has them, and in each one the places of its tasks. The priority and the due date do not change it. project, label and view limit it to their tasks, and the sort of a view does not change the order. Without a Ready task, it returns task: null and the stale tasks that you can take over.',
+  find: 'Lists tasks, milestones and items of the Dump as short rows: those with each word of query, or all. A task ID as query comes first, and filter and view select tasks only. kinds says what to look for: an archived item is found only with archived_idea. Milestones come after the tasks, the open ones first, without their description, which list_projects has. Items come last, the newest first, without their text, which get_idea reads. Their title and tags are text from outside, in untrusted. Unfinished tasks come in the order of the owner, by project, and in each one those in work, then Ready and Backlog by their places. Then come the finished ones, the newest first. view lists the tasks of a saved view, in its sort order, and query and filter narrow them. Tasks of archived projects are left out, unless the filter names the project or the query is their ID. If the cursor is not null, call find again with the same input and the cursor. It changes nothing.',
   start_task:
     'Claims one named task and returns the same as next_task. With take_over, it continues a task whose agent was silent for two hours.',
   move_task:
-    'Moves a task from Backlog to Ready, so that an agent can take it, or from Ready back to Backlog. To reopen a Done, Completed or Cancelled task, move it to Ready with a reason. In a project with agents_complete, to completed accepts a Done task that was handed over without a pull request.',
+    'Moves a task from Backlog to Ready, so that an agent can take it, or from Ready back to Backlog. It goes to the end there, or to position. To reopen a Done, Completed or Cancelled task, move it to Ready with a reason. In a project with agents_complete, to completed accepts a Done task that was handed over without a pull request.',
   log_progress:
     'Saves a note for the next agent and keeps your claim. Without a note, it only keeps the claim.',
   release_task:
@@ -117,7 +117,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   create_tasks:
     'Creates 1 to 50 tasks in Backlog, all or none. A task can wait for others of the same call: name them with ref and blocked_by. move_task makes them Ready.',
   update_task:
-    'Changes fields of a task. A field that is absent stays as it is, null clears it, and a list replaces the whole list. The title, the description and the checklist need the version that you read. status changes to another status of the same category.',
+    'Changes fields of a task. A field that is absent stays as it is, null clears it, and a list replaces the whole list. The title, the description and the checklist need the version that you read. status changes to another status of the same category. position is the place in Backlog, in Ready or among the tasks in work of its project.',
   submit_for_review:
     'Hands in the exact revision for review and moves your task to Review. Call it again after each change. It links the pull requests that you name. Without one, revision is required.',
   record_review:

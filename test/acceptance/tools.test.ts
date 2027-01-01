@@ -45,7 +45,7 @@ const valid: Record<string, Record<string, unknown>> = {
     request_id: 'q',
   },
   start_task: { task: 'HARB-1', take_over: true },
-  move_task: { task: 'HARB-1', to: 'backlog', reason: 'r', request_id: 'q' },
+  move_task: { task: 'HARB-1', to: 'backlog', position: 1, reason: 'r', request_id: 'q' },
   log_progress: { claim_id: 'c', note: 'n', tick: [1], request_id: 'q' },
   release_task: { claim_id: 'c', note: 'n', request_id: 'q' },
   submit_for_review: {

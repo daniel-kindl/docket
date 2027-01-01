@@ -54,7 +54,7 @@ The installer shows the ratings of [Snyk](https://skills.sh/daniel-kindl/docket/
 
 | Tool                | What                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------- |
-| `next_task`         | Claims the first Ready task: your replies first, then priority, due date and age        |
+| `next_task`         | Claims the first Ready task in the order of the Plan                                    |
 | `find`              | Lists tasks, milestones and Dump items by words or a task ID, and tasks by filters      |
 | `start_task`        | Claims a named task, or takes over one whose agent was silent for two hours             |
 | `log_progress`      | Saves a note for the next agent, ticks checklist items and keeps the claim              |

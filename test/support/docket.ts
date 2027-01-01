@@ -119,6 +119,7 @@ export class Docket {
     private readonly extra: Record<string, string>,
     private readonly containerArgs: string[],
     private readonly hasDefaultCheck: boolean,
+    private readonly main = MAIN,
   ) {}
 
   static async start(
@@ -129,6 +130,10 @@ export class Docket {
       statements?: string;
       /** A folder with a copy that Docket made. It becomes the data folder. */
       restore?: string;
+      /** A database file that becomes the one of this Docket. */
+      restoreFile?: string;
+      /** The server of an earlier release, from `buildRelease`. */
+      main?: string;
       /** The time of the server at the start. */
       time?: Date;
       containerArgs?: string[];
@@ -146,6 +151,7 @@ export class Docket {
       { ...options.env },
       options.containerArgs ?? [],
       options.defaultCheck === true,
+      options.main,
     );
     if (options.backup === true) {
       mkdirSync(docket.backup);
@@ -159,6 +165,10 @@ export class Docket {
     docket.setNet(options.net ?? { names: {}, ports: {} });
     if (options.restore !== undefined) {
       cpSync(options.restore, docket.data, { recursive: true });
+    }
+    if (options.restoreFile !== undefined) {
+      mkdirSync(docket.data, { mode: 0o700 });
+      cpSync(options.restoreFile, join(docket.data, 'docket.db'));
     }
     if (options.database !== undefined) {
       docket.loadDatabase(options.database, options.statements);
@@ -319,7 +329,7 @@ export class Docket {
     containerArgs: string[] = [],
   ): [string, string[]] {
     if (IMAGE === undefined) {
-      return [process.execPath, ['--throw-deprecation', MAIN, ...args]];
+      return [process.execPath, ['--throw-deprecation', this.main, ...args]];
     }
     return [
       CONTAINER_CLI,
@@ -374,7 +384,7 @@ export class Docket {
 
   private async halt(signal: NodeJS.Signals): Promise<void> {
     const child = this.child;
-    if (child?.exitCode !== null) {
+    if (child?.exitCode !== null || child.signalCode !== null) {
       return;
     }
     await new Promise((resolve) => {

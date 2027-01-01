@@ -97,14 +97,14 @@ describe('AC-064 in part: a task in', () => {
       ],
     });
 
-    // The task that the owner sent back comes first, also with a lower priority.
+    // It went to the end of Ready before the other one came back.
     const returned = await owner.task('HARB', 'Returned', '', { priority: 'low' });
     const start = (await claude.use('start_task', { task: returned })).data;
     await claude.use('ask_owner', { claim_id: start.claim_id, question: 'Which?' });
     await owner.post(`/api/tasks/${returned}/answer`, { question: 1, text: 'This' });
-    expect((await claude.use('next_task')).data.task?.id).toBe(returned);
     const next = (await claude.use('next_task')).data;
     expect(next).toMatchObject({ task: { id }, reopening });
+    expect((await claude.use('next_task')).data.task?.id).toBe(returned);
     // The earlier approval does not count any more.
     expect(code(await finish(claude, next.claim_id))).toBe('not_ready_to_finish');
     await submit(claude, next.claim_id);

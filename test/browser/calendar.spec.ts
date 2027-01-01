@@ -53,7 +53,7 @@ async function open(page: Page, docket: Docket, path = '/plan/calendar'): Promis
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -137,7 +137,7 @@ test('AC-037: each entry is on its day in the month and in the week', async ({
   docket.advance(15);
   await owner.post('/api/tasks/HARB-1/stop-timer');
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan/calendar`);
   await expect(title(page)).toHaveText('January 2027');
@@ -257,7 +257,7 @@ test('AC-037: a phone moves both with taps, and nothing scrolls sideways', async
   const page = await context.newPage();
   await open(page, docket, '/');
   await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('main').getByRole('link', { name: 'Calendar' }).tap();
   for (const [name, to] of [
     ['HARB-1', '2027-01-15'],
@@ -491,7 +491,7 @@ test('a move waits for an earlier one, also after the page was left', async ({
   });
   await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
   await expect.poll(() => sent).toHaveLength(1);
-  await page.getByRole('link', { name: 'Roadmap', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Roadmap' })).toBeVisible();
   await page.getByRole('link', { name: 'Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Move HARB-1' }).click();

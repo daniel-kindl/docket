@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 });
 
 test.afterEach(async () => {
@@ -139,6 +139,7 @@ test('AC-040 in part: the next task stays open when the answer about the last on
   const second = await owner.task('ANCH', 'Order rope');
   await claude.use('cancel_task', { task: first, reason: 'No color' });
   await claude.use('cancel_task', { task: second, reason: 'Enough rope' });
+  await page.goto(`${docket.origin}/inbox`);
   const list = page.getByRole('list', { name: 'Cancelled by agents' });
   await list.getByRole('link', { name: 'Pick a color' }).click();
 
@@ -183,6 +184,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   const byAgent = await done('HARB', 'List the boats');
   await claude.use('move_task', { task: byAgent.id, to: 'completed' });
 
+  await page.goto(`${docket.origin}/inbox`);
   const section = (id: string): Locator => page.getByRole('region', { name: id });
   const open = async (list: string, title: string): Promise<void> => {
     await page
@@ -238,7 +240,7 @@ test('AC-040: the owner decides about each task on the home page', async ({ page
   await expect(note).toHaveCount(0);
 
   docket.advance(7 * 24 * 60 + 1);
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Completed by agents' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Reopened by agents' })).toHaveCount(0);

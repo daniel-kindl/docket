@@ -38,7 +38,7 @@ async function read(path: string): Promise<unknown> {
 }
 
 describe('the order of work', () => {
-  it('AC-011 in part: goes by priority, then the nearest due date, then the oldest', async () => {
+  it('AC-011 in part: goes by the place, and not by the priority or the due date', async () => {
     const specs: [string, Record<string, string>][] = [
       ['A', {}],
       ['B', { due: '2027-01-20' }],
@@ -61,13 +61,13 @@ describe('the order of work', () => {
       order.push([task?.id, task?.priority, task?.due]);
     }
     expect(order).toEqual([
-      ['HARB-6', 'urgent', null],
-      ['HARB-5', 'high', null],
-      ['HARB-3', 'normal', '2027-01-18'],
-      ['HARB-2', 'normal', '2027-01-20'],
       ['HARB-1', 'normal', null],
-      ['HARB-7', 'normal', null],
+      ['HARB-2', 'normal', '2027-01-20'],
+      ['HARB-3', 'normal', '2027-01-18'],
       ['HARB-4', 'low', '2027-01-05'],
+      ['HARB-5', 'high', null],
+      ['HARB-6', 'urgent', null],
+      ['HARB-7', 'normal', null],
     ]);
   });
 

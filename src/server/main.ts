@@ -93,7 +93,7 @@ function startServer(): void {
   const now = createClock(process.env);
   const network = createNetwork(process.env);
   const config = readConfig(process.env);
-  const db = openDatabase(config.database);
+  const db = openDatabase(config.database, config.backup?.folder);
   const log = createLog(now);
   const live = new Live();
   const notifier = new Notifier(db, config.ntfy, log, live.changed);
@@ -191,7 +191,8 @@ async function run(command: string | undefined): Promise<void> {
       startServer();
       return;
     case 'set-password': {
-      const db = openDatabase(readConfig(process.env).database);
+      const { database, backup } = readConfig(process.env);
+      const db = openDatabase(database, backup?.folder);
       new Access(db, createClock(process.env)).setPassword(await readPassword());
       db.close();
       process.stderr.write('The password is set. All sessions have ended.\n');

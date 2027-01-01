@@ -25,7 +25,7 @@ async function login(page: Page): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 async function checkPage(page: Page, name: string): Promise<void> {
@@ -47,18 +47,19 @@ test('the first pages lead to a project, a task and a key', async ({ page }) => 
   await expect(places.getByRole('link', { name: 'Harbor' })).toBeVisible();
   await expect(places.getByRole('button', { name: 'New project' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Inbox' }).click();
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
   const main = page.getByRole('main');
   await expect(
     main.getByRole('heading', { name: 'What should the agents do first?' }),
   ).toBeVisible();
   await main.getByLabel('Title').fill('Show tide times');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 next' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'HARB-1 created', includeHidden: true })).toHaveCount(
     1,
   );
 
+  await page.getByRole('link', { name: 'Inbox' }).click();
   await page.getByRole('link', { name: 'Connect an agent' }).click();
   await expect(page).toHaveURL(`${docket.origin}/settings`);
   await owner.key('Claude');
@@ -66,7 +67,7 @@ test('the first pages lead to a project, a task and a key', async ({ page }) => 
   await expect(page.getByRole('link', { name: 'Connect an agent' })).toHaveCount(0);
 });
 
-test('the Inbox before the first task creates a project and has a text for an agent', async ({
+test('the Plan before the first task creates a project and has a text for an agent', async ({
   page,
 }) => {
   await login(page);
@@ -433,7 +434,7 @@ test('a login that hangs says so', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Docket does not answer.', { timeout: 20_000 });
   docket.wake();
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing planned' })).toBeVisible();
 });
 
 test('the code of a page that hangs does not answer', async ({ page }) => {
@@ -590,10 +591,10 @@ test('the login page leads on when the browser is logged in', async ({ page }) =
   await page.goto(`${docket.origin}/settings`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/login`);
   await expect(page).toHaveURL(`${docket.origin}/`);
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing planned' })).toBeVisible();
   // What the address says about a share goes on.
   await page.goto(`${docket.origin}/login?not-shared`);
   await expect(page).toHaveURL(`${docket.origin}/dump`);
@@ -632,7 +633,7 @@ test('a touched control does not keep the look of a pointer', async ({ page }) =
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   // The pages load their styles when they open.
   for (const path of [
     '/board',

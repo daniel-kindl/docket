@@ -7,11 +7,12 @@ import { client } from './api.ts';
 import './before.ts';
 import { chunk } from './chunk.tsx';
 import { Shell } from './nav.tsx';
-import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
 import './styles.css';
 
-// The Inbox opens at once. The start does not wait for the rest.
+// The start does not wait for the pages that are not open.
+const PlanPage = chunk('plan', async () => (await import('./pages/plan.tsx')).PlanPage);
+const HomePage = chunk('inbox', async () => (await import('./pages/home.tsx')).HomePage);
 const BoardPage = chunk('board', async () => (await import('./pages/board.tsx')).BoardPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
@@ -55,6 +56,9 @@ function App(): JSX.Element {
         <Shell>
           <Switch>
             <Route path="/">
+              <PlanPage />
+            </Route>
+            <Route path="/inbox">
               <HomePage />
             </Route>
             <Route path="/waiting/:id">

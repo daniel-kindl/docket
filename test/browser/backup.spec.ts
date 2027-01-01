@@ -10,7 +10,7 @@ test('AC-061: the time of the last copy, and a failure', async ({ page }) => {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
   const backup = connectionState(page, 'Backup');
   await expect(backup).toHaveText('4 Jan 2027, 10:00');

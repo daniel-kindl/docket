@@ -18,7 +18,7 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await use(owner);
   },
   claude: async ({ docket, owner }, use) => {
@@ -161,7 +161,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     await expect(main.locator(part).locator('.actor .cut'), `${path} ${part}`).toHaveText(actors);
   };
   const seeDecision = async (label: string): Promise<void> => {
-    await page.goto(docket.origin);
+    await page.goto(`${docket.origin}/inbox`);
     await page
       .getByRole('list', { name: `${label} by agents` })
       .getByRole('link', { name: 'Work' })
@@ -172,7 +172,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await owner.send('PATCH', '/api/projects/HARB', { agents_complete: true });
   const id = await owner.task('HARB', 'Work');
   await claude.use('ask_owner', { claim_id: await claimOf(), question: 'Blue?' });
-  await see('/', '.task-head .meta', ['Claude']);
+  await see('/inbox', '.task-head .meta', ['Claude']);
   await see(`/tasks/${id}`, '.task-head > .meta', ['Claude']);
   await owner.post(`/api/tasks/${id}/answer`, { question: 1, text: 'Yes' });
 
@@ -185,8 +185,8 @@ test('AC-067: the pages name who did each part of the work', async ({
   await approve(codex, id, 2);
   await finish(claude, claim);
   docket.advance(5);
-  await see('/', '.task-head .meta', ['Claude']);
-  await see('/', '.proved', ['Codex']);
+  await see('/inbox', '.task-head .meta', ['Claude']);
+  await see('/inbox', '.proved', ['Codex']);
   await see(`/tasks/${id}`, 'section:has(> h2:text-is("Hand-over")) .proved', ['Claude', 'Codex']);
   await see(`/tasks/${id}`, '[aria-label="Facts"] div:has(> dt:text-is("Reviewer"))', ['Codex']);
   await page.getByRole('button', { name: 'Start timer' }).click();

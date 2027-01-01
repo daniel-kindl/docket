@@ -30,7 +30,7 @@ async function openTask(page: Page, docket: Docket, id: string): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.locator('.task-status')).toBeVisible();
 }
@@ -550,7 +550,7 @@ test('a new item without a text is no draft', async ({ page, docket, owner }) =>
   await page.getByRole('button', { name: 'Add to the task' }).click();
   await page.getByRole('button', { name: 'Checklist', exact: true }).click();
   await expect(page.getByLabel('Item 1', { exact: true })).toBeFocused();
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await expect(page.getByRole('form')).toHaveCount(0);
   await page.goBack();
   await expect(page.locator('.task-status')).toHaveText('Ready');

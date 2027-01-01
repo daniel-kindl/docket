@@ -1,6 +1,6 @@
-// The Inbox before the first task: the owner writes one, or takes a text for an agent.
+// The Plan before the first task: the owner writes one, or takes a text for an agent.
 import { useQuery } from '@tanstack/react-query';
-import { use, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { use, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { Home, ProjectList } from '../shared/schemas.ts';
 import { queries } from './api.ts';
@@ -107,13 +107,7 @@ function Connections({ home }: { home: Home }): JSX.Element {
   );
 }
 
-export function First({
-  home,
-  headingRef,
-}: {
-  home: Home;
-  headingRef?: RefObject<HTMLHeadingElement | null>;
-}): JSX.Element {
+export function First({ home }: { home: Home }): JSX.Element {
   const { data, error } = useQuery(queries.projects);
   if (data === undefined) {
     return <Pending error={error} />;
@@ -123,7 +117,7 @@ export function First({
   return (
     <div className="first">
       <section className={first === undefined ? undefined : 'first-task'}>
-        <h2 className="title" ref={headingRef} tabIndex={-1}>
+        <h2 className="title">
           {first === undefined ? 'Create your first project' : 'What should the agents do first?'}
         </h2>
         {first === undefined ? (

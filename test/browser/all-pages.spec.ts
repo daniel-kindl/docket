@@ -10,6 +10,7 @@ import { picture } from '../support/pictures.ts';
 /** An address of each page, and a mark that it shows when it is loaded. */
 const PAGES: Record<string, { path: string; mark: string }> = {
   '/': { path: '/', mark: 'create_tasks.title' },
+  '/inbox': { path: '/inbox', mark: 'ask_owner.question' },
   '/waiting/:id': { path: '/waiting/HARB-1', mark: 'finish_task.summary' },
   '/work': { path: '/work', mark: 'log_progress.note' },
   '/about': { path: '/about', mark: 'This Docket' },
@@ -315,7 +316,7 @@ async function open(
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await work(docket, agent, attack);
     await agent.close();
   } finally {

@@ -12,10 +12,10 @@ const TASKS = 8;
 const PAUSE = 150;
 
 const PAGES = [
-  ['Inbox', '/'],
+  ['Plan', '/'],
+  ['Inbox', '/inbox'],
   ['At work', '/work'],
   ['Board', '/board'],
-  ['Plan', '/plan'],
   ['Roadmap', '/plan'],
   ['Calendar', '/plan/calendar'],
   ['Dump', '/dump'],

@@ -37,7 +37,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 /** Brings one task to Done through MCP. */
@@ -167,6 +167,7 @@ test('of equal entries, the oldest is first, and an agent at work is shown', asy
   docket.advance(42);
 
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   const queue = page.getByRole('list', { name: 'Waiting for you' }).getByRole('listitem');
   await expect(queue).toHaveCount(2);
   await expect(queue.nth(0)).toContainText('The older one');
@@ -198,7 +199,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   docket.advance(120);
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(docket.origin);
+    await page.goto(`${docket.origin}/inbox`);
     await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
     await page.goto(`${docket.origin}/tasks/HARB-1`);
     await expect(page.getByRole('main').getByText('Stale', { exact: true })).toBeVisible();
@@ -305,6 +306,7 @@ test('AC-057 in part: text of an agent runs no script and loads nothing from els
     check: attack,
   });
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(page.getByRole('region', { name: id })).toContainText('<img src=x');
   await page.goto(`${docket.origin}/tasks/${id}`);
   await expect(page.getByRole('link', { name: 'picture' }).first()).toHaveAttribute(
@@ -480,7 +482,14 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await check('/login');
       await login(page, docket);
-      for (const path of ['/', '/projects', '/projects/HARB', `/tasks/${id}`, '/settings']) {
+      for (const path of [
+        '/',
+        '/inbox',
+        '/projects',
+        '/projects/HARB',
+        `/tasks/${id}`,
+        '/settings',
+      ]) {
         await check(path);
       }
     });
@@ -496,6 +505,7 @@ test('the owner completes a task on a phone with the keyboard only', async ({
   await owner.project('Harbor', 'HARB');
   const id = await handOver(docket, owner, 'On the phone');
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   await page.getByRole('main').getByRole('link', { name: 'On the phone' }).focus();
   await page.keyboard.press('Enter');
   const complete = page.getByRole('region', { name: id }).getByRole('button', { name: 'Complete' });
@@ -524,7 +534,7 @@ for (const [name, width] of [
       await page.goto(`${docket.origin}/login`);
       await page.getByLabel('Password').fill(PASSWORD);
       await page.getByRole('button', { name: 'Log in' }).click();
-      await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     });
 
     test('from the Dump', async ({ page, docket }) => {
@@ -597,7 +607,7 @@ test('Back finds the place in an entry of the Inbox on the phone', async ({
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/waiting/${id}`);
   // The actions stay at the bottom while the text scrolls.
   const link = page.getByRole('link', { name: 'Open task' });
@@ -625,6 +635,7 @@ test('Back from an entry finds the place in the list of the Inbox', async ({
     await agent.use('cancel_task', { task, reason: 'There is a map.' });
   }
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   const link = page.getByRole('main').getByRole('link', { name: 'Draw map 19.' });
   await link.scrollIntoViewIfNeeded();
   const before = await position(page);

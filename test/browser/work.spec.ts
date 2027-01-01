@@ -24,6 +24,8 @@ async function login(page: Page): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.goto(`${docket.origin}/inbox`);
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
 }
 

@@ -16,6 +16,7 @@ import type {
   IdeaPage,
   KeyList,
   LoginState,
+  Plan,
   ProjectList,
   ProjectPage,
   Roadmap,
@@ -410,6 +411,12 @@ export const queries = {
   home: queryOptions({
     queryKey: ['home'],
     queryFn: async () => (await send('GET', '/api/home')) as Home,
+    refetchInterval: 60_000,
+  }),
+  plan: queryOptions({
+    queryKey: ['plan'],
+    queryFn: async () => (await send('GET', '/api/plan')) as Plan,
+    // A claim gets stale and a date comes without a change.
     refetchInterval: 60_000,
   }),
   about: queryOptions({

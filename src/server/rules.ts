@@ -36,6 +36,7 @@ import {
   type OwnerForm,
   type OwnerReply,
   type Period,
+  type Plan,
   type Priority,
   type ProjectPage,
   type PullChecks,
@@ -107,7 +108,16 @@ import { readAbout } from './about.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
 import { nextOf, rangeOf, type MilestoneEdit } from './milestones.ts';
-import { OPEN_BLOCKERS, WORK_ORDER } from './order.ts';
+import {
+  LAST_PLACE,
+  listBeside,
+  OPEN_BLOCKERS,
+  placeTask,
+  STATE_OF,
+  WORK_ORDER,
+  type Spot,
+} from './order.ts';
+import { readPlan } from './plan.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
 import { defaultStatus } from './statuses.ts';
 import type { TimeLog } from './time.ts';
@@ -606,8 +616,9 @@ export class Rules {
           .prepare(
             `INSERT INTO tasks
                (id, project, title, description, category, priority, due, since, created_at,
-                actor, key, checklist, last_item, labels, links, milestone, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')})`,
+                actor, key, checklist, last_item, labels, links, milestone, status, position)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${defaultStatus('?')},
+               ${LAST_PLACE})`,
           )
           .run(
             id,
@@ -628,6 +639,8 @@ export class Rules {
             task.milestone ?? null,
             task.project,
             category,
+            task.project,
+            STATE_OF[category],
           );
         this.recordMove(id, category, doer, null, at);
         // A new task has its items from the start, as each other field.
@@ -895,7 +908,7 @@ export class Rules {
     const save = (
       field: Exclude<
         FieldChange['field'],
-        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests' | 'milestone'
+        'category' | 'status' | 'blocked_by' | 'ideas' | 'pull_requests' | 'milestone' | 'position'
       >,
       value: string | null,
       show = (old: string, now: string): { old: string; new: string } => ({ old, new: now }),
@@ -968,6 +981,9 @@ export class Rules {
       if (change.old !== change.new) {
         this.recordChange(id, change, doer, claim, at);
       }
+    }
+    if (changes.position !== undefined) {
+      this.changePlace(id, { position: changes.position }, doer, claim, at);
     }
     return this.findRow(id).version;
   }
@@ -1505,13 +1521,19 @@ export class Rules {
     }));
   }
 
+  /** What the home page shows (SPEC.md, R-040). */
+  getPlan(): Plan {
+    const { milestones } = this.projects;
+    const projects = this.projects.listOpen();
+    const open = milestones.list(projects.map(({ key }) => key));
+    return readPlan(this.db, projects, open, this.momentOf(this.now().toISOString()));
+  }
+
   listStartable(): Startable {
     const now = this.now().toISOString();
     return {
       tasks: this.db
-        .prepare<[], TaskColumns>(
-          `${TASKS} WHERE ${STARTABLE} ORDER BY returned DESC, ${WORK_ORDER}`,
-        )
+        .prepare<[], TaskColumns>(`${TASKS} WHERE ${STARTABLE} ORDER BY ${WORK_ORDER}`)
         .all()
         .map((row) => ({ ...toRow(row, this.momentOf(now)), project_name: row.project_name })),
     };
@@ -1536,22 +1558,37 @@ export class Rules {
     return this.db.prepare(`SELECT 1 FROM ${what} LIMIT 1`).get() !== undefined;
   }
 
-  /** A task is not a returned one any more when it moves. */
+  /** In another state, the task goes to the end, or to a place there (SPEC.md, R-087). */
   private move(
     id: string,
     to: Category,
     doer: Doer,
     claim: number | null,
     at: string,
-    more: { note?: string | undefined; submission?: number } = {},
+    more: {
+      note?: string | undefined;
+      submission?: number;
+      position?: number | undefined;
+    } = {},
   ): void {
+    const { project, category: from } = this.findRow(id);
     this.time.recordActivity(id, at, to);
     this.db
       .prepare(
-        `UPDATE tasks SET category = ?, since = ?, returned = 0,
+        `UPDATE tasks SET category = ?, since = ?,
            status = ${defaultStatus('tasks.project')} WHERE id = ?`,
       )
       .run(to, at, to, id);
+    if (STATE_OF[to] !== STATE_OF[from]) {
+      // It is in the new state already, so its old number must not count there.
+      this.db.prepare('UPDATE tasks SET position = 0 WHERE id = ?').run(id);
+      this.db
+        .prepare(`UPDATE tasks SET position = ${LAST_PLACE} WHERE id = ?`)
+        .run(project, STATE_OF[to], id);
+    }
+    if (more.position !== undefined) {
+      placeTask(this.db, id, { position: more.position });
+    }
     this.time.recordWaiting(id, at);
     if (doer.kind === 'owner' || ['backlog', 'ready', 'cancelled'].includes(to)) {
       this.endSubmissions(id);
@@ -1589,11 +1626,6 @@ export class Rules {
       );
   }
 
-  /** `next_task` returns this task before each one that the owner did not return. */
-  private markReturned(id: string): void {
-    this.db.prepare('UPDATE tasks SET returned = 1 WHERE id = ?').run(id);
-  }
-
   private countFailedReviews(id: string, count: number): void {
     this.db.prepare('UPDATE tasks SET failed_reviews = ? WHERE id = ?').run(count, id);
   }
@@ -1620,8 +1652,51 @@ export class Rules {
     return this.act(id, 'send_back', 'ready', comment);
   }
 
-  moveByOwner(id: string, to: Category): Undo | null {
-    return this.act(id, 'move', to);
+  moveByOwner(id: string, to: Category, position?: number): Undo | null {
+    return this.act(id, 'move', to, undefined, position);
+  }
+
+  /** The owner drags a task to another place in its state. */
+  placeTask(id: string, spot: Exclude<Spot<string>, { position: number }>): void {
+    this.change((at) => {
+      const other = 'before' in spot ? spot.before : spot.after;
+      this.findRow(other);
+      if (other === id) {
+        return;
+      }
+      if (!this.listPlaceable(id).includes(other)) {
+        const problem = `${id} and ${other} are not in the same state of one project any more.`;
+        throw new Refusal('conflict', problem, 'Load the page again.', id);
+      }
+      this.changePlace(id, spot, { kind: 'owner' }, null, at);
+    });
+  }
+
+  /** The tasks among which this one has a place. The order of the finished ones is the time. */
+  private listPlaceable(id: string, claim?: number): string[] {
+    const { category } = this.findRow(id);
+    if (STATE_OF[category] === 'done') {
+      const problem = `${id} is in ${categoryName(category)}, where the newest task is first.`;
+      throw new Refusal('not_allowed', problem, 'Leave position out.', id, claim);
+    }
+    return listBeside(this.db, id);
+  }
+
+  private changePlace(
+    id: string,
+    spot: Spot<string>,
+    doer: Doer,
+    claim: number | null,
+    at: string,
+  ): void {
+    const placeOf = (): string =>
+      String(this.listPlaceable(id, claim ?? undefined).indexOf(id) + 1);
+    const old = placeOf();
+    placeTask(this.db, id, spot);
+    const now = placeOf();
+    if (now !== old) {
+      this.recordChange(id, { field: 'position', old, new: now }, doer, claim, at);
+    }
   }
 
   private act(
@@ -1629,6 +1704,7 @@ export class Rules {
     action: OwnerAction | OwnerForm | 'move',
     to: Category,
     note?: string,
+    position?: number,
   ): Undo | null {
     return this.change((at) => {
       const { category } = this.findRow(id);
@@ -1640,7 +1716,7 @@ export class Rules {
         throw new Refusal('conflict', problem, 'Load the task again.', id);
       }
       return this.offerPlace(id, at, () => {
-        this.moveAsOwner(id, to, at, note, action === 'send_back');
+        this.moveAsOwner(id, to, at, note, position);
       });
     });
   }
@@ -1650,16 +1726,13 @@ export class Rules {
     id: string,
     to: Category,
     at: string,
-    note: string | undefined,
-    isSentBack: boolean,
+    note?: string,
+    position?: number,
   ): void {
-    this.move(id, to, { kind: 'owner' }, null, at, { note });
+    this.move(id, to, { kind: 'owner' }, null, at, { note, position });
     this.endClaim(id, 'moved', at);
     this.endQuestion(id, null, at);
     this.countFailedReviews(id, 0);
-    if (isSentBack) {
-      this.markReturned(id);
-    }
   }
 
   // Undo (SPEC.md, R-078)
@@ -1702,9 +1775,10 @@ export class Rules {
       .pluck()
       .all(id);
     const waitsSince = this.time.waitsSince(id);
+    const position = STATE_OF[from] === 'done' ? 0 : listBeside(this.db, id).indexOf(id) + 1;
     const place = this.db
       .prepare<[string], Record<string, unknown>>(
-        'SELECT category, status, since, returned, failed_reviews FROM tasks WHERE id = ?',
+        'SELECT category, status, since, failed_reviews FROM tasks WHERE id = ?',
       )
       .get(id);
     work();
@@ -1736,9 +1810,13 @@ export class Rules {
       this.db
         .prepare(
           `UPDATE tasks SET category = :category, status = :status, since = :since,
-             returned = :returned, failed_reviews = :failed_reviews WHERE id = :id`,
+             failed_reviews = :failed_reviews WHERE id = :id`,
         )
         .run({ ...place, id });
+      if (STATE_OF[from] !== 'done') {
+        // The same number, also when others changed the order since.
+        placeTask(this.db, id, { position });
+      }
       if (from === 'done') {
         const restore = 'UPDATE submissions SET valid = 1 WHERE task = ? AND number = ?';
         for (const number of valid) {
@@ -2109,7 +2187,7 @@ export class Rules {
       }
       return this.offerPlace(id, at, () => {
         if (to !== from) {
-          this.moveAsOwner(id, to, at, comment, isSentBack);
+          this.moveAsOwner(id, to, at, comment);
         }
         if (typeof column === 'number') {
           this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
@@ -2129,7 +2207,7 @@ export class Rules {
         const problem = `${id} did not move, because its agent is not silent any more.`;
         throw new Refusal('conflict', problem, '', id);
       }
-      this.moveAsOwner(id, 'ready', at, undefined, false);
+      this.moveAsOwner(id, 'ready', at);
     });
   }
 
@@ -2264,7 +2342,6 @@ export class Rules {
       }
       this.endQuestion(id, given, at);
       this.countFailedReviews(id, 0);
-      this.markReturned(id);
     });
   }
 
@@ -2326,12 +2403,19 @@ export class Rules {
    * An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2).
    * Returns why nobody can start the task after the move, if there is a reason.
    */
-  moveTask({ task, to, reason }: ToolInput<'move_task'>, key: AgentKey): string | undefined {
+  moveTask(
+    { task, to, reason, position }: ToolInput<'move_task'>,
+    key: AgentKey,
+  ): string | undefined {
     return this.change((at) => {
       const row = this.findRow(task);
       const { category } = row;
       this.refuseOpenQuestion(row);
       if (to === 'completed') {
+        if (position !== undefined) {
+          const problem = 'position: is not for completed, where the newest task is first.';
+          throw new Refusal('invalid_input', problem, 'Leave position out.', task);
+        }
         this.refuseCompletion(row);
         this.move(task, to, { kind: 'agent', key }, null, at);
         return undefined;
@@ -2353,7 +2437,7 @@ export class Rules {
           task,
         );
       }
-      this.move(task, to, { kind: 'agent', key }, null, at, { note: reason });
+      this.move(task, to, { kind: 'agent', key }, null, at, { note: reason, position });
       if (this.projects.isArchived(row.project)) {
         return `${task} belongs to an archived project`;
       }
@@ -2500,14 +2584,14 @@ export class Rules {
       : join([limited, this.views.selection(view).condition], 'AND');
   }
 
-  /** Claims the first startable task: the returned ones first, then in the order of work. */
+  /** Claims the first startable task in the order of the owner. */
   nextTask(limit: ToolInput<'next_task'>, key: AgentKey): NewClaim | undefined {
     return this.change((at) => {
       const { where, values } = this.selection(limit, {}, at);
       const id = this.db
         .prepare<(string | number)[], string>(
           `SELECT id FROM tasks WHERE ${where} AND ${STARTABLE}
-           ORDER BY returned DESC, ${WORK_ORDER} LIMIT 1`,
+           ORDER BY ${WORK_ORDER} LIMIT 1`,
         )
         .pluck()
         .get(...values);

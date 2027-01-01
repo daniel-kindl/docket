@@ -52,7 +52,7 @@ async function open(page: Page, docket: Docket, path = '/plan'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -140,7 +140,7 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
   await save(agent, 'BUOY', 'Lamp', { horizon: 'next' });
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan`);
   await expect(page.getByRole('heading', { name: 'Pier, in 42 days', level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'No milestone' }).getByRole('link')).toHaveText([
@@ -276,7 +276,7 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   await open(page, docket, '/');
   const nav = page.getByRole('navigation');
   await nav.getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Move Quay' });
   await dialog.getByLabel('When').selectOption({ label: 'Now' });
@@ -889,7 +889,7 @@ for (const from of ['view', 'board'] as const) {
       await open(page, docket, '/board');
       await expect(page.getByRole('region', { name: 'Ready', exact: true })).toBeVisible();
       await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-      await page.getByRole('main').getByRole('link', { name: 'Plan' }).tap();
+      await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
     }
     for (const name of ['Pier', 'Quay']) {
       const own = await card(page, name).boundingBox();

@@ -61,7 +61,7 @@ async function login(page: Page): Promise<void> {
 async function open(page: Page, docket: Docket): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await login(page);
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 /** Sends a share as Android does: a form that opens a page. */

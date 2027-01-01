@@ -44,7 +44,7 @@ async function open(page: Page, docket: Docket, path: string): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -120,7 +120,7 @@ test('a header sorts, turns around and goes back, and the address keeps it', asy
   await three(owner);
   await addView(owner);
   await open(page, docket, '/views/1');
-  await titlesInOrder(page, ['Anchor', 'Bay', 'Cove']);
+  await titlesInOrder(page, ['Cove', 'Anchor', 'Bay']);
   const due = header(page, 'Due');
   await due.getByRole('button').click();
   await expect(page).toHaveURL(`${docket.origin}/views/1?sort=due`);
@@ -136,7 +136,7 @@ test('a header sorts, turns around and goes back, and the address keeps it', asy
   await header(page, 'Due').getByRole('button').click();
   await expect(page).toHaveURL(`${docket.origin}/views/1`);
   await expect(header(page, 'Due')).not.toHaveAttribute('aria-sort', /ascending|descending/);
-  await titlesInOrder(page, ['Anchor', 'Bay', 'Cove']);
+  await titlesInOrder(page, ['Cove', 'Anchor', 'Bay']);
   await page.goBack();
   await titlesInOrder(page, ['Cove', 'Bay', 'Anchor']);
   for (const name of ['ID', 'Title', 'Priority', 'Status']) {
@@ -309,7 +309,7 @@ test('Done to Ready asks for the comment, and a refusal changes nothing', async 
 
 test('a live update keeps the comment that the owner writes', async ({ page, docket, owner }) => {
   await owner.task('HARB', 'Handed over');
-  await owner.task('HARB', 'Open one');
+  await owner.task('HARB', 'Open one', '', { priority: 'high' });
   await handOver(owner, docket, 'HARB-1');
   await addView(owner);
   await open(page, docket, '/views/1?sort=priority');

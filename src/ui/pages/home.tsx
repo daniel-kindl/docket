@@ -3,7 +3,6 @@ import { Link, useLocation } from 'wouter';
 import type { Actor, Home, Task } from '../../shared/schemas.ts';
 import { ActivityList } from '../activity.tsx';
 import { leave } from '../api.ts';
-import { chunk } from '../chunk.tsx';
 import { Claims } from '../claims.tsx';
 import { Ending, QuestionPart, SendAnswer, TaskActions, TaskHead } from '../decision.tsx';
 import { actorName, formatMinutes } from '../format.ts';
@@ -27,9 +26,6 @@ import { focusInPlace } from '../place.ts';
 import { splitSteps, StepList } from '../steps.tsx';
 import { InboxContext, Waiting, type Inbox } from '../waiting.tsx';
 import { ProjectWay } from '../way.tsx';
-
-// Only an empty Docket has it.
-const First = chunk('first', async () => (await import('../first.tsx')).First);
 
 const ENDINGS: {
   name: string;
@@ -171,11 +167,11 @@ function Entry({
   const ticked = new Set(kept.of === submission ? kept.places : []);
   const place = waiting.indexOf(task);
   const onDone = (): void => {
-    leave(`/waiting/${id}`, '/');
+    leave(`/waiting/${id}`, '/inbox');
   };
   return (
     <section className="entry-open" aria-label={id}>
-      <ProjectWay project={project} here={id} above={{ name: 'Inbox', href: '/' }}>
+      <ProjectWay project={project} here={id} above={{ name: 'Inbox', href: '/inbox' }}>
         <span className="marks">
           <PriorityMark priority={priority} />
           <DueMark task={task} />
@@ -329,14 +325,8 @@ export function HomePage(): JSX.Element {
       <div className="inbox is-clear" onFocus={onFocus}>
         <title>Inbox · Docket</title>
         {title}
-        {data.has_tasks ? (
-          <>
-            <Clear data={data} {...(!isNarrow && { headingRef })} />
-            {data.counts.keys === 0 && <Connect />}
-          </>
-        ) : (
-          <First home={data} {...(!isNarrow && { headingRef })} />
-        )}
+        <Clear data={data} {...(!isNarrow && { headingRef })} />
+        {data.counts.keys === 0 && <Connect />}
         <ByAgents data={data} current={undefined} />
       </div>
     );

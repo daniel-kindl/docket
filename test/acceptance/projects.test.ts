@@ -169,15 +169,16 @@ describe('AC-001 in part: workspaces and projects', () => {
     await saveProject({ project: 'BUOY', position: 99, name: 'Buoys' });
     await saveProject({ project: 'HARB', archived: true });
     keys = (await list({ workspace: port })).projects.map(({ key }) => key);
-    expect(keys).toEqual(['ANCH', 'BUOY', 'HARB']);
+    // An archived project keeps its place.
+    expect(keys).toEqual(['HARB', 'ANCH', 'BUOY']);
     await saveWorkspace({ workspace: port, name: 'Ports', position: 1 });
     await docket.restart();
     let listing = await list();
     expect(listing.workspaces.map(({ name }) => name)).toEqual(['Ports', 'General']);
     expect(listing.projects.map(({ name, archived }) => [name, archived])).toEqual([
+      ['Harbor', true],
       ['Anchor', false],
       ['Buoys', false],
-      ['Harbor', true],
     ]);
     await saveProject({ project: 'HARB', archived: false });
     await saveWorkspace({ workspace: port, archived: true });

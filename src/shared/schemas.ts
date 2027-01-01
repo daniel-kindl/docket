@@ -358,6 +358,9 @@ const changes = z.strictObject({
   status: statusNumber
     .optional()
     .describe('Another status of the same category, by its number from list_projects'),
+  position: position
+    .optional()
+    .describe('The place in its state in its project, from 1. A larger number means the end'),
 });
 export type TaskChanges = z.output<typeof changes>;
 
@@ -755,6 +758,9 @@ export const toolInputs = {
   move_task: z.strictObject({
     task: taskId,
     to: z.enum(['backlog', 'ready', 'completed']),
+    position: position
+      .optional()
+      .describe('The place there, from 1. Without it, the end. Not with completed'),
     reason: reason.optional().describe('Required to reopen a finished task'),
     request_id: requestId,
   }),
@@ -1101,6 +1107,14 @@ const IDEA_STATES = ['new', 'used', 'archived'] as const;
 /** A new ID for each new thing that the browser sends. The same one makes it only once. */
 const browserRequest = z.uuid().optional();
 
+/** A drag names the thing that it was dropped at, so it is right also after other changes. */
+const spotOf = (
+  id: typeof taskId,
+): z.ZodUnion<[z.ZodObject<{ before: typeof taskId }>, z.ZodObject<{ after: typeof taskId }>]> =>
+  z.union([z.strictObject({ before: id }), z.strictObject({ after: id })], {
+    error: 'must be {before} or {after}',
+  });
+
 /** Where a new task of the owner starts. Without it, in Ready. */
 const startColumn = z.enum(['ready', 'backlog']);
 
@@ -1320,7 +1334,12 @@ export const webInputs = {
     }),
   period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
   project_filter: projectKey.optional(),
-  move: z.strictObject({ to: z.enum(['backlog', 'ready', 'active', 'review']) }),
+  move: z.strictObject({
+    to: z.enum(['backlog', 'ready', 'active', 'review']),
+    position: position.optional(),
+  }),
+  placeTask: spotOf(taskId),
+  placeProject: spotOf(projectKey),
   /**
    * A category, the number of a status, or the column that only agents fill, to refuse it. A drag
    * from that column says so, because a task leaves it only for another category.
@@ -1663,6 +1682,7 @@ export interface FieldChange {
     | 'due'
     | 'milestone'
     | 'blocked_by'
+    | 'position'
     | 'links'
     | 'ideas'
     | 'pull_requests';
@@ -1964,6 +1984,46 @@ export interface FinishedDay {
 /** What an agent can start now, in the order of `next_task`. */
 export interface Startable {
   tasks: (TaskRow & { project_name: string })[];
+}
+
+/** A task on the Plan. */
+export interface PlanTask {
+  id: string;
+  title: string;
+  /** Only Urgent and High show. */
+  priority: Exclude<Priority, 'normal' | 'low'> | null;
+  due: string | null;
+  /** How many days it is past its due date. */
+  late: number | null;
+  /** The IDs of the unfinished tasks that must be finished first. */
+  blocked_by: string[];
+  holder: Actor | null;
+  /** The whole minutes since the last sign of life of a stale claim. */
+  silent: number | null;
+  /** What it waits for in the flow of 0.3, until that is gone. */
+  waits: 'question' | 'review' | 'accept' | null;
+}
+
+export interface PlanProject {
+  key: string;
+  name: string;
+  milestone: Pick<ListedMilestone, 'milestone' | 'name' | 'target' | 'horizon' | 'progress'> | null;
+  doing: PlanTask[];
+  /** The first ones. */
+  next: PlanTask[];
+  /** How many more there are in Next. */
+  more: number;
+  later: number;
+}
+
+/** What is next in all projects that are not archived, in the order of the owner (SPEC.md, R-040). */
+export interface Plan {
+  /** How many tasks there are in all projects. */
+  doing: number;
+  next: number;
+  projects: PlanProject[];
+  /** The projects with no task in Doing or Next. */
+  quiet: Pick<PlanProject, 'key' | 'name' | 'later'>[];
 }
 
 export interface Home {

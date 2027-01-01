@@ -220,6 +220,8 @@ describe('a database of version 8', () => {
         .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
         .pluck()
         .all(table)
+        // The one order of version 28 replaces these (SPEC.md, R-087).
+        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
         .map((column) => `"${column}"`)
         .join(', ');
       const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
