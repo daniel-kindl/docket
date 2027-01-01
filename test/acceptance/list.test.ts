@@ -393,14 +393,14 @@ describe('the rules of one move, for several', () => {
     ).toBe(409);
   });
 
-  it('puts sent-back tasks at the end of Ready, in their order', async () => {
+  it('puts sent-back tasks at the end of Ready, as the change has them', async () => {
     const first = await taskIn('done');
     const second = await taskIn('done');
     const before = await owner.task('HARB', 'Before');
     await changed([second, first], { column: 'ready', comment: 'Not yet' });
     expect((await claude.use('next_task')).data.task?.id).toBe(before);
-    expect((await claude.use('next_task')).data.task?.id).toBe(first);
     expect((await claude.use('next_task')).data.task?.id).toBe(second);
+    expect((await claude.use('next_task')).data.task?.id).toBe(first);
   });
 
   it('gives each project its default status for a category', async () => {
