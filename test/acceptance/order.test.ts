@@ -272,7 +272,7 @@ describe('AC-087: one order', () => {
   it('loses no change of several that come at the same moment', async () => {
     await start();
     await owner.project('Harbor', 'HARB');
-    await make('HARB', 12);
+    const ids = await make('HARB', 12);
     // Four calls of next_task never reach HARB-8 and those after it before a move puts one first. So
     // each move must work, in each order of the calls.
     const first = async (agent: Agent, task: string): Promise<string> =>
@@ -297,14 +297,15 @@ describe('AC-087: one order', () => {
     expect(await found('backlog')).toEqual(['HARB-13']);
     expect(numbered).toEqual(['ok', 'ok']);
     const order = await found('ready');
-    const has = (id: string): boolean => order.includes(id);
+    // Each task is taken or still there, and none is both.
+    expect([...taken, ...order].toSorted()).toEqual(ids.toSorted());
     const tail = order.slice(-3);
     expect([
       ['HARB-12', 'HARB-9', 'HARB-11'],
       ['HARB-12', 'HARB-11', 'HARB-9'],
     ]).toContainEqual(tail);
     // The ones that a number put first are first, unless an agent took them.
-    const top = ['HARB-10', 'HARB-8'].filter(has);
+    const top = ['HARB-10', 'HARB-8'].filter((id) => !taken.includes(id));
     expect(order.slice(0, top.length).toSorted()).toEqual(top.toSorted());
     // Those that nobody moved went in their order, and the others of them keep it.
     const still = ['HARB-1', 'HARB-2', 'HARB-3', 'HARB-4', 'HARB-5', 'HARB-6', 'HARB-7'];
