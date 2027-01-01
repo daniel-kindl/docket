@@ -32,14 +32,14 @@ async function read(id: string): Promise<unknown> {
 }
 
 describe('the flow of a task', () => {
-  it('AC-010: takes two calls from Ready to Completed', async () => {
+  it('AC-010: takes two calls from Next to Done', async () => {
     const id = await owner.task('HARB', 'Show tide times', 'For the selected harbor');
     const next = await claude.use('next_task');
     expect(next.data.task).toMatchObject({
       id,
       title: 'Show tide times',
       description: 'For the selected harbor',
-      category: 'active',
+      state: 'doing',
       created_by: { kind: 'owner' },
       waits_for_merge: false,
     });
@@ -54,14 +54,14 @@ describe('the flow of a task', () => {
     });
     expect(finished.data).toMatchObject({
       task: id,
-      category: 'completed',
+      state: 'done',
       waits_for_merge: false,
       open_items: [],
     });
     await docket.restart();
     expect(await read(id)).toMatchObject({
       id,
-      category: 'completed',
+      state: 'done',
       holder: null,
       notes: [{ by: { kind: 'agent', name: 'Claude' }, text: 'The map shows the next tides.' }],
       activity: [
@@ -71,28 +71,27 @@ describe('the flow of a task', () => {
           details: ['The map shows the next tides.'],
         },
         { text: 'Started the work' },
-        { text: 'Created in Ready' },
+        { text: 'Created in Next' },
       ],
     });
   });
 
-  it.each(['backlog', 'ready', 'active'])(
+  it.each(['later', 'next', 'doing'])(
     'AC-010 and AC-025: finishes work that is already done from %s without a claim',
-    async (category) => {
-      const id = await owner.task('HARB', `Done before in ${category}`);
-      const to = { backlog: 'later', ready: 'next', active: 'doing' }[category];
-      if (category !== 'ready') {
-        expect((await owner.post(`/api/tasks/${id}/state`, { to })).status).toBe(200);
+    async (state) => {
+      const id = await owner.task('HARB', `Done before in ${state}`);
+      if (state !== 'next') {
+        expect((await owner.post(`/api/tasks/${id}/state`, { to: state })).status).toBe(200);
       }
       const finished = await finish(codex, id);
-      expect(finished.data).toMatchObject({ task: id, category: 'completed' });
+      expect(finished.data).toMatchObject({ task: id, state: 'done' });
       expect(await read(id)).toMatchObject({
-        category: 'completed',
+        state: 'done',
         activity: [
           { by: { kind: 'agent', name: 'Codex' }, text: 'Finished the work' },
           {},
           {},
-        ].slice(0, category === 'ready' ? 2 : 3),
+        ].slice(0, state === 'next' ? 2 : 3),
       });
     },
   );
@@ -116,13 +115,13 @@ describe('the flow of a task', () => {
     expect(ids.filter((id) => id !== undefined).sort()).toEqual([first, second].sort());
   });
 
-  it('AC-004 in part: a task of an agent waits in Backlog until the owner releases it', async () => {
+  it('AC-004 in part: a task of an agent waits in Later until the owner releases it', async () => {
     const created = await claude.use('create_tasks', {
       tasks: [{ project: 'HARB', title: 'An idea of an agent', description: 'Maybe' }],
     });
     expect(created.ok).toBe(true);
     const { id } = created.data.tasks[0];
-    expect(created.data.tasks[0].category).toBe('backlog');
+    expect(created.data.tasks[0].state).toBe('later');
     expect((await codex.use('next_task')).data.task).toBeNull();
 
     expect((await owner.post(`/api/tasks/${id}/state`, { to: 'next' })).status).toBe(200);
@@ -157,23 +156,23 @@ describe('the flow of a task', () => {
     const [first, second, third] = items.map((item) => item.id);
     await claude.use('log_progress', { claim_id: claim, tick: [second] });
     const finished = await finish(claude, id, claim);
-    expect(finished.data).toMatchObject({ category: 'completed', open_items: [first, third] });
+    expect(finished.data).toMatchObject({ state: 'done', open_items: [first, third] });
   });
 
   it('AC-025: only the holder finishes a claimed task', async () => {
     const { id, claim } = await claimNew('Held');
     expect(code(await finish(codex, id))).toBe('already_claimed');
     expect(code(await finish(claude, id))).toBe('already_claimed');
-    expect(await read(id)).toMatchObject({ category: 'active', holder: { name: 'Claude' } });
+    expect(await read(id)).toMatchObject({ state: 'doing', holder: { name: 'Claude' } });
     expect(code(await finish(claude, id, claim))).toBe('ok');
     // A finished task cannot be finished again.
     expect(code(await finish(codex, id))).toBe('not_allowed');
   });
 
-  it('AC-088: a release goes to Ready or to Backlog and keeps its note', async () => {
+  it('AC-088: a release goes to Next or to Later and keeps its note', async () => {
     const { id, claim } = await claimNew('Which map');
     const released = await claude.use('release_task', { claim_id: claim, note: 'I stop' });
-    expect(released.data).toMatchObject({ task: id, category: 'ready' });
+    expect(released.data).toMatchObject({ task: id, state: 'next' });
     const next = await codex.use('next_task');
     expect(next.data).toMatchObject({ task: { id }, notes: [{ text: 'I stop' }] });
 
@@ -182,14 +181,14 @@ describe('the flow of a task', () => {
     const waits = await codex.use('release_task', {
       claim_id: next.data.claim_id,
       note: question,
-      to: 'backlog',
+      to: 'later',
     });
-    expect(waits.data).toMatchObject({ task: id, category: 'backlog' });
-    expect(await read(id)).toMatchObject({ category: 'backlog', holder: null });
+    expect(waits.data).toMatchObject({ task: id, state: 'later' });
+    expect(await read(id)).toMatchObject({ state: 'later', holder: null });
     expect((await claude.use('next_task')).data.task).toBeNull();
     const started = await claude.use('start_task', { task: id });
     expect(started.data).toMatchObject({
-      task: { id, category: 'active' },
+      task: { id, state: 'doing' },
       notes: [{ text: question, by: { name: 'Codex' } }, { text: 'I stop' }],
     });
     expect(code(await finish(claude, id, started.data.claim_id))).toBe('ok');
@@ -219,7 +218,7 @@ describe('the flow of a task', () => {
     const other = await owner.task('HARB', 'Other');
     expect(code(await finish(codex, id, claim))).toBe('claim_ended');
     expect(code(await finish(claude, other, claim))).toBe('claim_ended');
-    expect(await read(other)).toMatchObject({ category: 'ready' });
+    expect(await read(other)).toMatchObject({ state: 'next' });
     expect(code(await finish(claude, id, claim))).toBe('ok');
   });
 

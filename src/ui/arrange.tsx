@@ -17,28 +17,14 @@ import {
   type RefObject,
 } from 'react';
 import { Link } from 'wouter';
-import type { Category, PlanTask, TaskState } from '../shared/schemas.ts';
+import type { PlanTask, TaskState } from '../shared/schemas.ts';
 import { send } from './api.ts';
 import { CopyPrompt } from './copy.tsx';
-import { PULL_WARNINGS } from './format.ts';
+import { PULL_WARNINGS, STATE_NAMES } from './format.ts';
 import { StatusCircle } from './icons.tsx';
 import { useIsPhone } from './media.ts';
 import { ActorLabel, DueMark, PriorityMark, showProblem, StaleMark } from './parts.tsx';
 import { keepInPage, usePopup } from './popup.tsx';
-
-export const STATE_NAMES: Record<TaskState, string> = {
-  doing: 'Doing',
-  next: 'Next',
-  later: 'Later',
-  done: 'Done',
-};
-
-const CIRCLE_OF: Record<TaskState, Category> = {
-  doing: 'active',
-  next: 'ready',
-  later: 'backlog',
-  done: 'completed',
-};
 
 type Edge = 'before' | 'after';
 
@@ -376,7 +362,7 @@ export function MoveMenu({
                     onMove({ group, id, to });
                   }}
                 >
-                  <StatusCircle of={CIRCLE_OF[to]} />
+                  <StatusCircle of={to} />
                   {STATE_NAMES[to]}
                 </button>
               ))}
@@ -450,7 +436,7 @@ export function TaskRow({
   return (
     <li ref={ref} className={`plan-task ${look}`} data-task={id}>
       <MoveMenu id={id} name={id} mover={mover} prompt={isPhone ? prompt : undefined}>
-        <StatusCircle of={CIRCLE_OF[state]} />
+        <StatusCircle of={state} />
       </MoveMenu>
       <Link href={`/tasks/${id}`} draggable={false}>
         {title}

@@ -297,11 +297,8 @@ test('the list of a project has each of more than 1,000 tasks', async ({ page })
     await claude.use('create_tasks', { tasks });
   }
   await page.goto(`${docket.origin}/projects/HARB/board?layout=list`);
-  // Tasks of an agent start in Backlog.
-  await page
-    .getByRole('main')
-    .getByRole('button', { name: /Backlog/ })
-    .click();
+  // Tasks of an agent start in Later.
+  await page.getByRole('main').getByRole('button', { name: /Later/ }).click();
   await expect(page.locator('main tr[data-task]')).toHaveCount(1_001);
 });
 
@@ -375,7 +372,7 @@ test('the longest names fit on a small phone', async ({ page }) => {
 
 test('the focus goes to the title when a status or a workspace leaves', async ({ page }) => {
   await owner.project('Harbor', 'HARB');
-  await claude.use('save_status', { project: 'HARB', category: 'ready', name: 'Low tide' });
+  await claude.use('save_status', { project: 'HARB', state: 'next', name: 'Low tide' });
   await owner.post('/api/workspaces', { name: 'Port' });
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog');

@@ -51,7 +51,7 @@ test('AC-078: Undo brings the task back', async ({ page, docket, owner }) => {
 
 test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
   const id = await complete(page, docket, owner);
-  await owner.post(`/api/tasks/${id}/column`, { column: 'backlog' });
+  await owner.post(`/api/tasks/${id}/column`, { column: 'later' });
   await offer(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('This cannot be taken back. HARB-1 changed again.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
@@ -88,11 +88,11 @@ test('AC-078: a drag on the board has Undo', async ({ page, docket, owner }) => 
   await page.goto(`${docket.origin}/board`);
   const column = (name: string): Locator => page.getByRole('region', { name, exact: true });
   const card = page.getByRole('link', { name: 'Show tide times' });
-  await column('Ready').locator(card).dragTo(column('Active'));
-  await expect(offer(page)).toContainText('HARB-1 moved to Active');
+  await column('Next').locator(card).dragTo(column('Active'));
+  await expect(offer(page)).toContainText('HARB-1 moved to Doing');
   await expect(column('Active').locator(card)).toBeVisible();
   await offer(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(column('Ready').locator(card)).toBeVisible();
+  await expect(column('Next').locator(card)).toBeVisible();
 });
 
 test('AC-078: a long name keeps Undo on the phone', async ({ page, docket, owner }) => {

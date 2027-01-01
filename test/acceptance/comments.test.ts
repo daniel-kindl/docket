@@ -37,7 +37,7 @@ describe('a comment', () => {
     const id = await owner.task('HARB', 'A task');
     const { claim_id: claim } = (await claude.use('start_task', { task: id })).data;
     const first = await claude.use('comment', { task: id, text: 'With a claim', claim_id: claim });
-    expect(first.data).toMatchObject({ task: id, category: 'active' });
+    expect(first.data).toMatchObject({ task: id, state: 'doing' });
     expect(first.data.comment).toEqual(expect.any(Number));
     expect(first.data.next).not.toBe('');
     docket.advance(1);
@@ -89,15 +89,15 @@ describe('a comment', () => {
     expect(docket.log).not.toContain('With a claim');
   });
 
-  it('is possible in each category, and does not change the task', async () => {
+  it('is possible in each state, and does not change the task', async () => {
     const id = await owner.task('HARB', 'A task');
-    for (const category of ['ready', 'completed']) {
+    for (const state of ['next', 'done']) {
       expect((await codex.use('comment', { task: id, text: 'Later' })).data).toMatchObject({
-        category,
+        state,
       });
       await comment(id, 'Later too');
       expect(await read(id)).toMatchObject({
-        category,
+        state,
         version: 1,
       });
       await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
@@ -105,7 +105,7 @@ describe('a comment', () => {
     const other = await owner.task('HARB', 'Cancelled');
     await owner.post(`/api/tasks/${other}/cancel`);
     expect(code(await codex.use('comment', { task: other, text: 'Why?' }))).toBe('ok');
-    expect(await read(other)).toMatchObject({ category: 'cancelled' });
+    expect(await read(other)).toMatchObject({ state: 'done', cancelled: true });
   });
 
   it('needs a text of at most 30,000 characters', async () => {
@@ -239,7 +239,7 @@ describe('AC-006 in part: the deletion of a comment', () => {
       activity: [
         { by: OWNER, at: '2027-01-04T09:01:00.000Z', text: 'Deleted a comment' },
         { by: OWNER, text: 'Commented' },
-        { text: 'Created in Ready' },
+        { text: 'Created in Next' },
       ],
     });
     // The project lists deleted tasks only.

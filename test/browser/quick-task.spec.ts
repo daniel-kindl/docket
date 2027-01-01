@@ -46,7 +46,7 @@ test('AC-041: a shortcut, a title and Enter create a task from five pages', asyn
     const created = `HARB-${index + 2}`;
     await expect(page.getByRole('navigation').getByRole('status')).toHaveText(`${created} created`);
     const task = (await owner.get(`/api/tasks/${created}`)).json();
-    expect(task).toMatchObject({ title: `Quick ${index}`, category: 'ready' });
+    expect(task).toMatchObject({ title: `Quick ${index}`, state: 'next' });
   }
   await page.getByRole('navigation').getByRole('status').getByRole('link').click();
   await expect(page.getByRole('heading', { name: `Quick ${paths.length - 1}` })).toBeVisible();
@@ -166,8 +166,8 @@ for (const [name, viewport] of Object.entries({
 
     test('cover nothing that follows the form', async ({ page }) => {
       await owner.project('Harbor', 'HARB');
-      // The only status of a category has no Remove.
-      const later = { name: 'Later', category: 'ready' };
+      // The only status of a state has no Remove.
+      const later = { name: 'Later', state: 'next' };
       expect((await owner.post('/api/projects/HARB/statuses', later)).status).toBe(201);
       await page.goto(`${docket.origin}/projects/HARB/settings`);
       await page.getByRole('button', { name: 'Edit status Later' }).click();
@@ -291,8 +291,8 @@ test('the quick form takes a description, a priority and a due date', async ({ p
   await expect(dialog.getByLabel('Priority')).toHaveValue('normal');
   await dialog.getByLabel('Priority').selectOption('high');
   await dialog.getByLabel('Due date').fill('2027-02-03');
-  await expect(dialog.getByLabel('Starts in')).toHaveValue('ready');
-  await dialog.getByLabel('Starts in').selectOption('Backlog');
+  await expect(dialog.getByLabel('Starts in')).toHaveValue('next');
+  await dialog.getByLabel('Starts in').selectOption('Later');
   await dialog.getByRole('button', { name: 'Create task' }).click();
   await expect(dialog).toBeHidden();
   expect((await owner.get('/api/tasks/HARB-1')).json()).toMatchObject({
@@ -300,7 +300,7 @@ test('the quick form takes a description, a priority and a due date', async ({ p
     description: 'For one *week*.',
     priority: 'high',
     due: '2027-02-03',
-    category: 'backlog',
+    state: 'later',
   });
 });
 

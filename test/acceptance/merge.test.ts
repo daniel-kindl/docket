@@ -41,8 +41,8 @@ async function read(path: string): Promise<unknown> {
   return { ...answer, newest: answer.activity?.[0] };
 }
 
-async function category(id: string): Promise<string> {
-  return ((await read(`/api/tasks/${id}`)) as { category: string }).category;
+async function state(id: string): Promise<string> {
+  return ((await read(`/api/tasks/${id}`)) as { state: string }).state;
 }
 
 /** A task in work with these pull requests. */
@@ -62,7 +62,7 @@ async function link(id: string, ...names: string[]): Promise<void> {
 async function waiting(...names: string[]): Promise<string> {
   const { id, claim } = await linked();
   const finished = await finish(claude, id, claim, names.map(address));
-  expect(finished.data).toMatchObject({ category: 'active', waits_for_merge: true });
+  expect(finished.data).toMatchObject({ state: 'doing', waits_for_merge: true });
   return id;
 }
 
@@ -75,20 +75,20 @@ describe('AC-028: after a merge', () => {
   it('the task is Completed by Docket within a minute', async () => {
     const id = await waiting(FIRST);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       waits_for_merge: true,
       holder: null,
     });
     github.set(FIRST, { state: 'MERGED', checks: 'FAILURE' });
     await github.round(docket);
-    await expect.poll(async () => category(id)).toBe('completed');
+    await expect.poll(async () => state(id)).toBe('done');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       waits_for_merge: false,
       pull_requests: [{ state: 'merged', warnings: [] }],
       newest: {
         by: { kind: 'system' },
         text: 'Completed the task',
-        change: { field: 'category', old: 'active', new: 'completed' },
+        change: { field: 'state', old: 'doing', new: 'done' },
       },
     });
     expect(docket.log).toMatch(
@@ -105,13 +105,13 @@ describe('AC-028: after a merge', () => {
     github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       waits_for_merge: true,
       pull_requests: [{ state: 'merged' }, { state: 'open' }],
     });
     github.set(SECOND, { state: 'MERGED' });
     await github.round(docket);
-    expect(await category(id)).toBe('completed');
+    expect(await state(id)).toBe('done');
   });
 
   it('also with a newer commit than at the end of the work', async () => {
@@ -124,7 +124,7 @@ describe('AC-028: after a merge', () => {
     });
     github.set(FIRST, { state: 'MERGED', head: commit(3) });
     await github.round(docket);
-    expect(await category(id)).toBe('completed');
+    expect(await state(id)).toBe('done');
   });
 
   it('during the work only the shown state changes, and finish_task completes it', async () => {
@@ -132,13 +132,13 @@ describe('AC-028: after a merge', () => {
     github.set(FIRST, { state: 'MERGED', title: 'New title', checks: null });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       waits_for_merge: false,
       holder: { name: 'Claude' },
       pull_requests: [{ state: 'merged', title: 'New title', checks: 'none', warnings: [] }],
     });
     const finished = await finish(claude, id, claim);
-    expect(finished.data).toMatchObject({ category: 'completed', waits_for_merge: false });
+    expect(finished.data).toMatchObject({ state: 'done', waits_for_merge: false });
   });
 
   it.each(['agent', 'owner'])(
@@ -169,11 +169,11 @@ describe('AC-028: after a merge', () => {
       await github.round(docket);
       for (const id of ids) {
         expect(await read(`/api/tasks/${id}`)).toMatchObject({
-          category: 'active',
+          state: 'doing',
           waits_for_merge: false,
           holder: null,
         });
-        expect((await finish(codex, id)).data).toMatchObject({ category: 'completed' });
+        expect((await finish(codex, id)).data).toMatchObject({ state: 'done' });
       }
     },
   );
@@ -187,11 +187,11 @@ describe('AC-028: after a merge', () => {
   it('AC-020 in part: and not when an agent claimed the task again', async () => {
     const id = await waiting(FIRST);
     const again = await codex.use('start_task', { task: id });
-    expect(again.data.task).toMatchObject({ category: 'active', waits_for_merge: false });
+    expect(again.data.task).toMatchObject({ state: 'doing', waits_for_merge: false });
     github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       pull_requests: [{ state: 'merged' }],
     });
   });
@@ -213,11 +213,11 @@ describe('AC-028: after a merge', () => {
     expect((await again).data).toMatchObject({ waits_for_merge: true });
     round?.();
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(await category(id)).toBe('active');
+    expect(await state(id)).toBe('doing');
     github.release();
     github.set(FIRST, { state: 'MERGED' });
     await github.round(docket);
-    expect(await category(id)).toBe('completed');
+    expect(await state(id)).toBe('done');
   });
 
   it('within a minute after an hour without quota', async () => {
@@ -227,16 +227,16 @@ describe('AC-028: after a merge', () => {
     github.quotaReturns = new Date(docket.now.getTime() + 60 * 60_000);
     await github.round(docket);
     docket.advance(30);
-    expect(await category(id)).toBe('active');
+    expect(await state(id)).toBe('doing');
     github.budget = Infinity;
     github.quotaReturns = undefined;
     docket.advance(30);
     await expect
       .poll(async () => {
         docket.advance(1);
-        return category(id);
+        return state(id);
       })
-      .toBe('completed');
+      .toBe('done');
   });
 
   it('and a late answer does not replace a newer one', async () => {
@@ -279,7 +279,7 @@ describe('AC-028: the reads', () => {
     github.budget = 1;
     github.quotaReturns = new Date(docket.now.getTime() + 60 * 60_000);
     await github.round(docket);
-    expect(await category('HARB-5')).toBe('completed');
+    expect(await state('HARB-5')).toBe('done');
   });
 
   it('go on after one pull request for which GitHub fails', async () => {
@@ -289,9 +289,9 @@ describe('AC-028: the reads', () => {
     github.set(FIRST, { state: 'MERGED' });
     github.set(SECOND, { state: 'MERGED' });
     await github.round(docket);
-    expect(await category(second)).toBe('completed');
+    expect(await state(second)).toBe('done');
     expect(await read(`/api/tasks/${first}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       pull_requests: [{ state: 'open' }],
     });
     const next = await owner.task('HARB', 'Next');
@@ -299,7 +299,7 @@ describe('AC-028: the reads', () => {
     expect(code(await finish(claude, next, claim, [address(FIRST)]))).toBe('github_unavailable');
     github.broken = undefined;
     await github.round(docket);
-    expect(await category(first)).toBe('completed');
+    expect(await state(first)).toBe('done');
   });
 
   it('happen once a minute and wait for no page', async () => {
@@ -323,14 +323,14 @@ describe('AC-028: the reads', () => {
     await github.round(docket);
     await expect.poll(() => live.text(), { timeout: 2_000 }).not.toBe(start);
     live.close();
-    expect(await category(id)).toBe('active');
+    expect(await state(id)).toBe('doing');
   });
 
   it('find a merge that happened while Docket was off', async () => {
     const id = await waiting(FIRST);
     github.set(FIRST, { state: 'MERGED' });
     await docket.restart();
-    await expect.poll(async () => category(id)).toBe('completed');
+    await expect.poll(async () => state(id)).toBe('done');
   });
 });
 
@@ -341,7 +341,7 @@ describe('AC-029: a task that waits for its merge warns about its pull request',
   ] as const)('with %s, until the cause is gone', async (warning, change, back) => {
     const id = await waiting(FIRST);
     const expectWarnings = async (warnings: string[]): Promise<void> => {
-      const shown = { category: 'active', waits_for_merge: true, pull_requests: [{ warnings }] };
+      const shown = { state: 'doing', waits_for_merge: true, pull_requests: [{ warnings }] };
       expect(await read(`/api/tasks/${id}`)).toMatchObject(shown);
       const { data } = await codex.use('get_task', { task: id });
       expect(data).toMatchObject({ pull_requests: [{ warnings }] });
@@ -370,7 +370,7 @@ describe('AC-029: a task that waits for its merge warns about its pull request',
     github.remove(FIRST);
     await github.round(docket);
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       waits_for_merge: true,
       pull_requests: [{ state: 'unreadable' }],
     });
@@ -394,11 +394,11 @@ it('AC-060 in part: updates a database of version 5 and keeps its data', async (
   await open({ database: 'version-5.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
   const task = async (number: number): Promise<unknown> => read(`/api/tasks/HARB-${number}`);
-  expect(await task(1)).toMatchObject({ category: 'active', pull_requests: [] });
-  expect(await task(2)).toMatchObject({ category: 'active' });
-  expect(await task(3)).toMatchObject({ category: 'active' });
-  expect(await task(4)).toMatchObject({ category: 'ready' });
-  expect(await task(5)).toMatchObject({ category: 'completed' });
+  expect(await task(1)).toMatchObject({ state: 'doing', pull_requests: [] });
+  expect(await task(2)).toMatchObject({ state: 'doing' });
+  expect(await task(3)).toMatchObject({ state: 'doing' });
+  expect(await task(4)).toMatchObject({ state: 'next' });
+  expect(await task(5)).toMatchObject({ state: 'done' });
   const { claim_id: claim } = (await codex.use('start_task', { task: 'HARB-4' })).data;
   const finished = await finish(codex, 'HARB-4', claim, [address(FIRST)]);
   expect(finished.data).toMatchObject({ waits_for_merge: true });

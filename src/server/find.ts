@@ -46,7 +46,7 @@ const inList = (column: string, list: (string | number)[]): Condition => ({
 export const todayOf = ({ now, days }: Moment): string => days.toLocal(now).slice(0, 10);
 
 /** The live tasks (SPEC.md, section 5) with a due date before this day. */
-export const LATE = `(tasks.due < ? AND tasks.state <> 'done')`;
+const LATE = `(tasks.due < ? AND tasks.state <> 'done')`;
 
 /** How many days a live task is past its due date, or null when it is not. */
 export function daysLate(
@@ -58,7 +58,7 @@ export function daysLate(
     : Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
 }
 
-export const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
+const join = (conditions: Condition[], operator: 'AND' | 'OR'): Condition => ({
   where:
     conditions.length === 0
       ? '1'
@@ -310,7 +310,7 @@ function checkNamed(db: Db, field: string, thing: string, sql: string, list: unk
 }
 
 /** The number of the key that a creator names. A number counts more than a name. */
-export function keyOf(
+function keyOf(
   db: Db,
   { key, name }: { key?: number | undefined; name?: string | undefined },
 ): number | undefined {

@@ -13,7 +13,6 @@ const PAUSE = 150;
 
 const PAGES = [
   ['Plan', '/'],
-  ['Board', '/board'],
   ['Roadmap', '/plan'],
   ['Calendar', '/plan/calendar'],
   ['Dump', '/dump'],
@@ -125,9 +124,6 @@ export function Palette({
               detail: 'Workspace',
               href: `/projects?workspace=${workspace}`,
             })),
-          ...(projects?.views ?? [])
-            .filter(({ name }) => has(name))
-            .map(({ view, name }) => ({ name, detail: 'View', href: `/views/${view}` })),
           ...tasks.filter(({ isNamed }) => !isNamed),
           ...(archived?.projects ?? [])
             .filter(({ name, key }) => has(name) || has(key))

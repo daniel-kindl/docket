@@ -42,7 +42,7 @@ async function open(page: Page, docket: Docket, path = '/'): Promise<void> {
 }
 
 const categoryOf = async (owner: Owner, id: string): Promise<string> =>
-  ((await owner.get(`/api/tasks/${id}`)).json() as { category: string }).category;
+  ((await owner.get(`/api/tasks/${id}`)).json() as { state: string }).state;
 
 test('AC-004: the owner sets the state with one press, and the page says it after a reload', async ({
   page,
@@ -56,14 +56,14 @@ test('AC-004: the owner sets the state with one press, and the page says it afte
   await expect(taskState(page)).toHaveText('Next');
   const copy = page.getByRole('button', { name: 'Copy for T3' });
   await expect(copy).toBeVisible();
-  for (const [name, category] of [
-    ['Later', 'backlog'],
-    ['Doing', 'active'],
-    ['Done', 'completed'],
-    ['Next', 'ready'],
+  for (const [name, state] of [
+    ['Later', 'later'],
+    ['Doing', 'doing'],
+    ['Done', 'done'],
+    ['Next', 'next'],
   ] as const) {
     await states.getByRole('button', { name }).click();
-    await expect.poll(async () => categoryOf(owner, id)).toBe(category);
+    await expect.poll(async () => categoryOf(owner, id)).toBe(state);
     await page.reload();
     await expect(taskState(page)).toHaveText(name);
     // R-089: only at what an agent can start

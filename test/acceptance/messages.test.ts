@@ -33,7 +33,7 @@ async function refused(
   return data.error;
 }
 
-it('move_task names what a Ready task waits for', async () => {
+it('move_task names what a Next task waits for', async () => {
   await next('create_tasks', {
     tasks: [
       { project: 'HARB', ref: 'a', title: 'First' },
@@ -41,23 +41,23 @@ it('move_task names what a Ready task waits for', async () => {
       { project: 'HARB', title: 'Third', blocked_by: ['ref:a', 'ref:b'] },
     ],
   });
-  const blocked = await next('move_task', { task: 'HARB-3', to: 'ready' });
+  const blocked = await next('move_task', { task: 'HARB-3', to: 'next' });
   expect(blocked).toContain('HARB-1, HARB-2');
   expect(blocked).not.toMatch(/can take it now|start_task/);
 
   await next('cancel_task', { task: 'HARB-1', reason: 'Not needed.' });
-  await next('move_task', { task: 'HARB-3', to: 'backlog' });
-  const half = await next('move_task', { task: 'HARB-3', to: 'ready' });
+  await next('move_task', { task: 'HARB-3', to: 'later' });
+  const half = await next('move_task', { task: 'HARB-3', to: 'next' });
   expect(half).toContain('HARB-2');
   expect(half).not.toContain('HARB-1');
 
-  expect(await next('move_task', { task: 'HARB-2', to: 'ready' })).toContain('can take it now');
+  expect(await next('move_task', { task: 'HARB-2', to: 'next' })).toContain('can take it now');
 });
 
 it('move_task says that nobody can start a task of an archived project', async () => {
   await next('create_tasks', { tasks: [{ project: 'HARB', title: 'First' }] });
   await next('save_project', { project: 'HARB', archived: true });
-  const archived = await next('move_task', { task: 'HARB-1', to: 'ready' });
+  const archived = await next('move_task', { task: 'HARB-1', to: 'next' });
   expect(archived).toContain('archived');
   expect(archived).not.toMatch(/can take it now|start_task/);
 });

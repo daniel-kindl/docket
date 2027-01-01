@@ -9,7 +9,7 @@ import { useGivenFiles } from '../attach.tsx';
 import { Clash, type ClashText } from '../clash.tsx';
 import { MoreActions, type MenuItem } from '../more-actions.tsx';
 import { LinkRows, newRow, type LinkRow } from '../edit.tsx';
-import { formatSize, IDEA_STATE_NAMES } from '../format.ts';
+import { formatSize, IDEA_STATE_NAMES, stateName } from '../format.ts';
 import { Form } from '../form.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
 import {
@@ -575,10 +575,10 @@ const relationsOf = ({ projects, tasks, ideas }: Idea): (Added & Relation)[] => 
     by,
     at,
   })),
-  ...tasks.map(({ id, title, status, by, at }) => ({
+  ...tasks.map(({ id, title, by, at, ...task }) => ({
     href: `/tasks/${id}`,
     name: `${id} ${title}`,
-    is: status.name,
+    is: stateName(task),
     by,
     at,
   })),

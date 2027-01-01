@@ -12,7 +12,6 @@ import { ProjectMilestones } from '../milestones.tsx';
 import { ActorLabel, DialogButton, LaterError, Markdown, OutsideLink, Pending } from '../parts.tsx';
 import '../projects.css';
 import '../settings.css';
-import { ProjectStatuses } from '../statuses.tsx';
 import { ArchiveButton, Deleted, DeleteForm, Section } from '../structure.tsx';
 import { ProjectWay } from '../way.tsx';
 
@@ -145,7 +144,7 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }): JSX
   if (data === undefined || (error instanceof ApiError && error.status === 404)) {
     return <Pending error={error} />;
   }
-  const { key, name, archived, milestones, statuses, ideas, deleted } = data;
+  const { key, name, archived, milestones, ideas, deleted } = data;
   return (
     <div className="parts" onFocus={onFocus}>
       <title>{`Settings · ${name} · Docket`}</title>
@@ -164,7 +163,6 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }): JSX
           {ideas.length > 0 && <Ideas ideas={ideas} />}
         </div>
         <div>
-          <ProjectStatuses project={key} statuses={statuses} />
           <Actions project={data} />
           <Deleted entries={deleted} />
         </div>

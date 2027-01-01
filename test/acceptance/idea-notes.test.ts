@@ -26,7 +26,7 @@ interface Read {
   files?: unknown[];
   tags?: (Related & { untrusted: { tag: string } })[];
   notes?: (Related & { untrusted: { text: string }; from?: number })[];
-  tasks?: (Related & { id: string; title: string; category: string })[];
+  tasks?: (Related & { id: string; title: string; state: string })[];
   projects?: (Related & { key: string; name: string })[];
   ideas?: (Related & { number: number; state: string; untrusted: { title: string } })[];
   versions?: unknown[];
@@ -200,7 +200,7 @@ describe('AC-050: annotate_idea adds tags, a note and relations', () => {
       { ...related, untrusted: { text: 'The **old** bell cracked.\n\n- weigh it' } },
     ]);
     expect(answered.tasks).toEqual([
-      { id: task, title: 'Order a bell', category: 'ready', ...related },
+      { id: task, title: 'Order a bell', state: 'next', ...related },
     ]);
     expect(answered.projects).toEqual([{ key: 'HARB', name: 'Harbor', ...related }]);
     expect(answered.ideas).toEqual([
@@ -414,17 +414,17 @@ describe('R-016: a repeated annotate_idea', () => {
 });
 
 describe('create_tasks with idea', () => {
-  it('links a task in Backlog with the item, without its text', async () => {
+  it('links a task in Later with the item, without its text', async () => {
     const number = await add('A long idea about the bell');
     const [id] = await create([{ project: 'HARB', title: 'Order', idea: number }]);
     expect(await ok(owner.get(`/api/tasks/${id}`))).toMatchObject({
-      category: 'backlog',
+      state: 'later',
       description: '',
       ideas: [{ number, text: 'A long idea about the bell' }],
     });
     const item = await page(number);
     expect(item.state).toBe('used');
-    expect(item.tasks).toMatchObject([{ id, by: CLAUDE, at: START, category: 'backlog' }]);
+    expect(item.tasks).toMatchObject([{ id, by: CLAUDE, at: START, state: 'later' }]);
     expect((await read(number)).tasks).toMatchObject([{ id, by: CLAUDE }]);
     expect(await itemChanges(id ?? '')).toEqual([]);
   });
@@ -543,17 +543,18 @@ describe('the form of the owner', () => {
 });
 
 describe('AC-064 for annotate_idea: a task in', () => {
-  it.each(['completed', 'cancelled'])('%s', async (category) => {
+  it.each(['Done', 'Cancelled'])('%s', async (end) => {
     const number = await add('One');
     const id = await owner.task('HARB', 'Finished', 'Text');
-    if (category === 'completed') {
+    if (end === 'Done') {
       await finish(claude, id);
     } else {
       await ok(owner.post(`/api/tasks/${id}/cancel`, { reason: 'No use' }));
     }
     await annotate({ idea: number, tasks: [id] });
     expect(await ok(owner.get(`/api/tasks/${id}`))).toMatchObject({
-      category,
+      state: 'done',
+      cancelled: end === 'Cancelled',
       version: 1,
       ideas: [{ number }],
     });

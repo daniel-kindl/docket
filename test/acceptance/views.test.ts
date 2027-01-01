@@ -48,6 +48,6 @@ it('shows the activity of a task, the newest first', async () => {
     { by, text: 'Finished the work', details: ['It works.'] },
     { by, text: 'Progress', details: ['Use the local time'] },
     { by, text: 'Started the work', details: [] },
-    { by: OWNER, text: 'Created in Ready', details: [] },
+    { by: OWNER, text: 'Created in Next', details: [] },
   ]);
 });

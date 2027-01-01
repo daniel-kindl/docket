@@ -335,7 +335,7 @@ code,
   stroke-width: 1.5;
 }
 
-.circle:is(.completed, .cancelled) {
+.circle:is(.done, .cancelled) {
   color: var(--mid);
 }
 
@@ -835,7 +835,7 @@ dialog h2 {
 }
 
 /* In reach while a long form scrolls, for example above the keyboard of a phone. */
-dialog form > .buttons:where(:not(.filter-end)) {
+dialog form > .buttons {
   position: sticky;
   /* At the end of the dialog, or the form shows below them. */
   bottom: calc(-1 * var(--end));
@@ -847,7 +847,7 @@ dialog form > .buttons:where(:not(.filter-end)) {
 }
 
 /* What follows a form, such as Remove, keeps its place. Without it, the end is empty. */
-dialog form:where(:last-child) > .buttons:where(:not(.filter-end)) {
+dialog form:where(:last-child) > .buttons {
   margin-bottom: calc(-1 * var(--end));
   padding-bottom: var(--end);
 }
@@ -1255,14 +1255,6 @@ dialog > .segments {
   min-width: 0;
 }
 
-/* What is special about a task */
-
-.marks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-}
-
 /* A small line with the project, the ID and the time */
 
 .meta {
@@ -1593,15 +1585,9 @@ progress::-moz-progress-bar {
   font-size: var(--body);
 }
 
-.more-actions,
-.project-menu {
+.more-actions {
   position: relative;
   min-width: 0;
-}
-
-.project-menu,
-.project-menu > .button {
-  max-width: 100%;
 }
 
 .popup {
@@ -2281,22 +2267,10 @@ input[type='search']::-webkit-search-cancel-button {
   outline-offset: -2px;
 }
 
-.row .id {
-  flex: none;
-  min-width: 72px;
-}
-
 .row .wide,
 .top .wide {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.row .state {
-  flex: 0 1 auto;
-  min-width: 72px;
-  max-width: 40%;
   overflow-wrap: anywhere;
 }
 
@@ -2770,11 +2744,6 @@ th {
     flex-wrap: wrap;
     gap: 0 12px;
     min-height: 48px;
-  }
-
-  .row .marks {
-    order: 1;
-    flex-basis: 100%;
   }
 
   summary,

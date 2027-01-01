@@ -32,7 +32,7 @@ interface Read {
   text?: { untrusted: { text: string }; from?: number } | null;
   links?: { untrusted: Link }[];
   files?: { file: string; type: string; size: number; by: Actor; untrusted: { name: string } }[];
-  tasks?: { id: string; title: string; category: string }[];
+  tasks?: { id: string; title: string; state: string }[];
   versions?: { version: number; by: Actor; at: string }[];
   entries_left_out: number;
   cursor: string | null;
@@ -422,16 +422,17 @@ describe('AC-048 for save_idea: archive and restore', () => {
     expect(await total()).toBe(1);
   });
 
-  it('starts a task in Backlog when the owner says so', async () => {
+  it('starts a task in Later, or in Next when the owner says so', async () => {
     await open();
     await owner.project('Harbor', 'HARB');
-    const start = async (path: string, column: string): Promise<unknown> =>
-      (await owner.post(path, { title: 'A task', project: 'HARB', column })).json();
+    const start = async (path: string, state?: string): Promise<unknown> =>
+      (await owner.post(path, { title: 'A task', project: 'HARB', state })).json();
     const path = `/api/ideas/${await add('Later')}/task`;
-    expect(await start(path, 'backlog')).toMatchObject({ category: 'backlog' });
-    expect(await start('/api/tasks', 'backlog')).toMatchObject({ category: 'backlog' });
-    expect(await start('/api/tasks', 'ready')).toMatchObject({ category: 'ready' });
-    expect(await start('/api/tasks', 'completed')).toMatchObject({
+    expect(await start('/api/tasks')).toMatchObject({ state: 'later' });
+    expect(await start(path, 'later')).toMatchObject({ state: 'later' });
+    expect(await start('/api/tasks', 'later')).toMatchObject({ state: 'later' });
+    expect(await start('/api/tasks', 'next')).toMatchObject({ state: 'next' });
+    expect(await start('/api/tasks', 'done')).toMatchObject({
       error: { code: 'invalid_input' },
     });
   });
@@ -508,7 +509,7 @@ describe('R-019: the text of an item is marked in each answer of both tools', ()
     });
     expect(answer.files?.[0]?.untrusted.name).toBe(`${MARKER}.txt`);
     expect(answer.tasks).toEqual([
-      { id: 'HARB-1', title: 'A task', category: 'ready', by: OWNER, at: START },
+      { id: 'HARB-1', title: 'A task', state: 'next', by: OWNER, at: START },
     ]);
 
     const conflict = await refuse('save_idea', { idea: 1, version: 1, text: MARKER });

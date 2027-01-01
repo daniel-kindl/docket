@@ -12,14 +12,12 @@ import './styles.css';
 
 // The start does not wait for the pages that are not open.
 const PlanPage = chunk('plan', async () => (await import('./pages/plan.tsx')).PlanPage);
-const BoardPage = chunk('board', async () => (await import('./pages/board.tsx')).BoardPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
 const CalendarPage = chunk(
   'calendar',
   async () => (await import('./pages/calendar.tsx')).CalendarPage,
 );
-const ViewPage = chunk('view', async () => (await import('./pages/view.tsx')).ViewPage);
 const DumpPage = chunk('dump', async () => (await import('./pages/dump.tsx')).DumpPage);
 const ProjectPage = chunk('project', async () => (await import('./pages/project.tsx')).ProjectPage);
 const ProjectSettingsPage = chunk(
@@ -74,7 +72,7 @@ function App(): JSX.Element {
               <MorePage />
             </Route>
             <Route path="/board">
-              <BoardPage key="" />
+              <Redirect to="/" replace />
             </Route>
             <Route path="/plan">
               <RoadmapPage />
@@ -89,7 +87,7 @@ function App(): JSX.Element {
               <Moved to="/plan/calendar" />
             </Route>
             <Route path="/views/:number">
-              {({ number }) => <ViewPage key={number} number={number} />}
+              <Redirect to="/" replace />
             </Route>
             <Route path="/search">
               <SearchPage />
@@ -102,7 +100,7 @@ function App(): JSX.Element {
               <ProjectsPage />
             </Route>
             <Route path="/projects/:key/board">
-              {({ key }) => <BoardPage key={key} projectKey={key} />}
+              {({ key }) => <Redirect to={`/projects/${key}`} replace />}
             </Route>
             <Route path="/projects/:key">
               {({ key }) => <ProjectPage key={key} projectKey={key} />}

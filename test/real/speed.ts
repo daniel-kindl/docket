@@ -16,7 +16,7 @@ const CANCELLED = 2_500;
 /** The tasks whose title has the word that `find` looks for. */
 const FOUND = 50;
 const WORD = 'lighthouse';
-/** The cards of one board, all in Ready. */
+/** The cards of one board, all in Next. */
 const CARDS = 200;
 const CALLS = 200;
 /** This many of the calls of a tool must be faster than the limit. */
@@ -116,7 +116,7 @@ async function fill(client: Client): Promise<void> {
   await each(READY, async (index) =>
     use(client, 'move_task', {
       task: ids[index < CARDS ? TASKS - 1 - index : FOUND + index],
-      to: 'ready',
+      to: 'next',
     }),
   );
   // By the owner. The start page shows each task that an agent cancelled in the last 7 days.
@@ -138,8 +138,8 @@ function check(isRight: boolean, what: string): void {
 }
 
 async function measure(client: Client): Promise<void> {
-  const backlog = await use(client, 'find', { filter: { categories: ['backlog'] }, limit: 1 });
-  check(backlog.total === TASKS - READY - CANCELLED, `${backlog.total} tasks in Backlog`);
+  const backlog = await use(client, 'find', { filter: { states: ['later'] }, limit: 1 });
+  check(backlog.total === TASKS - READY - CANCELLED, `${backlog.total} tasks in Later`);
   const claims = new Set<string>();
   const calls: Record<string, (index: number) => Promise<void>> = {
     get_task: async (index) => {
@@ -200,7 +200,7 @@ async function measureBoard(): Promise<void> {
     await cards.nth(CARDS - 1).waitFor();
     const shown = performance.now() - start;
     check((await cards.count()) === CARDS, `${await cards.count()} cards`);
-    const card = column('Ready').getByRole('listitem').first();
+    const card = column('Next').getByRole('listitem').first();
     const id = /P\d+-\d+/.exec(await card.innerText())?.[0] ?? '';
     check(id !== '', 'a card without its ID');
     // Not `dragTo`: it scrolls before the drag begins.

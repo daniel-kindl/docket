@@ -39,8 +39,8 @@ async function read(path: string): Promise<unknown> {
   return { ...answer, newest: answer.activity?.[0] };
 }
 
-async function category(id: string): Promise<string> {
-  return ((await read(`/api/tasks/${id}`)) as { category: string }).category;
+async function state(id: string): Promise<string> {
+  return ((await read(`/api/tasks/${id}`)) as { state: string }).state;
 }
 
 /** A task that waits for the merge of these. */
@@ -95,7 +95,7 @@ describe('AC-030: when the token does not work', () => {
     github.failure = undefined;
     github.quotaReturns = undefined;
     docket.advance(problem === 'quota' ? 60 : 1);
-    await expect.poll(async () => category(id), { timeout: 5_000 }).toBe('completed');
+    await expect.poll(async () => state(id), { timeout: 5_000 }).toBe('done');
     expect(await shown()).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe('AC-030: when the token does not work', () => {
     github.set(FIRST, { state: 'MERGED' });
     github.budget = Infinity;
     docket.advance(30);
-    await expect.poll(async () => category(id), { timeout: 5_000 }).toBe('completed');
+    await expect.poll(async () => state(id), { timeout: 5_000 }).toBe('done');
   });
 
   it('a redirect does not carry the token to another address', async () => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Failure } from './update.ts';
 
 /** The states of SPEC.md, Table 1, in the order of a page. */
-export const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
+const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 /** The most urgent first. */
@@ -1690,6 +1690,7 @@ export type CalendarEntry = { project: string; project_name: string; actions: 'm
       kind: 'due';
       task: string;
       title: string;
+      state: TaskState;
       /** How many days it is past its date, or null. */
       late: number | null;
     }

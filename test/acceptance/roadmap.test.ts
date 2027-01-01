@@ -55,19 +55,6 @@ const create = async (project: string, name: string, more: object): Promise<numb
 
 const roadmap = async (): Promise<Roadmap> => (await ok(owner.get('/api/roadmap'))) as Roadmap;
 
-const viewPage = async (view: number): Promise<Roadmap & { layout: string }> =>
-  (await ok(owner.get(`/api/views/${view}`))) as Roadmap & { layout: string };
-
-const saveView = async (input: object): Promise<number> =>
-  (
-    await use<{ view: number }>('save_view', {
-      name: 'Plan',
-      scope: 'all',
-      layout: 'roadmap',
-      ...input,
-    })
-  ).view;
-
 /** The rows, then the projects without a milestone. */
 const shown = ({ rows, without }: Roadmap): [string, string[]][] => [
   ...rows.map(({ project, milestones }): [string, string[]] => [
@@ -251,82 +238,5 @@ describe('the roadmap', () => {
   it('needs the session of the owner', async () => {
     const answer = await docket.call('/api/roadmap');
     expect(answer.status).toBe(401);
-  });
-
-  describe('a saved view', () => {
-    let pier: number;
-    let ids: string[];
-
-    beforeEach(async () => {
-      pier = await create('HARB', 'Pier', { target: '2027-03-15' });
-      await create('HARB', 'Quay', { horizon: 'later' });
-      await create('ANCH', 'Chain', { horizon: 'next' });
-      ids = [];
-      for (const [title, priority] of [
-        ['One', 'high'],
-        ['Two', 'high'],
-        ['Three', 'low'],
-      ] as const) {
-        const id = await owner.task('HARB', title);
-        await use('update_task', { task: id, changes: { milestone: pier, priority } });
-        ids.push(id);
-      }
-      await ok(owner.post(`/api/tasks/${ids[0]}/state`, { to: 'done' }));
-    });
-
-    it('shows the projects of its scope', async () => {
-      const view = await saveView({ scope: { projects: ['HARB'] } });
-      const data = await viewPage(view);
-      expect(data.layout).toBe('roadmap');
-      expect(data.today).toBe('2027-01-04');
-      expect(shown(data)).toEqual([['HARB', ['Pier', 'Quay']]]);
-      expectCovered(data);
-    });
-
-    it('counts only the tasks of its filter, which find returns', async () => {
-      const view = await saveView({ filter: { priorities: ['high'] } });
-      const data = await viewPage(view);
-      // The filter selects tasks, so each milestone of the scope stays.
-      expect(shown(data)).toEqual([
-        ['HARB', ['Pier', 'Quay']],
-        ['ANCH', ['Chain']],
-        ['BUOY', []],
-        ['NONE', []],
-      ]);
-      expect(entry(data, 'Pier')?.progress).toEqual({ completed: 1, total: 2 });
-      const found = await use<{ tasks: { id: string }[] }>('find', { view });
-      expect(found.tasks.map(({ id }) => id).sort()).toEqual([ids[0], ids[1]]);
-      // The roadmap of all projects counts each task.
-      expect(entry(await roadmap(), 'Pier')?.progress).toEqual({ completed: 1, total: 3 });
-    });
-
-    it('takes a filter of milestones as one of tasks', async () => {
-      const view = await saveView({ filter: { milestones: ['none'] } });
-      const data = await viewPage(view);
-      expect(entry(data, 'Pier')?.progress).toEqual({ completed: 0, total: 0 });
-      expect([data.rows.length, data.without.length]).toEqual([2, 2]);
-    });
-
-    it('leaves out an archived project that its scope names', async () => {
-      const view = await saveView({ scope: { projects: ['HARB', 'ANCH'] } });
-      await use('save_project', { project: 'ANCH', archived: true });
-      expect(shown(await viewPage(view))).toEqual([['HARB', ['Pier', 'Quay']]]);
-    });
-
-    it('can be made by the owner, and changed to another layout and back', async () => {
-      const made = (await ok(
-        owner.post('/api/views', { name: 'Mine', scope: { projects: ['ANCH'] }, layout: 'list' }),
-      )) as { view: number };
-      await ok(owner.send('PATCH', `/api/views/${made.view}`, { layout: 'roadmap' }));
-      await docket.restart();
-      expect(shown(await viewPage(made.view))).toEqual([['ANCH', ['Chain']]]);
-    });
-  });
-});
-
-describe('the day of the roadmap', () => {
-  it('is today in the one time zone', async () => {
-    await open({ time: new Date('2027-03-27T23:30:00Z') });
-    expect((await roadmap()).today).toBe('2027-03-28');
   });
 });

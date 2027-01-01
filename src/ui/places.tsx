@@ -1,6 +1,6 @@
-// The projects by workspace and the saved views, in the sidebar and on the page More of the phone.
+// The projects by workspace, in the sidebar and on the page More of the phone.
 import { useQuery } from '@tanstack/react-query';
-import { useId, type JSX, type ReactNode } from 'react';
+import { useId, type JSX } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Project } from '../shared/schemas.ts';
 import { queries } from './api.ts';
@@ -81,25 +81,5 @@ export function Projects(): JSX.Element | null {
         </section>
       ))}
     </>
-  );
-}
-
-export function SavedViews({ children }: { children?: ReactNode }): JSX.Element | null {
-  const [path] = useLocation();
-  const { data } = useQuery(queries.projects);
-  return data === undefined || (data.views.length === 0 && children === undefined) ? null : (
-    <section>
-      <h2>Views</h2>
-      {data.views.map(({ view, name }) => (
-        <Link
-          key={view}
-          href={`/views/${view}`}
-          aria-current={path === `/views/${view}` ? 'page' : undefined}
-        >
-          <span className="cut">{name}</span>
-        </Link>
-      ))}
-      {children}
-    </section>
   );
 }

@@ -30,10 +30,10 @@ async function read(path: string): Promise<unknown> {
   return (await owner.get(path)).json();
 }
 
-/** Creates a task in one of the two finished categories. */
-async function finished(category: string): Promise<string> {
-  const id = await owner.task('HARB', `Is ${category}`, 'Text');
-  if (category === 'completed') {
+/** Creates a task that is finished in one of the two ways. */
+async function finished(end: string): Promise<string> {
+  const id = await owner.task('HARB', `Is ${end}`, 'Text');
+  if (end === 'Done') {
     expect(code(await finish(claude, id))).toBe('ok');
   } else {
     await owner.post(`/api/tasks/${id}/cancel`, { reason: 'No use' });
@@ -42,16 +42,17 @@ async function finished(category: string): Promise<string> {
 }
 
 describe('AC-064 in part: a task in', () => {
-  it.each(['completed', 'cancelled'])('%s', async (category) => {
-    const id = await finished(category);
+  it.each(['Done', 'Cancelled'])('%s', async (end) => {
+    const id = await finished(end);
+    const state = { state: 'done', cancelled: end === 'Cancelled' };
     const before = (await read(`/api/tasks/${id}`)) as Record<string, unknown>;
     docket.advance(1);
     const update = { task: id, version: 1, changes: { title: 'Changed', labels: ['map'] } };
-    expect((await codex.use('update_task', update)).data).toMatchObject({ version: 2, category });
+    expect((await codex.use('update_task', update)).data).toMatchObject({ version: 2, ...state });
     expect((await codex.use('update_task', update)).data.error.code).toBe('version_conflict');
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       title: 'Changed',
-      category,
+      ...state,
       notes: before['notes'],
     });
     const { claim_id: claim } = (await claude.use('next_task')).data;
@@ -63,26 +64,26 @@ describe('AC-064 in part: a task in', () => {
     expect(code(await codex.use('prepare_upload', upload))).toBe('ok');
     expect(code(await codex.use('start_task', { task: id }))).toBe('not_startable');
 
-    const move = { task: id, to: 'ready' };
+    const move = { task: id, to: 'next' };
     const refused = await codex.use('move_task', move);
     expect(code(refused)).toBe('invalid_input');
     expect(refused.data.error.message).toContain('reason');
     expect(code(await codex.use('move_task', { ...move, reason: ' ' }))).toBe('invalid_input');
-    expect(await read(`/api/tasks/${id}`)).toMatchObject({ category });
+    expect(await read(`/api/tasks/${id}`)).toMatchObject(state);
 
     docket.advance(1);
     const moved = await codex.use('move_task', { ...move, reason: 'It fails at night' });
-    expect(moved.data).toMatchObject({ task: id, category: 'ready' });
+    expect(moved.data).toMatchObject({ task: id, state: 'next' });
     const reopening = { by: CODEX, at: '2027-01-04T09:02:00.000Z', reason: 'It fails at night' };
     expect((await codex.use('get_task', { task: id })).data).toMatchObject({ reopening });
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
-      category: 'ready',
+      state: 'next',
       activity: [
         {
           by: CODEX,
           text: 'Reopened the task',
           details: ['It fails at night'],
-          change: { field: 'category', old: category, new: 'ready' },
+          change: { field: 'state', old: end === 'Done' ? 'done' : 'cancelled', new: 'next' },
         },
         // The comment and the two edits came after this.
         ...Array.from({ length: 3 }, () => ({})),
@@ -94,20 +95,20 @@ describe('AC-064 in part: a task in', () => {
     expect(next).toMatchObject({ task: { id }, reopening });
     expect(code(await finish(claude, id, next.claim_id))).toBe('ok');
 
-    // It can go back to Backlog too.
-    const back = { task: id, to: 'backlog', reason: 'Not now' };
-    expect((await codex.use('move_task', back)).data).toMatchObject({ category: 'backlog' });
+    // It can go back to Later too.
+    const back = { task: id, to: 'later', reason: 'Not now' };
+    expect((await codex.use('move_task', back)).data).toMatchObject({ state: 'later' });
   });
 });
 
 describe('a reopening', () => {
-  it('keeps the reason of a move from Backlog in the history too', async () => {
+  it('keeps the reason of a move from Later in the history too', async () => {
     const created = await codex.use('create_tasks', { tasks: [{ project: 'HARB', title: 'T' }] });
     const { id } = created.data.tasks[0];
-    await codex.use('move_task', { task: id, to: 'ready', reason: 'It is clear now' });
+    await codex.use('move_task', { task: id, to: 'next', reason: 'It is clear now' });
     expect(await read(`/api/tasks/${id}`)).toMatchObject({
       reopening: null,
-      activity: [{ text: 'Moved to Ready', details: ['It is clear now'] }, {}],
+      activity: [{ text: 'Moved to Next', details: ['It is clear now'] }, {}],
     });
   });
 });
@@ -117,17 +118,17 @@ it('AC-060 in part: updates a database of version 4 and keeps its data', async (
   await open({ database: 'version-4.sql' });
   codex = await Agent.connect(docket, (await owner.key('New agent')).key);
   expect(await read('/api/tasks/HARB-1')).toMatchObject({
-    category: 'active',
+    state: 'doing',
     comments: [],
     images: [],
   });
   expect(JSON.stringify(await read('/api/tasks/HARB-1'))).toContain('It works.');
-  expect(await read('/api/tasks/HARB-2')).toMatchObject({ category: 'completed' });
+  expect(await read('/api/tasks/HARB-2')).toMatchObject({ state: 'done' });
   expect(await read('/api/projects/HARB')).toMatchObject({ deleted: [{ kind: 'task' }] });
   expect(await read('/api/tasks/HARB-4')).toMatchObject({ labels: ['map'], blocked: false });
   const change = { task: 'HARB-1', version: 2, changes: { title: 'Later' } };
   expect(code(await codex.use('update_task', change))).toBe('ok');
-  const reopened = { task: 'HARB-3', to: 'ready', reason: 'Of use' };
+  const reopened = { task: 'HARB-3', to: 'next', reason: 'Of use' };
   expect(code(await codex.use('move_task', reopened))).toBe('ok');
   expect(code(await codex.use('comment', { task: 'HARB-3', text: 'x' }))).toBe('ok');
   expect((await owner.send('DELETE', '/api/tasks/HARB-1')).status).toBe(200);

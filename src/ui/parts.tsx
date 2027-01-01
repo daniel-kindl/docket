@@ -681,49 +681,6 @@ export function StaleMark({
   );
 }
 
-/** What is special about a task. A normal task has none of these. */
-export function TaskMarks({
-  task,
-}: {
-  task: Pick<TaskRow, 'priority' | 'due' | 'late' | 'stale' | 'silent' | 'blocked'>;
-}): JSX.Element | null {
-  const { priority, due, stale, silent, blocked } = task;
-  if (priority === 'normal' && due === null && !stale && !blocked) {
-    return null;
-  }
-  return (
-    <span className="marks muted">
-      {stale && silent !== null && <StaleMark silent={silent} />}
-      {blocked && <span className="strong">Blocked</span>}
-      {priority !== 'normal' && <PriorityMark priority={priority} />}
-      <DueMark task={task} />
-    </span>
-  );
-}
-
-/** A task in one line, with its marks. */
-export function TaskRowContent({
-  task,
-  withMilestone = false,
-}: {
-  task: TaskRow;
-  /** For a list, which has the milestone as a field. */
-  withMilestone?: boolean;
-}): JSX.Element {
-  return (
-    <>
-      <span className="muted id">{task.id}</span>
-      <span className="strong wide">{task.title}</span>
-      <TaskMarks task={task} />
-      {withMilestone && task.milestone !== null && (
-        <span className="muted goal">{task.milestone.name}</span>
-      )}
-      {task.holder !== null && <ActorIcon actor={task.holder} />}
-      <span className="muted state">{task.status.name}</span>
-    </>
-  );
-}
-
 /** Who cancelled or reopened a task, and why. */
 export function Reason({ label, value }: { label: string; value: Reasoned }): JSX.Element {
   return (

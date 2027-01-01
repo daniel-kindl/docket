@@ -14,7 +14,6 @@ import { ApiError, queries, send } from '../api.ts';
 import {
   MoveMenu,
   putInto,
-  STATE_NAMES,
   TaskRow,
   useArrange,
   useDrag,
@@ -23,11 +22,11 @@ import {
   type OnMove,
 } from '../arrange.tsx';
 import { CopyPrompt } from '../copy.tsx';
-import { formatDay, milestoneWhen } from '../format.ts';
+import { formatDay, milestoneWhen, STATE_NAMES } from '../format.ts';
 import { StatusCircle } from '../icons.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
+import { useMoveKey } from '../keys.ts';
 import { NewProjectMilestone } from '../milestones.tsx';
-import { useMoveKey } from '../move-to.tsx';
 import { LaterError, Pending } from '../parts.tsx';
 import { focusInPlace } from '../place.ts';
 import '../plan.css';
@@ -112,7 +111,7 @@ function AddTask({
       send('POST', '/api/tasks', {
         project,
         title,
-        column: state === 'next' ? 'ready' : 'backlog',
+        state,
         ...(milestone === undefined ? {} : { milestone }),
       }),
     onSuccess: (_, sent) => {
@@ -214,7 +213,7 @@ function DoneRow({ task, onMove }: { task: DoneTask; onMove: OnMove }): JSX.Elem
   return (
     <li ref={ref} className={`plan-task ${look}`} data-task={id}>
       <MoveMenu id={id} name={id} mover={mover}>
-        <StatusCircle of={cancelled ? 'cancelled' : 'completed'} />
+        <StatusCircle of={cancelled ? 'cancelled' : 'done'} />
       </MoveMenu>
       <Link href={`/tasks/${id}`} draggable={false}>
         {title}

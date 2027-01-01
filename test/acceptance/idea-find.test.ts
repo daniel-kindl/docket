@@ -43,7 +43,6 @@ interface Ask {
   query?: string;
   kinds?: string[];
   filter?: Record<string, unknown>;
-  view?: number;
 }
 
 const LIMIT = 20_000;
@@ -264,26 +263,12 @@ describe('kinds', () => {
     expect(answer.archived_ideas_total).toBe(ideas.filter((number) => number === 2).length);
   });
 
-  it('are tasks only with a filter or a view', async () => {
+  it('are tasks only with a filter', async () => {
     await prepare();
     const tasksOnly = { tasks: ['HARB-1'], ideas: [] };
     expect(await both({ filter: {} })).toEqual(tasksOnly);
     expect(await both({ query: 'needle', filter: { projects: ['HARB'] } })).toEqual(tasksOnly);
     expect(await both({ filter: {}, kinds: ['task'] })).toEqual(tasksOnly);
-    const saved = await use<{ view: number }>('save_view', {
-      name: 'All',
-      scope: 'all',
-      layout: 'list',
-    });
-    for (const input of [
-      { view: saved.view },
-      { view: saved.view, query: 'needle' },
-      { view: saved.view, kinds: ['task'] },
-    ]) {
-      const answer = await find(input);
-      expect(answer.tasks.map(({ id }) => id)).toEqual(['HARB-1']);
-      expect([answer.ideas, answer.ideas_total]).toEqual([[], 0]);
-    }
   });
 
   it.each([
@@ -293,8 +278,6 @@ describe('kinds', () => {
     { kinds: ['idea'], filter: {} },
     { kinds: ['archived_idea'], filter: { projects: ['HARB'] } },
     { kinds: ['task', 'idea'], filter: {} },
-    { kinds: ['idea'], view: 1 },
-    { kinds: ['task', 'archived_idea'], view: 1, query: 'needle' },
   ])('refuse %j and name the field', async (input) => {
     await prepare();
     const result = await claude.use('find', input);
@@ -315,13 +298,11 @@ describe('kinds', () => {
 });
 
 describe('a refusal of kinds says what is wrong', () => {
-  it('knows the field, and names filter and view where they are the reason', async () => {
+  it('knows the field, and names filter where it is the reason', async () => {
     const limited = [
       { kinds: ['idea'], filter: {} },
       { kinds: ['archived_idea'], filter: {} },
       { kinds: ['task', 'idea'], filter: {} },
-      { kinds: ['idea'], view: 1 },
-      { kinds: ['task', 'archived_idea'], view: 1 },
     ];
     for (const input of [{ kinds: [] }, { kinds: ['goal'] }, { kinds: 'idea' }, ...limited]) {
       const { data } = await claude.use('find', input);
@@ -330,7 +311,6 @@ describe('a refusal of kinds says what is wrong', () => {
     for (const input of limited) {
       const { data } = await claude.use('find', input);
       expect(data.error.message).toContain('filter');
-      expect(data.error.message).toContain('view');
     }
     for (const path of ['kinds=', 'kinds=goal', 'kinds=idea&filter=%7B%7D']) {
       expect((await owner.get(`/api/find?${path}`)).text).not.toContain('Unrecognized');

@@ -81,7 +81,7 @@ describe('R-030: the address of a pull request', () => {
     const edit = { changes: { pull_requests: [url] } };
     expect((await owner.send('PATCH', `/api/tasks/${id}`, edit)).status).toBe(400);
     expect(github.queries).toHaveLength(before);
-    expect(await read(id)).toMatchObject({ category: 'active', pull_requests: [] });
+    expect(await read(id)).toMatchObject({ state: 'doing', pull_requests: [] });
   });
 
   it('links only what Docket can read', async () => {
@@ -96,7 +96,7 @@ describe('R-030: the address of a pull request', () => {
     // One that cannot be read refuses the whole list.
     expect(code(await finishWith(id, claim, FIRST, SECOND))).toBe('not_found');
     expect(await read(id)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       holder: { name: 'Claude' },
       pull_requests: [],
     });
@@ -140,7 +140,7 @@ describe('AC-025: finish_task with pull requests', () => {
     github.set(SECOND, { isDraft: true, checks: null, head: commit(4) });
     const { id, claim } = await start();
     const finished = await finishWith(id, claim, FIRST, SECOND);
-    expect(finished.data).toMatchObject({ task: id, category: 'active', waits_for_merge: true });
+    expect(finished.data).toMatchObject({ task: id, state: 'doing', waits_for_merge: true });
     expect(finished.data.next).toMatch(/merge/);
     const pulls = [
       {
@@ -155,7 +155,7 @@ describe('AC-025: finish_task with pull requests', () => {
       { url: address(SECOND), state: 'draft', checks: 'none' },
     ];
     expect(await read(id)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       holder: null,
       waits_for_merge: true,
       pull_requests: pulls,
@@ -183,9 +183,9 @@ describe('AC-025: finish_task with pull requests', () => {
     github.set(SECOND, { state: 'MERGED' });
     const { id, claim } = await start();
     const finished = await finishWith(id, claim, FIRST, SECOND);
-    expect(finished.data).toMatchObject({ category: 'completed', waits_for_merge: false });
+    expect(finished.data).toMatchObject({ state: 'done', waits_for_merge: false });
     expect(await read(id)).toMatchObject({
-      category: 'completed',
+      state: 'done',
       pull_requests: [{ state: 'merged' }, { state: 'merged' }],
       notes: [{ text: 'It works.' }],
     });
@@ -202,7 +202,7 @@ describe('AC-025: finish_task with pull requests', () => {
     // Without an open one, the next call completes the task (R-025).
     expect(refused.data.error.next).toContain('OK of the owner');
     expect(await read(id)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       holder: { name: 'Claude' },
       pull_requests: [],
       notes: [],
@@ -222,7 +222,7 @@ describe('AC-025: finish_task with pull requests', () => {
       // AC-030: the token goes to no other address.
       expect(github.redirected).toEqual([]);
       expect(await read(id)).toMatchObject({
-        category: 'active',
+        state: 'doing',
         holder: { name: 'Claude' },
         waits_for_merge: false,
         pull_requests: [],
@@ -266,7 +266,7 @@ describe('AC-025: finish_task with pull requests', () => {
     const refused = await finish(claude, id, claim);
     expect(refused.data.error).toMatchObject({ code: 'not_found' });
     expect(refused.data.error.message).toContain(address(FIRST));
-    expect(await read(id)).toMatchObject({ category: 'active', holder: { name: 'Claude' } });
+    expect(await read(id)).toMatchObject({ state: 'doing', holder: { name: 'Claude' } });
   });
 
   it('asks GitHub nothing for a task without one', async () => {
@@ -338,7 +338,7 @@ describe('AC-025: while GitHub answers slowly', () => {
       await codex.use('release_task', { claim_id: claim, note: 'Not me' });
     });
     expect(code(released)).toBe('github_unavailable');
-    expect(await read(id)).toMatchObject({ category: 'ready', pull_requests: [] });
+    expect(await read(id)).toMatchObject({ state: 'next', pull_requests: [] });
   });
 
   it('the end of the own claim refuses it', async () => {
@@ -351,7 +351,7 @@ describe('AC-025: while GitHub answers slowly', () => {
       },
     );
     expect(code(late)).toBe('claim_ended');
-    expect(await read(id)).toMatchObject({ category: 'cancelled', pull_requests: [] });
+    expect(await read(id)).toMatchObject({ state: 'done', cancelled: true, pull_requests: [] });
   });
 
   it('a change of the links refuses it', async () => {
@@ -368,7 +368,7 @@ describe('AC-025: while GitHub answers slowly', () => {
     );
     expect(code(late)).toBe('github_unavailable');
     expect(await read(id)).toMatchObject({
-      category: 'active',
+      state: 'doing',
       holder: { name: 'Claude' },
       pull_requests: [],
       notes: [],
@@ -379,19 +379,19 @@ describe('AC-025: while GitHub answers slowly', () => {
 describe('Table 2: the owner moves a task', () => {
   it('to each state, and the claim ends', async () => {
     const { id, claim } = await start();
-    for (const [to, category] of [
-      ['later', 'backlog'],
-      ['doing', 'active'],
-      ['next', 'ready'],
-      ['done', 'completed'],
-      ['next', 'ready'],
+    for (const [to, state] of [
+      ['later', 'later'],
+      ['doing', 'doing'],
+      ['next', 'next'],
+      ['done', 'done'],
+      ['next', 'next'],
     ]) {
       docket.advance(1);
       expect((await owner.post(`/api/tasks/${id}/state`, { to })).status).toBe(200);
       expect(await read(id)).toMatchObject({
-        category,
+        state,
         holder: null,
-        newest: { by: { kind: 'owner' }, change: { field: 'category', new: category } },
+        newest: { by: { kind: 'owner' }, change: { field: 'state', new: state } },
       });
     }
     expect(code(await claude.use('log_progress', { claim_id: claim }))).toBe('claim_ended');
@@ -410,14 +410,18 @@ describe('Table 2: the owner moves a task', () => {
   });
 });
 
-it.each(['completed', 'cancelled'])(
+it.each(['finished', 'cancelled'])(
   'AC-064 in part: a %s task stays so when its pull requests change',
-  async (category) => {
+  async (end) => {
     github.set(FIRST);
     const id = await owner.task('HARB', 'Finished');
-    await (category === 'completed' ? finish(claude, id) : owner.post(`/api/tasks/${id}/cancel`));
+    await (end === 'finished' ? finish(claude, id) : owner.post(`/api/tasks/${id}/cancel`));
     expect(code(await link(id, FIRST))).toBe('ok');
-    expect(await read(id)).toMatchObject({ category, pull_requests: [{ url: address(FIRST) }] });
+    expect(await read(id)).toMatchObject({
+      state: 'done',
+      cancelled: end === 'cancelled',
+      pull_requests: [{ url: address(FIRST) }],
+    });
   },
 );
 

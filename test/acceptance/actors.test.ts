@@ -92,22 +92,18 @@ function expectMakers(answer: unknown, places: string[]): void {
   }
 }
 
-let views: number[] = [];
-
 describe('AC-067: what each kind of actor makes', () => {
   beforeAll(async () => {
-    views = await makeThings(docket, owner, agents());
+    await makeThings(docket, owner, agents());
   });
 
   it('is right in the web API', async () => {
     expectMakers(await read('/api/projects'), ['workspaces']);
-    expectMakers(await read('/api/projects/HARB'), ['statuses', 'milestones', 'tasks']);
+    expectMakers(await read('/api/projects/HARB'), ['milestones', 'tasks']);
     const projects = await Promise.all(
       Object.values(KEYS).map(async (key) => read(`/api/projects/${key}`)),
     );
     expectMakers({ projects }, ['projects']);
-    const saved = await Promise.all(views.map(async (view) => read(`/api/views/${view}`)));
-    expectMakers({ saved }, ['saved']);
     expectMakers(await read('/api/find?query=by'), ['tasks', 'milestones', 'ideas']);
     expectMakers(await read('/api/tasks/HARB-1'), ['comments', 'images']);
     expectMakers(await read('/api/ideas'), ['ideas']);
@@ -115,7 +111,7 @@ describe('AC-067: what each kind of actor makes', () => {
 
   it('is right in the answers to agents', async () => {
     const list = await call(claude, 'list_projects', {});
-    expectMakers(list, ['workspaces', 'projects', 'statuses', 'milestones', 'views']);
+    expectMakers(list, ['workspaces', 'projects', 'milestones']);
     const found = await call(claude, 'find', { query: 'by', kinds: ['task', 'milestone', 'idea'] });
     expectMakers(found, ['tasks', 'milestones', 'ideas']);
     expectMakers(await call(claude, 'get_task', { task: 'HARB-1' }), ['comments', 'images']);
@@ -133,16 +129,11 @@ describe('AC-067: what each kind of actor makes', () => {
     }
   });
 
-  it('names Docket for what each new Docket and project has', async () => {
+  it('names Docket for what each new Docket has', async () => {
     const { workspaces } = (await read('/api/projects')) as {
       workspaces: { created_by: Who }[];
     };
     expect(workspaces[0]?.created_by).toEqual({ kind: 'system' });
-    const { statuses } = (await read('/api/projects/OWN')) as { statuses: { created_by: Who }[] };
-    expect(statuses.length).toBeGreaterThan(0);
-    for (const { created_by: by } of statuses) {
-      expect(by).toEqual({ kind: 'system' });
-    }
   });
 });
 
@@ -184,7 +175,7 @@ describe('AC-067: the work on a task', () => {
 
   it('names who cancelled, reopened and completed', async () => {
     const id = await owner.task('HARB', 'Many hands');
-    const reopen = { task: id, to: 'ready', reason: 'Again' };
+    const reopen = { task: id, to: 'next', reason: 'Again' };
     const seen = async (name: Name, field: 'cancellation' | 'reopening'): Promise<void> => {
       expect((await work(id))[field]?.by, `${field} ${name}`).toEqual(who(name));
       const answer = (await call(codex, 'get_task', { task: id })) as Work;
@@ -248,19 +239,14 @@ it('AC-067: a comment has the number of the claim that it was made in, or none',
 });
 
 it('AC-067: old actions keep their actor and show the new name of a renamed, revoked key', async () => {
-  const created = { created_by: [{ kind: 'agent', name: 'Codex' }] };
-  const input = { name: 'Of one key', scope: 'all', layout: 'list', filter: created };
-  const { view } = (await call(claude, 'save_view', input)) as { view: number };
-  const { filter } = (await read(`/api/views/${view}`)) as { filter: Record<string, unknown> };
-  const selected = async (): Promise<string[][]> => {
-    const answers = [await read(`/api/views/${view}`), await call(claude, 'find', { filter })];
-    return answers.map((answer) =>
-      (answer as { tasks: { id: string }[] }).tasks.map(({ id }) => id),
-    );
+  // The number of a key stays, and its name can go to another one.
+  const filter = { created_by: [{ kind: 'agent', key: 2 }] };
+  const selected = async (): Promise<string[]> => {
+    const { tasks } = (await call(claude, 'find', { filter })) as { tasks: { id: string }[] };
+    return tasks.map(({ id }) => id);
   };
   const before = await selected();
-  expect(before[0]?.length).toBeGreaterThan(0);
-  expect(before[1]).toEqual(before[0]);
+  expect(before.length).toBeGreaterThan(0);
   await web('PATCH', '/api/keys/2', { name: 'Harbor robot' });
   await web('POST', '/api/keys/2/revoke');
   // Another key gets the first name, and makes a task too.
@@ -271,14 +257,11 @@ it('AC-067: old actions keep their actor and show the new name of a renamed, rev
   const now = { kind: 'agent', name: 'Harbor robot' };
   const answers = [
     [await read('/api/projects'), ['workspaces']],
-    [await read('/api/projects/HARB'), ['statuses', 'milestones', 'tasks']],
+    [await read('/api/projects/HARB'), ['milestones', 'tasks']],
     [await read('/api/projects/COD'), ['']],
     [await read('/api/tasks/HARB-1'), ['comments', 'images']],
     [await read('/api/ideas/1'), ['files', 'tags', 'notes', 'tasks', 'projects', 'ideas']],
-    [
-      await call(claude, 'list_projects', {}),
-      ['workspaces', 'projects', 'statuses', 'milestones', 'views'],
-    ],
+    [await call(claude, 'list_projects', {}), ['workspaces', 'projects', 'milestones']],
     [await call(claude, 'get_task', { task: 'HARB-1' }), ['comments', 'images']],
     [
       await call(claude, 'get_idea', { idea: 1 }),

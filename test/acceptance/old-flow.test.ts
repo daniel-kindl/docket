@@ -1,16 +1,30 @@
-// Slice 47: what an update from 0.3 makes of the old flow (SPEC.md, R-090). The fixture was written
-// by 0.3.1. The full proof of AC-090 comes with the four states.
+// What an update from 0.3 makes of the old work (SPEC.md, R-090). 0.3.1 wrote the fixture of version
+// 27. test/acceptance/order.test.ts has the places and the file that the update keeps.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Actor, Category, ProjectTasks } from '../../src/shared/schemas.ts';
+import type { Actor, ProjectTasks, TaskState } from '../../src/shared/schemas.ts';
 import { Agent, Docket, type Owner } from '../support/docket.ts';
+import { FakeGitHub } from '../support/github.ts';
+import { buildRelease } from '../support/release.ts';
 
 const PULL = 'https://github.com/octo/harbor/pull';
+const GONE = [
+  'submissions',
+  'submission_pulls',
+  'reviews',
+  'handovers',
+  'questions',
+  'statuses',
+  'views',
+];
 const AT = (minute: number): string => `2027-01-04T09:${minute}:00.000Z`;
 
 interface Shown {
-  category: Category;
+  state: TaskState;
+  cancelled: boolean;
   since: string;
   waits_for_merge: boolean;
   holder: Actor | null;
@@ -38,26 +52,26 @@ const show = async (id: string): Promise<Shown> =>
 const notesOf = async (id: string): Promise<Shown['notes']> =>
   ((await claude.use('get_task', { task: id })).data as unknown as Shown).notes.toReversed();
 
-describe('AC-090 in part: the states of a database that 0.3.1 wrote', () => {
+describe('AC-090: the states of a database that 0.3.1 wrote', () => {
   it('completes only what was handed over and merged, and keeps the rest in work', async () => {
     await update();
     const states = await Promise.all(
       [12, 14, 15, 16, 17, 18, 19].map(async (number) => {
-        const { category, waits_for_merge } = await show(`HARB-${number}`);
-        return [number, category, waits_for_merge];
+        const { state, waits_for_merge } = await show(`HARB-${number}`);
+        return [number, state, waits_for_merge];
       }),
     );
     expect(states).toEqual([
       // In review.
-      [12, 'active', false],
+      [12, 'doing', false],
       // Done without a pull request, with an open one, a closed one, and a merged one.
-      [14, 'active', false],
-      [15, 'active', true],
-      [16, 'active', false],
-      [17, 'completed', false],
+      [14, 'doing', false],
+      [15, 'doing', true],
+      [16, 'doing', false],
+      [17, 'done', false],
       // Its links were removed, and replaced.
-      [18, 'active', false],
-      [19, 'active', false],
+      [18, 'doing', false],
+      [19, 'doing', false],
     ]);
     // The time of the end is the one of the hand-over, so old work does not look new.
     expect(await show('HARB-17')).toMatchObject({
@@ -77,14 +91,14 @@ describe('AC-090 in part: the states of a database that 0.3.1 wrote', () => {
       UPDATE submission_pulls SET pull = 6 WHERE task = 'HARB-19';
       INSERT INTO task_pulls VALUES ('HARB-18', 4, 0), ('HARB-18', 5, 1);`);
     const state = async (id: string): Promise<unknown[]> => {
-      const { category, waits_for_merge } = await show(id);
-      return [category, waits_for_merge];
+      const { state: now, waits_for_merge } = await show(id);
+      return [now, waits_for_merge];
     };
     // Merged and open, closed and merged, the same merged one again, and one more than handed over.
-    expect(await state('HARB-17')).toEqual(['active', true]);
-    expect(await state('HARB-16')).toEqual(['active', false]);
-    expect(await state('HARB-19')).toEqual(['completed', false]);
-    expect(await state('HARB-18')).toEqual(['active', false]);
+    expect(await state('HARB-17')).toEqual(['doing', true]);
+    expect(await state('HARB-16')).toEqual(['doing', false]);
+    expect(await state('HARB-19')).toEqual(['done', false]);
+    expect(await state('HARB-18')).toEqual(['doing', false]);
   });
 
   it('moves a task with an open question to Later, in the order of 0.3', async () => {
@@ -117,7 +131,7 @@ describe('AC-090 in part: the states of a database that 0.3.1 wrote', () => {
       activity: { by: Actor; change: { field: string; old: string; new: string } | null }[];
     };
     const moves = activity
-      .filter(({ change }) => change?.field === 'category')
+      .filter(({ change }) => change?.field === 'state')
       .map(({ by, change }) => [by.kind, change?.old, change?.new]);
     expect(moves).toEqual([
       ['system', 'review', 'active'],
@@ -130,7 +144,7 @@ describe('AC-090 in part: the states of a database that 0.3.1 wrote', () => {
   });
 });
 
-describe('AC-090 in part: the texts of the old flow are notes', () => {
+describe('AC-090: the texts of the old flow are notes', () => {
   it('has each field of a submission, a review and a hand-over, with its actor and time', async () => {
     await update(`
       UPDATE submissions SET note = 'marker-note', revision = 'marker-revision',
@@ -249,7 +263,7 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
     };
     const told = activity.filter(({ details }) => details.join().includes('Too slow on a phone'));
     expect(told).toMatchObject([
-      { text: 'Sent the task back', change: { field: 'category', old: 'done', new: 'ready' } },
+      { text: 'Sent the task back', change: { field: 'state', old: 'done', new: 'ready' } },
     ]);
   });
 
@@ -291,7 +305,7 @@ it('AC-060 in part: updates a database of version 2 and keeps its data', async (
   owner = await docket.login();
   claude = await Agent.connect(docket, (await owner.key('New agent')).key);
   const told = async (id: string): Promise<unknown[]> => [
-    (await show(id)).category,
+    (await show(id)).state,
     ...(await notesOf(id)).map(({ text }) => text.replaceAll(/\s+/g, ' ')),
   ];
   const submission = (number: number): string =>
@@ -303,21 +317,21 @@ it('AC-060 in part: updates a database of version 2 and keeps its data', async (
     review(number, `requested changes. - Finding ${number}`),
   ];
   expect(await told('HARB-1')).toEqual([
-    'active',
+    'doing',
     ...changes(1),
     submission(2),
     review(2, 'approved.'),
     'Handed over works. How to check: Open it.',
   ]);
   expect(await told('HARB-2')).toEqual([
-    'completed',
+    'done',
     submission(1),
     review(1, 'approved.'),
     'Completed works. How to check: Open it.',
   ]);
-  expect(await told('HARB-3')).toEqual(['active', ...changes(1), ...changes(2)]);
+  expect(await told('HARB-3')).toEqual(['doing', ...changes(1), ...changes(2)]);
   expect(await told('HARB-4')).toEqual([
-    'active',
+    'doing',
     ...changes(1),
     ...changes(2),
     submission(3),
@@ -328,15 +342,15 @@ it('AC-060 in part: updates a database of version 2 and keeps its data', async (
   docket.advance(200);
   const { data } = await claude.use('start_task', { task: 'HARB-3', take_over: true });
   const finished = await claude.use('finish_task', { task: 'HARB-3', claim_id: data.claim_id });
-  expect(finished.data.category).toBe('completed');
+  expect(finished.data.state).toBe('done');
 });
 
-describe('AC-090 in part: after the update', () => {
+describe('AC-090: after the update', () => {
   it('has no table of the old flow, and a second start changes nothing', async () => {
     await update();
     const dump = (): unknown[] => {
       const db = new Database(join(docket.data, 'docket.db'), { readonly: true });
-      const rows = ['tasks', 'notes', 'moves', 'claims', 'pulls', 'statuses', 'views'].map(
+      const rows = ['tasks', 'notes', 'moves', 'claims', 'pulls', 'projects', 'changes'].map(
         (table) => db.prepare(`SELECT * FROM ${table}`).all(),
       );
       const names = db
@@ -345,7 +359,7 @@ describe('AC-090 in part: after the update', () => {
         .all() as string[];
       expect(db.pragma('foreign_key_check')).toEqual([]);
       db.close();
-      for (const gone of ['submissions', 'submission_pulls', 'reviews', 'handovers', 'questions']) {
+      for (const gone of GONE) {
         expect(names).not.toContain(gone);
       }
       return rows;
@@ -355,10 +369,138 @@ describe('AC-090 in part: after the update', () => {
     expect(dump()).toEqual(first);
   });
 
-  it('keeps a saved view of a category that is gone', async () => {
-    await update(`INSERT INTO views (name, scope, filter, layout, actor) VALUES
-      ('Old', '"all"', '{"categories":["review","waiting","ready"]}', 'list', 'owner');`);
-    const page = (await owner.get('/api/views/2')).json() as { filter: object };
-    expect(page.filter).toEqual({ categories: ['active', 'ready'] });
+  it('has the state of each old category, and the reason of a cancelled task', async () => {
+    await update();
+    const { later, next, doing, done } = (
+      await owner.get('/api/projects/HARB/tasks?done=all')
+    ).json() as ProjectTasks;
+    const db = new Database(':memory:');
+    db.exec(readFileSync(join(import.meta.dirname, '../fixtures/version-27.sql'), 'utf8'));
+    const old = (categories: string): string[] =>
+      db
+        .prepare<[], string>(
+          `SELECT id FROM tasks WHERE project = 'HARB' AND category IN (${categories}) ORDER BY id`,
+        )
+        .pluck()
+        .all();
+    const ids = (tasks: { id: string }[]): string[] => tasks.map(({ id }) => id).toSorted();
+    // HARB-10 and HARB-13 were in Ready with an open question. HARB-17 was in Done, and merged.
+    expect(ids(later)).toEqual([...old("'backlog'"), 'HARB-10', 'HARB-13'].toSorted());
+    expect(ids(next)).toEqual(old("'ready'").filter((id) => !['HARB-10', 'HARB-13'].includes(id)));
+    const open = old("'active', 'review', 'done'").filter((id) => id !== 'HARB-17');
+    expect(ids(doing)).toEqual(open);
+    expect(ids(done)).toEqual([...old("'completed', 'cancelled'"), 'HARB-17'].toSorted());
+    const [cancelled = ''] = old("'cancelled'");
+    const reason = db
+      .prepare<[string], string>(
+        `SELECT note FROM moves WHERE task = ? AND category = 'cancelled' ORDER BY row DESC`,
+      )
+      .pluck()
+      .get(cancelled);
+    db.close();
+    expect(reason).toMatch(/\w/);
+    expect(await show(cancelled)).toMatchObject({
+      state: 'done',
+      cancelled: true,
+      cancellation: { reason },
+      completion: null,
+    });
+    expect(done.filter((task) => task.cancelled).map(({ id }) => id)).toEqual([cancelled]);
+  });
+
+  it('has no name of a status, no saved view and no measured wait', async () => {
+    await update(`
+      UPDATE statuses SET name = 'zzmstatus' WHERE name = 'Soon';
+      UPDATE views SET name = 'zzmview', filter = '{"text":"zzmfilter"}';
+      INSERT INTO changes (task, field, old, new, actor, at)
+        VALUES ('HARB-6', 'status', 'Ready', 'zzmstatus', 'owner', '${AT(40)}');`);
+    expect(docket.storedBytes()).toContain('zzmstatus');
+    // The file of 0.3 is beside the data and keeps them. The new database does not.
+    for (const name of readdirSync(docket.data).filter((file) => file.startsWith('docket.db'))) {
+      expect(readFileSync(join(docket.data, name), 'latin1')).not.toMatch(/zzm[a-z]+/);
+    }
+  });
+
+  it('continues a claim with its claim_id', async () => {
+    const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+    const key = `dkt_${'k'.repeat(43)}`;
+    const claim = `clm_${'c'.repeat(43)}`;
+    docket = await Docket.start({
+      database: 'version-27.sql',
+      statements: `UPDATE claims SET secret_hash = '${hashOf(claim)}' WHERE task = 'HARB-11';
+        UPDATE keys SET key_hash = '${hashOf(key)}' WHERE name = 'Claude';`,
+    });
+    owner = await docket.login();
+    const old = await Agent.connect(docket, key);
+    const logged = await old.use('log_progress', { claim_id: claim, note: 'Still mine' });
+    expect(logged.data).toMatchObject({ task: 'HARB-11', state: 'doing' });
+    expect((await old.use('finish_task', { task: 'HARB-11', claim_id: claim })).ok).toBe(true);
+    expect(await show('HARB-11')).toMatchObject({
+      state: 'done',
+      completion: { by: { kind: 'agent', name: 'Claude', claim: 1 } },
+    });
+  });
+
+  it('calls no move of Docket a reopening', async () => {
+    await update();
+    const { activity } = (await owner.get('/api/tasks/HARB-14')).json() as {
+      activity: { by: Actor; text: string }[];
+    };
+    const own = activity.filter(({ by }) => by.kind === 'system').map(({ text }) => text);
+    expect(own).toContain('Moved to Active');
+    expect(own).not.toContain('Reopened the task');
+  });
+
+  it('does not open in 0.3.1', async () => {
+    await update();
+    await docket.crash();
+    await expect(
+      Docket.start({
+        main: buildRelease('v0.3.1'),
+        restoreFile: join(docket.data, 'docket.db'),
+        password: false,
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('the update of the version before the four states', () => {
+  it('keeps the work, the places, the notes and what was taken back', async () => {
+    const github = await FakeGitHub.start();
+    github.set('octo/harbor#20');
+    docket = await Docket.start({ database: 'version-30.sql', env: github.env });
+    owner = await docket.login();
+    claude = await Agent.connect(docket, (await owner.key('Ada')).key);
+    const { later, next, doing, done } = (
+      await owner.get('/api/projects/HARB/tasks')
+    ).json() as ProjectTasks;
+    const ids = (tasks: { id: string }[]): string[] => tasks.map(({ id }) => id);
+    expect(ids(later)).toEqual(['HARB-1', 'HARB-8']);
+    expect(ids(next)).toEqual(['HARB-3', 'HARB-9', 'HARB-10', 'HARB-2', 'HARB-11']);
+    expect(ids(doing)).toEqual(['HARB-4', 'HARB-5']);
+    expect(done).toMatchObject([
+      { id: 'HARB-7', cancelled: true },
+      { id: 'HARB-6', cancelled: false },
+    ]);
+    expect((await notesOf('HARB-8')).map(({ text }) => text)).toEqual(['Which color?']);
+    expect(await show('HARB-7')).toMatchObject({ cancellation: { reason: 'No use' } });
+    expect(await show('HARB-9')).toMatchObject({ reopening: { reason: 'It broke again' } });
+    const { activity } = (await owner.get('/api/tasks/HARB-10')).json() as {
+      activity: { text: string; change: object | null }[];
+    };
+    expect(activity.slice(0, 2)).toMatchObject([
+      { text: 'Took the change back', change: { old: 'completed', new: 'ready' } },
+      { text: 'Completed the task', change: { old: 'ready', new: 'completed' } },
+    ]);
+    // A move of now has the names of now.
+    await owner.post('/api/tasks/HARB-10/state', { to: 'later' });
+    expect((await show('HARB-10')) as unknown).toMatchObject({
+      activity: [{ text: 'Moved to Later', change: { old: 'ready', new: 'later' } }, {}, {}, {}],
+    });
+    expect(await show('HARB-5')).toMatchObject({ waits_for_merge: true, holder: null });
+    github.set('octo/harbor#20', { state: 'MERGED' });
+    await github.round(docket);
+    await expect.poll(async () => (await show('HARB-5')).state).toBe('done');
+    await github.stop();
   });
 });

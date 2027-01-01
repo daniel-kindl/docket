@@ -24,8 +24,7 @@ const TIME_KEYS = [
   `CASE milestones.horizon WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END`,
   'milestones.number',
 ];
-export const MILESTONE_KEYS = [`milestones.state = 'reached'`, ...TIME_KEYS];
-export const MILESTONE_ORDER = MILESTONE_KEYS.join(', ');
+export const MILESTONE_ORDER = [`milestones.state = 'reached'`, ...TIME_KEYS].join(', ');
 
 const QUARTER_ENDS = ['03-31', '06-30', '09-30', '12-31'];
 const FIRST_QUARTER = 1 * 4;

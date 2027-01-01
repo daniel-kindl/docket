@@ -5,9 +5,6 @@ import { useHistoryState } from 'wouter/use-browser-location';
 /** How many tasks a long list shows at first, and adds on request. */
 export const FIRST_TASKS = 50;
 
-/** "Show more" of a board adds this many finished tasks to each column. */
-export const MORE_CARDS = 100;
-
 interface Kept {
   more?: number;
 }

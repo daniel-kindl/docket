@@ -170,7 +170,7 @@ test('AC-067: the pages name who did each part of the work', async ({
   await expect(times).toHaveText([/^You.*timer/, /Claude.*Working/]);
   await expect(times.locator('.actor .cut')).toHaveText(['You', 'Claude']);
 
-  await codex.use('move_task', { task: id, to: 'ready', reason: 'Again' });
+  await codex.use('move_task', { task: id, to: 'next', reason: 'Again' });
   await expect(task.getByText('Reopened by').locator('.actor .cut')).toHaveText('Codex');
   await codex.use('cancel_task', { task: id, reason: 'No' });
   await expect(task.getByText('Cancelled by').locator('.actor .cut')).toHaveText('Codex');
@@ -190,6 +190,6 @@ test('AC-067: the pages name who did each part of the work', async ({
     'Claude: Started the work',
     'Codex: Cancelled the task',
     'Codex: Reopened the task',
-    'You: Created in Ready',
+    'You: Created in Next',
   ]);
 });

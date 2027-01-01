@@ -85,7 +85,7 @@ test('AC-043: the owner types, and the address keeps the query', async ({
   await field(page).pressSequentially('pristavni', { delay: 30 });
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Přístavní světlo');
-  await expect(rows(page)).toContainText(/^Ready.*Harbor$/);
+  await expect(rows(page)).toContainText(/^Next.*Harbor$/);
   await expect(main(page)).toContainText('1 task');
   await expect(page).toHaveURL(`${docket.origin}/search?q=pristavni`);
   expect(await page.evaluate(() => history.length)).toBe(length);

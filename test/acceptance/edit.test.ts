@@ -134,7 +134,7 @@ describe('update_task', () => {
     });
   });
 
-  it('shows both categories of each move', async () => {
+  it('shows both states of each move', async () => {
     const id = await owner.task('HARB', 'A task');
     const changesNow = async (): Promise<unknown[]> => {
       const { activity } = (await read(`/api/tasks/${id}`)) as {
@@ -151,7 +151,7 @@ describe('update_task', () => {
       return data.claim_id;
     };
     await claude.use('release_task', { claim_id: await start(), note: 'Stop' });
-    await claude.use('release_task', { claim_id: await start(), note: 'Which?', to: 'backlog' });
+    await claude.use('release_task', { claim_id: await start(), note: 'Which?', to: 'later' });
     expect(code(await finish(claude, id, (await start()) as string))).toBe('ok');
     expect(await changesNow()).toEqual([
       'Finished the work: active completed',
@@ -189,7 +189,7 @@ describe('update_task', () => {
       version: 1,
       changes: { title: 'New', labels: ['map'], links: [{ url: 'https://example.com' }] },
     });
-    expect(updated.data).toMatchObject({ task: id, version: 2, category: 'ready' });
+    expect(updated.data).toMatchObject({ task: id, version: 2, state: 'next' });
     expect((await claude.use('get_task', { task: id })).data).toMatchObject({
       task: { title: 'New', description: 'Old text', priority: 'high', due: '2027-01-31' },
       labels: ['map'],
@@ -218,7 +218,7 @@ describe('update_task', () => {
       [{ changes: { description: 'No version' } }, 'invalid_input'],
       [{ changes: { checklist: [] } }, 'invalid_input'],
       [{ changes: { project: 'DOCK' } }, 'invalid_input'],
-      [{ changes: { category: 'done' } }, 'invalid_input'],
+      [{ changes: { state: 'done' } }, 'invalid_input'],
       [{ changes: { priority: 'low' }, claim_id: claim }, 'claim_ended'],
       [{ changes: { blocked_by: ['HARB-9'] } }, 'not_found'],
     ];
@@ -391,17 +391,17 @@ it('AC-007: the history has each change with its actor and both values', async (
     expect.objectContaining({ by, change: { field, old, new: value } });
   const { activity } = (await read(`/api/tasks/${id}`)) as { activity: { text: string }[] };
   expect(activity.toReversed()).toEqual([
-    expect.objectContaining({ by: OWNER, text: 'Created in Ready' }),
+    expect.objectContaining({ by: OWNER, text: 'Created in Next' }),
     entry(CLAUDE, 'description', 'Old text', 'New text'),
     entry(CODEX, 'due', '', '2027-02-01'),
     entry(OWNER, 'priority', 'normal', 'urgent'),
     entry(OWNER, 'due', '2027-02-01', '2027-03-01'),
     entry(OWNER, 'labels', '', 'map, night'),
     entry(OWNER, 'checklist', '', '[ ] One\n[ ] Two'),
-    entry({ ...CLAUDE, claim: 1 }, 'category', 'ready', 'active'),
+    entry({ ...CLAUDE, claim: 1 }, 'state', 'next', 'doing'),
     entry({ ...CLAUDE, claim: 1 }, 'checklist', '[ ] One\n[ ] Two', '[ ] One\n[x] Two'),
     entry({ ...CLAUDE, claim: 1 }, 'blocked_by', '', blocker),
-    entry({ ...CLAUDE, claim: 1 }, 'category', 'active', 'cancelled'),
+    entry({ ...CLAUDE, claim: 1 }, 'state', 'doing', 'cancelled'),
   ]);
   expect(activity[0]).toMatchObject({ text: 'Cancelled the task', details: ['No use'] });
   expect(activity.map((line) => line.text)).toContain('Changed the description');
@@ -445,7 +445,7 @@ describe('AC-015 in part: a long answer', () => {
     expect(JSON.stringify(conflict.data).length).toBeLessThanOrEqual(20_000);
 
     await edit(task, { blocked_by: null });
-    await claude.use('move_task', { task, to: 'ready' });
+    await claude.use('move_task', { task, to: 'next' });
     const first = await claude.use('next_task');
     const { claim_id: claim } = first.data;
     for (let number = 1; number <= 30; number++) {
@@ -574,8 +574,8 @@ describe('AC-006 in part: the deletion of a task', () => {
     expect(docket.storedBytes()).not.toContain('gone-name');
     const again = await claude.use('create_tasks', { tasks, request_id: 'r' });
     expect(again.data.tasks).toEqual([
-      { id: 'HARB-1', ref: 'kept-name', category: 'backlog' },
-      { id: 'HARB-2', category: 'backlog' },
+      { id: 'HARB-1', ref: 'kept-name', state: 'later' },
+      { id: 'HARB-2', state: 'later' },
     ]);
   });
 
@@ -615,7 +615,7 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
   expect(moved.length).toBeGreaterThan(0);
   expect(moved.map(({ change }) => change?.new)).toEqual(moved.map(() => 'review'));
   expect(await read('/api/tasks/HARB-1')).toMatchObject({
-    category: 'active',
+    state: 'doing',
     priority: 'high',
     due: '2027-01-31',
     version: 1,
@@ -626,7 +626,7 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
   });
   expect(JSON.stringify(activity)).toContain('Once more');
   // Its question waits for an answer.
-  expect(await read('/api/tasks/HARB-2')).toMatchObject({ category: 'backlog' });
+  expect(await read('/api/tasks/HARB-2')).toMatchObject({ state: 'later' });
   expect(await read('/api/tasks/HARB-4')).toMatchObject({ cancellation: { reason: 'No use' } });
   const change = { task: 'HARB-3', version: 1, changes: { checklist: [{ text: 'One' }] } };
   expect(code(await codex.use('update_task', change))).toBe('ok');
@@ -638,7 +638,7 @@ it('AC-060 in part: updates a database of version 3 and keeps its data', async (
 
 it('an update keeps each move of submissions and a review at the same time', async () => {
   await docket.stop();
-  // HARB-3 is Ready. One claim submits, gets a review and submits again in one millisecond.
+  // HARB-3 is in Ready. One claim submits, gets a review and submits again in one millisecond.
   const at = `'2027-01-04T09:07:00.000Z'`;
   const moves = [
     ['active', `'agent', 1, 1`, 'NULL'],

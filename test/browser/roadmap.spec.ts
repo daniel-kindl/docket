@@ -887,7 +887,7 @@ for (const from of ['view', 'board'] as const) {
       await open(page, docket, '/views/1');
     } else {
       await open(page, docket, '/board');
-      await expect(page.getByRole('region', { name: 'Ready', exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Next', exact: true })).toBeVisible();
       await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
       await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
     }

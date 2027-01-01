@@ -34,8 +34,8 @@ it('AC-041: names the project in which the owner created a task last', async () 
   expect(await lastUsed()).toBe('HARB');
 });
 
-it('AC-041: creates a task in Ready from only a title and a project', async () => {
+it('AC-041: creates a task in Later from only a title and a project', async () => {
   const answer = await owner.post('/api/tasks', { project: 'HARB', title: 'Only a title' });
   expect(answer.status).toBe(201);
-  expect(answer.json()).toMatchObject({ category: 'ready' });
+  expect(answer.json()).toMatchObject({ state: 'later' });
 });

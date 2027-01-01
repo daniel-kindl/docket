@@ -59,7 +59,7 @@ describe('AC-042 in part: live updates', () => {
     const before = messages(live);
     await agent.use('get_task', { task: id });
     await agent.use('cancel_task', { task: id, reason: '' });
-    await agent.use('move_task', { task: id, to: 'ready' });
+    await agent.use('move_task', { task: id, to: 'next' });
     await owner.get('/api/home');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(messages(live)).toBe(before);

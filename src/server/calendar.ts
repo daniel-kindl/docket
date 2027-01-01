@@ -1,6 +1,7 @@
 // The days of the calendar (SPEC.md, R-037): which ones a month or a week shows, and the due dates
 // and completions on them. The rules add the targets and the tracked time.
 import type {
+  TaskState,
   Calendar,
   CalendarDay,
   CalendarEntry,
@@ -79,6 +80,7 @@ interface TaskRow {
   project: string;
   project_name: string;
   day: string;
+  state: TaskState;
 }
 
 /** An entry and the day that it is on. */
@@ -92,14 +94,14 @@ export function readDue(db: Db, { from, to }: Period, today: string, chosen: Con
   return db
     .prepare<(string | number)[], TaskRow>(
       `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day,
-         ${PROJECT_NAME}
+         tasks.state, ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.state <> 'done' AND ${chosen.where}
        ORDER BY ${PRIORITY_ORDER}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, project_name, day }) => [
+    .map(({ id, title, project, project_name, day, state }) => [
       day,
       {
         kind: 'due',
@@ -107,7 +109,8 @@ export function readDue(db: Db, { from, to }: Period, today: string, chosen: Con
         project_name,
         task: id,
         title,
-        late: daysLate({ due: day, state: 'later' }, today),
+        state,
+        late: daysLate({ due: day, state }, today),
         actions: ['move'],
       },
     ]);

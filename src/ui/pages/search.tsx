@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNo
 import { Link, useLocation, useSearch } from 'wouter';
 import type { FindPage, Matches } from '../../shared/schemas.ts';
 import { client, queries } from '../api.ts';
-import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen } from '../format.ts';
-import { StatusCircle } from '../icons.tsx';
+import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen, stateName } from '../format.ts';
+import { circleOf, StatusCircle } from '../icons.tsx';
 import { ActorIcon, ActorLabel, Pending } from '../parts.tsx';
 import { FIRST_TASKS, useMore } from '../more.ts';
 import { focusInPlace } from '../place.ts';
@@ -72,13 +72,13 @@ function groupsOf(data: FindPage): Group[] {
       name: 'Tasks',
       total,
       words: ['task', 'tasks'],
-      results: tasks.map(({ id, title, project_name, category, status, matches, excerpt }) => ({
+      results: tasks.map(({ id, title, project_name, matches, excerpt, ...task }) => ({
         key: id,
         href: `/tasks/${id}`,
         sign: (
           <>
-            <StatusCircle of={category} />
-            <span className="hidden-text">{status.name}</span>
+            <StatusCircle of={circleOf(task)} />
+            <span className="hidden-text">{stateName(task)}</span>
           </>
         ),
         title: marked(title, matches),

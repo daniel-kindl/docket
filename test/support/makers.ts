@@ -8,13 +8,12 @@ export const NAMES: Name[] = ['Owner', 'Claude', 'Codex'];
 /** The keys of the projects that they make. */
 export const KEYS = { Owner: 'OWN', Claude: 'CLA', Codex: 'COD' };
 
-/** HARB, HARB-1 and item 1 are of the owner, and hold parts of each maker. Returns the views. */
+/** HARB, HARB-1 and item 1 are of the owner, and hold parts of each maker. */
 export async function makeThings(
   docket: Docket,
   owner: Owner,
   agents: ['Claude' | 'Codex', Agent][],
-): Promise<number[]> {
-  const views: number[] = [];
+): Promise<void> {
   const web = async (path: string, body: unknown): Promise<unknown> => {
     const answer = await owner.post(path, body);
     if (answer.status !== 201) {
@@ -35,24 +34,16 @@ export async function makeThings(
   };
   await web('/api/workspaces', { name: 'Workspace by Owner' });
   await web('/api/projects', { name: 'Project by Owner', key: 'OWN' });
-  const status = { name: 'Status by Owner', category: 'ready' };
-  await web('/api/projects/HARB/statuses', status);
   const milestone = { name: 'Milestone by Owner', horizon: 'now' };
   await web('/api/projects/HARB/milestones', milestone);
-  const view = { name: 'View by Owner', scope: 'all', layout: 'list' };
-  views.push(((await web('/api/views', view)) as { view: number }).view);
   await owner.task('HARB', 'Task by Owner');
   await web('/api/ideas', { content: 'Idea by Owner' });
   for (const [name, agent] of agents) {
     await call(agent, 'save_workspace', { name: `Workspace by ${name}` });
     const project = { workspace: 1, name: `Project by ${name}`, key: KEYS[name] };
     await call(agent, 'save_project', project);
-    const own = { project: 'HARB', name: `Status by ${name}`, category: 'ready' };
-    await call(agent, 'save_status', own);
     const plan = { project: 'HARB', name: `Milestone by ${name}`, horizon: 'now' };
     await call(agent, 'save_milestone', plan);
-    const list = { name: `View by ${name}`, scope: 'all', layout: 'list' };
-    views.push(((await call(agent, 'save_view', list)) as { view: number }).view);
     const task = { project: 'HARB', title: `Task by ${name}` };
     await call(agent, 'create_tasks', { tasks: [task] });
     await call(agent, 'save_idea', { text: `Idea by ${name}` });
@@ -79,5 +70,4 @@ export async function makeThings(
       ideas: [index + 2],
     });
   }
-  return views;
 }

@@ -12,7 +12,6 @@ import {
   useId,
   useRef,
   useState,
-  type ComponentProps,
   type JSX,
   type ReactNode,
 } from 'react';
@@ -51,7 +50,7 @@ const FIRST_OF_MONTH = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** The part of the address that says what the calendar shows. */
-export function calendarIn(search: string): Record<string, string> {
+function calendarIn(search: string): Record<string, string> {
   const params = new URLSearchParams(search);
   return Object.fromEntries(
     ['span', 'date'].flatMap((name) => {
@@ -61,11 +60,11 @@ export function calendarIn(search: string): Record<string, string> {
   );
 }
 
-export const nameOfPeriod = ({ span, period }: Calendar): string =>
+const nameOfPeriod = ({ span, period }: Calendar): string =>
   span === 'month' ? formatMonth(period.from) : formatDay(period.from, period.to);
 
 /** The month or week before and after, today, and the two layouts. */
-export function CalendarLinks({
+function CalendarLinks({
   calendar,
   children,
 }: {
@@ -175,15 +174,6 @@ function place(calendar: Calendar, moves: Map<string, Move>): Calendar {
   return { ...calendar, weeks };
 }
 
-const circleOf = (
-  entry: Exclude<CalendarEntry, { kind: 'target' }>,
-): ComponentProps<typeof StatusCircle>['of'] => {
-  if (entry.kind === 'completed') {
-    return 'completed';
-  }
-  return entry.category;
-};
-
 function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }): JSX.Element {
   const [, navigate] = useLocation();
   const kindId = useId();
@@ -230,7 +220,7 @@ function Entry({ entry, onMove }: { entry: CalendarEntry; onMove: () => void }):
       {entry.kind === 'target' ? (
         <span className="cal-mark" aria-hidden="true" />
       ) : (
-        <StatusCircle of={circleOf(entry)} />
+        <StatusCircle of={entry.kind === 'completed' ? 'done' : entry.state} />
       )}
       <span className="cal-text">
         {/* The card is what the owner drags, not the link. */}
@@ -425,7 +415,7 @@ function DateDialog({
   );
 }
 
-export function CalendarView({
+function CalendarView({
   calendar,
   updatedAt,
 }: {

@@ -159,7 +159,7 @@ test('a short time beside a long one has each of its parts in the chart', async 
   const short = await owner.task('HARB', 'A short one');
   const { claim_id: claim } = (await agent.use('start_task', { task: short })).data;
   docket.advance(5);
-  await agent.use('comment', { task: short, text: 'Ready', claim_id: claim });
+  await agent.use('comment', { task: short, text: 'Next', claim_id: claim });
   await agent.use('release_task', { claim_id: claim, note: 'For another day' });
   await owner.post(`/api/tasks/${long}/start-timer`);
   docket.advance(5);

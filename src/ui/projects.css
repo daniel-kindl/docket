@@ -118,13 +118,8 @@
   justify-self: start;
 }
 
-.lined > li + li,
 .milestones > li + li {
   border-top: 1px solid var(--line);
-}
-
-.lined + .button {
-  margin-top: 10px;
 }
 
 .diamond {
@@ -160,15 +155,6 @@
 
 .milestones {
   margin-bottom: 10px;
-}
-
-.status-steps {
-  display: grid;
-  gap: 16px;
-}
-
-.status-steps:focus {
-  outline: none;
 }
 
 @media (max-width: 800px) {

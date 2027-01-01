@@ -177,7 +177,6 @@ function moveChange(move: Move, previous: Move | undefined): FieldChange | undef
   return previous === undefined || isTakeover(move, previous)
     ? undefined
     : { field: 'state', old: nameOf(previous), new: nameOf(move) };
-};
 }
 
 /** What the activity calls a note, and the moves that the same call made with it. */

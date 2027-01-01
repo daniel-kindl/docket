@@ -37,7 +37,7 @@ test('React has no warning on any page', async ({ page }) => {
     const owner = await docket.login();
     const agent = await Agent.connect(docket, (await owner.key('Claude')).key);
     await owner.project('Harbor', 'HARB');
-    for (const title of ['Done', 'In work', 'Ready', 'Also ready']) {
+    for (const title of ['Done', 'In work', 'Next', 'Also ready']) {
       await owner.task('HARB', title, 'Text');
     }
     // All of this happens at one moment of the test clock, with repeated text.
@@ -110,8 +110,8 @@ test('React has no warning on any page', async ({ page }) => {
       .getByRole('region', { name: 'two', exact: true })
       .getByRole('button', { name: 'Move HARB-2' })
       .click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Backlog' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'moved to Backlog' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Later' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'moved to Later' })).toBeVisible();
     // The roadmap and the dialog of a move.
     await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
     await page.goto(`${docket.origin}/plan`);
