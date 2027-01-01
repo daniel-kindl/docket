@@ -4,9 +4,7 @@ import type {
   Horizon,
   ListedMilestone,
   MilestoneState,
-  Period,
   ProjectMilestone,
-  Roadmap,
   RoadmapMilestone,
   TaskMilestone,
   ToolInput,
@@ -25,48 +23,6 @@ const TIME_KEYS = [
   'milestones.number',
 ];
 export const MILESTONE_ORDER = [`milestones.state = 'reached'`, ...TIME_KEYS].join(', ');
-
-const QUARTER_ENDS = ['03-31', '06-30', '09-30', '12-31'];
-const FIRST_QUARTER = 1 * 4;
-const LAST_QUARTER = 9999 * 4 + 3;
-
-/** What the headline of the roadmap names. */
-export function nextOf(
-  milestones: Pick<TaskMilestone, 'name' | 'state' | 'target'>[],
-  today: string,
-): Roadmap['next'] {
-  const dated = milestones.flatMap(({ name, state, target }) =>
-    state === 'open' && target !== null ? [{ name, target }] : [],
-  );
-  const earliest = dated.map(({ target }) => target).sort()[0];
-  if (earliest === undefined) {
-    return null;
-  }
-  const names = dated.flatMap(({ name, target }) => (target === earliest ? [name] : []));
-  return {
-    days: Math.round((Date.parse(earliest) - Date.parse(today)) / 86_400_000),
-    total: names.length,
-    names: names.slice(0, 2),
-  };
-}
-
-/**
- * Whole quarters around these days, with room to drag a milestone to an earlier or a later one.
- * The years stay those that a date can have.
- */
-export function rangeOf(days: string[]): Period {
-  const quarters = days.map(
-    (day) => Number(day.slice(0, 4)) * 4 + Math.floor((Number(day.slice(5, 7)) - 1) / 3),
-  );
-  const first = Math.max(Math.min(...quarters) - 1, FIRST_QUARTER);
-  const last = Math.min(Math.max(...quarters) + 3, LAST_QUARTER);
-  const year = (quarter: number): string => String(Math.floor(quarter / 4)).padStart(4, '0');
-  const month = String((first % 4) * 3 + 1).padStart(2, '0');
-  return {
-    from: `${year(first)}-${month}-01`,
-    to: `${year(last)}-${QUARTER_ENDS[last % 4] ?? ''}`,
-  };
-}
 
 interface Stored {
   milestone: number;
@@ -89,15 +45,6 @@ export interface MilestoneEdit {
   state?: MilestoneState | undefined;
   target?: string | null | undefined;
   horizon?: Horizon | null | undefined;
-}
-
-/** A milestone as a day of the calendar needs it. */
-export interface TargetRow {
-  milestone: number;
-  project: string;
-  name: string;
-  state: MilestoneState;
-  target: string;
 }
 
 /** With its text, as `list_projects` gives it. */
@@ -156,33 +103,15 @@ export class Milestones {
       .all(JSON.stringify(values));
   }
 
-  /** What a roadmap shows of these projects. */
-  roadmap(projects: string[]): (RoadmapMilestone & { project: string })[] {
-    return this.select('project', projects, TIME_KEYS.join(', ')).map((stored) => {
-      const { created_by: _, ...listed } = toListed(stored);
-      return { ...listed, actions: ['move'] };
-    });
-  }
-
-  /** The milestones of these projects with a target date in these days. */
-  targets(projects: string[], { from, to }: Period): TargetRow[] {
-    return this.db
-      .prepare<[string, string, string], TargetRow>(
-        `SELECT number AS milestone, project, name, state, target FROM milestones
-         WHERE project IN (SELECT value FROM json_each(?)) AND target >= ? AND target <= ?
-         ORDER BY target, number`,
-      )
-      .all(JSON.stringify(projects), from, to);
-  }
-
-  /** The project. In the calendar, a milestone whose target is gone has no entry to move. */
-  requireTarget(number: number): string {
-    const { project } = this.find(number);
-    if (this.whenOf(number)?.target === null) {
-      const problem = `Milestone ${number} has no target date any more.`;
-      throw new Refusal('not_allowed', problem, 'Load the page again.');
-    }
-    return project;
+  /** The open ones of these projects: by target date, then the others, the oldest first. */
+  roadmap(projects: { key: string; name: string }[]): RoadmapMilestone[] {
+    const names = new Map(projects.map(({ key, name }) => [key, name]));
+    return this.select('project', [...names.keys()])
+      .filter(({ state }) => state === 'open')
+      .map((stored) => {
+        const { created_by: _, project, ...listed } = toListed(stored);
+        return { ...listed, project: { key: project, name: names.get(project) ?? project } };
+      });
   }
 
   /** The date or the horizon now, and the number of its last change. */

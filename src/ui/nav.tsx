@@ -15,7 +15,6 @@ import { usePlace } from './place.ts';
 import { Projects } from './places.tsx';
 import { firstShare, type Share } from './shares.ts';
 import { QuickTask, WriteTaskContext } from './quick.tsx';
-import { Running } from './running.tsx';
 import { SayContext } from './say.ts';
 import { UndoOffer } from './undo.tsx';
 import { Updating } from './updating.tsx';
@@ -96,7 +95,7 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'plan', 'time', 'search', 'settings', 'about'];
+const IN_MORE = ['more', 'roadmap', 'search', 'settings', 'about'];
 
 /** The entry of a page. In the sidebar, a project has its own. */
 function entryOf(path: string, isPhone: boolean): string {
@@ -139,7 +138,7 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
   );
 }
 
-const ENTRIES = { plan: 'Roadmap', dump: 'Dump', time: 'Time' };
+const ENTRIES = { roadmap: 'Roadmap', dump: 'Dump' };
 
 /** All but the end of the sidebar. */
 function Entries({
@@ -316,7 +315,6 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
     return <Updating />;
   }
   const kind = share === undefined ? writing : 'idea';
-  const timer = home?.timer ?? null;
   return (
     <SingleKeysContext value={home?.single_keys === true}>
       <div className="shell">
@@ -329,7 +327,6 @@ export function Shell({ children }: { children: ReactNode }): JSX.Element {
             <div role="status">
               {saved !== undefined && <Link href={saved.href}>{saved.text}</Link>}
             </div>
-            {timer !== null && <Running key={timer.task} timer={timer} />}
             {!isPhone && (
               <>
                 <NavLink href={settingsPath(home)} isCurrent={path === '/settings'}>

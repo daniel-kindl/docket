@@ -70,11 +70,7 @@ export class Days {
 
   /** From Monday to Sunday. */
   weekOf(at: string): Period {
-    return this.weekAround(this.toLocal(at).slice(0, 10));
-  }
-
-  /** From the Monday to the Sunday around a day. */
-  weekAround(day: string): Period {
+    const day = this.toLocal(at).slice(0, 10);
     const from = this.add(day, -((new Date(day).getUTCDay() + 6) % 7));
     return { from, to: this.add(from, 6) };
   }
@@ -85,10 +81,5 @@ export class Days {
     const at = (months: number, date: number): string =>
       new Date(Date.UTC(year, month - 1 + months, date)).toISOString().slice(0, 10);
     return { from: at(shift, 1), to: at(shift + 1, 0) };
-  }
-
-  /** How many days a period has, with its first and its last one. */
-  count({ from, to }: Period): number {
-    return Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
   }
 }

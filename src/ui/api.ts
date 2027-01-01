@@ -4,7 +4,6 @@ import { useSyncExternalStore } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type {
   About,
-  Calendar,
   Connections,
   RefusedIdea,
   CurrentText,
@@ -20,7 +19,6 @@ import type {
   ProjectTasks,
   Roadmap,
   Task,
-  TimePage,
   Undo,
 } from '../shared/schemas.ts';
 
@@ -453,25 +451,9 @@ export const queries = {
       queryFn: async () =>
         (await send('GET', `/api/ideas/${encodeURIComponent(number)}`)) as IdeaPage,
     }),
-  time: (search: string) =>
-    queryOptions({
-      queryKey: ['time', search],
-      queryFn: async () =>
-        (await send('GET', `/api/time${search === '' ? '' : `?${search}`}`)) as TimePage,
-    }),
-  calendar: (search: string) =>
-    queryOptions({
-      queryKey: ['calendar', search],
-      queryFn: async () =>
-        (await send('GET', `/api/calendar${search === '' ? '' : `?${search}`}`)) as Calendar,
-      // Today and the time of an open claim or timer go on.
-      refetchInterval: 60_000,
-    }),
   roadmap: queryOptions({
     queryKey: ['roadmap'],
     queryFn: async () => (await send('GET', '/api/roadmap')) as Roadmap,
-    // Today goes on.
-    refetchInterval: 60_000,
   }),
   find: (query: string, limit: number, isArchived: boolean) =>
     queryOptions({

@@ -602,6 +602,25 @@ describe('the filter by milestone', () => {
 });
 
 describe('dates that are relative, in the time zone of Docket', () => {
+  // Europe/Prague is one hour ahead of UTC in winter and two in summer.
+  it.each([
+    ['2027-07-01T23:30:00Z', '2027-07-02', '2027-07-01'],
+    ['2027-03-27T22:30:00Z', '2027-03-27', '2027-03-28'],
+    ['2027-03-27T23:30:00Z', '2027-03-28', '2027-03-27'],
+    ['2027-03-28T22:30:00Z', '2027-03-29', '2027-03-28'],
+    ['2027-10-30T22:30:00Z', '2027-10-31', '2027-10-30'],
+    ['2027-10-31T23:30:00Z', '2027-11-01', '2027-10-31'],
+  ])('AC-008: a task completed at %s is found for %s and not for %s', async (time, day, other) => {
+    await open({ time: new Date(time) });
+    await owner.project('Harbor', 'HARB');
+    const id = await owner.task('HARB', 'Late');
+    await owner.post(`/api/tasks/${id}/state`, { to: 'done' });
+    const on = async (date: string): Promise<string[]> =>
+      by({ completed: { from: date, to: date } });
+    expect(await on(day)).toEqual([id]);
+    expect(await on(other)).toEqual([]);
+  });
+
   // Europe/Prague. At 23:30 UTC on Sunday 31 January, it is Monday 1 February there.
   const days = [
     '2026-12-31',

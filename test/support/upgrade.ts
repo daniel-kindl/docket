@@ -24,6 +24,7 @@ const GONE = [
   'statuses',
   'submission_pulls',
   'submissions',
+  'time_entries',
   'views',
 ];
 /** A part of the rows is left, or there are more. */
@@ -31,7 +32,6 @@ const KEPT_IN_PART: Record<string, string> = {
   changes: "field <> 'status'",
   moves: "actor <> 'system'",
   notes: "kind = 'progress' OR kind = 'release'",
-  time_entries: "kind <> 'waiting'",
 };
 
 /** Compares the rows of the old database with the ones after the update. */

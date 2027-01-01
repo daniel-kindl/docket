@@ -1,10 +1,6 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
   type Roadmap,
-  type Calendar,
-  type CalendarDay,
-  type CalendarEntry,
-  type CalendarSpan,
   changesText,
   type Actor,
   type ChecklistItem,
@@ -20,7 +16,6 @@ import {
   type IdeaState,
   type Image,
   type LinkedTask,
-  type Period,
   type Plan,
   type Priority,
   type ProjectPage,
@@ -33,15 +28,11 @@ import {
   type TaskChanges,
   type TaskLink,
   type TaskRow,
-  type TimeChange,
-  type TimePage,
   type Undo,
-  type TimeReport,
   type ToolInput,
   type ToolName,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, requireWorkingKey, type AgentKey } from './access.ts';
-import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } from './calendar.ts';
 import type { Clock } from './clock.ts';
 import {
   checklistChange,
@@ -73,7 +64,7 @@ import {
 import { readAbout } from './about.ts';
 import type { Reads } from './github.ts';
 import type { FileStore, NewImage } from './images.ts';
-import { nextOf, rangeOf, type MilestoneEdit } from './milestones.ts';
+import type { MilestoneEdit } from './milestones.ts';
 import {
   LAST_PLACE,
   listBeside,
@@ -84,7 +75,6 @@ import {
 } from './order.ts';
 import { readPlan, readProjectTasks } from './plan.ts';
 import { ARCHIVED_PROJECTS, Projects } from './projects.ts';
-import type { TimeLog } from './time.ts';
 import {
   isFinished,
   minutesBetween,
@@ -344,17 +334,6 @@ function lastReopening(moves: Move[]): Reasoned | null {
   return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
 
-/** What the address of a calendar says. */
-interface CalendarAddress {
-  span?: CalendarSpan | undefined;
-  date?: string | undefined;
-}
-
-/** A drag in the calendar. */
-type CalendarMove = { date: string } & (
-  { kind: 'due'; task: string } | { kind: 'target'; milestone: number }
-);
-
 export class Rules {
   /** The last read that was saved for each pull request. */
   private readonly newest = new Map<string, number>();
@@ -367,7 +346,6 @@ export class Rules {
     private readonly now: Clock,
     private readonly files: FileStore,
     ideaFiles: FileStore,
-    private readonly time: TimeLog,
     private readonly days: Days,
 
     /** Runs after each change that is stored. */
@@ -947,7 +925,6 @@ export class Rules {
         this.saveChanges(this.findRow(task), { blocked_by: others }, { kind: 'owner' }, null, at);
       }
       for (const table of [
-        'time_entries',
         'addresses',
         'images',
         'comments',
@@ -1108,7 +1085,6 @@ export class Rules {
         (row.state === 'later' || row.state === 'next') &&
         row.blocked + row.for_owner === 0 &&
         !this.projects.isArchived(row.project),
-      ...this.time.ofTask(id, now),
       activity: toActivity(history, allMoves),
     };
   }
@@ -1154,9 +1130,8 @@ export class Rules {
   }
 
   /** What the frame of each page shows. */
-  getHome(): Pick<Home, 'timer' | 'has_tasks' | 'counts' | 'single_keys'> {
+  getHome(): Pick<Home, 'has_tasks' | 'counts' | 'single_keys'> {
     return {
-      timer: this.time.runningTimer(this.now().toISOString()),
       has_tasks: this.has('tasks'),
       counts: {
         keys: this.count('keys WHERE revoked_at IS NULL'),
@@ -1227,7 +1202,7 @@ export class Rules {
     } = {},
   ): void {
     const { project, state: from } = this.findRow(id);
-    this.time.recordActivity(id, at);
+    this.touch(id, at);
     this.db
       .prepare('UPDATE tasks SET state = ?, cancelled = ?, since = ?, waits = NULL WHERE id = ?')
       .run(to, more.cancelled === true ? 1 : 0, at, id);
@@ -1297,18 +1272,49 @@ export class Rules {
   }
 
   /** The owner drags a task to another place in its state. */
-  placeTask(id: string, spot: Exclude<Spot<string>, { position: number }>): void {
-    this.change((at) => {
+  placeTask(id: string, spot: Exclude<Spot<string>, { position: number }>): Undo | null {
+    return this.change((at) => {
       const other = 'before' in spot ? spot.before : spot.after;
       this.findRow(other);
       if (other === id) {
-        return;
+        return null;
       }
       if (!this.listPlaceable(id).includes(other)) {
         const problem = `${id} and ${other} are not in the same state of one project any more.`;
         throw new Refusal('conflict', problem, 'Load the page again.', id);
       }
-      this.changePlace(id, spot, { kind: 'owner' }, null, at);
+      const position = this.changePlace(id, spot, { kind: 'owner' }, null, at);
+      if (position === null) {
+        return null;
+      }
+      const mark = this.placeMark(id);
+      const run = (now: string): void => {
+        if (this.placeMark(id) !== mark) {
+          throw cannotUndo(`${id} changed again.`, id);
+        }
+        this.changePlace(id, { position }, { kind: 'owner' }, null, now);
+      };
+      return this.undos.add(at, `${id} moved`, { id, run });
+    });
+  }
+
+  /** The owner drags a project to another place. */
+  placeProject(key: string, spot: Exclude<Spot<string>, { position: number }>): Undo | null {
+    return this.change((at) => {
+      const before = this.projects.placeOf(key);
+      this.projects.place(key, spot);
+      const { turn, name, position } = this.projects.placeOf(key);
+      if (position === before.position) {
+        return null;
+      }
+      const run = (): void => {
+        const now = this.projects.placeOf(key);
+        if (now.turn !== turn || now.position === 0) {
+          throw cannotUndo(`The place of ${key} changed again.`);
+        }
+        this.projects.place(key, { position: before.position });
+      };
+      return this.undos.add(at, `${name} moved`, { id: key, run });
     });
   }
 
@@ -1341,21 +1347,24 @@ export class Rules {
     return listBeside(this.db, id);
   }
 
+  /** Returns the number of the place before, or null when nothing changed. */
   private changePlace(
     id: string,
     spot: Spot<string>,
     doer: Doer,
     claim: number | null,
     at: string,
-  ): void {
-    const placeOf = (): string =>
-      String(this.listPlaceable(id, claim ?? undefined).indexOf(id) + 1);
+  ): number | null {
+    const placeOf = (): number => this.listPlaceable(id, claim ?? undefined).indexOf(id) + 1;
     const old = placeOf();
     placeTask(this.db, id, spot);
     const now = placeOf();
-    if (now !== old) {
-      this.recordChange(id, { field: 'position', old, new: now }, doer, claim, at);
+    if (now === old) {
+      return null;
     }
+    const change = { field: 'position', old: String(old), new: String(now) } as const;
+    this.recordChange(id, change, doer, claim, at);
+    return old;
   }
 
   /** What each move of the owner does, after it is allowed. */
@@ -1394,7 +1403,8 @@ export class Rules {
       this.db
         .prepare(
           `SELECT (SELECT max(row) FROM moves WHERE task = :id) AS move,
-             (SELECT max(row) FROM changes WHERE task = :id AND field = 'pull_requests') AS pulls`,
+             (SELECT max(row) FROM changes WHERE task = :id AND field = 'pull_requests') AS pulls,
+             (SELECT max(row) FROM changes WHERE task = :id AND field = 'position') AS place`,
         )
         .get({ id }),
     );
@@ -1446,30 +1456,6 @@ export class Rules {
     return this.undos.add(at, text, { id, run });
   }
 
-  /** Runs a change of the due date, and offers to take it back. */
-  private offerDue(id: string, at: string, work: () => void): Undo | null {
-    const lastChange = (): number | null | undefined =>
-      this.db
-        .prepare<[string], number | null>(
-          "SELECT max(row) FROM changes WHERE task = ? AND field = 'due'",
-        )
-        .pluck()
-        .get(id);
-    const before = this.findRow(id).due;
-    work();
-    if (this.findRow(id).due === before) {
-      return null;
-    }
-    const mark = lastChange();
-    const run = (now: string): void => {
-      if (lastChange() !== mark) {
-        throw cannotUndo(`${id} changed again.`, id);
-      }
-      this.saveChanges(this.findRow(id), { due: before }, { kind: 'owner' }, null, now);
-    };
-    return this.undos.add(at, `${id} has another due date`, { id, run });
-  }
-
   /** The owner edits a milestone. Only its date or its horizon can be taken back. */
   editMilestone(number: number, edit: MilestoneEdit): Undo | null {
     const { milestones } = this.projects;
@@ -1491,100 +1477,15 @@ export class Rules {
     });
   }
 
-  // The roadmap and the calendar
+  // The roadmap
 
   private momentOf(now: string): Moment {
     return { now, days: this.days };
   }
 
-  /** The milestones of the projects that are not archived (SPEC.md, R-039). */
+  /** The open milestones of the projects that are not archived (SPEC.md, R-039). */
   getRoadmap(): Roadmap {
-    const { projects } = this.projects.list();
-    const milestones = this.projects.milestones.roadmap(projects.map(({ key }) => key));
-    const today = this.days.toLocal(this.now().toISOString()).slice(0, 10);
-    const rows = projects.map(({ key, name }) => ({
-      project: { key, name },
-      milestones: milestones
-        .filter(({ project }) => project === key)
-        .map(({ project: _, ...milestone }) => milestone),
-    }));
-    return {
-      today,
-      range: rangeOf([today, ...milestones.flatMap(({ target }) => target ?? [])]),
-      next: nextOf(milestones, today),
-      without: rows.flatMap((row) => (row.milestones.length === 0 ? [row.project] : [])),
-      rows: rows.filter((row) => row.milestones.length > 0),
-    };
-  }
-
-  /**
-   * A month or a week (SPEC.md, R-037). The targets follow the roadmap and the time follows the
-   * time page.
-   */
-  getCalendar({ span = 'month', date }: CalendarAddress): Calendar {
-    const now = this.now();
-    const today = this.days.toLocal(now.toISOString()).slice(0, 10);
-    const { weeks, shown, ...grid } = gridOf(span, date ?? today);
-    const tasks = { where: `tasks.project NOT IN (${ARCHIVED_PROJECTS})`, values: [] };
-    const recorded = recordedDays(shown, today);
-    const names = new Map(this.projects.list().projects.map(({ key, name }) => [key, name]));
-    const targets = this.projects.milestones
-      .targets([...names.keys()], shown)
-      .map(({ milestone, project, name, state, target }): Placed => [
-        target,
-        {
-          kind: 'target',
-          project,
-          project_name: names.get(project) ?? project,
-          milestone,
-          name,
-          state,
-          actions: ['move'],
-        },
-      ]);
-    const entries = new Map<string, CalendarEntry[]>();
-    for (const [day, entry] of [
-      ...targets,
-      ...readDue(this.db, shown, today, tasks),
-      ...readCompleted(this.db, this.days, recorded, tasks),
-    ]) {
-      const list = entries.get(day) ?? [];
-      entries.set(day, list);
-      list.push(entry);
-    }
-    const time = this.time.byDay(recorded, null, now.getTime());
-    const toDay = (date: string | null): CalendarDay | null => {
-      if (date === null) {
-        return null;
-      }
-      const own = time.get(date) ?? [];
-      return { date, entries: entries.get(date) ?? [], time: own, total: totalOf(own) };
-    };
-    return { today, ...grid, weeks: weeks.map((week) => week.map(toDay)) };
-  }
-
-  /** A drag of a due date or of a target to another day. Returns the project. */
-  moveInCalendar(move: CalendarMove): { project: string; undo: Undo | null } {
-    return this.change((at) => {
-      if (move.kind === 'target') {
-        const project = this.projects.milestones.requireTarget(move.milestone);
-        return { project, undo: this.editMilestone(move.milestone, { target: move.date }) };
-      }
-      const { task: id, date } = move;
-      const row = this.findRow(id);
-      const { due, project } = row;
-      const stays = (problem: string): Refusal => new Refusal('not_allowed', problem, '', id);
-      if (row.state === 'done') {
-        throw stays(`${id} ${placeOf(row)}. Its due date does not move.`);
-      }
-      if (due === null) {
-        throw stays(`${id} has no due date any more.`);
-      }
-      const undo = this.offerDue(id, at, () => {
-        this.updateTask({ task: id, changes: { due: date } }, { kind: 'owner' });
-      });
-      return { project, undo };
-    });
+    return { milestones: this.projects.milestones.roadmap(this.projects.listOpen()) };
   }
 
   /**
@@ -1875,7 +1776,7 @@ export class Rules {
   }
 
   private endClaim(id: string, reason: EndReason, at: string): void {
-    this.time.recordActivity(id, at);
+    this.touch(id, at);
     this.db
       .prepare('UPDATE claims SET ended_at = ?, end_reason = ? WHERE task = ? AND ended_at IS NULL')
       .run(at, reason, id);
@@ -1883,7 +1784,9 @@ export class Rules {
 
   /** Each activity keeps the claim of the task from being stale (SPEC.md, R-021). */
   private touch(id: string, at: string): void {
-    this.time.recordActivity(id, at);
+    this.db
+      .prepare('UPDATE claims SET active_at = ? WHERE task = ? AND ended_at IS NULL')
+      .run(at, id);
   }
 
   private addNote(
@@ -2257,52 +2160,6 @@ export class Rules {
   /** The numbers of all images, to find files that belong to none. */
   listImageNumbers(): number[] {
     return this.db.prepare<[], number>('SELECT number FROM images').pluck().all();
-  }
-
-  // Time
-
-  /** Returns the other task whose timer this ends. */
-  startTimer(id: string): string | null {
-    return this.change((at) => {
-      this.findRow(id);
-      return this.time.startTimer(id, at);
-    });
-  }
-
-  stopTimer(id: string): void {
-    this.change((at) => {
-      this.findRow(id);
-      this.time.stopTimer(id, at);
-    });
-  }
-
-  /** Returns the task of the entry. */
-  correctTime(number: number, change: TimeChange): string {
-    return this.change((at) => this.time.correct(number, change, at));
-  }
-
-  deleteTime(number: number): string {
-    return this.change(() => this.time.delete(number));
-  }
-
-  /** Without a moment, the report is about now. It returns the moment for the next part. */
-  reportTime(
-    period: Period,
-    project: string | undefined,
-    moment: number | undefined,
-  ): { report: TimeReport; now: number } {
-    if (project !== undefined) {
-      this.projects.find(project);
-    }
-    const now = moment ?? this.now().getTime();
-    return { report: this.time.report(period, project, now), now };
-  }
-
-  getTimePage(period: Period | undefined, project: string | undefined): TimePage {
-    if (project !== undefined) {
-      this.projects.find(project);
-    }
-    return this.time.page(period, project, this.now().toISOString());
   }
 
   // Pull requests. Docket reads GitHub before a change and never inside of one. So a change checks

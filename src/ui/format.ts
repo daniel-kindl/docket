@@ -10,7 +10,6 @@ import type {
   PullState,
   PullWarning,
   TaskState,
-  TimeKind,
 } from '../shared/schemas.ts';
 import type { Failure } from '../shared/update.ts';
 
@@ -40,11 +39,6 @@ const CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeZone: document.documentElement.dataset['timeZone'],
 });
 
-/** The time of a moment whose day is already there. */
-export function formatHour(at: string): string {
-  return CLOCK.format(new Date(at));
-}
-
 const HALF_DAY = 12 * 60 * 60 * 1000;
 
 /** The time of a moment that is mostly today. */
@@ -53,9 +47,7 @@ export function formatClock(at: number): string {
 }
 
 /** A format for calendar days, which have no time zone. The year 0000 is the year 1 BC. */
-export function dayFormat(
-  options: Intl.DateTimeFormatOptions,
-): (from: string, to?: string) => string {
+function dayFormat(options: Intl.DateTimeFormatOptions): (from: string, to?: string) => string {
   const inYears = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
   const before = new Intl.DateTimeFormat('en-GB', { ...options, era: 'short', timeZone: 'UTC' });
   return (from, to = from) =>
@@ -63,22 +55,6 @@ export function dayFormat(
 }
 
 export const formatDay = dayFormat({ day: 'numeric', month: 'short', year: 'numeric' });
-
-/** Tracked time: all of it, in hours and minutes. */
-export function formatWork(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = `${minutes % 60}\u00a0min`;
-  return hours === 0 ? rest : `${hours}\u00a0h ${rest}`;
-}
-
-/** Tracked time where there is little room, such as 3 h, 1 h 35 or 40 min. */
-export function formatHours(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours === 0
-    ? `${rest}\u00a0min`
-    : `${hours}\u00a0h${rest === 0 ? '' : `\u00a0${String(rest).padStart(2, '0')}`}`;
-}
 
 export function formatMinutes(minutes: number): string {
   const units: [number, string][] = [
@@ -187,12 +163,6 @@ export const UPDATE_FAILURES: Record<Failure, string> = {
   copy: 'The data could not be copied',
   not_started: 'The new version did not start',
   interrupted: 'The update was interrupted',
-};
-
-export const TIME_KINDS: Record<TimeKind, string> = {
-  working: 'Working',
-  review: 'Review',
-  timer: 'Your timer',
 };
 
 export function actorName(actor: Actor): string {

@@ -14,10 +14,6 @@ import './styles.css';
 const PlanPage = chunk('plan', async () => (await import('./pages/plan.tsx')).PlanPage);
 const MorePage = chunk('more', async () => (await import('./pages/more.tsx')).MorePage);
 const RoadmapPage = chunk('roadmap', async () => (await import('./pages/roadmap.tsx')).RoadmapPage);
-const CalendarPage = chunk(
-  'calendar',
-  async () => (await import('./pages/calendar.tsx')).CalendarPage,
-);
 const DumpPage = chunk('dump', async () => (await import('./pages/dump.tsx')).DumpPage);
 const ProjectPage = chunk('project', async () => (await import('./pages/project.tsx')).ProjectPage);
 const ProjectSettingsPage = chunk(
@@ -37,7 +33,6 @@ const SettingsPage = chunk(
 const loadTask = async (): Promise<ComponentType<{ id: string }>> =>
   (await import('./pages/task.tsx')).TaskPage;
 const TaskPage = chunk('task', loadTask);
-const TimePage = chunk('time', async () => (await import('./pages/time.tsx')).TimePage);
 
 /** An address of before, which a bookmark can have. */
 function Moved({ to, part }: { to: string; part?: string }): JSX.Element {
@@ -74,17 +69,18 @@ function App(): JSX.Element {
             <Route path="/board">
               <Redirect to="/" replace />
             </Route>
-            <Route path="/plan">
+            <Route path="/roadmap">
               <RoadmapPage />
             </Route>
-            <Route path="/plan/calendar">
-              <CalendarPage />
+            {/* The plan of before was the roadmap and the calendar. */}
+            <Route path="/plan">
+              <Redirect to="/roadmap" replace />
             </Route>
-            <Route path="/roadmap">
-              <Moved to="/plan" />
+            <Route path="/plan/calendar">
+              <Redirect to="/roadmap" replace />
             </Route>
             <Route path="/calendar">
-              <Moved to="/plan/calendar" />
+              <Redirect to="/roadmap" replace />
             </Route>
             <Route path="/views/:number">
               <Redirect to="/" replace />
@@ -113,7 +109,7 @@ function App(): JSX.Element {
             </Route>
             <Route path="/tasks/:id">{({ id }) => <TaskPage id={id} />}</Route>
             <Route path="/time">
-              <TimePage />
+              <Redirect to="/" replace />
             </Route>
             <Route path="/settings">
               <SettingsPage />

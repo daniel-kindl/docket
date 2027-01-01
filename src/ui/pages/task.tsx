@@ -28,7 +28,6 @@ import {
   Time,
   DueMark,
 } from '../parts.tsx';
-import { TimeEntries, TimeTotals, useTimer } from '../time.tsx';
 import { ProjectWay } from '../way.tsx';
 
 function TaskImages({ task }: { task: Task }): JSX.Element | null {
@@ -209,7 +208,6 @@ function Facts({
           </span>
         </Fact>
       </dl>
-      <TimeTotals task={task} />
       {onEdit !== undefined && (
         <div className="actions">
           <AddMenu task={task} onEdit={onEdit} />
@@ -300,14 +298,12 @@ function Actions({
   editRef: Ref<HTMLButtonElement>;
   onEdit: (start: EditStart) => void;
 }): JSX.Element {
-  const timer = useTimer(task);
   const isPhone = useIsPhone();
   const setForOwner = useMutation({
     mutationFn: async (isFor: boolean) =>
       send('PATCH', `/api/tasks/${task.id}`, { changes: { for_owner: isFor } }),
   });
-  const error = timer.error ?? setForOwner.error;
-  const timerName = task.timer_runs ? 'Stop timer' : 'Start timer';
+  const error = setForOwner.error;
   const items: MenuItem[] = [
     // The line of the phone has room for the menu and the next step.
     ...(isPhone
@@ -316,12 +312,6 @@ function Actions({
             label: 'Edit',
             onSelect: () => {
               onEdit('title');
-            },
-          },
-          {
-            label: timerName,
-            onSelect: () => {
-              timer.mutate();
             },
           },
         ]
@@ -360,28 +350,16 @@ function Actions({
   return (
     <div className="actions">
       {!isPhone && (
-        <>
-          <button
-            type="button"
-            className="button"
-            disabled={timer.isPending}
-            onClick={() => {
-              timer.mutate();
-            }}
-          >
-            {timerName}
-          </button>
-          <button
-            ref={editRef}
-            type="button"
-            className="button"
-            onClick={() => {
-              onEdit('title');
-            }}
-          >
-            Edit
-          </button>
-        </>
+        <button
+          ref={editRef}
+          type="button"
+          className="button"
+          onClick={() => {
+            onEdit('title');
+          }}
+        >
+          Edit
+        </button>
       )}
       <MoreActions items={items} />
       {error !== null && (
@@ -541,7 +519,6 @@ function Talk({ task }: { task: Task }): JSX.Element {
         <CommentForm task={task.id} />
         <ActivityList task={task} />
       </section>
-      <TimeEntries entries={task.time_entries} />
     </div>
   );
 }

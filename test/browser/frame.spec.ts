@@ -1,4 +1,4 @@
-// Slice 36: the sidebar, the bar of the phone, the running timer and New (SPEC.md, R-085).
+// Slice 36: the sidebar, the bar of the phone and New (SPEC.md, R-085).
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, Owner } from '../support/docket.ts';
@@ -20,11 +20,9 @@ const test = base.extend<{ docket: Docket; owner: Owner }>({
 });
 
 const menu = (page: Page): Locator => page.getByRole('navigation', { name: 'Main' });
-const timer = (page: Page): Locator => page.getByRole('group', { name: 'Timer' });
 const current = (page: Page): Locator => menu(page).locator('[aria-current]');
 
 const PHONE = { width: 375, height: 800 };
-const DESKTOP = { width: 1280, height: 800 };
 
 test('AC-085: the sidebar has each project in the group of its workspace', async ({
   page,
@@ -80,46 +78,6 @@ test('the sidebar says who works in a project', async ({ page, docket, owner }) 
   const { violations } = await new AxeBuilder({ page }).include('nav').analyze();
   expect(violations).toEqual([]);
   await agent.close();
-});
-
-for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE })) {
-  test(`AC-085: the timer stops from three pages on the ${name}`, async ({
-    page,
-    docket,
-    owner,
-  }) => {
-    const id = await owner.task('HARB', 'Paint the pier');
-    await page.setViewportSize(viewport);
-    for (const path of ['/', '/dump', '/projects/SITE']) {
-      await owner.post(`/api/tasks/${id}/start-timer`);
-      docket.advance(7);
-      await page.goto(docket.origin + path);
-      await expect(timer(page)).toContainText(id);
-      await expect(timer(page)).toContainText('7 min');
-      const stop = timer(page).getByRole('button', { name: `Stop the timer of ${id}` });
-      expect((await stop.boundingBox())?.height).toBeGreaterThanOrEqual(name === 'phone' ? 44 : 24);
-      await stop.click();
-      await expect(timer(page)).toHaveCount(0);
-    }
-  });
-}
-
-test('AC-085: a start on another task names the one that stops', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  const first = await owner.task('HARB', 'Paint the pier');
-  const second = await owner.task('SITE', 'Write a page');
-  await owner.post(`/api/tasks/${first}/start-timer`);
-  await page.goto(`${docket.origin}/tasks/${second}`);
-  await page.getByRole('button', { name: 'Start timer' }).click();
-  const said = menu(page).getByRole('status').getByRole('link');
-  await expect(said).toHaveText(`Timer of ${first} stopped`);
-  await expect(timer(page)).toContainText(second);
-  await said.click();
-  await expect(page.getByRole('heading', { name: 'Paint the pier' })).toBeVisible();
-  await expect(said).toHaveCount(0);
 });
 
 test('New makes a task or an idea, and keeps the text of both', async ({ page, docket, owner }) => {

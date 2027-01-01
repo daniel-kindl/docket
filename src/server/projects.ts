@@ -144,6 +144,8 @@ function actions(archived: 0 | 1, canDelete: boolean): StructureAction[] {
 
 export class Projects {
   readonly milestones: Milestones;
+  /** How often the place of a project changed since the start. */
+  private readonly turns = new Map<string, number>();
 
   constructor(
     private readonly db: Db,
@@ -237,11 +239,9 @@ export class Projects {
          WHERE claims.ended_at IS NULL ORDER BY keys.number`,
       )
       .all();
-    const milestones = this.milestones
-      .roadmap(projects.map(({ key }) => key))
-      .filter(({ state }) => state === 'open');
+    const milestones = this.milestones.roadmap(projects);
     const nextOf = (key: string): Project['next'] => {
-      const next = milestones.find(({ project }) => project === key);
+      const next = milestones.find(({ project }) => project.key === key);
       if (next === undefined) {
         return null;
       }
@@ -371,10 +371,17 @@ export class Projects {
     return this.listStored().toSorted((a, b) => a.position - b.position);
   }
 
+  /** The place from 1, or 0 when the project is archived, and the number of its last change. */
+  placeOf(key: string): { name: string; position: number; turn: number } {
+    const { name } = this.find(key);
+    const position = this.listOpen().findIndex((project) => project.key === key) + 1;
+    return { name, position, turn: this.turns.get(key) ?? 0 };
+  }
+
   /** A place does not count the archived projects, but they keep theirs (SPEC.md, R-087). */
   place(key: string, spot: Spot<string>): void {
     this.change(() => {
-      this.find(key);
+      const before = this.placeOf(key).position;
       if (!('position' in spot)) {
         const other = 'before' in spot ? spot.before : spot.after;
         this.find(other);
@@ -387,6 +394,9 @@ export class Projects {
         isCounted: !isArchived(project),
       }));
       placeProject(this.db, all, key, spot);
+      if (this.placeOf(key).position !== before) {
+        this.turns.set(key, (this.turns.get(key) ?? 0) + 1);
+      }
     });
   }
 

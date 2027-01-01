@@ -7,7 +7,7 @@ const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 /** The most urgent first. */
-export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
+const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 const line = (max: number): z.ZodString => z.string().trim().min(1).max(max);
@@ -458,14 +458,6 @@ function checkIdea(
   }
 }
 
-/** A day of a report. Other centuries are mistakes. */
-const periodDay = z.iso.date().regex(/^2/, 'must be a day from the year 2000 on');
-const isPeriod = ({ from, to }: { from: string; to: string }): boolean => from <= to;
-const NO_PERIOD = { path: ['to'], error: 'must not be before from' };
-const localTime = z.iso
-  .datetime({ local: true, precision: -1, error: 'must be a time such as 2027-01-04T10:00' })
-  .regex(/^2.{15}$/, 'must be a time such as 2027-01-04T10:00');
-
 const CLAIM_STATES = ['none', 'held', 'stale'] as const;
 /** Days, weeks and months that are over or go on, as words relative to today. */
 const PAST_WORDS = [
@@ -736,14 +728,6 @@ export const toolInputs = {
       request_id: requestId,
     })
     .superRefine(checkIdea),
-  report_time: z
-    .strictObject({
-      from: periodDay.describe('First day, such as 2027-01-04'),
-      to: periodDay.describe('Last day'),
-      project: projectKey.optional(),
-      cursor: z.string().min(1).max(100).optional().describe('To read the rest of an answer'),
-    })
-    .refine(isPeriod, NO_PERIOD),
 };
 export type ToolName = keyof typeof toolInputs;
 export type ToolInput<Name extends ToolName> = z.output<(typeof toolInputs)[Name]>;
@@ -788,10 +772,6 @@ export const isTaskId = (value: string): boolean => taskId.safeParse(value.toUpp
 
 /** Without a most, so that "Show more" reaches the last entry of each list. */
 const pageLimit = z.preprocess(fromForm, z.int().positive().default(50));
-
-/** The layouts of the calendar, and the day that its address names. */
-const CALENDAR_SPANS = ['month', 'week'] as const;
-export type CalendarSpan = (typeof CALENDAR_SPANS)[number];
 
 /** A milestone of a form. The empty text takes it away. */
 const formMilestone = (value: unknown): unknown => (value === '' ? null : fromForm(value));
@@ -858,15 +838,6 @@ export const webInputs = {
       limit: pageLimit,
     })
     .superRefine(checkKinds),
-  calendar: z.strictObject({
-    span: z.enum(CALENDAR_SPANS).optional(),
-    date: dueDate.optional(),
-  }),
-  /** A drag in the calendar. A completion and tracked time have no kind here: they never move. */
-  calendarMove: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('due'), task: taskId, date: dueDate }),
-    z.strictObject({ kind: z.literal('target'), milestone: milestoneNumber, date: dueDate }),
-  ]),
   login: z.strictObject({ password: z.string().max(1_000) }),
   project: z.strictObject({
     workspace: z.preprocess(
@@ -950,15 +921,6 @@ export const webInputs = {
     project: projectKey.optional(),
   }),
   ideaTag: z.strictObject({ tag: label }),
-  // Local times, as the form has them. A field that is absent stays as it is.
-  time: z
-    .strictObject({ from: localTime.optional(), to: localTime.optional() })
-    .refine(({ from, to }) => from !== undefined || to !== undefined, {
-      path: ['from'],
-      error: 'from or to is required',
-    }),
-  period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
-  project_filter: projectKey.optional(),
   placeTask: spotOf(taskId),
   /** A move to a state, to its end or directly beside one of its tasks. */
   state: z.strictObject({ to: z.enum(TASK_STATES), beside: spotOf(taskId).optional() }),
@@ -978,8 +940,6 @@ export const webInputs = {
     address: z.string().max(2000).optional(),
   }),
 };
-
-export type TimeChange = z.output<typeof webInputs.time>;
 
 export interface Actor {
   kind: 'owner' | 'agent' | 'system';
@@ -1124,67 +1084,10 @@ export interface Reasoned {
   reason: string;
 }
 
-/** Agents work, and worked on reviews in 0.3, and the owner runs a timer. */
-export type TimeKind = 'working' | 'review' | 'timer';
-/** Whole minutes. */
-export type TimeMinutes = Record<TimeKind, number>;
-
-export interface TimeEntry {
-  number: number;
-  kind: TimeKind;
-  by: Actor;
-  from: string;
-  /** An open entry goes on. */
-  to: string | null;
-  /** In the time zone of Docket, as a form needs it. */
-  local_from: string;
-  local_to: string | null;
-  minutes: number;
-  /** The owner can correct and delete it. */
-  own: boolean;
-}
-
-/** The timer that runs now. */
-export interface TimerState {
-  task: string;
-  title: string;
-  minutes: number;
-}
-
 /** Calendar days, with the first and the last one. */
 export interface Period {
   from: string;
   to: string;
-}
-
-export interface TimeReport extends Period {
-  time_zone: string;
-  minutes: TimeMinutes;
-  projects: {
-    key: string;
-    name: string;
-    minutes: TimeMinutes;
-    tasks: { id: string; title: string; minutes: TimeMinutes }[];
-  }[];
-}
-
-/** The time of the agents and the timer in a part of a period. */
-interface TimeBar extends Period {
-  minutes: TimeMinutes;
-}
-
-export interface TimePage extends TimeReport {
-  span: 'week' | 'month' | 'dates';
-  /** The one with the most time is first, also of the projects. */
-  agents: { key: number; by: Actor; minutes: Pick<TimeMinutes, 'working' | 'review'> }[];
-  /** The week and the month around today, or around the first day when today is not shown. */
-  week: Period;
-  month: Period;
-  previous: Period;
-  next: Period;
-  /** What each bar is, so that a long period has only some. One of more than 31 years has bars of some years. */
-  bar: 'day' | 'week' | 'month' | 'year';
-  bars: TimeBar[];
 }
 
 /** What takes the last change of the owner back (SPEC.md, R-078). */
@@ -1427,10 +1330,6 @@ export interface Task extends TaskRow {
   comments: Comment[];
   /** An agent can start it now, so the owner can copy the prompt for it (SPEC.md, R-089). */
   startable: boolean;
-  time: TimeMinutes;
-  /** The newest first. */
-  time_entries: TimeEntry[];
-  timer_runs: boolean;
   /** The newest first. */
   activity: Activity[];
 }
@@ -1552,7 +1451,6 @@ export interface Home {
   problems: number;
   version: VersionState;
   update: UpdateView;
-  timer: TimerState | null;
   /** Without any task or any key that works, the page leads to the first one. */
   has_tasks: boolean;
   /** The keys that work, and the projects that are not archived. */
@@ -1657,75 +1555,15 @@ export interface LoginState {
   wait: number;
 }
 
-/** A milestone as a roadmap draws it. */
+/** An open milestone with its project. */
 export interface RoadmapMilestone extends TaskMilestone {
+  project: { key: string; name: string };
   progress: ListedMilestone['progress'];
-  actions: 'move'[];
 }
 
 export interface Roadmap {
-  /** In the time zone of Docket. */
-  today: string;
-  /** The days of the time line, which has all target dates and today. */
-  range: Period;
-  /**
-   * The open milestones with the earliest target date: how many days it is from today, or since it
-   * when that is negative, how many they are, and the first two names.
-   */
-  next: { days: number; total: number; names: string[] } | null;
-  /** The projects without a milestone, in the order of the lists. */
-  without: { key: string; name: string }[];
-  /** The other projects that are not archived, in the same order. */
-  rows: {
-    project: { key: string; name: string };
-    /** By target date, then Now, Next and Later. */
-    milestones: RoadmapMilestone[];
-  }[];
-}
-
-/** What a day of the calendar shows, and what the owner can do with it. */
-export type CalendarEntry = { project: string; project_name: string; actions: 'move'[] } & (
-  | { kind: 'target'; milestone: number; name: string; state: MilestoneState }
-  | {
-      kind: 'due';
-      task: string;
-      title: string;
-      state: TaskState;
-      /** How many days it is past its date, or null. */
-      late: number | null;
-    }
-  | { kind: 'completed'; task: string; title: string }
-);
-
-/** The tracked time of one project on one day, as the time page counts it. */
-export interface CalendarTime {
-  key: string;
-  name: string;
-  minutes: TimeMinutes;
-}
-
-export interface CalendarDay {
-  date: string;
-  /** The targets, then the due tasks, then the completed ones. */
-  entries: CalendarEntry[];
-  time: CalendarTime[];
-  /** The minutes of all its projects: of the agents, of the owner's timer, and of both. */
-  total: { agents: number; owner: number; both: number };
-}
-
-export interface Calendar {
-  /** In the time zone of Docket. */
-  today: string;
-  span: CalendarSpan;
-  /** The day that was asked for, or else today. */
-  date: string;
-  /** The month or the week of that day. */
-  period: Period;
-  /** A day of the month or week before and after. Null where no date is left. */
-  previous: string | null;
-  next: string | null;
-  /** Whole weeks from Monday. Null is a day that no date can have. */
-  weeks: (CalendarDay | null)[][];
+  /** By target date, then Now, Next and Later, the oldest first. */
+  milestones: RoadmapMilestone[];
 }
 
 /** All that stays of a thing that the owner deleted. */

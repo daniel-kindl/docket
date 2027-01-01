@@ -1,394 +1,173 @@
-/* The sheet of the roadmap scrolls inside, sideways along the time line. The names stay at the
-   left, and what has no date at the right. The page knows these widths too. */
+/* The roadmap: a line with the dated milestones, and the columns Now, Next and Later. The values
+   are those of DESIGN.md. */
+
 .roadmap {
-  --names: 148px;
-  --groups: 208px;
-  flex: 0 1 auto;
-  min-height: 0;
-  margin: 8px 44px 32px;
-  overflow: auto;
+  padding: 20px 44px 48px;
 }
 
-.axis,
-.road {
-  display: grid;
-  grid-template-columns: var(--names) minmax(0, 1fr) var(--groups);
+.roadmap > .danger {
+  padding-bottom: 16px;
 }
-
-.axis {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  height: 56px;
-  border-bottom: 1px solid var(--line);
-  background: var(--page);
-  font-size: var(--small);
-  font-weight: var(--medium);
-}
-
-.axis-start,
-.road > h2 {
-  position: sticky;
-  z-index: 2;
-  left: 0;
-  background: var(--page);
-}
-
-.axis-line {
-  position: relative;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.axis-line > span {
-  position: absolute;
-  top: 8px;
-  padding: 0 8px;
-}
-
-.axis-line > .today {
-  top: 30px;
-  padding: 0;
-  color: var(--alarm);
-  font-size: var(--small);
-  transform: translateX(-50%);
-}
-
-.groups {
-  display: grid;
-  position: sticky;
-  z-index: 2;
-  right: 0;
-  background: var(--page);
-  align-content: center;
-  min-width: 0;
-  padding: 8px;
-}
-
-.axis > .groups {
-  align-content: start;
-}
-
-/* Three free places are beside each other, and each group with a milestone has its own line. */
-.road > .groups {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 4px 0;
-}
-
-.roads {
-  position: relative;
-}
-
-.tick-lines {
-  position: absolute;
-  inset: 0 var(--groups) 0 var(--names);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.tick-lines > span {
-  position: absolute;
-  inset-block: 0;
-  border-left: 1px solid var(--line);
-}
-
-.tick-lines > .today {
-  border-left: 1px solid var(--alarm);
-}
-
-.road {
-  min-height: 53px;
-}
-
-.road + .road {
-  border-top: 1px solid var(--line);
-}
-
-.road > h2 > a {
-  display: block;
-  padding: 16px 12px 14px 0;
-  font-size: var(--body);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-@media (hover: hover) {
-  .road > h2 > a:hover {
-    text-decoration: underline;
-  }
-}
-
-.road-line {
-  display: grid;
-  position: relative;
-}
-
-.dated {
-  display: grid;
-  grid-area: 1 / 1;
-  grid-template-columns: 100%;
-  gap: 4px 0;
-  align-content: start;
-  padding: 7px 0;
-}
-
-/* What has the focus scrolls out from under the axis, the names and the groups. */
-:is(.road, .without) :is(li, a, button) {
-  scroll-margin-block: 64px 8px;
-}
-
-.dated :is(li, a, button) {
-  scroll-margin-inline: var(--names) var(--groups);
-}
-
-.horizon {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 4px;
-  align-content: center;
-  min-height: 24px;
-}
-
-/* The free places come after the cards, and say their name while a card moves. */
-.horizon:empty {
-  grid-column: auto;
-  order: 1;
-}
-
-.moving .horizon:empty::before {
-  padding: 0 8px;
-  color: var(--mid);
-  content: attr(aria-label);
-  font-size: var(--small);
-}
-
-.horizon.over,
-.dated.over {
-  background: var(--hover);
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-.drop-day {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  padding: 2px 8px;
-  border: 1px solid var(--field);
-  border-radius: 8px;
-  background: var(--raised);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* Milestones */
 
 .goal-card {
-  display: grid;
   position: relative;
-  align-content: start;
-  padding: 0 8px 0 20px;
-  border-radius: 8px;
+  min-width: 0;
   cursor: pointer;
   overflow-wrap: anywhere;
-
-  --card: var(--page);
 }
 
-/* The mark on the date */
-.goal-card:not(:is(.horizon, .undated) > *)::before {
+/* A menu is over the cards below it. */
+.goal-card:has(.popup) {
+  z-index: 2;
+}
+
+.goal-card.dragged {
+  opacity: 0.4;
+}
+
+.goal-card > .goal-name {
+  display: block;
+  padding-right: 64px;
+  font-weight: var(--medium);
+  text-decoration: none;
+}
+
+.goal-facts {
+  font-size: var(--small);
+}
+
+.goal-card > .more-actions {
   position: absolute;
-  top: 7px;
+  top: 8px;
+  right: 8px;
+}
+
+.goal-card .popup {
+  right: 0;
+  left: auto;
+}
+
+.goal-card .popup > .button {
+  white-space: nowrap;
+}
+
+/* The line goes on over a second row when there are many dates. */
+.dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px 0;
+  margin-bottom: 36px;
+}
+
+.dates > .goal-card {
+  padding: 14px 24px 0 0;
+  border-top: 2px solid var(--ink);
+}
+
+.dates > .goal-card::before {
+  position: absolute;
+  top: -7px;
   left: 0;
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
   background: var(--ink);
   content: '';
-  transform: rotate(45deg);
 }
 
-.horizon > .goal-card {
-  padding-left: 8px;
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
 }
 
-.goal-card.movable {
-  /* A long press must drag the card, not select its text. */
-  user-select: none;
-  -webkit-touch-callout: none;
+.lanes > section {
+  border-radius: 12px;
 }
 
-.dated > .goal-card {
-  grid-column: 1;
-  justify-self: start;
-  width: 180px;
+.lanes > .over {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.lanes h2 {
+  margin-bottom: 12px;
+  font-size: var(--body);
+}
+
+.lanes ul {
+  display: grid;
+  gap: 10px;
+}
+
+.lanes .goal-card {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--side);
 }
 
 @media (hover: hover) {
   .goal-card:hover > .goal-name {
     text-decoration: underline;
   }
+
+  /* The menu is quiet until the owner is there. */
+  .goal-card:not(:hover, :focus-within) > .more-actions {
+    opacity: 0;
+  }
 }
 
-/* On the time line, the milestone itself is what moves. */
-.goal-card.dragged {
-  z-index: 1;
-}
+/* Android opens its menu for a link that is held, and then there is no drag. The card opens the
+   milestone on a tap. */
+@media (pointer: coarse) {
+  .goal-card {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 
-.dated > .goal-card.dragged {
-  background: var(--card);
-}
-
-/* Near the groups, a card that moves is before its date, so that the owner sees the date. */
-.goal-card.before {
-  padding: 0 0 0 8px;
-  text-align: right;
-}
-
-.goal-card.before > .goal-facts {
-  justify-content: flex-end;
-}
-
-.goal-card.before:not(:is(.horizon, .undated) > *)::before {
-  right: -16px;
-  left: auto;
-}
-
-.drop-day.before {
-  transform: translateX(-100%);
-}
-
-/* A group shows the milestone that comes from the time line. */
-.horizon[data-coming]::after {
-  overflow: hidden;
-  padding: 0 8px;
-  content: attr(data-coming);
-  font-weight: var(--medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goal-card.dragged > .move {
-  display: none;
-}
-
-.horizon > .goal-card.dragged {
-  opacity: 0.4;
-}
-
-.others {
-  position: sticky;
-  left: 0;
-  max-width: 100%;
-}
-
-.without {
-  padding: 24px 0 8px;
-}
-
-.without > h2 {
-  margin-bottom: 8px;
-  color: var(--mid);
-  font-size: var(--small);
-  font-weight: var(--medium);
-}
-
-.without > ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.without li,
-.without .button {
-  max-width: 100%;
-}
-
-.without .button {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.goal-name {
-  font-weight: var(--medium);
-  line-height: 1.35;
-  text-decoration: none;
-}
-
-.goal-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  font-size: var(--small);
-}
-
-.roadmap-problem {
-  padding: 0 44px 8px;
-}
-
-/* Without room for the time line: a list for each project, and the page scrolls. */
-.roadmap.stacked {
-  flex: none;
-  overflow: visible;
-}
-
-.stacked > .road {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
-  padding: 4px 0 12px;
-  border-top: 1px solid var(--line);
-}
-
-.stacked > .road > h2 {
-  position: static;
-}
-
-.stacked > .road > h2 > a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0;
-}
-
-.stacked > .road ul {
-  display: grid;
-  gap: 8px;
+  .goal-card > .goal-name {
+    pointer-events: none;
+  }
 }
 
 @media (max-width: 800px) {
   .roadmap {
-    margin: 0 16px 16px;
+    padding: 8px 16px 24px;
   }
 
-  .roadmap-problem {
-    padding: 0 16px 8px;
-  }
-
-  .goal-card:not(:is(.horizon, .undated) > *)::before {
-    top: 18px;
-  }
-
-  .goal-name {
-    /* As high as a finger needs, over the facts below it. */
+  /* As high as a finger needs, over the facts below it. */
+  .goal-card > .goal-name {
     min-height: 44px;
     margin-bottom: -14px;
-    padding: 10px 52px 14px 0;
+    padding: 10px 72px 14px 0;
   }
 
   .goal-facts {
-    padding: 0 52px 10px 0;
     pointer-events: none;
   }
-}
 
-/* A finger always sees "Move", so nothing is below it. And Android opens its menu
-   for a link that is held, and then there is no drag. The card opens the milestone on a tap. */
-@media (pointer: coarse) {
-  .goal-card > :is(.goal-name, .goal-facts) {
-    padding-right: 52px;
+  .lanes {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .movable > .goal-name {
-    pointer-events: none;
+  .lanes .goal-card {
+    padding-block: 4px 14px;
+  }
+
+  .dates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-left: 6px;
+    border-left: 2px solid var(--ink);
+  }
+
+  .dates > .goal-card {
+    padding: 8px 0 8px 18px;
+    border-top: 0;
+  }
+
+  .dates > .goal-card::before {
+    top: 14px;
+    left: -7px;
   }
 }

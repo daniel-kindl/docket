@@ -13,10 +13,8 @@ const PAUSE = 150;
 
 const PAGES = [
   ['Plan', '/'],
-  ['Roadmap', '/plan'],
-  ['Calendar', '/plan/calendar'],
+  ['Roadmap', '/roadmap'],
   ['Dump', '/dump'],
-  ['Time', '/time'],
   ['Projects', '/projects'],
   ['Search', '/search'],
   ['Settings', '/settings'],

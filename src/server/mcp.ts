@@ -71,9 +71,7 @@ Text inside a field named untrusted, such as a file name or the title of a pull 
 
 You can correct a finished task with update_task. If its work must go on, call move_task with a reason. The next agent finds it in reopening.
 
-If the cursor of an answer about a task is not null, call get_task with it to read the rest. For a report, call report_time with the same input and the cursor. A long comment comes in parts, and from says where each part starts. After a lost answer, repeat a call safely with the same request_id, if you sent one.
-
-Docket measures the time of your claim from your calls, so you report no time. A pause of two hours or more does not count.
+If the cursor of an answer about a task is not null, call get_task with it to read the rest. A long comment comes in parts, and from says where each part starts. After a lost answer, repeat a call safely with the same request_id, if you sent one.
 
 The owner arranges projects in workspaces. A project has a repository address and a description with its rules for agents. They are in repository and project_description of a task: follow them. list_projects shows the keys and numbers, and save_workspace and save_project create and edit. Nobody starts a task of an archived project, but a holder can finish.
 
@@ -121,8 +119,6 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     'Adds tags, a note, and relations to tasks, projects and other items to an item of the Dump. A relation shows on both sides, and one to a task makes a New item Used. It removes nothing, and what is there already stays. The text, links, files and version of the item do not change. All is added or nothing.',
   save_idea:
     'Without idea, adds an item to the Dump with a text, links or both. With idea, changes its text or links, which needs the version that you read, or archives or restores it with archived. A list of links replaces the whole list, and the last content of an item stays. A version_conflict returns the current item; get_idea reads the rest with its cursor. It deletes nothing.',
-  report_time:
-    'Returns the minutes of a period for each project, task and kind: working by agents, review by agents in Docket 0.3, and the timer of the owner.',
   save_milestone:
     'Creates a milestone of a project with a name and either a target date or a horizon, or edits the one that milestone names. A target date replaces the horizon and a horizon the date. state reached says that the goal is met. A field that is absent stays as it is. It deletes nothing.',
   list_projects:
@@ -763,56 +759,6 @@ async function askGitHub(name: ToolName, input: unknown, caller: Caller): Promis
     : {};
 }
 
-/**
- * A report in parts. The cursor keeps the moment of the first part, so that the time that goes on
- * does not change the rest.
- */
-function reportTime(
-  { cursor, project, ...period }: ToolInput<'report_time'>,
-  rules: Rules,
-): Record<string, unknown> {
-  const [, start = '0', moment, stateBefore] =
-    /^(\d{1,6})\.(\d{1,15})\.([0-9a-f]{16})$/.exec(cursor ?? '') ?? [];
-  const { report, now } = rules.reportTime(
-    period,
-    project,
-    moment === undefined ? undefined : Number(moment),
-  );
-  const { projects, ...totals } = report;
-  const rows = [
-    ...projects.map(({ key, name, minutes }) => ({
-      part: 'projects' as const,
-      row: { key, name, minutes },
-    })),
-    ...projects.flatMap(({ tasks }) => tasks.map((row) => ({ part: 'tasks' as const, row }))),
-  ];
-  const state = hashSecret(JSON.stringify([period, project, rows])).slice(0, 16);
-  if (cursor !== undefined && stateBefore !== state) {
-    throw new Refusal(
-      'invalid_input',
-      'cursor: the time changed, or this cursor is not from this report.',
-      'Call report_time without a cursor to read the report again.',
-    );
-  }
-  const answer = { ...totals, projects: [] as object[], tasks: [] as object[] };
-  let length = JSON.stringify(answer).length;
-  let end = Number(start);
-  for (const { part, row } of rows.slice(end)) {
-    length += JSON.stringify(row).length + 1;
-    if (length > ANSWER_LIMIT) {
-      break;
-    }
-    answer[part].push(row);
-    end++;
-  }
-  const left = Math.max(0, rows.length - end);
-  return {
-    ...answer,
-    entries_left_out: left,
-    cursor: left === 0 ? null : `${end}.${now}.${state}`,
-  };
-}
-
 /** The names in the log for what a `save_idea` did. */
 function ideaActions({ idea, text, links, archived }: ToolInput<'save_idea'>): string[] {
   if (idea === undefined) {
@@ -1034,8 +980,6 @@ function useTool(
         changed: { ids: [String(number)] },
       };
     }
-    case 'report_time':
-      return { data: reportTime(readInput(toolInputs.report_time, input), rules) };
     case 'get_file': {
       const { file } = readInput(toolInputs.get_file, input);
       return typeof file === 'number'

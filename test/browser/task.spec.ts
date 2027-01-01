@@ -263,7 +263,6 @@ test('the addresses of the Inbox lead to the Plan and to the task', async ({
 
 test('R-044: a finger can press each control of the task', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Pick a map');
-  await owner.post(`/api/tasks/${id}/start-timer`);
   await page.setViewportSize({ width: 360, height: 780 });
   await open(page, docket, `/tasks/${id}`);
   await expect(taskState(page)).toBeVisible();
@@ -275,8 +274,6 @@ test('R-044: a finger can press each control of the task', async ({ page, docket
     const name = await control.evaluate((element) => element.outerHTML.slice(0, 120));
     expect((await control.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
   }
-  const stop = page.getByRole('button', { name: `Stop the timer of ${id}` });
-  expect((await stop.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 });
 
 for (const scheme of ['light', 'dark'] as const) {

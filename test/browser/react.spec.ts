@@ -80,19 +80,12 @@ test('React has no warning on any page', async ({ page }) => {
     }
     // The roadmap and the dialog of a move.
     await agent.use('save_milestone', { project: 'HARB', name: 'same', target: '2027-02-15' });
-    await page.goto(`${docket.origin}/plan`);
+    await page.goto(`${docket.origin}/roadmap`);
     await page.getByRole('button', { name: 'Move same' }).click();
+    await page.getByRole('button', { name: 'Change the date' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // The calendar, both layouts and the dialog of a move.
-    await page.goto(`${docket.origin}/plan/calendar?date=2027-02-15`);
-    await page.getByRole('button', { name: 'Move same' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Week', exact: true }).click();
-    await expect(page.getByRole('link', { name: 'same', exact: true })).toBeVisible();
     // The Dump with an item, its dialogs, and the task that was made from it.
     await owner.post('/api/ideas', { content: 'same\nhttps://example.com/a' });
     await owner.send('PATCH', '/api/ideas/1', { version: 1, text: 'changed' });

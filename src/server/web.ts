@@ -546,9 +546,9 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/projects/:key/place', async (c) => {
     const key = c.req.param('key');
-    rules.projects.place(key, await readBody(c, webInputs.placeProject));
+    const undo = rules.placeProject(key, await readBody(c, webInputs.placeProject));
     ok('update_project', key);
-    return c.json({});
+    return c.json({ undo });
   });
   app.delete('/api/projects/:key', async (c) => {
     const key = c.req.param('key');
@@ -626,23 +626,10 @@ export function createWeb(parts: Parts): Hono<Env> {
       rules.getProjectTasks(c.req.param('key'), readInput(webInputs.projectTasks, c.req.query())),
     ),
   );
-  app.get('/api/calendar', (c) =>
-    c.json(rules.getCalendar(readInput(webInputs.calendar, c.req.query()))),
-  );
   app.post('/api/undo', async (c) => {
     const { undo } = await readBody(c, webInputs.undo);
     ok('undo', rules.takeBack(undo));
     return c.json({});
-  });
-  app.post('/api/calendar/move', async (c) => {
-    const move = await readBody(c, webInputs.calendarMove);
-    const { project, undo } = rules.moveInCalendar(move);
-    if (move.kind === 'due') {
-      ok('update_task', move.task);
-    } else {
-      ok('update_milestone', project, `milestone-${move.milestone}`);
-    }
-    return c.json({ undo });
   });
   // The Dump. Only the owner has these addresses.
 
@@ -790,9 +777,9 @@ export function createWeb(parts: Parts): Hono<Env> {
   });
   app.post('/api/tasks/:id/place', async (c) => {
     const task = c.req.param('id');
-    rules.placeTask(task, await readBody(c, webInputs.placeTask));
+    const undo = rules.placeTask(task, await readBody(c, webInputs.placeTask));
     ok('update_task', task);
-    return c.json({});
+    return c.json({ undo });
   });
   app.post('/api/tasks/:id/state', async (c) => {
     const task = c.req.param('id');
@@ -800,16 +787,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     const undo = rules.moveToState(task, to, beside);
     ok('move_task', task);
     return c.json({ undo });
-  });
-  app.post('/api/tasks/:id/start-timer', (c) => {
-    const stopped = rules.startTimer(c.req.param('id'));
-    ok('start_timer', c.req.param('id'));
-    return c.json({ stopped });
-  });
-  app.post('/api/tasks/:id/stop-timer', (c) => {
-    rules.stopTimer(c.req.param('id'));
-    ok('stop_timer', c.req.param('id'));
-    return c.json({});
   });
   app.post('/api/tasks/:id/cancel', async (c) => {
     const { reason } = await readBody(c, webInputs.cancel);
@@ -851,27 +828,6 @@ export function createWeb(parts: Parts): Hono<Env> {
     const { task, isGone } = rules.deleteImage(number);
     ok('delete_image', task, `image-${number}`);
     return gone(c, isGone);
-  });
-
-  app.get('/api/time', (c) => {
-    const { project, ...period } = c.req.query();
-    return c.json(
-      rules.getTimePage(
-        Object.keys(period).length === 0 ? undefined : readInput(webInputs.period, period),
-        readInput(webInputs.project_filter, project),
-      ),
-    );
-  });
-  app.patch('/api/time/:number', async (c) => {
-    const number = pathNumber(c);
-    const task = rules.correctTime(number, await readBody(c, webInputs.time));
-    ok('update_time', task, `time-${number}`);
-    return c.json({});
-  });
-  app.delete('/api/time/:number', (c) => {
-    const number = pathNumber(c);
-    ok('delete_time', rules.deleteTime(number), `time-${number}`);
-    return c.json({});
   });
 
   const agentAddresses = [...origins.values()].map((origin) => new URL('/mcp', origin).href);

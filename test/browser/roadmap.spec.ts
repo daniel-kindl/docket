@@ -1,4 +1,4 @@
-// Slice 16, part C: the roadmap (R-039, R-034, R-044, AC-039, AC-034).
+// The roadmap (SPEC.md, R-039).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { Agent, Docket, PASSWORD, type Owner } from '../support/docket.ts';
@@ -45,9 +45,9 @@ const test = base.extend<Fixtures>({
 });
 
 // The dates are days: the zone of the browser must not move them.
-test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 1600, height: 800 } });
+test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 1280, height: 800 } });
 
-async function open(page: Page, docket: Docket, path = '/plan'): Promise<void> {
+async function open(page: Page, docket: Docket, path = '/roadmap'): Promise<void> {
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -66,202 +66,141 @@ async function save(
   return (saved.data as unknown as { milestone: number }).milestone;
 }
 
-const roadmap = (page: Page): Locator => page.getByRole('region', { name: 'Roadmap' });
-const row = (page: Page, project: string): Locator =>
-  page.getByRole('region', { name: project, exact: true });
-type Part = 'Time line' | 'Now' | 'Next' | 'Later';
-const part = (page: Page, project: string, name: Part): Locator =>
-  row(page, project).getByRole('list', { name, exact: true });
+type Part = 'With a date' | 'Now' | 'Next' | 'Later';
+const part = (page: Page, name: Part): Locator =>
+  name === 'With a date'
+    ? page.getByRole('list', { name, exact: true })
+    : page.getByRole('region', { name, exact: true });
 const card = (page: Page, name: string): Locator =>
-  roadmap(page)
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('link', { name, exact: true }) });
-const tick = (page: Page, day: string): Locator => roadmap(page).locator(`[data-tick="${day}"]`);
-const announced = (page: Page, text: string): Locator =>
-  page.getByRole('status').filter({ hasText: text });
+  page.locator('.goal-card').filter({ has: page.getByRole('link', { name, exact: true }) });
+const names = (page: Page, name: Part): Locator => part(page, name).locator('.goal-name');
+const headline = (page: Page): Locator => page.getByRole('heading', { level: 1 });
 
-async function left(locator: Locator): Promise<number> {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  return box?.x ?? 0;
+/** Opens the menu of a card, and selects an entry. */
+async function choose(page: Page, name: string, entry: string): Promise<void> {
+  await page.getByRole('button', { name: `Move ${name}` }).click();
+  await page.getByRole('button', { name: entry, exact: true }).click();
 }
 
-/** The card starts in the part of the time line between the two ticks. */
-async function expectBetween(page: Page, name: string, from: string, to: string): Promise<void> {
-  await expect(tick(page, from)).toBeAttached();
-  await expect(tick(page, to)).toBeAttached();
-  const x = await left(card(page, name));
-  expect(x).toBeGreaterThanOrEqual((await left(tick(page, from))) - 1);
-  expect(x).toBeLessThan(await left(tick(page, to)));
-}
+/** The next answer to a move. A reload before it would lose the move. */
+const saved = async (page: Page): Promise<unknown> =>
+  page.waitForResponse(
+    (answer) => answer.request().method() === 'PATCH' && answer.url().includes('/milestones/'),
+  );
 
-/** The place of a day of March 2027 on the time line of the month scale. */
-async function marchDay(page: Page, day: number): Promise<number> {
-  const start = await left(tick(page, '2027-03-01'));
-  const width = (await left(tick(page, '2027-04-01'))) - start;
-  return start + ((day - 0.5) * width) / 31;
-}
-
-/** Holds a card and moves it to a place. The caller releases it. */
-async function hold(page: Page, name: string, to: { x: number; y: number }): Promise<void> {
-  const from = card(page, name);
-  await from.scrollIntoViewIfNeeded();
-  const box = await from.boundingBox();
-  const start = { x: (box?.x ?? 0) + 10, y: (box?.y ?? 0) + 8 };
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(start.x + 12, start.y + 12, { steps: 4 });
-  await page.mouse.move(to.x, to.y, { steps: 8 });
-  await page.mouse.move(to.x, to.y);
-}
-
-async function drag(page: Page, name: string, to: { x: number; y: number }): Promise<void> {
-  await hold(page, name, to);
-  await page.mouse.up();
-}
-
-/** A place on an empty part of a list. */
-async function middle(locator: Locator): Promise<{ x: number; y: number }> {
-  const box = await locator.boundingBox();
-  return { x: (box?.x ?? 0) + 20, y: (box?.y ?? 0) + (box?.height ?? 0) - 6 };
-}
-
-test('AC-039: milestones of three projects are in their places on both scales', async ({
+test('AC-039: milestones of three projects are in their places', async ({
   page,
   docket,
   owner,
   agent,
 }) => {
-  await owner.project('Mole', 'MOLE');
-  const pier = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await save(agent, 'ANCH', 'Chain', { target: '2027-05-20', state: 'reached' });
-  await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
-  await save(agent, 'BUOY', 'Lamp', { horizon: 'next' });
-  await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/plan`);
-  await expect(page.getByRole('heading', { name: 'Pier, in 42 days', level: 1 })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'No milestone' }).getByRole('link')).toHaveText([
-    'Mole',
-  ]);
-  await expect(roadmap(page).locator('.road').getByRole('heading', { level: 2 })).toHaveText([
-    'Harbor',
-    'Anchor',
-    'Buoy',
-  ]);
-  await expect(part(page, 'Harbor', 'Time line').getByRole('listitem')).toHaveCount(1);
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
-  await expect(part(page, 'Anchor', 'Now').getByRole('listitem')).toContainText(['Rope']);
-  await expect(part(page, 'Buoy', 'Next').getByRole('listitem')).toContainText(['Lamp']);
-  for (const text of ['Pier', '15 Feb 2027']) {
-    await expect(card(page, 'Pier')).toContainText(text);
+  const quay = await save(agent, 'HARB', 'Quay', { target: '2027-03-15' });
+  await save(agent, 'BUOY', 'Lamp', { target: '2027-02-28' });
+  await save(agent, 'ANCH', 'Chain', { horizon: 'now' });
+  await save(agent, 'HARB', 'Pier', { horizon: 'now' });
+  await save(agent, 'BUOY', 'Bell', { horizon: 'next' });
+  await save(agent, 'HARB', 'Mole', { horizon: 'later' });
+  await save(agent, 'ANCH', 'Hook', { horizon: 'now', state: 'reached' });
+  for (const title of ['Order stone', 'Lay stone', 'Paint the pier']) {
+    await owner.task('HARB', title);
   }
-  await expect(card(page, 'Chain')).toContainText('Reached');
-  await expect(roadmap(page).locator('[data-today="2027-01-04"]')).toHaveText('Today');
-  await expectBetween(page, 'Pier', '2027-02-01', '2027-03-01');
-  await expectBetween(page, 'Chain', '2027-05-01', '2027-06-01');
-  await expect(page.getByRole('link', { name: 'Months', exact: true })).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
+  for (const task of ['HARB-1', 'HARB-2']) {
+    await agent.use('update_task', { task, changes: { milestone: quay } });
+  }
+  await owner.post('/api/tasks/HARB-1/state', { to: 'done' });
+  await open(page, docket);
+  await expect(names(page, 'With a date')).toHaveText(['Lamp', 'Quay']);
+  await expect(names(page, 'Now')).toHaveText(['Chain', 'Pier']);
+  await expect(names(page, 'Next')).toHaveText(['Bell']);
+  await expect(names(page, 'Later')).toHaveText(['Mole']);
+  await expect(page.getByText('Hook')).toHaveCount(0);
+  await expect(card(page, 'Quay')).toContainText('15 Mar 2027 · Harbor · 1 of 2');
+  await expect(card(page, 'Bell')).toContainText('Buoy · No tasks');
 
-  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
-  await expect(page).toHaveURL(`${docket.origin}/plan?scale=quarter`);
-  await page.reload();
-  await expect(page.getByRole('link', { name: 'Quarters', exact: true })).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-  await expect(tick(page, '2027-02-01')).toHaveCount(0);
-  await expectBetween(page, 'Pier', '2027-01-01', '2027-04-01');
-  await expectBetween(page, 'Chain', '2027-04-01', '2027-07-01');
-
-  await card(page, 'Pier').getByRole('link', { name: 'Pier' }).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects/HARB?milestone=${pier}`);
+  await page.getByRole('link', { name: 'Quay' }).click();
+  await expect(page).toHaveURL(`${docket.origin}/projects/HARB?milestone=${quay}`);
+  await expect(page.getByRole('link', { name: 'Lay stone' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Paint the pier' })).toHaveCount(0);
 });
 
-test('AC-039: a drag to another month says the date and survives a reload', async ({
+test('AC-039, AC-078: a drag from Later to Now survives a reload, and has Undo', async ({
   page,
   docket,
   agent,
 }) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
+  await save(agent, 'ANCH', 'Chain', { horizon: 'now' });
+  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
-  const box = await part(page, 'Harbor', 'Time line').boundingBox();
-  await hold(page, 'Pier', { x: await marchDay(page, 10), y: (box?.y ?? 0) + 10 });
-  await expect(card(page, 'Pier').getByRole('status', { name: 'New date' })).toHaveText(
-    '10 Mar 2027',
-  );
-  // The milestone itself is at the pointer.
-  await expectBetween(page, 'Pier', '2027-03-01', '2027-04-01');
-  await page.mouse.up();
-  await expect(card(page, 'Pier')).toContainText('10 Mar 2027');
-  await expect(announced(page, 'Pier moved to 10 Mar 2027')).toBeAttached();
-  await expect(page.getByRole('status', { name: 'New date' })).toHaveCount(0);
+  const answer = saved(page);
+  await card(page, 'Quay').dragTo(part(page, 'Now'));
+  await expect(names(page, 'Now')).toHaveText(['Chain', 'Quay']);
+  await expect(headline(page)).toHaveText('2 milestones now');
+  await answer;
   await page.reload();
-  await expect(card(page, 'Pier')).toContainText('10 Mar 2027');
-  await expectBetween(page, 'Pier', '2027-03-01', '2027-04-01');
+  await expect(names(page, 'Now')).toHaveText(['Chain', 'Quay']);
+  await expect(names(page, 'Later')).toHaveCount(0);
+
+  await card(page, 'Quay').dragTo(part(page, 'Next'));
+  await expect(names(page, 'Next')).toHaveText(['Quay']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(names(page, 'Now')).toHaveText(['Chain', 'Quay']);
 });
 
-test('AC-039: drags between the groups and the time line survive a reload', async ({
+test('a milestone with a date can be dragged into a column', async ({ page, docket, agent }) => {
+  await save(agent, 'HARB', 'Quay', { target: '2027-03-15' });
+  await open(page, docket);
+  await card(page, 'Quay').dragTo(part(page, 'Next'));
+  await expect(names(page, 'Next')).toHaveText(['Quay']);
+  await expect(part(page, 'With a date')).toHaveCount(0);
+});
+
+test('AC-039, AC-078: the keyboard sets a date and a group, which survive a reload', async ({
   page,
   docket,
   agent,
 }) => {
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
   await open(page, docket);
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await expect(announced(page, 'Quay moved to Now')).toBeAttached();
-  await page.reload();
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toHaveCount(0);
-
-  const line = await part(page, 'Harbor', 'Time line').boundingBox();
-  await drag(page, 'Quay', { x: await marchDay(page, 1), y: (line?.y ?? 0) + 10 });
-  await expect(card(page, 'Quay')).toContainText('1 Mar 2027');
-  await page.reload();
-  await expect(part(page, 'Harbor', 'Time line').getByRole('listitem')).toContainText(['Quay']);
-
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
-  await page.reload();
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
-});
-
-test('AC-039: the keyboard moves a milestone, and the move survives a reload', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  const move = page.getByRole('button', { name: 'Move Pier' });
-  await move.focus();
+  const button = page.getByRole('button', { name: 'Move Quay' });
+  await button.focus();
   await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Move Pier' });
-  await expect(dialog.getByLabel('Target date')).toHaveValue('2027-02-15');
-  await dialog.getByLabel('Target date').fill('2027-04-02');
-  await dialog.getByLabel('Target date').press('Enter');
-  await expect(dialog).toHaveCount(0);
-  await expect(card(page, 'Pier')).toContainText('2 Apr 2027');
-  await expect(move).toBeFocused();
-
-  await page.getByRole('button', { name: 'Move Quay' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Move to Now' })).toBeFocused();
+  let answer = saved(page);
   await page.keyboard.press('Enter');
-  const other = page.getByRole('dialog', { name: 'Move Quay' });
-  await other.getByLabel('When').focus();
-  await page.keyboard.press('n');
-  await expect(other.getByLabel('When')).toHaveValue('now');
-  await other.getByRole('button', { name: 'Save' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await expect(page.getByRole('button', { name: 'Move Quay' })).toBeFocused();
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
+  await expect(page.getByRole('status').filter({ hasText: 'Quay is in Now' })).toBeAttached();
+  await expect(button).toBeFocused();
+  await answer;
   await page.reload();
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await expect(card(page, 'Pier')).toContainText('2 Apr 2027');
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
+
+  await button.focus();
+  await page.keyboard.press('Enter');
+  for (const _ of ['Next', 'Later', 'date']) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(page.getByRole('button', { name: 'Set a date' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Date of Quay' });
+  await expect(dialog.getByLabel('Target date')).toBeFocused();
+  await dialog.getByLabel('Target date').fill('2027-03-31');
+  answer = saved(page);
+  await page.keyboard.press('Enter');
+  await expect(names(page, 'With a date')).toHaveText(['Quay']);
+  await expect(button).toBeFocused();
+  await answer;
+  await page.reload();
+  await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
+
+  // Its Undo brings the date back.
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
+  await page.getByRole('button', { name: 'Undo' }).press('Enter');
+  await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
 });
 
 test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, agent }) => {
@@ -273,19 +212,19 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   });
   const page = await context.newPage();
   await open(page, docket, '/');
-  const nav = page.getByRole('navigation');
-  await nav.getByRole('link', { name: 'More' }).tap();
+  await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
   await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
-  const dialog = page.getByRole('dialog', { name: 'Move Quay' });
-  await dialog.getByLabel('When').selectOption({ label: 'Now' });
-  await dialog.getByRole('button', { name: 'Save' }).tap();
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
+  await page.getByRole('button', { name: 'Move to Now' }).tap();
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
   await page.getByRole('button', { name: 'Move Quay' }).tap();
-  await dialog.getByLabel('When').selectOption({ label: 'Target date' });
+  await page.getByRole('button', { name: 'Set a date' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Date of Quay' });
   await dialog.getByLabel('Target date').fill('2027-03-31');
+  const answer = saved(page);
   await dialog.getByRole('button', { name: 'Save' }).tap();
-  await expect(part(page, 'Harbor', 'Time line').getByRole('listitem')).toContainText(['Quay']);
+  await expect(names(page, 'With a date')).toHaveText(['Quay']);
+  await answer;
   await page.reload();
   await expect(card(page, 'Quay')).toContainText('31 Mar 2027');
   await context.close();
@@ -301,231 +240,106 @@ test('a refused move puts the milestone back and says why', async ({ page, docke
       body: JSON.stringify({ error: { code: 'conflict', message: 'The tide is out.' } }),
     });
   });
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(page.getByRole('alert')).toContainText('The tide is out.');
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Move Quay' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Move Quay' });
-  await dialog.getByLabel('When').selectOption({ label: 'Next' });
+  await card(page, 'Quay').dragTo(part(page, 'Now'));
+  await expect(page.getByRole('alert')).toHaveText('The tide is out.');
+  await expect(names(page, 'Later')).toHaveText(['Quay']);
+  await choose(page, 'Quay', 'Set a date');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Target date').fill('2027-03-31');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.getByRole('alert')).toContainText('The tide is out.');
 });
 
-test('a drag to the row of another project changes nothing', async ({ page, docket, agent }) => {
+test('the moves of one milestone reach the server in their order', async ({
+  page,
+  docket,
+  agent,
+}) => {
   await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
   await open(page, docket);
-  const changes: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'GET') {
-      changes.push(request.url());
+  const first = Promise.withResolvers<undefined>();
+  const sent: unknown[] = [];
+  await page.route('**/api/projects/HARB/milestones/*', async (route) => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) {
+      await first.promise;
     }
+    await route.continue();
   });
-  await drag(page, 'Quay', await middle(part(page, 'Anchor', 'Next')));
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
-  await expect(part(page, 'Anchor', 'Next').getByRole('listitem')).toHaveCount(0);
-  expect(changes).toEqual([]);
+  await choose(page, 'Quay', 'Move to Now');
+  await expect(names(page, 'Now')).toHaveText(['Quay']);
+  await choose(page, 'Quay', 'Move to Next');
+  await expect(names(page, 'Next')).toHaveText(['Quay']);
+  expect(sent).toEqual([{ horizon: 'now' }]);
+  const answers = [saved(page)];
+  first.resolve(undefined);
+  await Promise.all(answers);
+  await expect.poll(() => sent).toEqual([{ horizon: 'now' }, { horizon: 'next' }]);
+  await expect(names(page, 'Next')).toHaveText(['Quay']);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await page.reload();
+  await expect(names(page, 'Next')).toHaveText(['Quay']);
 });
 
-test('a change of an agent appears, and an empty roadmap says so', async ({
+test('a change of an agent appears, and the headline says how many are now', async ({
   page,
   docket,
   agent,
 }) => {
   await open(page, docket);
-  await expect(page.getByRole('heading', { name: 'No milestones yet' })).toBeVisible();
+  await expect(headline(page)).toHaveText('No milestones yet');
   const number = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
   await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
-  await agent.use('save_milestone', { milestone: number, target: '2027-05-03' });
-  await expect(card(page, 'Pier')).toContainText('3 May 2027');
-  await expectBetween(page, 'Pier', '2027-05-01', '2027-06-01');
-  await agent.use('save_milestone', { milestone: number, horizon: 'next' });
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Pier']);
+  await expect(headline(page)).toHaveText('No milestones now');
+  await agent.use('save_milestone', { milestone: number, horizon: 'now' });
+  await expect(names(page, 'Now')).toHaveText(['Pier']);
+  await expect(headline(page)).toHaveText('1 milestone now');
+  await agent.use('save_milestone', { milestone: number, state: 'reached' });
+  await expect(headline(page)).toHaveText('No milestones yet');
 });
 
 test('an error of the server is shown', async ({ page, docket, owner }) => {
-  await owner.task('HARB', 'A task');
+  await owner.get('/api/roadmap');
   await page.route('**/api/roadmap', async (route) => {
     await route.fulfill({
       status: 500,
       contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'failed', message: 'Docket has an internal error.' } }),
+      body: JSON.stringify({ error: { code: 'internal', message: 'The disk is full.' } }),
     });
   });
   await open(page, docket);
-  await expect(page.getByRole('alert')).toContainText('Docket has an internal error.');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('The disk is full.');
 });
 
-/** The cards of a list that lie over each other. */
-async function overlaps(list: Locator): Promise<number> {
-  return list.getByRole('listitem').evaluateAll((items) => {
-    const boxes = items.map((item) => item.getBoundingClientRect());
-    return boxes.flatMap((one, index) =>
-      boxes
-        .slice(index + 1)
-        .filter(
-          (other) =>
-            one.left < other.right - 1 &&
-            other.left < one.right - 1 &&
-            one.top < other.bottom - 1 &&
-            other.top < one.bottom - 1,
-        ),
-    ).length;
-  });
-}
-
-test('milestones close to each other do not hide each other', async ({ page, docket, agent }) => {
-  await save(agent, 'HARB', 'x'.repeat(100), { target: '2027-03-10' });
-  for (const [name, target] of [
-    ['Same day', '2027-03-10'],
-    ['Next day', '2027-03-11'],
-    ['Next week', '2027-03-18'],
-    ['Next month', '2027-04-18'],
-  ] as const) {
-    await save(agent, 'HARB', name, { target });
-  }
-  await open(page, docket);
-  const line = part(page, 'Harbor', 'Time line');
-  await expect(line.getByRole('listitem')).toHaveCount(5);
-  expect(await overlaps(line)).toBe(0);
-  await page.getByRole('link', { name: 'Quarters', exact: true }).click();
-  await expect(tick(page, '2027-02-01')).toHaveCount(0);
-  expect(await overlaps(line)).toBe(0);
-});
-
-test('200 milestones are all there, and none hides another', async ({ page, docket, agent }) => {
-  for (let index = 0; index < 200; index++) {
-    await save(agent, 'HARB', `Mark ${index}`, {
-      target: index % 3 === 0 ? '2027-04-01' : `2027-0${(index % 8) + 1}-15`,
-    });
-  }
-  await open(page, docket);
-  const line = part(page, 'Harbor', 'Time line');
-  await expect(line.getByRole('listitem')).toHaveCount(200);
-  expect(await overlaps(line)).toBe(0);
-});
-
-test('targets far in the past and in the future are reached by scrolling', async ({
+test('a date that the calendar does not have is refused in the dialog', async ({
   page,
   docket,
   agent,
 }) => {
-  await save(agent, 'HARB', 'Old', { target: '1999-05-05' });
-  await save(agent, 'HARB', 'Far', { target: '2099-12-30' });
+  await save(agent, 'HARB', 'Quay', { target: '2027-03-15' });
   await open(page, docket);
-  // It opens at today, and draws only the ticks near the part that is in view.
-  await expect(tick(page, '2027-02-01')).toBeInViewport();
-  expect(await roadmap(page).locator('[data-tick]').count()).toBeLessThan(100);
-  for (const [name, from, to] of [
-    ['Old', '1999-05-01', '1999-06-01'],
-    ['Far', '2099-12-01', '2100-01-01'],
-  ] as const) {
-    await card(page, name).getByRole('link', { name }).focus();
-    await expect(card(page, name)).toBeInViewport();
-    await expectBetween(page, name, from, to);
-  }
-});
-
-test('the change to summer time and the end of February move no date', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await save(agent, 'HARB', 'Before', { target: '2027-03-27' });
-  await save(agent, 'HARB', 'On', { target: '2027-03-28' });
-  await save(agent, 'HARB', 'After', { target: '2027-03-29' });
-  await save(agent, 'HARB', 'Leap', { target: '2027-02-28' });
-  await open(page, docket);
-  const before = await left(card(page, 'Before'));
-  const on = await left(card(page, 'On'));
-  const day = (await left(card(page, 'After'))) - on;
-  expect(day).toBeGreaterThan(1);
-  expect(Math.abs(on - before - day)).toBeLessThan(0.6);
-  await expect(card(page, 'Leap')).toContainText('28 Feb 2027');
-  const line = await part(page, 'Harbor', 'Time line').boundingBox();
-  await drag(page, 'Leap', { x: await marchDay(page, 28), y: (line?.y ?? 0) + 10 });
-  await expect(card(page, 'Leap')).toContainText('28 Mar 2027');
-  await drag(page, 'Leap', { x: await marchDay(page, 31), y: (line?.y ?? 0) + 10 });
-  await expect(card(page, 'Leap')).toContainText('31 Mar 2027');
-});
-
-test('a year with five digits is refused in the dialog of the roadmap', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await open(page, docket);
-  const sent: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'GET') {
-      sent.push(request.url());
-    }
-  });
-  await page.getByRole('button', { name: 'Move Pier' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Move Pier' });
-  const field = dialog.getByLabel('Target date');
-  await field.fill('20270-01-15');
+  await choose(page, 'Quay', 'Change the date');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Target date')).toHaveValue('2027-03-15');
+  await dialog.getByLabel('Target date').fill('12027-03-15');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await field.evaluate((input) => (input as HTMLInputElement).validity.valid)).toBe(false);
   await expect(dialog).toBeVisible();
-  await expect(card(page, 'Pier')).toContainText('15 Feb 2027');
-  expect(sent).toEqual([]);
-});
-
-for (const [from, more] of [
-  ['the time line', { target: '2027-02-15' }],
-  ['a group', { horizon: 'now' }],
-] as const) {
-  test(`AC-039: a drag from ${from} to the last visible day shows the date`, async ({
-    page,
-    docket,
-    agent,
-  }) => {
-    await save(agent, 'HARB', 'Pier', more);
-    await save(agent, 'HARB', 'Far', { target: '2028-12-01' });
-    await open(page, docket);
-    const line = await part(page, 'Harbor', 'Time line').boundingBox();
-    const groups = await left(part(page, 'Harbor', 'Now'));
-    await hold(page, 'Pier', { x: groups - 12, y: (line?.y ?? 0) + 10 });
-    const date = page.getByRole('status', { name: 'New date' });
-    await expect(date).toBeVisible();
-    const box = await date.boundingBox();
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(groups);
-    await page.mouse.up();
-  });
-}
-
-test('a milestone from the time line shows in the group where it would go', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await open(page, docket);
-  const group = part(page, 'Harbor', 'Next');
-  await hold(page, 'Pier', await middle(group));
-  await expect(group).toHaveAttribute('data-coming', 'Pier');
-  await expect(card(page, 'Pier').getByRole('status', { name: 'New group' })).toHaveText('Next');
-  await page.mouse.up();
-  await expect(group.getByRole('listitem')).toContainText('Pier');
-  await expect(group).not.toHaveAttribute('data-coming');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(card(page, 'Quay')).toContainText('15 Mar 2027');
 });
 
 test('a name from an agent is text, not markup', async ({ page, docket, agent }) => {
   const hostile = '<img src=x onerror=alert(1)> "quoted" </li>';
   await save(agent, 'HARB', hostile, { target: '2027-02-15' });
   await open(page, docket);
-  await expect(card(page, hostile)).toContainText(hostile);
-  await expect(roadmap(page).locator('img, script')).toHaveCount(0);
+  await expect(names(page, 'With a date')).toHaveText([hostile]);
+  await expect(page.getByRole('main').locator('img, script')).toHaveCount(0);
 });
 
 for (const [width, scheme] of [
   [360, 'light'],
   [360, 'dark'],
-  [1000, 'light'],
+  [820, 'light'],
   [1280, 'light'],
   [1280, 'dark'],
 ] as const) {
@@ -534,22 +348,26 @@ for (const [width, scheme] of [
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width, height: 800 });
     await save(agent, 'HARB', 'x'.repeat(100), { target: '2027-02-15' });
-    await save(agent, 'HARB', 'y'.repeat(100), { horizon: 'now' });
-    await save(agent, 'ANCH', 'Chain', { horizon: 'later', state: 'reached' });
-    await open(page, docket);
-    await expect(roadmap(page).locator('.goal-card')).toHaveCount(3);
-    const overflow = await page.evaluate(() =>
-      [...document.querySelectorAll('html, main')].map(
-        (element) => element.scrollWidth - element.clientWidth,
-      ),
-    );
-    expect(overflow).toEqual([0, 0]);
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    // What is not on the time line needs no sideways scrolling.
-    for (const name of ['y'.repeat(100), 'Chain']) {
-      const box = await card(page, name).boundingBox();
-      expect((box?.x ?? -1) + (box?.width ?? width + 1)).toBeLessThanOrEqual(width);
+    await save(agent, 'LONG', 'y'.repeat(100), { horizon: 'now' });
+    for (const month of ['03', '04', '05', '06', '07']) {
+      await save(agent, 'ANCH', `Chain ${month}`, { target: `2027-${month}-01` });
     }
+    await save(agent, 'BUOY', 'Last', { horizon: 'later' });
+    await open(page, docket);
+    await expect(page.locator('.goal-card')).toHaveCount(8);
+    const overflow = async (): Promise<number[]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('html, main')].map(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      );
+    expect(await overflow()).toEqual([0, 0]);
+    // A menu at the right edge stays in the page.
+    await page.getByRole('button', { name: 'Move Last' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Move to Now' })).toBeVisible();
+    expect(await overflow()).toEqual([0, 0]);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     if (width < 400) {
       const controls = [
         ...(await page.getByRole('main').getByRole('button').all()),
@@ -559,346 +377,6 @@ for (const [width, scheme] of [
         expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       }
     }
-  });
-}
-
-test('a short time line reaches the groups, and takes a drop at its end', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await page.setViewportSize({ width: 1920, height: 800 });
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await open(page, docket, '/plan?scale=quarter');
-  const line = part(page, 'Harbor', 'Time line');
-  await expect(line).toBeVisible();
-  const box = await line.boundingBox();
-  const end = await left(part(page, 'Harbor', 'Now'));
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThanOrEqual(end - 1);
-  // The server has no day there, and the drop still sets the one under the pointer.
-  await drag(page, 'Pier', { x: end - 30, y: (box?.y ?? 0) + 10 });
-  await expect(card(page, 'Pier')).toContainText('2028');
-});
-
-test('a change of an agent counts after a move of the owner', async ({ page, docket, agent }) => {
-  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(announced(page, 'Quay moved to Now')).toBeAttached();
-  await agent.use('save_milestone', { milestone: number, horizon: 'next' });
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
-});
-
-const CHANGE = '**/api/projects/HARB/milestones/*';
-
-test('an agent that moves a milestone back at once counts', async ({ page, docket, agent }) => {
-  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  await page.route(CHANGE, async (route) => {
-    const response = await route.fetch();
-    await agent.use('save_milestone', { milestone: number, horizon: 'later' });
-    await route.fulfill({ response });
-  });
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(announced(page, 'Quay moved to Now')).toBeAttached();
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
-});
-
-test('the server gets the moves of one milestone in their order', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  const first = Promise.withResolvers<undefined>();
-  const loads = Promise.withResolvers<undefined>();
-  const sent: unknown[] = [];
-  const done: unknown[] = [];
-  await page.route(CHANGE, async (route) => {
-    const change: unknown = route.request().postDataJSON();
-    sent.push(change);
-    if (sent.length === 1) {
-      await first.promise;
-    }
-    const response = await route.fetch();
-    done.push(change);
-    await route.fulfill({ response });
-  });
-  await expect(card(page, 'Quay')).toBeVisible();
-  // No answer of the server comes between the moves.
-  await page.route('**/api/roadmap', async (route) => {
-    await loads.promise;
-    await route.continue();
-  });
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Later')));
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
-  first.resolve(undefined);
-  await expect.poll(() => done).toEqual([{ horizon: 'now' }, { horizon: 'later' }]);
-  loads.resolve(undefined);
-  await expect(announced(page, 'Quay moved to Later')).toBeAttached();
-  await agent.use('save_milestone', { milestone: number, name: 'Long quay' });
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Long quay']);
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toHaveCount(0);
-  await expect(announced(page, 'Quay moved to Later')).toBeAttached();
-});
-
-test('a refusal of a move that a later one replaced stays silent', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  const number = await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  await expect(card(page, 'Quay')).toBeVisible();
-  const first = Promise.withResolvers<undefined>();
-  const sent: unknown[] = [];
-  await page.route(CHANGE, async (route) => {
-    sent.push(route.request().postDataJSON());
-    if (sent.length > 1) {
-      await route.continue();
-      return;
-    }
-    await first.promise;
-    await route.fulfill({
-      status: 409,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'conflict', message: 'The first move is refused.' } }),
-    });
-  });
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
-  const refused = page.waitForResponse((response) => response.status() === 409);
-  first.resolve(undefined);
-  await (await refused).finished();
-  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
-  expect(sent).toEqual([{ horizon: 'now' }, { horizon: 'next' }]);
-  // The page has handled the refusal when it shows a later change.
-  await agent.use('save_milestone', { milestone: number, name: 'Long quay' });
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Long quay']);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(announced(page, 'Quay moved to Next')).toBeAttached();
-});
-
-test('the old address of the roadmap leads to the plan, with its scale', async ({
-  page,
-  docket,
-}) => {
-  await open(page, docket, '/roadmap?scale=quarter');
-  await expect(page).toHaveURL(`${docket.origin}/plan?scale=quarter`);
-  await expect(page.getByRole('link', { name: 'Quarters' })).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-});
-
-test('the owner adds a milestone on the plan', async ({ page, docket, owner }) => {
-  await owner.task('ANCH', 'Oil the chain');
-  await open(page, docket);
-  await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New milestone' });
-  // The project that was used last.
-  await expect(dialog.getByLabel('Project')).toHaveValue('ANCH');
-  await dialog.getByLabel('Project').selectOption({ label: 'Buoy' });
-  await dialog.getByLabel('Name').fill('Lamp');
-  await dialog.getByLabel('Target date').fill('2027-02-10');
-  await dialog.getByRole('button', { name: 'Add milestone' }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(part(page, 'Buoy', 'Time line').getByRole('listitem')).toContainText(['Lamp']);
-});
-
-test('what has no date is in one column, as Now, Next and Later', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await save(agent, 'HARB', 'Slip', { horizon: 'next' });
-  await save(agent, 'HARB', 'Rope', { horizon: 'now' });
-  await open(page, docket);
-  await expect(roadmap(page).getByText('Without a date', { exact: true })).toBeVisible();
-  const places: { x: number; y: number }[] = [];
-  for (const [name, own] of [
-    ['Now', 'Rope'],
-    ['Next', 'Slip'],
-    ['Later', 'Quay'],
-  ] as const) {
-    await expect(part(page, 'Harbor', name).getByRole('listitem')).toContainText([own]);
-    await expect(card(page, own)).toContainText(name);
-    places.push((await card(page, own).boundingBox()) ?? { x: 0, y: 0 });
-  }
-  const [now, next, later] = places;
-  expect(next?.x).toBe(now?.x);
-  expect(later?.x).toBe(now?.x);
-  expect(next?.y).toBeGreaterThan(now?.y ?? 0);
-  expect(later?.y).toBeGreaterThan(next?.y ?? 0);
-});
-
-test('without room for the time line, the milestones are a list', async ({
-  page,
-  docket,
-  owner,
-  agent,
-}) => {
-  await page.setViewportSize({ width: 1000, height: 800 });
-  const pier = await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  const task = await owner.task('HARB', 'Drive the piles');
-  await owner.send('PATCH', `/api/tasks/${task}`, { changes: { milestone: pier } });
-  await save(agent, 'HARB', 'Mole', { target: '2027-02-20' });
-  await save(agent, 'HARB', 'Slip', { target: '2027-03-01' });
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  // The scale belongs to the time line.
-  await expect(page.getByRole('group', { name: 'Scale' })).toHaveCount(0);
-  const cards = row(page, 'Harbor').getByRole('listitem');
-  await expect(cards).toHaveText([
-    /Pier15 Feb 20270 of 1 done/,
-    /Mole20 Feb 2027/,
-    /Slip1 Mar 2027/,
-    /QuayLater/,
-  ]);
-  await page.getByRole('button', { name: 'Move Quay' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Move Quay' });
-  await dialog.getByLabel('When').selectOption({ label: 'Now' });
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(cards.last()).toContainText('Now');
-  await expect(page.getByRole('button', { name: 'Move Quay' })).toBeFocused();
-  // The time line comes back with the room, and opens at today.
-  await page.setViewportSize({ width: 1600, height: 800 });
-  await expect(roadmap(page).locator('[data-today]')).toBeInViewport();
-});
-
-test('the focus on a group leaves the time line in its place', async ({ page, docket, agent }) => {
-  await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  await expect(card(page, 'Pier')).toBeVisible();
-  const before = await left(card(page, 'Pier'));
-  await page.getByRole('button', { name: 'Move Quay' }).focus();
-  await card(page, 'Quay').scrollIntoViewIfNeeded();
-  expect(await left(card(page, 'Pier'))).toBe(before);
-});
-
-test('what has the focus is not under the axis', async ({ page, docket, owner, agent }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
-  for (const [index, key] of ['GATE', 'KEEL', 'MAST', 'OARS'].entries()) {
-    await owner.project(`Shed ${index}`, key);
-  }
-  for (const key of ['HARB', 'ANCH', 'BUOY', 'GATE', 'KEEL', 'MAST', 'OARS']) {
-    await save(agent, key, `Now ${key}`, { horizon: 'now' });
-    await save(agent, key, `Day ${key}`, { target: '2027-01-15' });
-  }
-  await open(page, docket);
-  await page.getByRole('button', { name: 'Move Now OARS' }).focus();
-  for (let count = 0; count < 30; count++) {
-    const isSeen = await page.evaluate(() => {
-      const element = document.activeElement;
-      const box = element?.getBoundingClientRect();
-      if (element === null || box === undefined || element.closest('.road') === null) {
-        return null;
-      }
-      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return at !== null && element.contains(at);
-    });
-    expect(isSeen).not.toBe(false);
-    await page.keyboard.press('Shift+Tab');
-  }
-});
-
-test('a drag works on a small desktop too', async ({ page, docket, agent }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-  await open(page, docket);
-  const line = await part(page, 'Harbor', 'Time line').boundingBox();
-  const feb = await left(tick(page, '2027-02-01'));
-  await drag(page, 'Quay', { x: feb + 12, y: (line?.y ?? 0) + 10 });
-  await expect(card(page, 'Quay')).toContainText('3 Feb 2027');
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Next')));
-  await page.reload();
-  await expect(part(page, 'Harbor', 'Next').getByRole('listitem')).toContainText(['Quay']);
-});
-
-test('AC-084: the headline names what comes next, or what is late', async ({
-  page,
-  docket,
-  agent,
-}) => {
-  await open(page, docket);
-  const headline = page.getByRole('main').getByRole('heading', { level: 1 });
-  await expect(headline).toHaveText('No milestones yet');
-  for (const [name, more, text] of [
-    ['Quay', { horizon: 'later' }, 'No open milestone has a date'],
-    ['Pier', { target: '2027-01-21' }, 'Pier, in 17 days'],
-    ['Slip', { target: '2027-01-21' }, 'Pier and Slip, in 17 days'],
-    ['Mole', { target: '2027-01-21' }, '3 milestones, in 17 days'],
-    ['Rope', { target: '2027-01-05' }, 'Rope, in 1 day'],
-    ['Lamp', { target: '2027-01-04' }, 'Lamp, today'],
-    ['Chain', { target: '2027-01-01' }, 'Chain is 3 days late'],
-    ['Buoy', { target: '2027-01-01' }, 'Chain and Buoy are 3 days late'],
-  ] as const) {
-    await save(agent, 'HARB', name, more);
-    await expect(headline).toHaveText(text);
-  }
-});
-
-// The styles of the Plan are loaded only after it was open.
-for (const from of ['roadmap', 'Plan'] as const) {
-  test(`on a phone, each move button is on its card, coming from a ${from}`, async ({
-    browser,
-    docket,
-    agent,
-  }) => {
-    await save(agent, 'HARB', 'Pier', { target: '2027-02-15' });
-    await save(agent, 'HARB', 'Quay', { horizon: 'later' });
-    const context = await browser.newContext({
-      viewport: { width: 360, height: 800 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    const page = await context.newPage();
-    if (from === 'roadmap') {
-      await open(page, docket, '/plan');
-    } else {
-      await open(page, docket, '/');
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nothing planned');
-      await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-      await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
-    }
-    for (const name of ['Pier', 'Quay']) {
-      const own = await card(page, name).boundingBox();
-      const move = await page.getByRole('button', { name: `Move ${name}` }).boundingBox();
-      expect(move?.x).toBeGreaterThanOrEqual(own?.x ?? 0);
-      expect(move?.y).toBeGreaterThanOrEqual(own?.y ?? 0);
-      expect((move?.x ?? 0) + (move?.width ?? 0)).toBeLessThanOrEqual(
-        (own?.x ?? 0) + (own?.width ?? 0),
-      );
-      expect((move?.y ?? 0) + (move?.height ?? 0)).toBeLessThanOrEqual(
-        (own?.y ?? 0) + (own?.height ?? 0),
-      );
-    }
-    const overflow = await page.evaluate(() =>
-      [...document.querySelectorAll('html, main')].map(
-        (element) => element.scrollWidth - element.clientWidth,
-      ),
-    );
-    expect(overflow).toEqual([0, 0]);
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    const controls = [
-      ...(await page.getByRole('main').getByRole('button').all()),
-      ...(await page.getByRole('main').getByRole('link').all()),
-    ];
-    for (const control of controls) {
-      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-    await page.getByRole('button', { name: 'Move Quay' }).tap();
-    const dialog = page.getByRole('dialog', { name: 'Move Quay' });
-    await dialog.getByLabel('When').selectOption({ label: 'Now' });
-    await dialog.getByRole('button', { name: 'Save' }).tap();
-    await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-    await context.close();
   });
 }
 
@@ -917,11 +395,44 @@ test('"Move" does not cover a long name on a phone', async ({ page, docket, agen
   expect(right).toBeLessThanOrEqual(move?.x ?? 0);
 });
 
-test('AC-078: a drag of a milestone to another group has Undo', async ({ page, docket, agent }) => {
-  await save(agent, 'HARB', 'Quay', { horizon: 'later' });
+test('the addresses of before lead to the roadmap and to the Plan', async ({ page, docket }) => {
   await open(page, docket);
-  await drag(page, 'Quay', await middle(part(page, 'Harbor', 'Now')));
-  await expect(part(page, 'Harbor', 'Now').getByRole('listitem')).toContainText(['Quay']);
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(part(page, 'Harbor', 'Later').getByRole('listitem')).toContainText(['Quay']);
+  for (const [from, to] of [
+    ['/plan?scale=quarter', '/roadmap'],
+    ['/plan/calendar?date=2027-02-15', '/roadmap'],
+    ['/calendar', '/roadmap'],
+    ['/time?from=2027-01-04&to=2027-01-10', '/'],
+  ] as const) {
+    await page.goto(docket.origin + from);
+    await expect(page).toHaveURL(docket.origin + to);
+  }
+});
+
+test('the owner adds a milestone on the roadmap', async ({ page, docket, owner }) => {
+  await owner.task('ANCH', 'Oil the chain');
+  await open(page, docket);
+  await page.getByRole('main').getByRole('button', { name: 'New milestone' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New milestone' });
+  // The project that was used last.
+  await expect(dialog.getByLabel('Project')).toHaveValue('ANCH');
+  await dialog.getByLabel('Project').selectOption({ label: 'Buoy' });
+  await dialog.getByLabel('Name').fill('Lamp');
+  await dialog.getByLabel('Target date').fill('2027-02-10');
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, 'Lamp')).toContainText('10 Feb 2027 · Buoy');
+});
+
+test('AC-008: a task completed at 23:30 UTC on 1 July has 2 July on its page', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Late');
+  docket.advance((Date.parse('2027-07-01T23:30:00Z') - docket.now.getTime()) / 60_000);
+  await (await docket.login()).post(`/api/tasks/${id}/state`, { to: 'done' });
+  await open(page, docket, `/tasks/${id}`);
+  const moments = page.locator(`main time[datetime^="2027-07-01T23:30"]`);
+  await expect(moments.first()).toContainText('2 Jul');
+  expect((await moments.allTextContents()).filter((text) => text.includes('1 Jul'))).toEqual([]);
 });
