@@ -122,7 +122,7 @@ A quiet tool. The headline of a page is its state, not the name of the page: "1 
 - 2026-12-27, rejected: the direction "Bold" as the base.
 - 2026-12-27, approved: "Inbox" as the name of the home page. The roadmap and the calendar are one page, "Plan".
 - 2026-12-27, approved: the official product logo in the badge of an agent.
-- 2026-12-28, approved: the quiet design for all pages, in the look of Herald. The owner found "Pro" too much.
+- 2026-12-28, approved: the quiet design for all pages, in the look of another app of the owner. The owner found "Pro" too much.
 - 2026-12-28, superseded: icons in the menus, a bar in the accent color at the current entry, the title size by priority, the colors of projects on the pages, the tabs of a project and of Settings, and the frame around the logo of an agent.
 - 2026-12-28, approved: a color for each priority.
 - 2026-12-28, approved: "Needs you" is the first column of the board, and milestones without a date are in one column.
