@@ -317,4 +317,4 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 ## 2027-01-01: the update from 0.3.1 with real data, a rehearsal (AC-090 in part)
 
 - A copy of the daily backup of the home server, updated on a desktop with the code of 0.4.0. The server was not changed.
-- All 211 tasks kept their texts and blockers, and each has the state that the notes of 0.4.0 give. Three merged tasks that still waited in Done are Done now, and one without a pull request is in Doing. The 67 labels `owner` are now the mark "You". The images, comments and milestones are all there.
+- All 211 tasks kept their texts and blockers, and each has the state that the notes of 0.4.0 give. Three merged tasks that still waited in Done are Done now, and one whose pull request is still open is in Doing. The 67 labels `owner` are now the mark "You". The images, comments and milestones are all there.

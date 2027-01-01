@@ -19,7 +19,7 @@ Docket is now the plan and the backlog of your projects, and nothing in it waits
 
 - Backlog becomes Later, Ready becomes Next, and Active and Review become Doing
 - Completed becomes Done, and Cancelled becomes Done with its mark and reason
-- Done was not the end in 0.3. Such a task is Done when its pull requests are merged, and else in Doing. Move it to Done when you accepted it
+- Done was not the end in 0.3. Such a task is Done when it was handed over with its pull requests and all of them are merged, and else in Doing. Move it to Done when you accepted it
 - A task with an open question goes to Later
 - The label `owner` becomes the mark "You"
 
