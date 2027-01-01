@@ -608,6 +608,8 @@ export class Projects {
       this.db.prepare('DELETE FROM projects WHERE key = ?').run(key);
       this.db.prepare('UPDATE deletions SET project = NULL WHERE project = ?').run(key);
       this.recordDeletion('project', at);
+      // An Undo of this project must not move a new one with the same key.
+      this.turns.set(key, (this.turns.get(key) ?? 0) + 1);
     });
   }
 

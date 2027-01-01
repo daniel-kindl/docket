@@ -301,6 +301,29 @@ describe('AC-078: Docket refuses an Undo and changes nothing', () => {
     await expectRefused(id, move);
   });
 
+  it('of a place, when the task left its state and came back', async () => {
+    const first = await owner.task('HARB', 'One');
+    const second = await owner.task('HARB', 'Two');
+    const token = await change(`/api/tasks/${second}/place`, { before: first });
+    const { claim_id } = (await claude.use('start_task', { task: second })).data;
+    const back = { claim_id, to: 'next', note: 'I stop' };
+    expect(code(await claude.use('release_task', back))).toBe('ok');
+    expect((await read(second)).state).toBe('next');
+    await expectRefused(second, token);
+  });
+
+  it('of a place, when another project has the key now', async () => {
+    await owner.project('Anchor', 'ANCH');
+    const token = await change('/api/projects/ANCH/place', { before: 'HARB' });
+    expect((await owner.send('DELETE', '/api/projects/ANCH', { key: 'ANCH' })).status).toBe(200);
+    await owner.project('Another', 'ANCH');
+    const order = async (): Promise<string[]> =>
+      ((await owner.get('/api/projects')).json() as ProjectList).projects.map(({ key }) => key);
+    const before = await order();
+    expect((await undo(token)).status).toBe(409);
+    expect(await order()).toEqual(before);
+  });
+
   it('with the key of an agent', async () => {
     const id = await waiting();
     const token = await change(`/api/tasks/${id}/state`, { to: 'done' });
