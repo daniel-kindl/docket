@@ -21,7 +21,8 @@ const menu = (page: Page): Locator => page.getByRole('navigation', { name: 'Main
 const field = (page: Page): Locator => page.getByRole('combobox', { name: 'Search or go to' });
 const option = (page: Page, name: string): Locator =>
   page.getByRole('option', { name, exact: true });
-const marked = (page: Page): Locator => page.getByRole('option', { selected: true });
+const marked = (page: Page): Locator =>
+  page.getByRole('listbox', { name: 'Results' }).getByRole('option', { selected: true });
 
 test('AC-080: Ctrl+K finds a page, a project and a task, with the keyboard only', async ({
   page,

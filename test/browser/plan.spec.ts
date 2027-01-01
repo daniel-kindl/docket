@@ -155,6 +155,7 @@ test('AC-080: M opens the menu of the task with the focus, and nothing without o
   docket,
   owner,
 }) => {
+  await owner.project('Harbor', 'HARB');
   const id = await owner.task('HARB', 'Paint the pier');
   await page.goto(docket.origin);
   const task = page.getByRole('link', { name: 'Paint the pier' });
@@ -184,6 +185,7 @@ test('AC-084: the headline of the Plan counts what is in progress and what is ne
   docket,
   owner,
 }) => {
+  await owner.project('Harbor', 'HARB');
   await page.goto(docket.origin);
   await expect(headline(page)).toHaveText('Nothing planned');
   const ids = [];
