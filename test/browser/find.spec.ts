@@ -181,6 +181,37 @@ test('another project takes away a label and a milestone that it does not have',
   await expect(page).toHaveURL(`${docket.origin}/search?project=BEAC&label=map`);
   await expect(rows(page)).toHaveText([/needle two/]);
   await expect(limit('Milestone').getByRole('option')).toHaveText(['Any milestone']);
+  // The spelling of the address is not a second choice.
+  await page.goto(`${docket.origin}/search?project=BEAC&label=MAP`);
+  await expect(rows(page)).toHaveText([/needle two/]);
+  await expect(limit('Label').getByRole('option')).toHaveText(['Any label', 'map']);
+  await expect(limit('Label')).toHaveValue('map');
+
+  // Back leads to the same limits.
+  await rows(page).getByRole('link').click();
+  await expect(page).toHaveURL(`${docket.origin}/tasks/BEAC-1`);
+  await page.goBack();
+  await expect(rows(page)).toHaveText([/needle two/]);
+  await expect(limit('Project')).toHaveValue('BEAC');
+});
+
+test('a limit that is gone says so, until the owner takes it away', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const goal = { name: 'First crossing', horizon: 'now' };
+  expect((await owner.post('/api/projects/HARB/milestones', goal)).status).toBe(201);
+  await owner.task('HARB', 'needle one', '', { milestone: 1 });
+  await open(page, docket, '/search?q=needle&milestone=1');
+  await expect(rows(page)).toHaveCount(1);
+  await owner.send('DELETE', '/api/projects/HARB/milestones/1');
+  await expect(main(page).getByRole('alert')).toHaveText(
+    'What the search is limited to is not there any more.',
+  );
+  await main(page).getByRole('combobox', { name: 'Milestone' }).selectOption('Any milestone');
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
 });
 
 test('AC-043: Enter opens the task of an ID, also at once', async ({ page, docket, owner }) => {

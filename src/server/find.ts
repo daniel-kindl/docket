@@ -4,6 +4,7 @@ import {
   isTaskId,
   type DayWord,
   type Filter,
+  type FindChoices,
   type FindKind,
   type Period,
   type Excerpt,
@@ -14,13 +15,42 @@ import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
 import { MILESTONE_ORDER } from './milestones.ts';
 import { WORK_ORDER } from './order.ts';
-import { ARCHIVED_PROJECTS } from './projects.ts';
+import { ARCHIVED_PROJECTS, type Structure } from './projects.ts';
 
 /** A claim without activity for this long is stale (SPEC.md, R-021). */
 const STALE_AFTER = 2 * 60 * 60 * 1000;
 
 /** Labels that differ in small and capital letters only are one. SQLite folds only A to Z. */
 export const fold = (label: string): string => label.toLowerCase();
+
+/** The labels, each in one spelling. */
+const distinct = (labels: string[]): string[] =>
+  [
+    ...new Map(
+      labels
+        .toSorted((a, b) => a.localeCompare(b))
+        .toReversed()
+        .map((label) => [fold(label), label]),
+    ).values(),
+  ].toReversed();
+
+/** What the page Search can limit the tasks to. */
+export function choicesOf({ projects, labels, milestones }: Structure): FindChoices {
+  const shown = projects.filter(({ archived }) => !archived);
+  const labelsOf = (key: string): string[] =>
+    labels.filter(({ project }) => project === key).flatMap((one) => one.labels);
+  return {
+    labels: distinct(shown.flatMap(({ key }) => labelsOf(key))),
+    projects: shown.map(({ key, name }) => ({
+      key,
+      name,
+      labels: distinct(labelsOf(key)),
+      milestones: milestones
+        .filter(({ project }) => project === key)
+        .map((one) => ({ milestone: one.milestone, name: one.name })),
+    })),
+  };
+}
 
 /** Whether a claim with this last activity is stale. */
 export const isStale = (activeAt: string | null, now: string): boolean =>

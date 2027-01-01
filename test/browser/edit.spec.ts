@@ -228,7 +228,7 @@ test('an edit that is not saved is still there after another page', async ({
   await form.getByRole('button', { name: 'Save' }).click();
   const yours = page.getByLabel('Your description');
   await expect(yours).toHaveValue('Mine');
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan', exact: true }).click();
   await expect(page.getByRole('heading', { name: '1 next' })).toBeVisible();
   await page.goBack();
   await expect(yours).toHaveValue('Mine');
@@ -238,7 +238,7 @@ test('an edit that is not saved is still there after another page', async ({
   await page.getByRole('button', { name: 'Keep this' }).click();
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Description')).toHaveValue('Theirs');
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Plan', exact: true }).click();
   await expect(page.getByRole('heading', { name: '1 next' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'A task' })).toBeVisible();

@@ -1,9 +1,9 @@
-// The search (SPEC.md, R-043). The address keeps the query, and the server searches.
+// The search (SPEC.md, R-043). The address keeps the query and the limits, and the server searches.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import type { Filter, FindPage, Matches, TaskState } from '../../shared/schemas.ts';
-import { client, queries } from '../api.ts';
+import { ApiError, client, queries } from '../api.ts';
 import {
   formatMinutes,
   IDEA_STATE_NAMES,
@@ -94,16 +94,12 @@ function Limits({
   const all = data?.projects ?? [];
   const of = (key: string): typeof all =>
     key === '' ? all : all.filter((project) => project.key === key);
-  /** Labels that differ in small and capital letters only are one. */
-  const labelsOf = (key: string): string[] => [
-    ...new Map(
-      of(key)
-        .flatMap(({ labels }) => labels)
-        .toSorted((a, b) => a.localeCompare(b))
-        .map((label) => [label.toLowerCase(), label]),
-    ).values(),
-  ];
+  const labelsOf = (key: string): string[] =>
+    (key === '' ? data?.labels : of(key)[0]?.labels) ?? [];
   const project = kept.project ?? '';
+  /** The address can have another spelling than the list. */
+  const labelIn = (key: string): string | undefined =>
+    labelsOf(key).find((one) => one.toLowerCase() === kept.label?.toLowerCase());
   return (
     <div className="limits" role="group" aria-label="Limit the tasks">
       <Limit
@@ -120,21 +116,19 @@ function Limits({
         options={all.map(({ key, name }) => [key, name])}
         onChange={(chosen) => {
           // A label or a milestone that only another project has would find nothing.
-          const { label = '', milestone } = kept;
-          const has = labelsOf(chosen).some((one) => one.toLowerCase() === label.toLowerCase());
           const hasMilestone = of(chosen).some(({ milestones }) =>
-            milestones.some((one) => String(one.milestone) === milestone),
+            milestones.some((one) => String(one.milestone) === kept.milestone),
           );
           onChange({
             project: chosen,
-            ...(!has && { label: '' }),
+            ...(labelIn(chosen) === undefined && { label: '' }),
             ...(!hasMilestone && { milestone: '' }),
           });
         }}
       />
       <Limit
         name="Label"
-        value={kept.label}
+        value={labelIn(project) ?? kept.label}
         options={labelsOf(project).map((label) => [label, label])}
         onChange={(label) => {
           onChange({ label });
@@ -388,12 +382,20 @@ export function SearchPage(): JSX.Element {
   const asked = query.trim();
   const isAsked = asked !== '' || filter !== undefined;
   const [more, setMore] = useMore(JSON.stringify([asked, isArchived, filter]));
-  const { data, error, isPlaceholderData } = useQuery({
+  const {
+    data,
+    error: refusal,
+    isPlaceholderData,
+  } = useQuery({
     ...queries.find(asked, FIRST_TASKS + more, isArchived, filter),
     enabled: isAsked,
     // The list of the text before stays until the new one is there.
     placeholderData: keepPreviousData,
   });
+  const error =
+    refusal instanceof ApiError && refusal.status === 404
+      ? new Error('What the search is limited to is not there any more.')
+      : refusal;
   const groups = data === undefined || !isAsked ? [] : groupsOf(data);
 
   /** Opens the task that the text names by its ID, else the first result. */

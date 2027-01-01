@@ -212,8 +212,7 @@ test('AC-039: a phone moves a milestone with taps', async ({ browser, docket, ag
   });
   const page = await context.newPage();
   await open(page, docket, '/');
-  await page.getByRole('navigation').getByRole('link', { name: 'More' }).tap();
-  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).tap();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).tap();
   await page.getByRole('button', { name: 'Move Quay' }).tap();
   await page.getByRole('button', { name: 'Move to Now' }).tap();
   await expect(names(page, 'Now')).toHaveText(['Quay']);

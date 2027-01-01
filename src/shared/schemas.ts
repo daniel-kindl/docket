@@ -1550,6 +1550,8 @@ export interface ProjectList {
 
 /** What the page Search can limit the tasks to: the projects that are not archived. */
 export interface FindChoices {
+  /** Of all these projects. Labels that differ in small and capital letters only are one. */
+  labels: string[];
   projects: {
     key: string;
     name: string;

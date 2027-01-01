@@ -5,7 +5,6 @@ import type {
   Project,
   ProjectList,
   ProjectPage,
-  FindChoices,
   StructureAction,
   ToolInput,
   Workspace,
@@ -351,23 +350,6 @@ export class Projects {
         const labels = used.filter(({ project }) => project === key).map(({ label }) => label);
         return labels.length === 0 ? [] : [{ project: key, labels }];
       }),
-    };
-  }
-
-  /** What the page Search can limit the tasks to. */
-  choices(): FindChoices {
-    const { projects, labels, milestones } = this.describe();
-    return {
-      projects: projects
-        .filter(({ archived }) => !archived)
-        .map(({ key, name }) => ({
-          key,
-          name,
-          labels: labels.find(({ project }) => project === key)?.labels ?? [],
-          milestones: milestones
-            .filter(({ project }) => project === key)
-            .map((one) => ({ milestone: one.milestone, name: one.name })),
-        })),
     };
   }
 

@@ -185,3 +185,41 @@ it('keeps the answer of the tool as it was', async () => {
   expect(text).toContain('needle');
   expect(text).not.toMatch(/"(?:matches|project_name|excerpt|comments)"/);
 });
+
+it('R-043: names what the tasks can be limited to, without the archive', async () => {
+  await owner.project('Beacon', 'BEAC');
+  await owner.project('Anchor', 'ANCH');
+  for (const [key, name] of [
+    ['HARB', 'First crossing'],
+    ['BEAC', 'First light'],
+    ['ANCH', 'Old goal'],
+  ]) {
+    const goal = { name, horizon: 'now' };
+    expect((await owner.post(`/api/projects/${key}/milestones`, goal)).status).toBe(201);
+  }
+  await owner.task('HARB', 'One', '', { labels: ['Map', 'night'] });
+  await owner.task('HARB', 'Two', '', { labels: ['night'] });
+  await owner.task('BEAC', 'Three', '', { labels: ['map', 'lamp'] });
+  await owner.task('ANCH', 'Four', '', { labels: ['chain'] });
+  await owner.send('PATCH', '/api/projects/ANCH', { archived: true });
+  const { labels, projects } = (await owner.get('/api/find/choices')).json() as {
+    labels: string[];
+    projects: unknown[];
+  };
+  // One label in two spellings is one choice.
+  expect(labels.map((label) => label.toLowerCase())).toEqual(['lamp', 'map', 'night']);
+  expect(projects).toEqual([
+    {
+      key: 'HARB',
+      name: 'Harbor',
+      labels: ['Map', 'night'],
+      milestones: [{ milestone: 1, name: 'First crossing' }],
+    },
+    {
+      key: 'BEAC',
+      name: 'Beacon',
+      labels: ['lamp', 'map'],
+      milestones: [{ milestone: 2, name: 'First light' }],
+    },
+  ]);
+});
