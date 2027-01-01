@@ -137,7 +137,7 @@ test('AC-086: what comes after "Cancel" opens no page', async ({ page }) => {
     });
   };
   await page.goto(docket.origin);
-  await page.getByRole('navigation').getByRole('link', { name: 'General' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Projects' }).click();
   await page.getByRole('main').getByRole('button', { name: 'New project' }).click();
   await dialogOf(page, 'New project').getByLabel('Name').fill('Late');
   await dialogOf(page, 'New project').getByLabel('Key').fill('LATE');

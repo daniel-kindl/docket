@@ -5,6 +5,7 @@ import type {
   Project,
   ProjectList,
   ProjectPage,
+  FindChoices,
   StructureAction,
   ToolInput,
   Workspace,
@@ -226,11 +227,12 @@ export class Projects {
     };
     const counts = new Map(
       this.db
-        .prepare<[], { project: string; planned: number }>(
-          `SELECT project, sum(state = 'next') AS planned FROM tasks GROUP BY project`,
+        .prepare<[], { project: string; doing: number; planned: number }>(
+          `SELECT project, sum(state = 'doing') AS doing, sum(state = 'next') AS planned
+           FROM tasks GROUP BY project`,
         )
         .all()
-        .map(({ project, planned }) => [project, planned]),
+        .map(({ project, doing, planned }) => [project, { doing, planned }]),
     );
     const holders = this.db
       .prepare<[], { project: string; name: string }>(
@@ -257,7 +259,7 @@ export class Projects {
           description,
           workspace,
           open_tasks,
-          planned: counts.get(key) ?? 0,
+          ...(counts.get(key) ?? { doing: 0, planned: 0 }),
           agents: holders
             .filter(({ project }) => project === key)
             .map((holder) => ({ kind: 'agent', name: holder.name })),
@@ -349,6 +351,23 @@ export class Projects {
         const labels = used.filter(({ project }) => project === key).map(({ label }) => label);
         return labels.length === 0 ? [] : [{ project: key, labels }];
       }),
+    };
+  }
+
+  /** What the page Search can limit the tasks to. */
+  choices(): FindChoices {
+    const { projects, labels, milestones } = this.describe();
+    return {
+      projects: projects
+        .filter(({ archived }) => !archived)
+        .map(({ key, name }) => ({
+          key,
+          name,
+          labels: labels.find(({ project }) => project === key)?.labels ?? [],
+          milestones: milestones
+            .filter(({ project }) => project === key)
+            .map((one) => ({ milestone: one.milestone, name: one.name })),
+        })),
     };
   }
 

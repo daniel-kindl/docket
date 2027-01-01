@@ -243,24 +243,6 @@ test('a page returns to the login when its session ends', async ({ page, docket,
   expect((await owner.get('/api/home')).status).toBe(401);
 });
 
-test('the addresses of the Inbox lead to the Plan and to the task', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  const id = await owner.task('HARB', 'Pick a map');
-  await open(page, docket);
-  for (const [from, to] of [
-    ['/inbox', '/'],
-    ['/work', '/'],
-    [`/waiting/${id}`, `/tasks/${id}`],
-  ] as const) {
-    await page.goto(docket.origin + from);
-    await expect(page).toHaveURL(docket.origin + to);
-  }
-  await expect(page.getByRole('heading', { name: 'Pick a map' })).toBeVisible();
-});
-
 test('R-044: a finger can press each control of the task', async ({ page, docket, owner }) => {
   const id = await owner.task('HARB', 'Pick a map');
   await page.setViewportSize({ width: 360, height: 780 });

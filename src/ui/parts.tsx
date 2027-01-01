@@ -1,15 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { useMutation } from '@tanstack/react-query';
-import {
-  use,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type JSX,
-  type ReactNode,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type {
   Added,
@@ -23,7 +14,6 @@ import type {
 import { ApiError, isFailure, send } from './api.ts';
 import { useDraft } from './draft.ts';
 import { FieldArea, Form, useForm } from './form.tsx';
-import { SingleKeysContext, useKeyName, useSingleKey } from './keys.ts';
 import {
   actorName,
   formatDay,
@@ -580,11 +570,6 @@ export function useShortcut(letter: string, onOpen: () => void): void {
   }, [letter, onOpen]);
 }
 
-/** The cap of a single key, while the owner has these keys on. */
-function KeyCap({ name }: { name: string }): JSX.Element | null {
-  return use(SingleKeysContext) ? <kbd aria-hidden="true">{name.toUpperCase()}</kbd> : null;
-}
-
 /** A button that opens a dialog. The focus returns to it later. */
 export function DialogButton({
   label,
@@ -592,7 +577,6 @@ export function DialogButton({
   title,
   className = 'button',
   isCurrent = false,
-  shortcut,
   panel,
   isCompose = false,
   children,
@@ -604,8 +588,6 @@ export function DialogButton({
   className?: string;
   /** Whether the page shows now what the dialog leads to. */
   isCurrent?: boolean;
-  /** The single key that opens the dialog too. */
-  shortcut?: string | undefined;
   /** The class of a dialog that leaves the page visible beside it. */
   panel?: string;
   /** Whether it has the look of the form for a new task. */
@@ -613,11 +595,6 @@ export function DialogButton({
   children: (close: () => void) => ReactNode;
 }): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
-  const open = useCallback(() => {
-    setIsOpen(true);
-  }, []);
-  useSingleKey(shortcut ?? '', shortcut === undefined ? undefined : open);
-  const keyName = useKeyName(shortcut);
   return (
     <>
       <button
@@ -625,11 +602,11 @@ export function DialogButton({
         className={className}
         aria-label={name}
         aria-current={isCurrent ? 'true' : undefined}
-        aria-keyshortcuts={keyName}
-        onClick={open}
+        onClick={() => {
+          setIsOpen(true);
+        }}
       >
         {label}
-        {shortcut !== undefined && <KeyCap name={shortcut} />}
       </button>
       <Dialog
         title={title}

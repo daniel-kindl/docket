@@ -620,6 +620,7 @@ export function createWeb(parts: Parts): Hono<Env> {
       comments_total: comments.length,
     });
   });
+  app.get('/api/find/choices', (c) => c.json(rules.projects.choices()));
   app.get('/api/roadmap', (c) => c.json(rules.getRoadmap()));
   app.get('/api/projects/:key/tasks', (c) =>
     c.json(

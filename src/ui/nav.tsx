@@ -95,11 +95,11 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'roadmap', 'search', 'settings', 'about'];
+const IN_MORE = ['more', 'search', 'settings', 'about'];
 
 /** The entry of a page. In the sidebar, a project has its own. */
 function entryOf(path: string, isPhone: boolean): string {
-  const [first = ''] = path.split('/').slice(1);
+  const [first = '', name = ''] = path.split('/').slice(1);
   if (first === '') {
     return 'next';
   }
@@ -109,7 +109,11 @@ function entryOf(path: string, isPhone: boolean): string {
   if (IN_MORE.includes(first)) {
     return 'more';
   }
-  return first === 'tasks' ? 'projects' : first;
+  if (first === 'projects' && name === '') {
+    return 'more';
+  }
+  // The way to a project and to a task starts at the Plan.
+  return first === 'projects' || first === 'tasks' ? 'next' : first;
 }
 
 /** The bar at the bottom of the phone. */
@@ -121,8 +125,8 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
       <NavLink href="/" isCurrent={entry === 'next'}>
         Plan
       </NavLink>
-      <NavLink href="/projects" isCurrent={entry === 'projects'}>
-        Projects
+      <NavLink href="/roadmap" isCurrent={entry === 'roadmap'}>
+        Roadmap
       </NavLink>
       <button type="button" className="plus" aria-label="New" onClick={onNew}>
         <Icon name="plus" />

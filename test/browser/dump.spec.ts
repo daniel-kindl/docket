@@ -349,10 +349,19 @@ test('an idea without words has its number as the title', async ({ page, docket,
   await expect(page.getByRole('heading', { name: 'Idea 1', level: 1 })).toBeVisible();
 });
 
-test('an empty Dump says so', async ({ page, docket, owner }) => {
+test('AC-084: the headline of the Dump counts the ideas, also none', async ({
+  page,
+  docket,
+  owner,
+}) => {
   expect((await owner.get('/api/ideas')).json()).toMatchObject({ total: 0 });
   await open(page, docket, '/dump');
-  await expect(main(page)).toContainText('No new ideas');
+  const headline = main(page).getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('No new ideas');
+  await owner.post('/api/ideas', { content: 'A map of the harbor' });
+  await expect(headline).toHaveText('1 new idea');
+  await owner.post('/api/ideas', { content: 'A lamp' });
+  await expect(headline).toHaveText('2 new ideas');
   await main(page).getByRole('button', { name: 'Text, link or file' }).click();
   await expect(dialogOf(page, 'Add idea')).toBeVisible();
 });

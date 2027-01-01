@@ -462,19 +462,6 @@ test('"Move" does not cover a long name on a phone', async ({ page, docket, agen
   expect(right).toBeLessThanOrEqual(move?.x ?? 0);
 });
 
-test('the addresses of before lead to the roadmap and to the Plan', async ({ page, docket }) => {
-  await open(page, docket);
-  for (const [from, to] of [
-    ['/plan?scale=quarter', '/roadmap'],
-    ['/plan/calendar?date=2027-02-15', '/roadmap'],
-    ['/calendar', '/roadmap'],
-    ['/time?from=2027-01-04&to=2027-01-10', '/'],
-  ] as const) {
-    await page.goto(docket.origin + from);
-    await expect(page).toHaveURL(docket.origin + to);
-  }
-});
-
 test('the owner adds a milestone on the roadmap', async ({ page, docket, owner }) => {
   await owner.task('ANCH', 'Oil the chain');
   await open(page, docket);

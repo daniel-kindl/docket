@@ -150,6 +150,55 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+test('AC-080: M opens the menu of the task with the focus, and nothing without one', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  const id = await owner.task('HARB', 'Paint the pier');
+  await page.goto(docket.origin);
+  const task = page.getByRole('link', { name: 'Paint the pier' });
+  const button = page.getByRole('button', { name: `Move ${id}` });
+  await expect(task).toBeVisible();
+  // The keys work from the first answer of the server.
+  await expect(page.getByRole('button', { name: 'Search' })).toHaveAttribute(
+    'aria-keyshortcuts',
+    'Control+K /',
+  );
+  await page.getByRole('link', { name: 'Harbor' }).last().focus();
+  await page.keyboard.press('m');
+  await expect(page.locator('.popup')).toHaveCount(0);
+  await task.focus();
+  await page.keyboard.press('m');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Doing', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows(page, 'Doing in Harbor')).toHaveText(/Paint the pier/);
+  await expect(headline(page)).toHaveText('1 in progress, nothing next');
+});
+
+test('AC-084: the headline of the Plan counts what is in progress and what is next', async ({
+  page,
+  docket,
+  owner,
+}) => {
+  await page.goto(docket.origin);
+  await expect(headline(page)).toHaveText('Nothing planned');
+  const ids = [];
+  for (const title of ['Paint the pier', 'Count the boats', 'Light the lamp']) {
+    ids.push(await owner.task('HARB', title, '', { state: 'later' }));
+  }
+  await expect(page.getByText('3 later')).toBeVisible();
+  await expect(headline(page)).toHaveText('Nothing planned');
+  await owner.post(`/api/tasks/${ids[0]}/state`, { to: 'doing' });
+  for (const id of ids.slice(1)) {
+    await owner.post(`/api/tasks/${id}/state`, { to: 'next' });
+  }
+  await expect(headline(page)).toHaveText('1 in progress, 2 next');
+});
+
 test('a moved task stays at its new place while another change arrives', async ({
   page,
   docket,

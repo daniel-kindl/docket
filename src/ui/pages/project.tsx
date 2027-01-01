@@ -25,7 +25,6 @@ import { CopyPrompt } from '../copy.tsx';
 import { formatDay, milestoneWhen, STATE_NAMES } from '../format.ts';
 import { StatusCircle } from '../icons.tsx';
 import { useKeptFocus } from '../kept-focus.ts';
-import { useMoveKey } from '../keys.ts';
 import { NewProjectMilestone } from '../milestones.tsx';
 import { LaterError, Pending } from '../parts.tsx';
 import { focusInPlace } from '../place.ts';
@@ -319,12 +318,6 @@ function Tasks({
   const { shown, onMove, rootRef, status } = useArrange(saved, withMove, (_, id) => id);
   const [path] = useLocation();
   const { key, doing, next, later, done } = shown;
-  useMoveKey((id) => {
-    const button = rootRef.current?.querySelector<HTMLElement>(`[data-place="${id}"]`);
-    // The menu follows the button, so Tab leads into it.
-    button?.focus();
-    button?.click();
-  });
   const total = saved.done_total + done.length - saved.done.length;
   const isAny = (): boolean => true;
   const more = new URLSearchParams(milestone === undefined ? {} : { milestone: String(milestone) });

@@ -2,9 +2,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { FindPage, Matches } from '../../shared/schemas.ts';
+import type { Filter, FindPage, Matches, TaskState } from '../../shared/schemas.ts';
 import { client, queries } from '../api.ts';
-import { formatMinutes, IDEA_STATE_NAMES, milestoneWhen, stateName } from '../format.ts';
+import {
+  formatMinutes,
+  IDEA_STATE_NAMES,
+  milestoneWhen,
+  STATE_NAMES,
+  stateName,
+} from '../format.ts';
 import { circleOf, StatusCircle } from '../icons.tsx';
 import { ActorIcon, ActorLabel, Pending } from '../parts.tsx';
 import { FIRST_TASKS, useMore } from '../more.ts';
@@ -13,16 +19,152 @@ import { focusInPlace } from '../place.ts';
 /** A search starts after this pause in the typing. */
 const PAUSE = 200;
 
-const showsArchived = (search: string): boolean =>
-  new URLSearchParams(search).get('archived') === 'true';
+/** All that the address keeps, in its order: the query, the limits and the archived items. */
+const NAMES = ['q', 'state', 'project', 'label', 'milestone', 'you', 'archived'] as const;
+type Kept = Partial<Record<(typeof NAMES)[number], string>>;
 
-/** The query first, then the choice of the archived items, which stays. */
-function pathOf(query: string, isArchived: boolean): string {
-  const params = new URLSearchParams({
-    ...(query.trim() === '' ? {} : { q: query }),
-    ...(isArchived ? { archived: 'true' } : {}),
-  }).toString();
+const keptIn = (search: string): Kept => Object.fromEntries(new URLSearchParams(search));
+
+/** The address with these changes. An empty value is left out. */
+function pathOf(search: string, changes: Kept): string {
+  const kept = { ...keptIn(search), ...changes };
+  const params = new URLSearchParams(
+    NAMES.flatMap((name) => {
+      const value = kept[name] ?? '';
+      return value.trim() === '' ? [] : [[name, value]];
+    }),
+  ).toString();
   return params === '' ? '/search' : `/search?${params}`;
+}
+
+/** What the limits select, or nothing without one. The server says when a value is wrong. */
+function filterOf({ state, project, label, milestone, you }: Kept): Filter | undefined {
+  const filter: Filter = {
+    ...(state !== undefined && { states: [state as TaskState] }),
+    ...(project !== undefined && { projects: [project] }),
+    ...(label !== undefined && { labels: [label] }),
+    ...(milestone !== undefined && { milestones: [Number(milestone)] }),
+    ...(you === 'true' && { for_owner: true }),
+  };
+  return Object.keys(filter).length === 0 ? undefined : filter;
+}
+
+function Limit({
+  name,
+  value = '',
+  options,
+  onChange,
+}: {
+  name: string;
+  value: string | undefined;
+  options: [value: string, name: string][];
+  onChange: (value: string) => void;
+}): JSX.Element {
+  return (
+    <select
+      aria-label={name}
+      value={value}
+      onChange={({ target }) => {
+        onChange(target.value);
+      }}
+    >
+      <option value="">Any {name.toLowerCase()}</option>
+      {/* An address can name what no list has, such as an archived project. */}
+      {value !== '' && !options.some(([one]) => one === value) && (
+        <option value={value}>{value}</option>
+      )}
+      {options.map(([one, text]) => (
+        <option key={one} value={one}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** What limits the tasks: only those with all of it are found. */
+function Limits({
+  kept,
+  onChange,
+}: {
+  kept: Kept;
+  onChange: (changes: Kept) => void;
+}): JSX.Element {
+  const { data } = useQuery(queries.findChoices);
+  const all = data?.projects ?? [];
+  const of = (key: string): typeof all =>
+    key === '' ? all : all.filter((project) => project.key === key);
+  /** Labels that differ in small and capital letters only are one. */
+  const labelsOf = (key: string): string[] => [
+    ...new Map(
+      of(key)
+        .flatMap(({ labels }) => labels)
+        .toSorted((a, b) => a.localeCompare(b))
+        .map((label) => [label.toLowerCase(), label]),
+    ).values(),
+  ];
+  const project = kept.project ?? '';
+  return (
+    <div className="limits" role="group" aria-label="Limit the tasks">
+      <Limit
+        name="State"
+        value={kept.state}
+        options={Object.entries(STATE_NAMES)}
+        onChange={(state) => {
+          onChange({ state });
+        }}
+      />
+      <Limit
+        name="Project"
+        value={kept.project}
+        options={all.map(({ key, name }) => [key, name])}
+        onChange={(chosen) => {
+          // A label or a milestone that only another project has would find nothing.
+          const { label = '', milestone } = kept;
+          const has = labelsOf(chosen).some((one) => one.toLowerCase() === label.toLowerCase());
+          const hasMilestone = of(chosen).some(({ milestones }) =>
+            milestones.some((one) => String(one.milestone) === milestone),
+          );
+          onChange({
+            project: chosen,
+            ...(!has && { label: '' }),
+            ...(!hasMilestone && { milestone: '' }),
+          });
+        }}
+      />
+      <Limit
+        name="Label"
+        value={kept.label}
+        options={labelsOf(project).map((label) => [label, label])}
+        onChange={(label) => {
+          onChange({ label });
+        }}
+      />
+      <Limit
+        name="Milestone"
+        value={kept.milestone}
+        options={of(project).flatMap(({ name, milestones }) =>
+          milestones.map((one): [string, string] => [
+            String(one.milestone),
+            project === '' ? `${one.name}, ${name}` : one.name,
+          ]),
+        )}
+        onChange={(milestone) => {
+          onChange({ milestone });
+        }}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={kept.you === 'true'}
+          onChange={({ target }) => {
+            onChange({ you: target.checked ? 'true' : '' });
+          }}
+        />
+        You
+      </label>
+    </div>
+  );
 }
 
 interface Result {
@@ -204,8 +346,10 @@ function placeOf(element: Element): Place {
 export function SearchPage(): JSX.Element {
   const [, navigate] = useLocation();
   const search = useSearch();
-  const isArchived = showsArchived(search);
-  const query = new URLSearchParams(search).get('q') ?? '';
+  const kept = keptIn(search);
+  const query = kept.q ?? '';
+  const filter = filterOf(kept);
+  const isArchived = kept.archived === 'true';
   const [text, setText] = useState(query);
   const [written, setWritten] = useState(query);
   // Another link or the history changed the address.
@@ -232,24 +376,25 @@ export function SearchPage(): JSX.Element {
       return undefined;
     }
     const timer = window.setTimeout(() => {
-      const path = pathOf(text, isArchived);
+      const path = pathOf(search, { q: text });
       setWritten(new URLSearchParams(path.split('?')[1]).get('q') ?? '');
       navigate(path, { replace: true });
     }, PAUSE);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [text, query, isArchived, navigate]);
+  }, [text, query, search, navigate]);
 
   const asked = query.trim();
-  const [more, setMore] = useMore(`${isArchived} ${asked}`);
+  const isAsked = asked !== '' || filter !== undefined;
+  const [more, setMore] = useMore(JSON.stringify([asked, isArchived, filter]));
   const { data, error, isPlaceholderData } = useQuery({
-    ...queries.find(asked, FIRST_TASKS + more, isArchived),
-    enabled: asked !== '',
+    ...queries.find(asked, FIRST_TASKS + more, isArchived, filter),
+    enabled: isAsked,
     // The list of the text before stays until the new one is there.
     placeholderData: keepPreviousData,
   });
-  const groups = data === undefined || asked === '' ? [] : groupsOf(data);
+  const groups = data === undefined || !isAsked ? [] : groupsOf(data);
 
   /** Opens the task that the text names by its ID, else the first result. */
   const open = async (): Promise<void> => {
@@ -259,7 +404,7 @@ export function SearchPage(): JSX.Element {
     }
     // Without a wait for the pause. A refusal shows in the list, which asks for the same text.
     const found = await client
-      .query(queries.find(wanted, FIRST_TASKS, isArchived))
+      .query(queries.find(wanted, FIRST_TASKS, isArchived, filter))
       .catch(() => null);
     if (latestRef.current !== text || found === null) {
       return;
@@ -269,7 +414,7 @@ export function SearchPage(): JSX.Element {
     if (href !== undefined) {
       const isSame = wanted === asked;
       // The way back leads to this text, and to as many results.
-      navigate(pathOf(text, isArchived), {
+      navigate(pathOf(search, { q: text }), {
         replace: true,
         state: isSame ? (history.state as unknown) : null,
       });
@@ -314,6 +459,12 @@ export function SearchPage(): JSX.Element {
     }
   };
 
+  /** Also keeps what the owner wrote a moment ago. */
+  const limit = (changes: Kept): void => {
+    setWritten(text.trim() === '' ? '' : text);
+    navigate(pathOf(search, { q: text, ...changes }), { replace: true });
+  };
+
   return (
     <div
       className="work-page search-page"
@@ -328,17 +479,18 @@ export function SearchPage(): JSX.Element {
       <div className="way">
         <span className="here">Search</span>
         <span className="space" />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={isArchived}
-            onChange={({ target }) => {
-              setWritten(text.trim() === '' ? '' : text);
-              navigate(pathOf(text, target.checked), { replace: true });
-            }}
-          />
-          Archived ideas
-        </label>
+        {filter === undefined && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={isArchived}
+              onChange={({ target }) => {
+                limit({ archived: target.checked ? 'true' : '' });
+              }}
+            />
+            Archived ideas
+          </label>
+        )}
       </div>
       <form
         role="search"
@@ -360,8 +512,9 @@ export function SearchPage(): JSX.Element {
           }}
         />
       </form>
-      {asked !== '' && (data === undefined || error !== null) && <Pending error={error} />}
-      {asked !== '' && data !== undefined && error === null && groups.length === 0 && (
+      <Limits kept={kept} onChange={limit} />
+      {isAsked && (data === undefined || error !== null) && <Pending error={error} />}
+      {isAsked && data !== undefined && error === null && groups.length === 0 && (
         <p className="muted" role="status">
           Nothing found
         </p>

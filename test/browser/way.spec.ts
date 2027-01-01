@@ -43,8 +43,12 @@ test('AC-085: Back on a task goes to the page before and names it', async ({
   // The browser keeps the way with the page.
   await page.reload();
   await expect(back(page)).toHaveText('Plan');
-  await path(page).getByRole('link', { name: 'General' }).click();
+  await path(page).getByRole('link', { name: 'Harbor' }).click();
   await expect(back(page)).toHaveText(id);
+  await main(page).getByRole('link', { name: 'Paint the pier' }).click();
+  await expect(back(page)).toHaveAccessibleName('Back to Harbor');
+  await back(page).click();
+  await expect(headline(page, 'Harbor')).toBeVisible();
   await back(page).click();
   await expect(headline(page, 'Paint the pier')).toBeVisible();
   await expect(back(page)).toHaveText('Plan');
@@ -80,11 +84,11 @@ test('AC-085: Back shows its name only when it leads to another page than the on
   await page.goto(`${docket.origin}/projects`);
   await harbor.click();
   await expect(back(page).getByText('Projects')).toBeVisible();
-  await path(page).getByRole('link', { name: 'General' }).click();
-  await expect(headline(page, 'General')).toBeVisible();
+  await path(page).getByRole('link', { name: 'Plan' }).click();
+  await expect(headline(page, '1 next')).toBeVisible();
   await harbor.click();
-  await expect(back(page)).toHaveAccessibleName('Back to General');
-  await expect(back(page).getByText('General')).toBeHidden();
+  await expect(back(page)).toHaveAccessibleName('Back to Plan');
+  await expect(back(page).getByText('Plan')).toBeHidden();
   await main(page).getByRole('link', { name: 'Paint the pier' }).click();
   await expect(page).toHaveURL(`${docket.origin}/tasks/${id}`);
   await expect(back(page).getByText('Harbor')).toBeHidden();
@@ -120,10 +124,10 @@ test('Back passes over the filters of the page itself', async ({ page, docket, o
 test('AC-085: each step of a path opens its page', async ({ page, docket, owner, id }) => {
   await owner.post('/api/ideas', { content: 'A map of the harbor' });
   for (const [from, steps, link, to] of [
-    [`/tasks/${id}`, ['General', 'Harbor', id], 'Harbor', '/projects/HARB'],
-    [`/tasks/${id}`, ['General', 'Harbor', id], 'General', '/projects?workspace=1'],
-    ['/projects/HARB/settings', ['General', 'Harbor', 'Settings'], 'Harbor', '/projects/HARB'],
-    ['/projects/HARB', ['General', 'Harbor'], 'General', '/projects?workspace=1'],
+    [`/tasks/${id}`, ['Plan', 'Harbor', id], 'Harbor', '/projects/HARB'],
+    [`/tasks/${id}`, ['Plan', 'Harbor', id], 'Plan', '/'],
+    ['/projects/HARB/settings', ['Plan', 'Harbor', 'Settings'], 'Harbor', '/projects/HARB'],
+    ['/projects/HARB', ['Plan', 'Harbor'], 'Plan', '/'],
     ['/projects?workspace=1', ['Projects', 'General'], 'Projects', '/projects'],
     ['/dump/1', ['Dump', 'Idea 1'], 'Dump', '/dump'],
   ] as const) {
@@ -132,22 +136,6 @@ test('AC-085: each step of a path opens its page', async ({ page, docket, owner,
     await path(page).getByRole('link', { name: link }).click();
     await expect(page).toHaveURL(new RegExp(`${to.replace('?', '\\?')}(?:\\?state=new)?$`));
   }
-});
-
-test('AC-085: the path of an archived project has its workspace, unless that is archived too', async ({
-  page,
-  docket,
-  owner,
-}) => {
-  await owner.post('/api/workspaces', { name: 'Coast' });
-  await owner.send('PATCH', '/api/projects/HARB', { archived: true });
-  await page.goto(`${docket.origin}/projects/HARB`);
-  await expect(path(page).getByRole('listitem')).toHaveText(['General', 'Harbor']);
-  await expect(back(page)).toHaveAccessibleName('Back to General');
-  await owner.send('PATCH', '/api/workspaces/1', { archived: true });
-  await expect(path(page).getByRole('listitem')).toHaveText(['Projects', 'Harbor']);
-  await back(page).click();
-  await expect(page).toHaveURL(`${docket.origin}/projects`);
 });
 
 test('AC-085: on the phone, Back is an arrow with a label', async ({ page, docket, owner }) => {

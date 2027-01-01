@@ -7,6 +7,8 @@ import type {
   Connections,
   RefusedIdea,
   CurrentText,
+  Filter,
+  FindChoices,
   FindPage,
   Home,
   IdeaList,
@@ -455,17 +457,25 @@ export const queries = {
     queryKey: ['roadmap'],
     queryFn: async () => (await send('GET', '/api/roadmap')) as Roadmap,
   }),
-  find: (query: string, limit: number, isArchived: boolean) =>
+  find: (query: string, limit: number, isArchived: boolean, filter?: Filter) =>
     queryOptions({
-      queryKey: ['find', query, limit, isArchived],
+      queryKey: ['find', query, limit, isArchived, filter ?? null],
       queryFn: async () => {
-        const kinds: Record<string, string> = isArchived
-          ? { kinds: 'task,milestone,idea,archived_idea' }
-          : {};
-        const search = new URLSearchParams({ query, limit: String(limit), ...kinds });
+        const search = new URLSearchParams({
+          ...(query === '' ? {} : { query }),
+          limit: String(limit),
+          // A filter is about tasks only.
+          ...(filter === undefined
+            ? isArchived && { kinds: 'task,milestone,idea,archived_idea' }
+            : { filter: JSON.stringify(filter) }),
+        });
         return (await send('GET', `/api/find?${search.toString()}`)) as FindPage;
       },
     }),
+  findChoices: queryOptions({
+    queryKey: ['find-choices'],
+    queryFn: async () => (await send('GET', '/api/find/choices')) as FindChoices,
+  }),
   connections: queryOptions({
     queryKey: ['connections'],
     queryFn: async () => (await send('GET', '/api/connections')) as Connections,
