@@ -178,7 +178,7 @@ function moveOf({ kind, by, at }: StoredNote, moves: Move[], taken: Set<Move>): 
       move.at === at &&
       move.by.kind === by.kind &&
       move.by.claim === by.claim &&
-      move.undone !== 2 &&
+      move.undone === 0 &&
       NOTES[kind].moves.includes(move.to) &&
       !taken.has(move) &&
       // The first one created the task or started the work.
