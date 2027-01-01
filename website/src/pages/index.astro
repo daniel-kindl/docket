@@ -7,72 +7,66 @@ import iconUrl from '../../../src/ui/icon.svg?url';
 import antigravity from '../../../src/ui/logos/antigravity.png?url';
 import claude from '../../../src/ui/logos/claude.svg?url';
 import codex from '../../../src/ui/logos/codex.svg?url';
-import boardDark from '../assets/desk-dark-board.webp';
 import dumpDark from '../assets/desk-dark-dump.webp';
 import planDark from '../assets/desk-dark-plan.webp';
-import timeDark from '../assets/desk-dark-time.webp';
-import boardLight from '../assets/desk-light-board.webp';
+import projectDark from '../assets/desk-dark-project.webp';
+import roadmapDark from '../assets/desk-dark-roadmap.webp';
 import dumpLight from '../assets/desk-light-dump.webp';
 import planLight from '../assets/desk-light-plan.webp';
-import timeLight from '../assets/desk-light-time.webp';
-import phoneBoardDark from '../assets/phone-dark-board.webp';
-import phoneDoneDark from '../assets/phone-dark-done.webp';
+import projectLight from '../assets/desk-light-project.webp';
+import roadmapLight from '../assets/desk-light-roadmap.webp';
 import phoneDumpDark from '../assets/phone-dark-dump.webp';
 import phonePlanDark from '../assets/phone-dark-plan.webp';
-import phoneTimeDark from '../assets/phone-dark-time.webp';
-import phoneQuestionDark from '../assets/phone-dark-question.webp';
-import phoneBoardLight from '../assets/phone-light-board.webp';
-import phoneDoneLight from '../assets/phone-light-done.webp';
+import phoneProjectDark from '../assets/phone-dark-project.webp';
+import phoneRoadmapDark from '../assets/phone-dark-roadmap.webp';
+import phoneTaskDark from '../assets/phone-dark-task.webp';
 import phoneDumpLight from '../assets/phone-light-dump.webp';
 import phonePlanLight from '../assets/phone-light-plan.webp';
-import phoneTimeLight from '../assets/phone-light-time.webp';
-import phoneQuestionLight from '../assets/phone-light-question.webp';
+import phoneProjectLight from '../assets/phone-light-project.webp';
+import phoneRoadmapLight from '../assets/phone-light-roadmap.webp';
+import phoneTaskLight from '../assets/phone-light-task.webp';
 import Shot from '../components/Shot.astro';
 
 const repository = 'https://github.com/daniel-kindl/docket';
 const docs = `${repository}#readme`;
-const title = 'Docket, the work board for you and your agents';
+const title = 'Docket, the plan and the backlog for you and your agents';
 const description =
-  'A self-hosted work board for one person and their AI agents. Agents take tasks, review each other and ask you what only you can decide.';
+  'A self-hosted plan and backlog for one person and their AI agents. You set the order and start a task with one paste. Your agents keep it true.';
 const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const pageUrl = new URL(base, Astro.site).href;
 const imageUrl = new URL(`${base}social.png`, Astro.site).href;
 
 const pages = [
   {
-    name: 'Plan',
-    light: planLight,
-    dark: planDark,
-    phone: { light: phonePlanLight, dark: phonePlanDark },
-    alt: 'A roadmap with the milestones of each project and their progress.',
+    name: 'Project',
+    light: projectLight,
+    dark: projectDark,
+    phone: { light: phoneProjectLight, dark: phoneProjectDark },
+    alt: 'A project with its milestones and its tasks in Doing, Next and Later.',
+  },
+  {
+    name: 'Roadmap',
+    light: roadmapLight,
+    dark: roadmapDark,
+    phone: { light: phoneRoadmapLight, dark: phoneRoadmapDark },
+    alt: 'The milestones of all projects with their progress, with a date or in Now, Next and Later.',
   },
   {
     name: 'Dump',
     light: dumpLight,
     dark: dumpDark,
     phone: { light: phoneDumpLight, dark: phoneDumpDark },
-    alt: 'A list of ideas from the owner and from agents, each with a button that makes a task.',
-  },
-  {
-    name: 'Time',
-    light: timeLight,
-    dark: timeDark,
-    phone: { light: phoneTimeLight, dark: phoneTimeDark },
-    alt: 'The hours of one week for agents and for the owner, by day and by project.',
+    alt: 'Ideas from the owner and from agents, with a field for a new one.',
   },
 ];
 const phones = [
+  { light: phonePlanLight, dark: phonePlanDark, alt: 'The Plan on the phone.' },
+  { light: phoneProjectLight, dark: phoneProjectDark, alt: 'A project on the phone.' },
   {
-    light: phoneQuestionLight,
-    dark: phoneQuestionDark,
-    alt: 'A question of Claude on the phone, with two answers as buttons.',
+    light: phoneTaskLight,
+    dark: phoneTaskDark,
+    alt: 'A task on the phone, with the button that copies its prompt.',
   },
-  {
-    light: phoneDoneLight,
-    dark: phoneDoneDark,
-    alt: 'A finished task on the phone, with the steps to check it and the button Complete.',
-  },
-  { light: phoneBoardLight, dark: phoneBoardDark, alt: 'The board on the phone.' },
 ];
 const start = `mkdir docket && cd docket
 mkdir -m 700 data backup secrets
@@ -143,10 +137,10 @@ const connect = `claude mcp add --scope user --transport http \\
       <div class="wide">
         <div class="hero" data-hero>
           <Shot
-            light={boardLight}
-            dark={boardDark}
-            phone={{ light: phoneBoardLight, dark: phoneBoardDark }}
-            alt="The board of Docket. Three tasks wait for the owner, and others are ready."
+            light={planLight}
+            dark={planDark}
+            phone={{ light: phonePlanLight, dark: phonePlanDark }}
+            alt="The Plan of Docket. Each project shows what agents do now and what is next."
             widths={[1280, 1920, 2560]}
             sizes="(max-width: 800px) 300px, min(1136px, calc(100vw - 64px))"
             isFirst
@@ -173,61 +167,51 @@ const connect = `claude mcp add --scope user --transport http \\
             </div>
           </li>
           <li>
-            <img class="sign" src={claude} alt="" width="150" height="150" />
+            <i class="sign" aria-hidden="true"></i>
             <h2>
-              <small>Claude</small> takes it, and asks when it must.
+              <small>You</small> start it with one paste.
             </h2>
             <div class="case">
               <div class="paper">
-                <h3>Show the harbor first, or the whole coast at once?</h3>
-                <p class="facts">Claude #1 asks &nbsp; Harbor site, HARB-6</p>
+                <h3>The map does not load on slow connections</h3>
+                <p class="facts">
+                  <b class="urgent">Urgent</b> &nbsp; Harbor site, HARB-3
+                </p>
                 <p class="row">
-                  <span class="button">The harbor first</span>
-                  <span class="button">The whole coast</span>
+                  <span class="button go">Copy for T3</span>
                 </p>
               </div>
             </div>
           </li>
           <li>
-            <img class="sign" src={codex} alt="" width="150" height="150" />
+            <img class="sign" src={claude} alt="" width="150" height="150" />
             <h2>
-              <small>Codex</small> reviews the work of Claude.
+              <small>Claude</small> does it, and asks you right there.
             </h2>
             <div class="case">
               <div class="paper">
-                <h3>Submission 1</h3>
-                <p>
-                  <b>Codex</b> asked for changes
-                </p>
-                <p class="facts">The map stays empty when one tile fails.</p>
-                <h3>Submission 2</h3>
-                <p>
-                  <b>Codex</b> approved
-                </p>
+                <p class="facts">Claude</p>
+                <p>Show the harbor first, or the whole coast at once?</p>
+                <p class="label">You</p>
+                <p class="field">The harbor first.</p>
               </div>
             </div>
           </li>
           <li>
             <i class="sign" aria-hidden="true"></i>
             <h2>
-              <small>You</small> check it and complete it.
+              <small>You</small> accept it. Claude finishes the task.
             </h2>
             <div class="case">
               <div class="paper">
-                <h3>The map does not load on slow connections</h3>
-                <p class="facts">
-                  <b class="urgent">Urgent</b> &nbsp; Harbor site, HARB-6
+                <p class="facts">Claude</p>
+                <p>
+                  The map now loads in parts, the harbor first. To check it, open the map with a
+                  slow connection.
                 </p>
-                <p>The map now loads in tiles, the nearest first.</p>
-                <h4>How to check</h4>
-                <ol>
-                  <li>Open the map page.</li>
-                  <li>Set the connection to Slow 4G.</li>
-                </ol>
-                <p class="row">
-                  <span class="button go">Complete</span>
-                  <span class="button">Send back</span>
-                </p>
+                <p class="label">You</p>
+                <p class="field">Looks good, I accept it.</p>
+                <p class="facts">HARB-3 is Done.</p>
               </div>
             </div>
           </li>
@@ -251,7 +235,7 @@ const connect = `claude mcp add --scope user --transport http \\
         </section>
 
         <section>
-          <h2 class="big">Decide from the sofa.</h2>
+          <h2 class="big">Plan from the sofa.</h2>
           <div class="phones" tabindex="0" role="group" aria-label="Docket on the phone">
             {phones.map(({ light, dark, alt }) => (
               <Shot light={light} dark={dark} alt={alt} widths={[390, 780]} sizes="350px" />

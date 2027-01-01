@@ -518,7 +518,7 @@ section.end {
     overflow-x: auto;
   }
 
-  /* The board is at the top of the page already. */
+  /* The Plan is at the top of the page already. */
   .phones picture:last-child {
     display: none;
   }

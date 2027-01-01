@@ -1,13 +1,17 @@
 // The speed of the tools with the data of R-062 (SPEC.md, AC-062). It uses only MCP and the web API.
 //   node test/real/speed.ts fill <origin>      Fills an empty Docket. Takes minutes
-//   node test/real/speed.ts measure <origin>   Calls each of four tools 200 times
 //   node test/real/speed.ts project <origin>   Opens a project with 200 tasks and drags one
+//   node test/real/speed.ts plan <origin>      Opens the Plan with 20 projects and drags a task
+//   node test/real/speed.ts measure <origin>   Calls each of four tools 200 times
+// In this order: `next_task` of `measure` claims the tasks that `project` shows.
 // The Docket is a new one with DOCKET_LOGIN=off: never the one that holds real work.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { chromium, type Locator } from '@playwright/test';
+import { chromium, type Locator, type Page } from '@playwright/test';
 
 const PROJECTS = 10;
+/** The projects that `plan` shows. It adds the ones that `fill` did not make. */
+const PLANNED = 20;
 const TASKS = 5_000;
 const COMMENTS = 10;
 const IDEAS = 1_000;
@@ -156,9 +160,10 @@ async function measure(client: Client): Promise<void> {
     },
     list_projects: async () => {
       const { projects } = await use(client, 'list_projects', {});
-      const keys = projects.map(({ key }) => key).sort();
+      const keys = new Set(projects.map(({ key }) => key));
+      // `plan` adds some.
       const all = Array.from({ length: PROJECTS + 1 }, (_, index) => keyOf(index));
-      check(keys.join() === all.join(), keys.join());
+      check(all.every((key) => keys.has(key)) && keys.size === projects.length, 'the projects');
     },
     next_task: async () => {
       const { task, claim_id: claim } = await use(client, 'next_task', {});
@@ -187,19 +192,23 @@ async function measure(client: Client): Promise<void> {
   }
 }
 
-/** In a new browser context each time, so that nothing is in its cache. */
-async function measureProject(): Promise<void> {
+/** Opens the page five times, each in a new browser context, so that nothing is in its cache. */
+async function measurePage(
+  path: string,
+  what: string,
+  count: number,
+  find: (page: Page) => { all: Locator; rows: Locator },
+): Promise<void> {
   const browser = await chromium.launch();
   for (let round = 1; round <= 5; round++) {
     const context = await browser.newContext();
     const page = await context.newPage();
     const start = performance.now();
-    await page.goto(`${origin}/projects/${keyOf(0)}`);
-    const part = (name: string): Locator => page.getByRole('region', { name, exact: true });
-    const rows = part('Next').locator('[data-task]');
-    await rows.nth(ROWS - 1).waitFor();
+    await page.goto(origin + path);
+    const { all, rows } = find(page);
+    await all.nth(count - 1).waitFor();
     const shown = performance.now() - start;
-    check((await rows.count()) === ROWS, `${await rows.count()} tasks`);
+    check((await all.count()) === count, `${await all.count()} ${what}`);
     const row = rows.first();
     const id = (await row.getAttribute('data-task')) ?? '';
     check(id !== '', 'a row without its ID');
@@ -213,11 +222,11 @@ async function measureProject(): Promise<void> {
     await page.mouse.up();
     await page
       .getByRole('status')
-      .filter({ hasText: `${id} is after` })
+      .filter({ hasText: `${id} moved` })
       .waitFor();
     const dragged = performance.now() - start;
     say(
-      `project: ${ROWS} tasks after ${Math.round(shown)} ms, dragged after ${Math.round(dragged)} ms`,
+      `${path}: ${count} ${what} after ${Math.round(shown)} ms, dragged after ${Math.round(dragged)} ms`,
     );
     if (dragged >= PAGE_LIMIT) {
       process.exitCode = 1;
@@ -227,6 +236,28 @@ async function measureProject(): Promise<void> {
   await browser.close();
 }
 
+async function measureProject(): Promise<void> {
+  await measurePage(`/projects/${keyOf(0)}`, 'tasks', ROWS, (page) => {
+    const rows = page.getByRole('region', { name: 'Next', exact: true }).locator('[data-task]');
+    return { all: rows, rows };
+  });
+}
+
+async function measurePlan(client: Client): Promise<void> {
+  const { projects } = await use(client, 'list_projects', {});
+  for (let index = projects.length; index < PLANNED; index++) {
+    const project = keyOf(index);
+    await post('/api/projects', { name: `Harbor ${index}`, key: project });
+    for (let task = 0; task < 5; task++) {
+      await post('/api/tasks', { project, title: `Read tide ${task}`, state: 'next' });
+    }
+  }
+  await measurePage('/', 'projects', PLANNED, (page) => ({
+    all: page.getByRole('region', { name: /^Harbor/ }),
+    rows: page.getByRole('list', { name: 'Next in Harbor 0', exact: true }).locator('[data-task]'),
+  }));
+}
+
 const client = await connect();
 if (command === 'fill') {
   await fill(client);
@@ -234,7 +265,9 @@ if (command === 'fill') {
   await measure(client);
 } else if (command === 'project') {
   await measureProject();
+} else if (command === 'plan') {
+  await measurePlan(client);
 } else {
-  throw new Error('Say fill, measure or project, and the address of an empty Docket.');
+  throw new Error('Say fill, project, plan or measure, and the address of an empty Docket.');
 }
 await client.close();

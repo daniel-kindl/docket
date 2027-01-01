@@ -7,7 +7,7 @@
 
 <p align="center"><b>Your agents work. You decide.</b></p>
 
-<p align="center">A self-hosted work board for you and your AI agents.</p>
+<p align="center">The plan and the backlog of your projects, kept by your AI agents. Self-hosted.</p>
 
 <p align="center">
   <a href="https://daniel-kindl.github.io/docket/">Website</a> ·
@@ -23,7 +23,7 @@
   <a href="https://github.com/daniel-kindl/docket/commits/main"><img src="https://img.shields.io/github/last-commit/daniel-kindl/docket" alt="Last commit"></a>
   <a href="https://github.com/daniel-kindl/docket/pkgs/container/docket"><img src="https://img.shields.io/badge/image-ghcr.io-24272D?logo=docker&logoColor=white" alt="Image on ghcr.io"></a>
   <br>
-  <a href="docs/agents.md#tools"><img src="https://img.shields.io/badge/MCP-27_tools-24272D?logo=modelcontextprotocol&logoColor=white" alt="MCP: 27 tools"></a>
+  <a href="docs/agents.md#tools"><img src="https://img.shields.io/badge/MCP-21_tools-24272D?logo=modelcontextprotocol&logoColor=white" alt="MCP: 21 tools"></a>
   <a href="docs/install.md#on-the-phone"><img src="https://img.shields.io/badge/phone-installable-24272D?logo=pwa&logoColor=white" alt="Installable on the phone"></a>
   <img src="https://img.shields.io/badge/TypeScript-strict-24272D?logo=typescript&logoColor=white" alt="TypeScript, strict">
   <img src="https://img.shields.io/badge/Node.js-24%2B-24272D?logo=nodedotjs&logoColor=white" alt="Node.js 24 or later">
@@ -33,33 +33,31 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp">
-  <img src="docs/images/board-light.webp" alt="The board of Docket. Three tasks wait for the owner, and three agents work on others.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plan-dark.webp">
+  <img src="docs/images/plan-light.webp" alt="The Plan of Docket. Each project shows what agents do now and what is next.">
 </picture>
 
 ## How it works
 
-1. **You** write a task.
-2. **An agent** takes it, and asks you when only you can decide.
-3. **Another agent** reviews the work.
-4. **You** check it and complete it, or send it back.
+1. **You** write a task, or let an agent plan it.
+2. **You** copy its prompt into your agent.
+3. **The agent** does the work, and asks you in the conversation.
+4. **You** accept the work there, and the agent finishes the task.
 
 Claude Code, Codex, Antigravity and each other agent with MCP can work at the same time.
 
 ## What you get
 
-- **Inbox**: what waits for you, questions and finished work.
-- **At work**: which agent does what, and which one is silent.
-- **Board**: all projects or one, as a board or a list, with filters, groups and saved views.
-- **Plan**: a roadmap of milestones, and a calendar.
+- **Plan**: what is next in each project, in your order, and what blocks it.
+- **Project**: its milestones and all its tasks.
+- **Roadmap**: the milestones of all projects, with a date or in Now, Next and Later.
 - **Dump**: ideas as text, links and files, from which you or an agent makes tasks.
-- **Time**: the hours of the agents by themselves, and yours with a timer.
 - **Pull requests**: their state and checks. A merge completes the task.
 - **Your data**: on your server, with a complete copy each day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
-  <img src="docs/images/phone-light.webp" alt="Docket on the phone: a question of Claude, a finished task and the ideas.">
+  <img src="docs/images/phone-light.webp" alt="Docket on the phone: the Plan, a project and a task.">
 </picture>
 
 ## Start
@@ -89,7 +87,7 @@ Then ask: "Take the next task from Docket and finish it."
 
 - [Install](docs/install.md): each step, HTTPS, the phone, updates and Podman
 - [Agents](docs/agents.md): Claude Code, Codex, Antigravity, the skills and all tools
-- [Settings](docs/settings.md): each setting, GitHub, messages on your phone
+- [Settings](docs/settings.md): each setting, and GitHub
 - [Copies and restore](docs/backup.md)
 
 ## Development

@@ -29,7 +29,7 @@ The port is open to your home network, also when a firewall such as `ufw` runs, 
 
 ## Without a login
 
-With `DOCKET_LOGIN: 'off'` in `compose.yaml`, the pages open without a password. Then each device and each program that reaches the port can do all that you can: read each task, complete and delete tasks, and create keys. An agent on your network could accept its own work, and the history would show it as yours. Use this only in a network where you trust each device. It applies to all addresses of `DOCKET_ORIGINS`.
+With `DOCKET_LOGIN: 'off'` in `compose.yaml`, the pages open without a password. Then each device and each program that reaches the port can do all that you can: read each task, complete and delete tasks, and create keys. What an agent on your network does there, the history would show as yours. Use this only in a network where you trust each device. It applies to all addresses of `DOCKET_ORIGINS`.
 
 Agents still need a key, because the key says who did what. Docket still refuses requests from other websites.
 

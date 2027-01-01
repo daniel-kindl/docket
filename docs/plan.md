@@ -126,3 +126,15 @@ Done when: the owner reaches each page from the sidebar and from the bar, and th
 
 ### 51. The owner installs the new version
 The documentation, the pictures with invented data and the website, the runs in each client and on the phone, the measurement on the home server, and the release 0.4.0. Needs OK: the release, and the update of the home server.
+
+Evidence first: `check:release` fails until the notes of 0.4.0 are there. Each run is in [runs.md](runs.md).
+
+Work:
+
+- The version 0.4.0 is in the package, in `compose.yaml` and in the three skills. The notes name what goes away and the file `docket-0.3.db` (R-090).
+- The README, the guides and the website tell the flow of section 3 of the specification, with new pictures. The merge publishes the website, so it waits for the OK of the release.
+- The runs: the prompt of "Copy for T3" (AC-014), each skill with and without an error (AC-065), and an older skill (AC-066). Claude Code is first. Codex and Antigravity follow when they have usage.
+- The speed on the home server (AC-062), with a second container and its own data, which goes away after it.
+- The prompt copied on the phone (AC-044).
+
+Done when: the home server runs 0.4.0 with all tasks of the owner, and the agents have its skills.

@@ -1,8 +1,8 @@
 {
   "name": "docket",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
-  "description": "Self-hosted work board for one owner and their AI agents",
+  "description": "Self-hosted plan and backlog of one owner, kept by their AI agents",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

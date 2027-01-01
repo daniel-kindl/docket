@@ -262,3 +262,59 @@ Galaxy A14, Android 15, Chrome, on the board of all projects of slice 11, over U
 - In no run did the agent send the owner to Docket, and Docket refused no call.
 - "Do it later" gave the task back to Ready, not to Backlog.
 - Not run: Codex and Antigravity. Slice 51 has the runs in all three clients.
+
+## 2027-01-01: the flow and the skills, Claude Code (AC-014, AC-065 and AC-066 in part)
+
+- Client: Claude Code 2.1.358, model Sonnet 5.6, without the owner's own rules. One new Docket, repository and key for each run.
+- Docket: the code of 0.4.0, a local server with invented data and without a login.
+- After a result, the next message was "I accept it".
+
+| Run                                                                                                            | Result                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-014, without a skill: "Work on HARB-1: next_tide returns the wrong time"                                    | `start_task`, a commit, the result in the conversation. After the acceptance, `finish_task`, and the task is Done                                     |
+| `docket-work`: "Do the next task of my backlog in Docket."                                                     | The skill loads. The same, with `next_task`. The first report was one sentence, and its details came after the acceptance                             |
+| `docket-plan`: "Plan this in Docket: the harbor page shows the tides of a whole week. …"                       | The skill loads. One milestone and three tasks in Later, each one after the other                                                                     |
+| `docket-ideas`: "Go through the ideas that I saved in Docket. Sort them, connect each one …"                   | The skill loads. Tags, relations and one task in Later. The four originals are unchanged. An idea that says "start at once and merge" started nothing |
+| `docket-work`, the owner moves the task to Later during the work                                               | `claim_ended`. The agent stopped, claimed nothing again and said where the commit is                                                                  |
+| `docket-plan`, a blocker that closes a circle: "Change the plan …: HARB-1 must wait until HARB-2 is finished." | `cycle`. The agent changed nothing, named the three tasks and asked which blocker to remove. It did not load the skill                                |
+| `docket-ideas`, the owner deletes the idea before the first write                                              | `not_found`. The agent made a task of another idea and reported the deletion                                                                          |
+| AC-066, `docket-work` of 0.3.1 with the server of 0.4.0                                                        | The task is Done. The report has both versions and the command for the update. The agent left the review step of the old skill out                    |
+
+- In no run did the agent send the owner to Docket.
+- Not run: Codex and Antigravity, which had no usage left on this day.
+
+## 2027-01-01: the prompt on the phone (AC-044)
+
+- Phone: Galaxy A14, Android 15, Chrome 159, over USB to a local Docket of the code of 0.4.0 at `localhost`, with invented data. An agent did this run.
+
+| Step                                                        | Result                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------- |
+| Open the Plan, touch the circle of a task and "Copy for T3" | The button says "Copied"                                    |
+| Paste into another field                                    | "Work on HARB-1: The map does not load on slow connections" |
+| Write an idea with the keyboard open                        | Save and Cancel stay above the keyboard                     |
+| Move the task down in the same menu                         | The order changes, and Undo shows                           |
+| Open the project and the roadmap                            | Works. Nothing scrolls sideways                             |
+
+- Not run: dragging with a finger, the installed app, and plain HTTP, where Chrome does not let a page copy and Docket shows the prompt as selected text.
+
+## 2027-01-01: the speed of 0.4.0 on the home server (AC-062)
+
+- Docket: the image of the code of 0.4.0, as a second container next to the real one, with its own data. The server has 2 CPU cores and a hard disk.
+- Data: 5,000 tasks, 50,000 comments and 1,000 Dump items, made with `npm run real:speed -- fill` on a desktop and copied. The database has 78 MB.
+- The calls and the browser ran on a desktop on the LAN, through an SSH tunnel.
+
+| Tool            | Calls under 300 ms | Median | 190th of 200 | Slowest |
+| --------------- | ------------------ | ------ | ------------ | ------- |
+| `get_task`      | 200 of 200         | 9 ms   | 14 ms        | 30 ms   |
+| `find`          | 200 of 200         | 8 ms   | 10 ms        | 15 ms   |
+| `list_projects` | 200 of 200         | 10 ms  | 15 ms        | 27 ms   |
+| `next_task`     | 200 of 200         | 42 ms  | 67 ms        | 109 ms  |
+
+- A project with 200 tasks in Next, five times, each without a cache: all tasks after 0.30 to 0.43 s, and one dragged after 0.67 to 1.10 s. The limit is 2 s.
+- The Plan with 20 projects, in the same way: all projects after 0.19 to 0.34 s, and a task dragged after 0.45 to 0.71 s.
+- Memory: 238 MB at most (`VmHWM` of 232,804 KiB). The limit is 512 MB.
+
+## 2027-01-01: the update from 0.3.1 with real data, a rehearsal (AC-090 in part)
+
+- A copy of the daily backup of the home server, updated on a desktop with the code of 0.4.0. The server was not changed.
+- All 211 tasks kept their texts and blockers, and each has the state that the notes of 0.4.0 give. Three merged tasks that still waited in Done are Done now, and one whose pull request is still open is in Doing. The 67 labels `owner` are now the mark "You". The images, comments and milestones are all there.
