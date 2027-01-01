@@ -68,6 +68,13 @@ async function prepare(docket: Docket, owner: Owner, agent: Agent): Promise<void
 
 const NEXT = ['Paint the pier', 'Test the ramp', 'Count the boats'];
 
+/** The page shows a move before Docket has it, and a reload would stop the request. */
+async function untilSaved(page: Page, move: () => Promise<void>): Promise<void> {
+  const answer = page.waitForResponse(/\/api\/tasks\/[^/]+\/(?:state|place)$/);
+  await move();
+  expect((await answer).status()).toBe(200);
+}
+
 async function drag(page: Page, title: string, to: Locator, y: number): Promise<void> {
   const from = page.getByRole('main').getByRole('link', { name: title, exact: true });
   const box = await to.boundingBox();
@@ -155,7 +162,7 @@ test('AC-035: a drag, the menu and the keyboard move a task to another state', a
   await page.setViewportSize({ width: 1280, height: 1200 });
   await page.goto(`${docket.origin}/projects/HARB`);
   // To the second place of Next: on the lower half of the first one.
-  await drag(page, 'Light the lamp', rows(page, 'Next').first(), 26);
+  await untilSaved(page, async () => drag(page, 'Light the lamp', rows(page, 'Next').first(), 26));
   const withLamp = ['Paint the pier', 'Light the lamp', 'Test the ramp', 'Count the boats'];
   await expect(titles(page, 'Next')).toHaveText(withLamp);
   await page.reload();
@@ -164,7 +171,9 @@ test('AC-035: a drag, the menu and the keyboard move a task to another state', a
   await drag(page, 'Paint the pier', part(page, 'Done').getByRole('heading'), 12);
   await expect(titles(page, 'Done')).toHaveText(['Paint the pier', 'Draw the map']);
   await page.getByRole('button', { name: 'Move HARB-7' }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await untilSaved(page, async () =>
+    page.getByRole('button', { name: 'Next', exact: true }).click(),
+  );
   await expect(titles(page, 'Next').last()).toHaveText('Ask the harbor office');
   await page.reload();
   await expect(titles(page, 'Done')).toHaveText(['Paint the pier', 'Draw the map']);
@@ -203,7 +212,7 @@ test('AC-035 and AC-087: a drag into Later goes to the place in the group of its
   const all = ['Paint the pier', 'Draw the map', 'Write the sign'];
   await expect(titles(page, group)).toHaveText(all);
   // On a task of another milestone, it goes to the end of its own group.
-  await drag(page, 'Count the boats', rows(page, group).first(), 6);
+  await untilSaved(page, async () => drag(page, 'Count the boats', rows(page, group).first(), 6));
   const without = ['Ask the harbor office', 'Count the boats'];
   await expect(titles(page, 'Later in No milestone')).toHaveText(without);
   await page.reload();

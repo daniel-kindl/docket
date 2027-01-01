@@ -135,7 +135,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Move down' })).toBeFocused();
+    // The page shows the new order before Docket has it, and a reload would stop the request.
+    const saved = page.waitForResponse('**/api/projects/HARB/place');
     await page.keyboard.press('Enter');
+    expect((await saved).status()).toBe(200);
     await expect(names(page)).toHaveText(['Ferry', 'Harbor', 'Nothing next']);
     await expect(page.getByRole('button', { name: 'Move Harbor' })).toBeFocused();
     await expect(page.getByRole('status').filter({ hasText: 'Harbor is after Ferry' })).toHaveCount(
