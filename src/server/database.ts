@@ -932,6 +932,15 @@ const MIGRATIONS = [
         WHERE submissions.task = questions.task AND submissions.at <= questions.at)),
       2, number * 2 + 1
     FROM questions WHERE answer IS NOT NULL
+    UNION ALL
+    -- The comment of the owner who sent the task back. One that was taken back never happened.
+    SELECT task, 'send_back', 'Sent back: ' || note, 'owner', NULL, NULL, at,
+      (SELECT max(claim) FROM handovers
+       WHERE handovers.task = own.task AND handovers.at <= own.at),
+      4, row
+    FROM (SELECT *, lag(category) OVER (PARTITION BY task ORDER BY row) AS was
+          FROM moves WHERE undone = 0) AS own
+    WHERE was = 'done' AND category = 'ready' AND actor = 'owner' AND note <> ''
   ) ORDER BY at, held, turn, place;
   DROP TABLE notes;
   ALTER TABLE new_notes RENAME TO notes;

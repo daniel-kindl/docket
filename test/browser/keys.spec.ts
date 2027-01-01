@@ -168,6 +168,12 @@ test('Enter does not ask again for an answer that is there', async ({ page, dock
   expect(asked).toBe(0);
 });
 
+test('the settings name each key that works, and no other', async ({ page, docket }) => {
+  await page.goto(`${docket.origin}/settings`);
+  const keys = page.getByRole('region', { name: 'Keyboard' }).locator('kbd');
+  await expect(keys).toHaveText(['Ctrl K', 'Alt N', 'Alt I', '/', 'M']);
+});
+
 test('a switch shows whether it is on also with forced colors', async ({ page, docket }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto(`${docket.origin}/settings`);

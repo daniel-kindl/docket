@@ -2924,7 +2924,7 @@ export class Rules {
         throw new Refusal(
           'not_ready_to_finish',
           `${closed.map(pullName).join(', ')} was closed without a merge.`,
-          'Remove it from the pull requests of the task, or open it again. Then call finish_task.',
+          'Remove it from the pull requests of the task, or open it again. Then call finish_task. If no open pull request is left, get the OK of the owner first: the call completes the task.',
           id,
           claim?.number,
         );

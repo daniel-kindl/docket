@@ -223,6 +223,34 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
     ]);
   });
 
+  it('has the comment of the owner who sent the task back, and not one that was taken back', async () => {
+    const move = (category: string, actor: string, at: string, note: string, undone = 0): string =>
+      `('HARB-14', '${category}', '${actor}', '${at}', '${note}', ${undone})`;
+    await update(`
+      UPDATE handovers SET at = '${AT(40)}' WHERE task = 'HARB-14';
+      INSERT INTO moves (task, category, actor, at, note, undone) VALUES
+        ${move('ready', 'owner', AT(40), 'Taken back', 1)},
+        ${move('done', 'owner', AT(40), '', 2)},
+        ${move('ready', 'owner', AT(40), 'Too slow on a phone')};
+      UPDATE tasks SET category = 'ready' WHERE id = 'HARB-14';`);
+    const notes = await notesOf('HARB-14');
+    expect(notes.at(-2)?.text).toContain('How to check: ');
+    expect(notes.at(-1)).toEqual({
+      by: { kind: 'owner' },
+      at: AT(40),
+      text: 'Sent back: Too slow on a phone',
+    });
+    expect(JSON.stringify(notes)).not.toContain('Taken back');
+    // The activity has it once.
+    const { activity } = (await owner.get('/api/tasks/HARB-14')).json() as {
+      activity: { text: string; details: string[] }[];
+    };
+    const told = activity.filter(({ details }) => details.join().includes('Too slow on a phone'));
+    expect(told).toMatchObject([
+      { text: 'Sent the task back', change: { field: 'category', old: 'done', new: 'ready' } },
+    ]);
+  });
+
   it('gives the longest hand-over to an agent in full', async () => {
     const long = (mark: string): string => `${mark}${'x'.repeat(3_900)}${mark}`;
     await update(`UPDATE handovers SET summary = '${long('A')}', how_to_check = '${long('B')}',
@@ -232,6 +260,50 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
       expect(handover?.text).toContain(long(mark));
     }
   });
+});
+
+it('AC-060 in part: updates a database of version 2 and keeps its data', async () => {
+  docket = await Docket.start({ database: 'version-2.sql' });
+  owner = await docket.login();
+  claude = await Agent.connect(docket, (await owner.key('New agent')).key);
+  const told = async (id: string): Promise<unknown[]> => [
+    (await show(id)).category,
+    ...(await notesOf(id)).map(({ text }) => text.replaceAll(/\s+/g, ' ')),
+  ];
+  const submission = (number: number): string =>
+    `Submission ${number} for a review. Revision: r${number}`;
+  const review = (number: number, result: string): string =>
+    `Review of submission ${number} by A reviewer: ${result}`;
+  const changes = (number: number): string[] => [
+    submission(number),
+    review(number, `requested changes. - Finding ${number}`),
+  ];
+  expect(await told('HARB-1')).toEqual([
+    'active',
+    ...changes(1),
+    submission(2),
+    review(2, 'approved.'),
+    'Handed over works. How to check: Open it.',
+  ]);
+  expect(await told('HARB-2')).toEqual([
+    'completed',
+    submission(1),
+    review(1, 'approved.'),
+    'Completed works. How to check: Open it.',
+  ]);
+  expect(await told('HARB-3')).toEqual(['active', ...changes(1), ...changes(2)]);
+  expect(await told('HARB-4')).toEqual([
+    'active',
+    ...changes(1),
+    ...changes(2),
+    submission(3),
+    review(3, 'approved.'),
+    ...changes(4),
+  ]);
+  // An agent can take such a task and finish it.
+  const { data } = await claude.use('start_task', { task: 'HARB-3', take_over: true });
+  const finished = await claude.use('finish_task', { task: 'HARB-3', claim_id: data.claim_id });
+  expect(finished.data.category).toBe('completed');
 });
 
 describe('AC-090 in part: after the update', () => {

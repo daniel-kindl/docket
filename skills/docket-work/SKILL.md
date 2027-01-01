@@ -48,14 +48,14 @@ Before you add a task, look with `find` whether it is there already. Give it `fo
 
 Each error says what to do next. Do that first.
 
-| Code                  | What to do                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid_input`       | Correct the field that the message names, and call again                                                                                       |
-| `not_found`           | Check the ID or the address. If GitHub does not show a pull request, tell the owner that the token cannot read it                              |
-| `not_startable`       | Tell the person the reason, such as an archived project. Do not work on the task without a claim                                               |
-| `already_claimed`     | Another agent has the task. Leave it alone, or take another one with `next_task`                                                               |
-| `not_allowed`         | Leave this step to the owner. Do not look for a way around it                                                                                  |
-| `claim_ended`         | Stop the work on this task. Somebody moved it or took it over. Do not claim it again by yourself. Tell the person what you did and where it is |
-| `not_ready_to_finish` | Call `finish_task` again, without the closed pull request in `pull_requests`                                                                   |
-| `github_unavailable`  | Wait a few minutes and try again. If it still fails, call `release_task` with a note                                                           |
-| `request_id_reused`   | Use a new `request_id` for a new call                                                                                                          |
+| Code                  | What to do                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_input`       | Correct the field that the message names, and call again                                                                                                      |
+| `not_found`           | Check the ID or the address. If GitHub does not show a pull request, tell the owner that the token cannot read it                                             |
+| `not_startable`       | Tell the person the reason, such as an archived project. Do not work on the task without a claim                                                              |
+| `already_claimed`     | Another agent has the task. Leave it alone, or take another one with `next_task`                                                                              |
+| `not_allowed`         | Leave this step to the owner. Do not look for a way around it                                                                                                 |
+| `claim_ended`         | Stop the work on this task. Somebody moved it or took it over. Do not claim it again by yourself. Tell the person what you did and where it is                |
+| `not_ready_to_finish` | Call `finish_task` again, without the closed pull request in `pull_requests`. If no open one is left, this completes the task: get the OK of the person first |
+| `github_unavailable`  | Wait a few minutes and try again. If it still fails, call `release_task` with a note                                                                          |
+| `request_id_reused`   | Use a new `request_id` for a new call                                                                                                                         |

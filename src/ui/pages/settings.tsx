@@ -617,11 +617,6 @@ const KEYS = [
 
 const SINGLE_KEYS = [
   ['Search', '/'],
-  ['Next in the Inbox', 'J'],
-  ['Previous in the Inbox', 'K'],
-  ['Complete', 'C'],
-  ['Send back', 'S'],
-  ['Select an answer', '1 – 5'],
   ['Move', 'M'],
 ] as const;
 

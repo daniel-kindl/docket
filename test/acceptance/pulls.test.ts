@@ -199,6 +199,8 @@ describe('AC-025: finish_task with pull requests', () => {
     expect(refused.data.error).toMatchObject({ code: 'not_ready_to_finish' });
     expect(refused.data.error.message).toContain(FIRST);
     expect(refused.data.error.message).not.toContain(SECOND);
+    // Without an open one, the next call completes the task (R-025).
+    expect(refused.data.error.next).toContain('OK of the owner');
     expect(await read(id)).toMatchObject({
       category: 'active',
       holder: { name: 'Claude' },

@@ -42,7 +42,8 @@ export interface StoredNote extends Note {
     | 'review'
     | 'handover'
     | 'question'
-    | 'answer';
+    | 'answer'
+    | 'send_back';
 }
 
 interface History {
@@ -167,6 +168,7 @@ const NOTES: Record<StoredNote['kind'], { text: string; moves: PastCategory[] }>
   handover: { text: 'Handed the task over', moves: ['done'] },
   question: { text: 'Asked you', moves: ['ready'] },
   answer: { text: 'Answered', moves: [] },
+  send_back: { text: 'Sent the task back', moves: ['ready'] },
 };
 
 /** The move of the same moment that a note stands for. Each move has one note at most. */
