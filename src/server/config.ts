@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { Days } from './days.ts';
 
@@ -15,7 +15,6 @@ export interface Config {
   /** Without it, each visitor of the pages is the owner. */
   login: boolean;
   /** Where messages to the owner go, and the origin of their links. Without it, there are none. */
-  ntfy: { address: URL; origin: URL } | undefined;
   /** Where Docket reads pull requests. The token file is read later, for each query. */
   github: { api: URL; tokenFile: string | undefined };
   days: Days;
@@ -89,26 +88,6 @@ function readGitHub(env: NodeJS.ProcessEnv): Config['github'] {
   return { api, tokenFile: env['DOCKET_GITHUB_TOKEN_FILE'] };
 }
 
-/** The address is a secret, so it comes from a file, and no error repeats it. */
-function readNtfy(file: string | undefined): URL | undefined {
-  let text = '';
-  try {
-    text = file === undefined ? '' : readFileSync(file, 'utf8').trim();
-  } catch {
-    // Without the file, only the messages are off. The UI shows it at each question.
-  }
-  if (text === '') {
-    return undefined;
-  }
-  const url = URL.canParse(text) ? new URL(text) : undefined;
-  if (url === undefined || !/^https?:$/.test(url.protocol) || url.username + url.password !== '') {
-    throw new Error(
-      'The file of DOCKET_NTFY_FILE must contain one address such as https://ntfy.example/topic.',
-    );
-  }
-  return url;
-}
-
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const data = env['DOCKET_DATA'] ?? '.data';
   mkdirSync(data, { recursive: true, mode: 0o700 });
@@ -133,12 +112,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     }
     origins.set(url.host, url);
   }
-  const address = readNtfy(env['DOCKET_NTFY_FILE']);
-  const origin = [...origins.values()].find((url) => url.protocol === 'https:');
-  if (address !== undefined && origin === undefined) {
-    // The link opens on another device, such as a phone.
-    throw new Error('DOCKET_NTFY_FILE needs an HTTPS address in DOCKET_ORIGINS for the links.');
-  }
   return {
     database: join(data, 'docket.db'),
     files: join(data, 'files'),
@@ -147,7 +120,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     port,
     origins,
     login: readSwitch(env, 'DOCKET_LOGIN'),
-    ntfy: address === undefined || origin === undefined ? undefined : { address, origin },
     github: readGitHub(env),
     days: readDays(env),
     backup: readBackup(env, data),

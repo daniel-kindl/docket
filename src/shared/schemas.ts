@@ -2,24 +2,15 @@
 import { z } from 'zod';
 import type { Failure } from './update.ts';
 
-/** In the order of the flow. */
-/** The name of a column in the web API. No category has it. */
-export const WAITING = 'waiting';
-
 /** The states of SPEC.md, Table 1, in the order of a page. */
 const TASK_STATES = ['doing', 'next', 'later', 'done'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
-export const CATEGORIES = [
-  'backlog',
-  'ready',
-  'active',
-  'review',
-  'done',
-  'completed',
-  'cancelled',
-] as const;
+/** In the order of the flow. */
+export const CATEGORIES = ['backlog', 'ready', 'active', 'completed', 'cancelled'] as const;
 export type Category = (typeof CATEGORIES)[number];
+/** The history of a task of 0.3 has two more. */
+export type PastCategory = Category | 'review' | 'done';
 
 /** The most urgent first. */
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -30,7 +21,7 @@ const text = (max: number): z.ZodString => z.string().max(max);
 /** The space of a value in a JSON answer. A quote or a line break needs two characters. */
 const space = (value: unknown): number => JSON.stringify(value).length - 2;
 // An answer to an agent has at most 20,000 characters (SPEC.md, R-015). These limits make the
-// longest task, submission, review and note fit into one.
+// longest task and note fit into one.
 const name = (max: number): z.ZodString =>
   line(max).refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value), 'must be one line of plain text');
 const limited = (schema: z.ZodString, max: number): z.ZodString =>
@@ -54,12 +45,6 @@ const claimId = z
 const dueDate = z.iso.date().describe('Calendar day, such as 2027-01-31');
 const note = limited(line(1_000), 2_000);
 const reason = limited(line(1_000), 1_000);
-// The reply of the owner and its question always fit into an answer, before any note.
-const REPLY_SPACE = 1_200;
-const reply = limited(line(REPLY_SPACE), REPLY_SPACE);
-
-// Ten findings of 400 characters, with the quotes and commas around them.
-const FINDINGS_SPACE = 4_100;
 
 // The form of the owner and the history separate labels with a comma.
 const label = z
@@ -362,7 +347,7 @@ const changes = z.strictObject({
   pull_requests: pullRequests
     .nullable()
     .optional()
-    .describe('The whole list of GitHub addresses. A change ends the last submission'),
+    .describe('The whole list of GitHub addresses. A change ends the wait for the merge'),
   status: statusNumber
     .optional()
     .describe('Another status of the same category, by its number from list_projects'),
@@ -569,9 +554,7 @@ const filter = z.strictObject({
   workspaces: anyOf(workspaceNumber),
   projects: anyOf(projectKey),
   text: query.optional().describe('Words, as in query'),
-  categories: anyOf(z.enum([...CATEGORIES, WAITING])).describe(
-    'waiting: Needs you, so each task in Done and each one with an open question to the owner',
-  ),
+  categories: anyOf(z.enum(CATEGORIES)),
   statuses: anyOf(statusNumber),
   priorities: anyOf(z.enum(PRIORITIES)),
   labels: anyOf(label),
@@ -766,10 +749,8 @@ export const toolInputs = {
   }),
   move_task: z.strictObject({
     task: taskId,
-    to: z.enum(['backlog', 'ready', 'completed']),
-    position: position
-      .optional()
-      .describe('The place there, from 1. Without it, the end. Not with completed'),
+    to: z.enum(['backlog', 'ready']),
+    position: position.optional().describe('The place there, from 1. Without it, the end'),
     reason: reason.optional().describe('Required to reopen a finished task'),
     request_id: requestId,
   }),
@@ -784,81 +765,19 @@ export const toolInputs = {
   release_task: z.strictObject({
     claim_id: claimId,
     note: note.describe('Why you stop, and what the next agent must know'),
+    to: z
+      .enum(['ready', 'backlog'])
+      .optional()
+      .describe('backlog when the work waits for an answer of the owner. Default: ready'),
     request_id: requestId,
   }),
-  submit_for_review: z.strictObject({
-    claim_id: claimId,
+  finish_task: z.strictObject({
+    task: taskId,
+    claim_id: claimId.optional().describe('Required when you hold the claim of this task'),
     pull_requests: pullRequests
       .optional()
       .describe('The GitHub addresses of all pull requests of the task. Without it, they stay'),
-    revision: name(200)
-      .optional()
-      .describe(
-        'Exactly what to review, such as a full commit hash. Required without a pull request',
-      ),
-    note: limited(text(1_000), 1_000).optional().describe('What the reviewer must know'),
-    request_id: requestId,
-  }),
-  record_review: z
-    .strictObject({
-      task: taskId,
-      submission: z.int().positive().describe('Number of the submission that was reviewed'),
-      reviewer: name(100).describe('Who did the review'),
-      outcome: z.enum(['approve', 'request_changes']),
-      findings: z
-        .array(line(400))
-        .max(20)
-        .refine((findings) => space(findings) <= FINDINGS_SPACE, {
-          error: 'must have at most 4000 characters together',
-        })
-        .optional()
-        .describe(
-          'Required with request_changes. One problem in each entry, 4000 characters together',
-        ),
-      request_id: requestId,
-    })
-    .refine((review) => review.outcome === 'approve' || (review.findings ?? []).length > 0, {
-      path: ['findings'],
-      error: 'is required with request_changes',
-    }),
-  finish_task: z.strictObject({
-    claim_id: claimId,
-    summary: line(4_000).describe('Markdown. What changed, for the owner'),
-    how_to_check: line(4_000).describe('Markdown. The steps with which the owner can check it'),
-    not_tested: line(4_000).optional().describe('Markdown. What you did not test, for the owner'),
-    ui_change: z.boolean().describe('True when the work changes what a person sees'),
-    request_id: requestId,
-  }),
-  ask_owner: z.strictObject({
-    claim_id: claimId,
-    question: limited(line(800), 800).describe('One question, clear without your conversation'),
-    options: z
-      .array(
-        z.union([
-          z.strictObject({
-            answer: name(100),
-            result: name(100).optional().describe('What follows from this answer, in a few words'),
-          }),
-          // The only form before version 0.3.0. A session that is still open can send it.
-          name(100),
-        ]),
-      )
-      .max(5)
-      // The owner sees an answer once, so it has one result.
-      .refine(
-        (options) => {
-          const pairs = options.map((one) =>
-            typeof one === 'string' ? { answer: one, result: undefined } : one,
-          );
-          return pairs.every(
-            ({ answer, result }) =>
-              pairs.find((other) => other.answer === answer)?.result === result,
-          );
-        },
-        { error: 'must not have two results for the same answer' },
-      )
-      .optional()
-      .describe('Up to 5 suggested answers, each with its result'),
+    note: limited(line(4_000), 8_000).optional().describe('Markdown. The result'),
     request_id: requestId,
   }),
   cancel_task: z.strictObject({
@@ -1183,7 +1102,6 @@ export const webInputs = {
     changes: z
       .strictObject({
         column: z.union([category, statusNumber]).optional(),
-        comment: reply.optional(),
         priority: z.enum(PRIORITIES).optional(),
         due: z.preprocess((due) => (due === '' ? null : due), dueDate.nullable().optional()),
         milestone: z.preprocess(formMilestone, milestoneNumber.nullable().optional()),
@@ -1242,8 +1160,6 @@ export const webInputs = {
       description: projectDescription.nullable().optional(),
       position: formNumber,
       archived: z.boolean().optional(),
-      // Only the owner changes this, so no tool has it (SPEC.md, R-069).
-      agents_complete: z.boolean().optional(),
     })
     .refine((edit) => Object.values(edit).some((value) => value !== undefined), {
       error: 'must name at least one field',
@@ -1313,18 +1229,6 @@ export const webInputs = {
     })
     .refine(hasChange, NO_CHANGE)
     .refine(hasVersion, NO_VERSION),
-  answer: z
-    .strictObject({
-      question: z.coerce.number().int().positive(),
-      text: reply,
-      /** What the owner adds to a suggested answer. */
-      note: reply.optional(),
-    })
-    .refine(({ text, note }) => space(text) + space(note ?? '') <= REPLY_SPACE, {
-      path: ['note'],
-      error: `must have at most ${REPLY_SPACE} characters together with the answer. A quote, a backslash or a line break counts as two`,
-    }),
-  sendBack: z.strictObject({ comment: reply }),
   comment: z.strictObject({ text: comment }),
   image: z.strictObject({ name: fileName }),
   /** The project is for the item that starts with this file. */
@@ -1343,10 +1247,6 @@ export const webInputs = {
     }),
   period: z.strictObject({ from: periodDay, to: periodDay }).refine(isPeriod, NO_PERIOD),
   project_filter: projectKey.optional(),
-  move: z.strictObject({
-    to: z.enum(['backlog', 'ready', 'active', 'review']),
-    position: position.optional(),
-  }),
   placeTask: spotOf(taskId),
   /** A move to a state, to its end or directly beside one of its tasks. */
   state: z.strictObject({ to: z.enum(TASK_STATES), beside: spotOf(taskId).optional() }),
@@ -1356,17 +1256,8 @@ export const webInputs = {
     done: z.literal('all').optional(),
   }),
   placeProject: spotOf(projectKey),
-  /**
-   * A category, the number of a status, or the column that only agents fill, to refuse it. A drag
-   * from that column says so, because a task leaves it only for another category.
-   */
-  column: z.strictObject({
-    from: z.literal(WAITING).optional(),
-    column: z.union([category, statusNumber, z.literal(WAITING)]),
-    comment: reply.optional(),
-  }),
-  /** The number of the claim that the owner saw as silent. */
-  free: z.strictObject({ claim: z.int().positive() }),
+  /** A category, or the number of a status. */
+  column: z.strictObject({ column: z.union([category, statusNumber]) }),
   /** A move on a board that groups by priority. */
   group: z.strictObject({ group: z.literal('priority'), to: z.enum(PRIORITIES) }),
   cancel: z.strictObject({
@@ -1409,8 +1300,8 @@ export interface TaskRow {
   created_by: Actor;
   /** The agent with the claim. */
   holder: Actor | null;
-  /** A question waits for an answer of the owner. */
-  needs_you: boolean;
+  /** An agent finished it, and a linked pull request is not merged yet (SPEC.md, R-025). */
+  waits_for_merge: boolean;
   /** An unfinished task must be finished first. */
   blocked: boolean;
   /** Only the owner can do it, so it has the mark "You". */
@@ -1507,8 +1398,8 @@ export type GitHubProblem = 'missing' | 'invalid' | 'quota' | 'unreachable';
 export type PullState = 'open' | 'draft' | 'merged' | 'closed' | 'unreadable';
 /** The result of all checks of the head commit. */
 export type PullChecks = 'none' | 'running' | 'passing' | 'failing';
-/** What changed after the hand-over. */
-export type PullWarning = 'new_commit' | 'failing_check' | 'closed';
+/** What can stop the merge that a task waits for. */
+export type PullWarning = 'failing_check' | 'closed';
 
 export interface PullRequest {
   url: string;
@@ -1522,77 +1413,8 @@ export interface PullRequest {
   head: string;
   /** The changed files and lines, once GitHub said it. */
   size: { files: number; added: number; removed: number } | null;
-  /** The commit of the last submission. */
-  submitted: string | null;
-  /** The owner can remove the link of a pull request that was handed over. */
-  linked: boolean;
-  /** For a Done task only. */
+  /** Only for a task that waits for its merge. */
   warnings: PullWarning[];
-}
-
-export interface Submission {
-  number: number;
-  /** A submission of pull requests can have none. */
-  revision: string | null;
-  pull_requests: { url: string; name: string; commit: string }[];
-  /** Whether it can still be reviewed and handed over. */
-  valid: boolean;
-
-  note: string;
-  by: Actor;
-  at: string;
-}
-
-export interface Review {
-  submission: number;
-  reviewer: string;
-  outcome: 'approve' | 'request_changes';
-  findings: string[];
-  by: Actor;
-  at: string;
-}
-
-export interface Handover {
-  summary: string;
-  how_to_check: string;
-  not_tested: string | null;
-  /** The revision that was handed over, with its passing review. */
-  revision: string | null;
-  review: Review;
-  by: Actor;
-  at: string;
-}
-
-/** Whether the owner got a message about a question. */
-export type Notification = 'waiting' | 'sent' | 'failed' | 'off';
-
-/** An answer that an agent suggests. */
-export interface Suggestion {
-  answer: string;
-  /** What follows from it, if the agent said it. */
-  result: string | null;
-}
-
-export interface Question {
-  number: number;
-  by: Actor;
-  at: string;
-  text: string;
-  options: Suggestion[];
-  /** The findings of the last review, when Docket asks because of them. */
-  findings: string[];
-  notification: Notification;
-}
-
-/** What the owner said last about a task. */
-export interface OwnerReply {
-  kind: 'answer' | 'send_back';
-  /** The question of an answer. */
-  question?: string;
-  text: string;
-  /** What the owner added to an answer. */
-  note?: string | null;
-  at: string;
 }
 
 /** Who cancelled or reopened a task, and why. */
@@ -1602,13 +1424,8 @@ export interface Reasoned {
   reason: string;
 }
 
-/** What the owner can do with a task now, with one click. */
-export type OwnerAction = 'release' | 'complete' | 'reopen';
-/** What the owner can do with a task now, with a text. */
-export type OwnerForm = 'send_back' | 'cancel';
-
-/** Agents work and review, the owner runs a timer, and a task waits for the owner. */
-export type TimeKind = 'working' | 'review' | 'timer' | 'waiting';
+/** Agents work, and worked on reviews in 0.3, and the owner runs a timer. */
+export type TimeKind = 'working' | 'review' | 'timer';
 /** Whole minutes. */
 export type TimeMinutes = Record<TimeKind, number>;
 
@@ -1660,8 +1477,6 @@ export interface TimePage extends TimeReport {
   span: 'week' | 'month' | 'dates';
   /** The one with the most time is first, also of the projects. */
   agents: { key: number; by: Actor; minutes: Pick<TimeMinutes, 'working' | 'review'> }[];
-  /** The median of the waits that ended in the period, each with its whole length. */
-  typical_wait: number | null;
   /** The week and the month around today, or around the first day when today is not shown. */
   week: Period;
   month: Period;
@@ -1677,14 +1492,6 @@ export interface Undo {
   word: string;
   /** The change that it takes back. */
   text: string;
-}
-
-export interface Step {
-  category: Category;
-  state: 'passed' | 'current' | 'open';
-  by: Actor | null;
-  /** The time that the task has spent here. */
-  minutes: number | null;
 }
 
 /** One field with its values as text. An empty text means that there was none. */
@@ -1907,43 +1714,24 @@ export interface Task extends TaskRow {
   blocked_by: LinkedTask[];
   blocks: LinkedTask[];
   created_at: string;
-  submissions: Submission[];
-  reviews: Review[];
   /** The newest first. */
   notes: Note[];
-  /** The last one. */
-  handover: Handover | null;
-  /** The open one. */
-  question: Question | null;
-  owner_reply: OwnerReply | null;
   /** For a cancelled task only. */
   cancellation: Reasoned | null;
   /** For a completed task only: who completed it, and when. */
   completion: { by: Actor; at: string } | null;
   /** When an agent was the last one who took the task out of a finished category. */
   reopening: Reasoned | null;
-  /**
-   * Whether an agent changed the title or the description of a Done or Completed task, and
-   * whether this was after the hand-over.
-   */
-  text_changed: 'before_handover' | 'after_handover' | null;
   /** The oldest first. */
   images: Image[];
   /** The oldest first. */
   comments: Comment[];
   /** An agent can start it now, so the owner can copy the prompt for it (SPEC.md, R-089). */
   startable: boolean;
-  actions: OwnerAction[];
-  forms: OwnerForm[];
-  /** Where the owner can move the task. */
-  moves: BoardMove[];
-
   time: TimeMinutes;
   /** The newest first. */
   time_entries: TimeEntry[];
   timer_runs: boolean;
-  steps: Step[];
-
   /** The newest first. */
   activity: Activity[];
 }
@@ -1957,9 +1745,6 @@ export interface BackupState {
 
 /** Why the last try did not make a copy. The text of an error can have a path, so it is a word. */
 export type BackupProblem = 'no_folder' | 'not_allowed' | 'no_space' | 'damaged' | 'unknown';
-
-/** Whether ntfy is set, and whether it took the last message. */
-export type NotificationState = 'off' | 'on' | 'failed';
 
 /** A release of Docket that is higher than the one that runs. */
 export interface NewVersion {
@@ -1987,21 +1772,6 @@ export interface UpdateView {
   failed: { version: string; reason: Failure; at: string } | null;
 }
 
-export interface FinishedTask {
-  id: string;
-  title: string;
-  /** The names of the agents that worked on it. */
-  agents: string[];
-  /** The time of the agents, and the one of the owner's timer. */
-  minutes: { agents: number; owner: number };
-}
-
-/** A day with at least one completed task, the oldest first. */
-export interface FinishedDay {
-  day: string;
-  tasks: FinishedTask[];
-}
-
 /** What an agent can start now, in the order of `next_task`. */
 export interface Startable {
   tasks: (TaskRow & { project_name: string })[];
@@ -2021,8 +1791,9 @@ export interface PlanTask {
   holder: Actor | null;
   /** The whole minutes since the last sign of life of a stale claim. */
   silent: number | null;
-  /** What it waits for in the flow of 0.3, until that is gone. */
-  waits: 'question' | 'review' | 'accept' | null;
+  /** An agent finished it, and it waits for its merge, with what could stop that. */
+  waits_for_merge: boolean;
+  warnings: PullWarning[];
   /** Only the owner can do it. */
   for_owner: boolean;
   /** An agent can start it now, so the owner can copy the prompt for it (SPEC.md, R-089). */
@@ -2078,32 +1849,12 @@ export interface Plan {
 }
 
 export interface Home {
-  /** How many decisions wait for the owner. */
-  waiting: number;
-  /** The oldest first. */
-  questions: Task[];
-  /** The oldest first. */
-  done: Task[];
-  /** The IDs of both, in the order in which the owner decides them (SPEC.md, R-040). */
-  order: string[];
-  /** The tasks with a claim: the stale ones, then the oldest first. */
-  working: Task[];
-  claims: { total: number; stale: number };
-  /** What became Completed today or in the six days before, by day (SPEC.md, R-040). */
-  week: FinishedDay[];
-  /** What agents cancelled in the last seven days, the oldest first. */
-  cancelled: Task[];
-  /** What agents reopened in the last seven days, the oldest first. */
-  reopened: Task[];
-  /** What agents completed in the last seven days and is still Completed, the oldest first. */
-  completed: Task[];
   /** Whether the pages need a login. */
   login: boolean;
   github: GitHubProblem | null;
   /** Without a folder for the daily copies, there is no state. */
   backup: BackupState | null;
-  notifications: NotificationState;
-  /** How many of these three need the owner. */
+  /** How many of these two need the owner. */
   problems: number;
   version: VersionState;
   update: UpdateView;
@@ -2127,7 +1878,7 @@ export interface About {
   database: number;
   files: number;
   /** What Docket asks other servers for. It always reads the titles of links in the Dump. */
-  online: { github: boolean; versions: boolean; ntfy: boolean };
+  online: { github: boolean; versions: boolean };
   /** The same facts as a text, to send with a report of a problem. */
   report: string;
 }
@@ -2152,7 +1903,6 @@ export interface Connections {
         next: string;
       })
     | null;
-  notifications: NotificationState;
   login: boolean;
   /** The addresses under which Docket answers. */
   addresses: string[];
@@ -2189,9 +1939,7 @@ export interface Project {
   description: string;
   workspace: number;
   open_tasks: number;
-  /** The tasks that wait for the owner. */
-  waiting: number;
-  /** The tasks in Ready without an open question. */
+  /** The tasks in Ready. */
   ready: number;
   /** The keys that hold its tasks. */
   agents: Actor[];
@@ -2237,8 +1985,6 @@ export interface BoardMove {
   name: string;
   /** Null for a move to another priority. */
   category: Category | null;
-  /** Whether the owner must say why (SPEC.md, R-027). */
-  comment: boolean;
 }
 
 /** A field that is null or false is not on the card. */
@@ -2252,9 +1998,7 @@ export interface BoardCard {
   checked: { done: number; total: number } | null;
   /** The agent with the claim. */
   holder: Actor | null;
-  /** The agent who handed a Done task over, or who asked the open question. */
-  handed_by: Actor | null;
-  /** The time in the step, while somebody works on it or it waits for the owner. */
+  /** The time in Active. */
   minutes: number | null;
   /** Null for Normal. */
   priority: Priority | null;
@@ -2265,11 +2009,9 @@ export interface BoardCard {
   silent: number | null;
   /** The unfinished tasks that must be finished first. */
   blocked_by: string[];
-  needs_you: boolean;
-  /** Whether the task waits for the owner: for an answer or for the completion. */
-  waiting: boolean;
+  waits_for_merge: boolean;
   category: Category;
-  /** What a list says about the card: that it has a question, or its status. */
+  /** The name of its status. */
   state: string;
   /** Of a card whose column does not say it. */
   status: { name: string; category: Category } | null;
@@ -2283,8 +2025,6 @@ export interface BoardColumn {
   name: string;
   /** Null when the column does not have the tasks of one category. */
   category: Category | null;
-  /** Whether its tasks wait for the owner. */
-  waits: boolean;
   /** All tasks of the column, also those without a card. */
   total: number;
   /** Whether it has tasks without a card. */
@@ -2312,8 +2052,6 @@ export interface Board {
   all: number;
   /** Whether it has a filter. */
   filtered: boolean;
-  /** How many of its tasks wait for the owner. */
-  waiting: number;
   /** How many of its tasks are late. */
   late: number;
 }
@@ -2370,19 +2108,17 @@ export type CalendarEntry = { project: string; project_name: string; actions: 'm
       task: string;
       title: string;
       category: Category;
-      /** Whether it waits for the owner, as in the column "Needs you". */
-      waiting: boolean;
       /** How many days it is past its date, or null. */
       late: number | null;
     }
   | { kind: 'completed'; task: string; title: string }
 );
 
-/** The tracked time of one project on one day, as the time page counts it. Without the waiting. */
+/** The tracked time of one project on one day, as the time page counts it. */
 export interface CalendarTime {
   key: string;
   name: string;
-  minutes: Omit<TimeMinutes, 'waiting'>;
+  minutes: TimeMinutes;
 }
 
 export interface CalendarDay {
@@ -2470,7 +2206,6 @@ export interface ProjectPage {
   position: number;
   /** Itself or through its workspace. */
   archived: boolean;
-  agents_complete: boolean;
   created_by: Actor;
   actions: StructureAction[];
   /** In the order of the categories. */

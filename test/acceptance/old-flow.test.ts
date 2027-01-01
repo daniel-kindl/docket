@@ -194,6 +194,15 @@ describe('AC-090 in part: the texts of the old flow are notes', () => {
     expect([texts[0], texts[4]]).toEqual(['Before', 'After']);
   });
 
+  it('keeps the order of a release and the next note of the same moment', async () => {
+    const note = (kind: string, text: string, claim: number): string =>
+      `('HARB-11', '${kind}', '${text}', 1, ${claim}, '${AT(40)}')`;
+    await update(`INSERT INTO notes (task, kind, text, key, claim, at) VALUES
+      ${note('release', 'Released', 1)}, ${note('progress', 'Taken again', 2)};`);
+    const texts = (await notesOf('HARB-11')).map(({ text }) => text);
+    expect(texts).toEqual(['Half of it', 'Released', 'Taken again']);
+  });
+
   it('gives the longest hand-over to an agent in full', async () => {
     const long = (mark: string): string => `${mark}${'x'.repeat(3_900)}${mark}`;
     await update(`UPDATE handovers SET summary = '${long('A')}', how_to_check = '${long('B')}',

@@ -8,7 +8,6 @@ export type ErrorCode =
   | 'claim_ended'
   | 'version_conflict'
   | 'cycle'
-  | 'submission_outdated'
   | 'not_ready_to_finish'
   | 'github_unavailable'
   | 'request_id_reused'

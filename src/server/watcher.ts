@@ -64,7 +64,7 @@ export class Watcher {
       const { reads } = await this.github.readWhatWorks(watched.addresses);
       // After the stop, the database is closed.
       if (!this.isStopped) {
-        for (const id of this.rules.applyReads(reads, watched.handovers)) {
+        for (const id of this.rules.applyReads(reads, watched.waits)) {
           this.log({ actor: 'system', action: 'complete_task', id, result: 'ok' });
         }
         if (isFirst && this.github.readAt !== null) {

@@ -18,8 +18,6 @@ export const STATE_OF: Record<Category, TaskState> = {
   backlog: 'later',
   ready: 'next',
   active: 'doing',
-  review: 'doing',
-  done: 'doing',
   completed: 'done',
   cancelled: 'done',
 };

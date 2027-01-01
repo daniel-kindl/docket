@@ -1,6 +1,5 @@
 // Each change of a task goes through these rules, from MCP and from the web API (SPEC.md, C-004).
 import {
-  WAITING,
   type Roadmap,
   type ViewScope,
   type Calendar,
@@ -23,9 +22,6 @@ import {
   type FieldChange,
   type Filter,
   type FindKind,
-  type Handover,
-  PRIORITIES,
-  type FinishedDay,
   type Home,
   type ProjectTasks,
   type Startable,
@@ -33,9 +29,6 @@ import {
   type IdeaState,
   type Image,
   type LinkedTask,
-  type OwnerAction,
-  type OwnerForm,
-  type OwnerReply,
   type Period,
   type Plan,
   type Priority,
@@ -45,9 +38,6 @@ import {
   type PullState,
   type TaskState,
   type Reasoned,
-  type Review,
-  type Submission,
-  type Suggestion,
   type Task,
   type TaskChanges,
   type TaskLink,
@@ -62,16 +52,7 @@ import {
   type ViewPage,
 } from '../shared/schemas.ts';
 import { hashSecret, newSecret, requireWorkingKey, type AgentKey } from './access.ts';
-import {
-  entersDone,
-  needsComment,
-  movesFrom,
-  readColumns,
-  readGroupedList,
-  readGroups,
-  type BoardCards,
-  type Place,
-} from './board.ts';
+import { readColumns, readGroupedList, readGroups, type BoardCards, type Place } from './board.ts';
 import { gridOf, readCompleted, readDue, recordedDays, totalOf, type Placed } from './calendar.ts';
 import type { Clock } from './clock.ts';
 import {
@@ -104,7 +85,6 @@ import {
   type FoundIdeas,
   type Moment,
   type Selection,
-  WAITS,
 } from './find.ts';
 import { readAbout } from './about.ts';
 import type { Reads } from './github.ts';
@@ -128,18 +108,13 @@ import {
   categoryName,
   isFinished,
   minutesBetween,
-  ownerActions,
-  ownerForms,
-  ownerMoves,
   pullName,
   pullWarnings,
   toActivity,
   toActor,
-  toSteps,
   type Move,
   type StoredChange,
   type StoredNote,
-  type StoredQuestion,
 } from './view.ts';
 import { Ideas } from './ideas.ts';
 import { Undos } from './undo.ts';
@@ -166,13 +141,12 @@ type TaskColumns = Omit<ActorColumns, 'claim'> & {
   priority: Priority;
   due: string | null;
   since: string;
-  failed_reviews: number;
   created_at: string;
   holder: string | null;
   holder_claim: number | null;
   active_at: string | null;
-  /** The number of the open question. */
-  question: number | null;
+  /** The number of the wait for its merge (SPEC.md, R-025). */
+  waits: number | null;
   version: number;
   checklist: string;
   last_item: number;
@@ -195,38 +169,26 @@ const TASKS = `
   SELECT tasks.id, tasks.project, projects.name AS project_name,
     title, tasks.description, category,
     status, (SELECT name FROM statuses WHERE number = tasks.status) AS status_name, priority,
-    due, since, failed_reviews, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
-    claims.number AS holder_claim, claims.active_at, questions.number AS question,
+    due, since, tasks.created_at, tasks.actor, creator.name AS key_name, holders.name AS holder,
+    claims.number AS holder_claim, claims.active_at, waits,
     version, checklist, last_item, labels, links, milestone, for_owner,
     (SELECT name FROM milestones WHERE number = tasks.milestone) AS milestone_name, EXISTS (SELECT 1 ${OPEN_BLOCKERS}) AS blocked
   FROM tasks
   JOIN projects ON projects.key = tasks.project
   LEFT JOIN keys AS creator ON creator.number = tasks.key
   LEFT JOIN claims ON claims.task = tasks.id AND claims.ended_at IS NULL
-  LEFT JOIN keys AS holders ON holders.number = claims.key
-  LEFT JOIN questions ON questions.task = tasks.id AND questions.ended_at IS NULL`;
-
-/**
- * Whether an agent made the last move of a task. The owner ends many tasks, and Docket completes
- * them after a merge. The home page does not show those, so it must not read them one by one.
- */
-const ENDED_BY_AGENT = `(SELECT moves.actor FROM moves WHERE moves.task = tasks.id AND undone = 0
-  ORDER BY moves.row DESC LIMIT 1) = 'agent'`;
+  LEFT JOIN keys AS holders ON holders.number = claims.key`;
 
 /** What `next_task` can give to an agent. */
 const STARTABLE = `tasks.category = 'ready' AND for_owner = 0 AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
-  AND NOT EXISTS (SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL)
   AND NOT EXISTS (SELECT 1 ${OPEN_BLOCKERS})`;
 
 const STALE_LIST = 10;
-const FAILED_REVIEWS = 3;
 const REPEAT_WITHIN = 24 * 60 * 60 * 1000;
 /** The tasks of a longer cycle would not fit into an answer. */
 const CYCLE_LIST = 20;
 /** How long the home page shows what agents cancelled or reopened. */
-const RECENT = 7 * 24 * 60 * 60 * 1000;
 const ADDRESS_AGE = 10 * 60 * 1000;
-const THIRD_REVIEW = 'Three reviews in a row requested changes. How should the work go on?';
 
 /**
  * What a one-time address is for. An upload has the name and the size that the agent announced,
@@ -328,7 +290,7 @@ function toRow(row: TaskColumns, moment: Moment): TaskRow {
       row.milestone === null ? null : { milestone: row.milestone, name: row.milestone_name ?? '' },
     created_by: toActor({ ...row, claim: null }),
     holder: row.holder === null ? null : agentActor(row.holder, row.holder_claim),
-    needs_you: row.question !== null,
+    waits_for_merge: row.waits !== null,
     blocked: row.blocked === 1 && !['completed', 'cancelled'].includes(row.category),
     stale: isStale(row.active_at, now),
     silent: row.active_at === null ? null : minutesBetween(row.active_at, now),
@@ -339,10 +301,17 @@ function toRow(row: TaskColumns, moment: Moment): TaskRow {
   };
 }
 
-/** The hand-over of a Done task that a merge can complete. */
-export interface WatchedHandover {
+/** A task that waits for its merge. The number is the one of this wait, and never used again. */
+export interface Wait {
   task: string;
-  submission: number;
+  wait: number;
+}
+
+/** What `finish_task` is about, before Docket asks GitHub. */
+export interface Finish {
+  addresses: string[];
+  /** The state, the claim and the linked pull requests of that moment. */
+  before: string;
 }
 
 interface StoredPull {
@@ -357,55 +326,11 @@ interface StoredPull {
   removed: number | null;
 }
 
-/** One reason for each thing that is wrong with a pull request at the hand-over (R-026). */
-function pullProblems(
-  { address, state, head, checks }: StoredPull,
-  commit: string | undefined,
-): string[] {
-  const name = pullName(address);
-  if (state === 'unreadable') {
-    return [`Docket cannot read ${name} any more`];
-  }
-  return [
-    ...(head === commit ? [] : [`${name} has another commit than the submission`]),
-    ...(state === 'draft' ? [`${name} is a draft`] : []),
-    ...(state === 'closed' ? [`${name} was closed without a merge`] : []),
-    ...(checks === 'failing' ? [`a check of ${name} failed`] : []),
-    ...(checks === 'running' ? [`a check of ${name} still runs`] : []),
-  ];
-}
-
 function cannotUndo(why: string, task?: string): Refusal {
   return new Refusal('conflict', `This cannot be taken back. ${why}`, 'Load the page again.', task);
 }
 
-type EndReason = 'released' | 'taken_over' | 'moved' | 'asked' | 'failed_reviews';
-
-interface OwnerAnswer {
-  text: string;
-  note: string | null;
-}
-
-/** The last thing that the owner said: an answer or a send-back comment. */
-function lastReply(questions: StoredQuestion[], moves: Move[]): OwnerReply | null {
-  const answered = questions.findLast((question) => question.answer !== null);
-  const sentBack = moves.findLast(
-    (move, index) =>
-      move.to === 'ready' && move.by.kind === 'owner' && moves[index - 1]?.to === 'done',
-  );
-  if (sentBack !== undefined && (answered?.last_move ?? 0) < sentBack.row) {
-    return { kind: 'send_back', text: sentBack.note, at: sentBack.at };
-  }
-  return answered === undefined
-    ? null
-    : {
-        kind: 'answer',
-        question: answered.text,
-        text: answered.answer ?? '',
-        note: answered.note,
-        at: answered.ended_at ?? '',
-      };
-}
+type EndReason = 'released' | 'taken_over' | 'moved' | 'finished';
 
 function toReasoned({ by, at, note }: Move): Reasoned {
   return { by, at, reason: note };
@@ -421,11 +346,11 @@ function lastCompletion(category: Category, moves: Move[]): Task['completion'] {
   return category === 'completed' && last !== undefined ? { by: last.by, at: last.at } : null;
 }
 
-/** The owner gives no reason, or the task has it as `owner_reply`. */
+/** Only an agent gives a reason. */
 function lastReopening(moves: Move[]): Reasoned | null {
   const last = moves.findLast((move, index) => {
     const from = moves[index - 1]?.to;
-    return move.to === 'ready' && from !== undefined && isFinished(from);
+    return from !== undefined && isFinished(from) && !isFinished(move.to);
   });
   return last?.by.kind === 'agent' ? toReasoned(last) : null;
 }
@@ -449,15 +374,6 @@ interface ViewAddress {
 interface CalendarAddress {
   span?: CalendarSpan | undefined;
   date?: string | undefined;
-}
-
-/** By priority, then by due date with the tasks without one last. */
-function byUrgency(a: TaskColumns, b: TaskColumns): number {
-  const byPriority = PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
-  if (byPriority !== 0 || a.due === b.due) {
-    return byPriority;
-  }
-  return b.due === null || (a.due !== null && a.due < b.due) ? -1 : 1;
 }
 
 /** A drag in the calendar. */
@@ -867,7 +783,6 @@ export class Rules {
     return this.change((at) => {
       const row = this.findRow(id);
       const claim = this.readClaim(id, claim_id, doer);
-      this.checkPullChange(row, changes, doer);
       if (changesText(changes) && version !== row.version) {
         throw new Refusal(
           'version_conflict',
@@ -1112,14 +1027,9 @@ export class Rules {
         'deletions',
         'blockers',
         'task_pulls',
-        'submission_pulls',
         'changes',
-        'questions',
         'notes',
         'moves',
-        'handovers',
-        'reviews',
-        'submissions',
         'claims',
         'idea_tasks',
       ]) {
@@ -1174,60 +1084,6 @@ export class Rules {
 
   getTask(id: string): Task {
     const row = this.findRow(id);
-    const submissions = this.db
-      .prepare<
-        [string],
-        Omit<Submission, 'by' | 'valid' | 'pull_requests'> & {
-          valid: 0 | 1;
-          key_name: string;
-          claim: number;
-        }
-      >(
-        `SELECT submissions.number, nullif(revision, '') AS revision, note, valid, at, claim,
-           keys.name AS key_name
-         FROM submissions JOIN keys ON keys.number = submissions.key
-         WHERE task = ? ORDER BY submissions.number`,
-      )
-      .all(id)
-      .map(({ key_name, claim, valid, ...rest }) => ({
-        ...rest,
-        valid: valid === 1,
-        pull_requests: this.listSubmitted(id, rest.number).map(({ address, commit }) => ({
-          url: address,
-          name: pullName(address),
-          commit,
-        })),
-        by: agentActor(key_name, claim),
-      }));
-    const reviews = this.db
-      .prepare<[string], Omit<Review, 'by' | 'findings'> & { findings: string; key_name: string }>(
-        `SELECT submission, reviewer, outcome, findings, at, keys.name AS key_name
-         FROM reviews JOIN keys ON keys.number = reviews.key
-         WHERE task = ? ORDER BY submission`,
-      )
-      .all(id)
-      .map(({ key_name, findings, ...rest }) => ({
-        ...rest,
-        findings: JSON.parse(findings) as string[],
-        by: agentActor(key_name),
-      }));
-    const handovers = this.db
-      .prepare<
-        [string],
-        Omit<Handover, 'by' | 'review'> & { submission: number; key_name: string; claim: number }
-      >(
-        `SELECT submission, summary, how_to_check, not_tested, nullif(revision, '') AS revision, handovers.at, handovers.claim,
-           keys.name AS key_name
-         FROM handovers
-         JOIN submissions ON submissions.task = handovers.task AND submissions.number = submission
-         JOIN keys ON keys.number = handovers.key
-         WHERE handovers.task = ? ORDER BY submission`,
-      )
-      .all(id)
-      .flatMap(({ submission, key_name, claim, ...rest }): Handover[] => {
-        const review = reviews.find((entry) => entry.submission === submission);
-        return review === undefined ? [] : [{ ...rest, review, by: agentActor(key_name, claim) }];
-      });
     const allMoves = this.db
       .prepare<
         [string],
@@ -1236,11 +1092,11 @@ export class Rules {
           category: Category;
           at: string;
           note: string;
-          submission: number | null;
+          waits: 0 | 1;
           undone: 0 | 1 | 2;
         }
       >(
-        `SELECT row, category, actor, at, claim, note, submission, undone, keys.name AS key_name
+        `SELECT row, category, actor, at, claim, note, waits, undone, keys.name AS key_name
          FROM moves LEFT JOIN keys ON keys.number = moves.key WHERE task = ? ORDER BY row`,
       )
       .all(id)
@@ -1250,19 +1106,17 @@ export class Rules {
         by: toActor(move),
         at: move.at,
         note: move.note,
-        submission: move.submission,
+        waits: move.waits === 1,
         undone: move.undone,
       }));
     const moves = allMoves.filter(({ undone }) => undone === 0);
     const notes = this.db
-      .prepare<[string], Omit<StoredNote, 'by'> & { key_name: string; claim: number }>(
-        `SELECT kind, text, at, claim, keys.name AS key_name
-         FROM notes JOIN keys ON keys.number = notes.key WHERE task = ? ORDER BY row`,
+      .prepare<[string], ActorColumns & Omit<StoredNote, 'by'>>(
+        `SELECT kind, text, actor, claim, at, keys.name AS key_name
+         FROM notes LEFT JOIN keys ON keys.number = notes.key WHERE task = ? ORDER BY row`,
       )
       .all(id)
-      .map(({ key_name, claim, ...rest }) => ({ ...rest, by: agentActor(key_name, claim) }));
-    const questions = this.listQuestions(id);
-    const open = questions.find((question) => question.ended_at === null);
+      .map((note) => ({ kind: note.kind, text: note.text, at: note.at, by: toActor(note) }));
     const now = this.now().toISOString();
     const milestones = this.projects.milestones.choices(row.project);
     /** By number and the name of now. A deleted one has its number only. */
@@ -1293,18 +1147,7 @@ export class Rules {
       )
       .all(id)
       .map((deletion) => ({ ...deletion, by: { kind: 'owner' as const } }));
-    const history = {
-      moves,
-      notes,
-      submissions,
-      reviews,
-      handovers,
-      questions,
-      changes,
-      comments,
-      images,
-      deletions,
-    };
+    const history = { notes, changes, comments, images, deletions };
     return {
       ...toRow(row, this.momentOf(now)),
       project: { key: row.project, name: row.project_name },
@@ -1321,69 +1164,23 @@ export class Rules {
       labels: JSON.parse(row.labels) as string[],
       links: JSON.parse(row.links) as TaskLink[],
       ideas: this.ideas.ofTask(id),
-      pull_requests: this.listPullRequests(row, submissions.at(-1)),
+      pull_requests: this.listPullRequests(row),
       blocked_by: this.listBlockers(id),
       blocks: this.listLinkedTasks(id, 'task'),
       created_at: row.created_at,
-      submissions,
-      reviews,
       notes: notes.map(({ by, at, text }) => ({ by, at, text })).reverse(),
-      handover: handovers.at(-1) ?? null,
-      question:
-        open === undefined
-          ? null
-          : {
-              number: open.number,
-              by: open.by,
-              at: open.at,
-              text: open.text,
-              options: open.options,
-              findings: open.by.kind === 'system' ? (reviews.at(-1)?.findings ?? []) : [],
-              notification: open.notification,
-            },
-      owner_reply: lastReply(questions, moves),
       cancellation: lastCancellation(row.category, moves),
       completion: lastCompletion(row.category, moves),
       reopening: lastReopening(moves),
-      text_changed: this.findTextChange(row),
       images,
       comments,
       startable:
         ['backlog', 'ready'].includes(row.category) &&
         row.blocked + row.for_owner === 0 &&
-        row.question === null &&
         !this.projects.isArchived(row.project),
-      actions: ownerActions(row.category),
-      forms: ownerForms(row.category),
-      moves: movesFrom(this.listPlaces(row.project), {
-        column: row.status,
-        category: row.category,
-      }),
       ...this.time.ofTask(id, now),
-      steps: toSteps(history, row.category, now),
       activity: toActivity(history, allMoves),
     };
-  }
-
-  /** Whether agents changed the goal of a task that the owner accepts (SPEC.md, C-009). */
-  private findTextChange({ id, category }: TaskColumns): Task['text_changed'] {
-    if (category !== 'done' && category !== 'completed') {
-      return null;
-    }
-    const isAfter = this.db
-      .prepare<[string, string], 0 | 1 | null>(
-        `SELECT max(row) > coalesce(
-           (SELECT last_change FROM handovers WHERE task = ? ORDER BY submission DESC LIMIT 1),
-           max(row))
-         FROM changes
-         WHERE task = ? AND actor = 'agent' AND field IN ('title', 'description')`,
-      )
-      .pluck()
-      .get(id, id);
-    if (isAfter === undefined || isAfter === null) {
-      return null;
-    }
-    return isAfter === 1 ? 'after_handover' : 'before_handover';
   }
 
   /** Who wrote a text last, or else who created the task. A tick writes no text. */
@@ -1426,85 +1223,10 @@ export class Rules {
       }));
   }
 
-  private listQuestions(id: string): StoredQuestion[] {
-    return this.db
-      .prepare<
-        [string],
-        ActorColumns & Omit<StoredQuestion, 'by' | 'options'> & { options: string }
-      >(
-        `SELECT questions.number, text, options, actor, claim, at, ended_at, answer, note, last_move,
-           notification,
-           keys.name AS key_name
-         FROM questions LEFT JOIN keys ON keys.number = questions.key
-         WHERE task = ? ORDER BY questions.number`,
-      )
-      .all(id)
-      .map((question) => ({
-        number: question.number,
-        by: toActor(question),
-        at: question.at,
-        text: question.text,
-        options: JSON.parse(question.options) as Suggestion[],
-        ended_at: question.ended_at,
-        answer: question.answer,
-        note: question.note,
-        last_move: question.last_move,
-        notification: question.notification,
-      }));
-  }
-
-  getHome(): Omit<
-    Home,
-    'login' | 'github' | 'backup' | 'notifications' | 'problems' | 'version' | 'update'
-  > {
-    const now = this.now();
-    const recent = new Date(now.getTime() - RECENT).toISOString();
-    const all = this.db
-      .prepare<[string], TaskColumns>(
-        `${TASKS} WHERE (category IN ('done', 'active', 'review') OR questions.number IS NOT NULL
-           OR (category IN ('cancelled', 'completed') AND since > ? AND ${ENDED_BY_AGENT}))
-           AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
-         ORDER BY since, tasks.row`,
-      )
-      .all(recent);
-    const reopened = this.db
-      .prepare<[string], string>(
-        `SELECT task FROM moves JOIN tasks ON tasks.id = task
-         WHERE moves.category = 'ready' AND moves.actor = 'agent' AND undone = 0 AND at > ?
-           AND (SELECT category FROM moves AS before
-             WHERE before.task = moves.task AND before.row < moves.row AND before.undone = 0
-             ORDER BY before.row DESC LIMIT 1) IN ('done', 'completed', 'cancelled')
-           AND tasks.project NOT IN (${ARCHIVED_PROJECTS})
-         GROUP BY task ORDER BY max(moves.row)`,
-      )
-      .pluck()
-      .all(recent)
-      .map((id) => this.getTask(id))
-      .filter(({ reopening }) => reopening !== null && reopening.at > recent)
-      .sort((a, b) => Date.parse(a.reopening?.at ?? '') - Date.parse(b.reopening?.at ?? ''));
-    const tasks = (belongs: (row: TaskColumns) => boolean): Task[] =>
-      all.filter(belongs).map((row) => this.getTask(row.id));
-    const questions = tasks((row) => row.question !== null);
-    const done = tasks((row) => row.category === 'done');
-    const working = tasks((row) => row.holder !== null).sort(
-      (a, b) => Number(b.stale) - Number(a.stale),
-    );
+  /** What the frame of each page shows. */
+  getHome(): Pick<Home, 'timer' | 'has_tasks' | 'counts' | 'single_keys'> {
     return {
-      waiting: questions.length + done.length,
-      questions,
-      done,
-      // Of two that are else equal, the one that waits longer is before the other in the query.
-      order: all
-        .filter((row) => row.question !== null || row.category === 'done')
-        .sort(byUrgency)
-        .map(({ id }) => id),
-      working,
-      claims: { total: working.length, stale: working.filter(({ stale }) => stale).length },
-      week: this.listWeek(now),
-      cancelled: tasks((row) => row.category === 'cancelled'),
-      reopened,
-      completed: tasks((row) => row.category === 'completed'),
-      timer: this.time.runningTimer(now.toISOString()),
+      timer: this.time.runningTimer(this.now().toISOString()),
       has_tasks: this.has('tasks'),
       counts: {
         keys: this.count('keys WHERE revoked_at IS NULL'),
@@ -1512,39 +1234,6 @@ export class Rules {
       },
       single_keys: !this.has(`settings WHERE name = 'single_keys' AND value = 'off'`),
     };
-  }
-
-  private listWeek(now: Date): FinishedDay[] {
-    const at = now.toISOString();
-    const first = this.days.add(this.days.toLocal(at).slice(0, 10), -6);
-    const finished = this.db
-      .prepare<[string], { id: string; title: string; since: string }>(
-        `SELECT id, title, since FROM tasks WHERE category = 'completed' AND since >= ?
-           AND project NOT IN (${ARCHIVED_PROJECTS})
-         ORDER BY since, row`,
-      )
-      .all(new Date(this.days.startOf(first)).toISOString());
-    // An agent that was silent for too long has a claim, but no time (R-031).
-    const holders = this.db
-      .prepare<[string], string>(
-        `SELECT keys.name FROM claims JOIN keys ON keys.number = claims.key
-         WHERE claims.task = ? ORDER BY claims.number`,
-      )
-      .pluck();
-    const byDay = Map.groupBy(finished, ({ since }) => this.days.toLocal(since).slice(0, 10));
-    return [...byDay].map(([day, tasks]) => ({
-      day,
-      tasks: tasks.map(({ id, title }) => {
-        const { time, time_entries } = this.time.ofTask(id, at);
-        const agents = [...holders.all(id), ...time_entries.flatMap(({ by }) => by.name ?? [])];
-        return {
-          id,
-          title,
-          agents: [...new Set(agents)],
-          minutes: { agents: time.working + time.review, owner: time.timer },
-        };
-      }),
-    }));
   }
 
   /** What the home page shows (SPEC.md, R-040). */
@@ -1612,15 +1301,15 @@ export class Rules {
     at: string,
     more: {
       note?: string | undefined;
-      submission?: number;
       position?: number | undefined;
+      waits?: boolean;
     } = {},
   ): void {
     const { project, category: from } = this.findRow(id);
-    this.time.recordActivity(id, at, to);
+    this.time.recordActivity(id, at);
     this.db
       .prepare(
-        `UPDATE tasks SET category = ?, since = ?,
+        `UPDATE tasks SET category = ?, since = ?, waits = NULL,
            status = ${defaultStatus('tasks.project')} WHERE id = ?`,
       )
       .run(to, at, to, id);
@@ -1634,10 +1323,6 @@ export class Rules {
     if (more.position !== undefined) {
       placeTask(this.db, id, { position: more.position });
     }
-    this.time.recordWaiting(id, at);
-    if (doer.kind === 'owner' || ['backlog', 'ready', 'cancelled'].includes(to)) {
-      this.endSubmissions(id);
-    }
     this.recordMove(id, to, doer, claim, at, more);
   }
 
@@ -1649,13 +1334,13 @@ export class Rules {
     at: string,
     {
       note = '',
-      submission,
+      waits = false,
       isUndo = false,
-    }: { note?: string | undefined; submission?: number; isUndo?: boolean } = {},
+    }: { note?: string | undefined; waits?: boolean; isUndo?: boolean } = {},
   ): void {
     this.db
       .prepare(
-        `INSERT INTO moves (task, category, actor, key, claim, at, note, submission, undone)
+        `INSERT INTO moves (task, category, actor, key, claim, at, note, waits, undone)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
@@ -1666,39 +1351,24 @@ export class Rules {
         claim,
         at,
         note,
-        submission ?? null,
+        waits ? 1 : 0,
         isUndo ? 2 : 0,
       );
   }
 
-  private countFailedReviews(id: string, count: number): void {
-    this.db.prepare('UPDATE tasks SET failed_reviews = ? WHERE id = ?').run(count, id);
-  }
-
   // The owner's moves. Each returns what takes it back, or null (SPEC.md, R-078).
 
-  release(id: string): Undo | null {
-    return this.act(id, 'release', 'ready');
-  }
-
-  complete(id: string): Undo | null {
-    return this.act(id, 'complete', 'completed');
-  }
-
-  reopen(id: string): Undo | null {
-    return this.act(id, 'reopen', 'ready');
-  }
-
   cancel(id: string, reason?: string): Undo | null {
-    return this.act(id, 'cancel', 'cancelled', reason);
-  }
-
-  sendBack(id: string, comment: string): Undo | null {
-    return this.act(id, 'send_back', 'ready', comment);
-  }
-
-  moveByOwner(id: string, to: Category, position?: number): Undo | null {
-    return this.act(id, 'move', to, undefined, position);
+    return this.change((at) => {
+      const { category } = this.findRow(id);
+      if (isFinished(category)) {
+        const problem = `${id} is in ${categoryName(category)}, so you cannot cancel it.`;
+        throw new Refusal('conflict', problem, 'Load the task again.', id);
+      }
+      return this.offerPlace(id, at, () => {
+        this.moveAsOwner(id, 'cancelled', at, reason);
+      });
+    });
   }
 
   /** The owner drags a task to another place in its state. */
@@ -1764,40 +1434,10 @@ export class Rules {
     }
   }
 
-  private act(
-    id: string,
-    action: OwnerAction | OwnerForm | 'move',
-    to: Category,
-    note?: string,
-    position?: number,
-  ): Undo | null {
-    return this.change((at) => {
-      const { category } = this.findRow(id);
-      const allowed: string[] = [...ownerActions(category), ...ownerForms(category)];
-      const isAllowed =
-        action === 'move' ? ownerMoves(category).includes(to) : allowed.includes(action);
-      if (!isAllowed) {
-        const problem = `${id} is in ${categoryName(category)}, so this is not possible.`;
-        throw new Refusal('conflict', problem, 'Load the task again.', id);
-      }
-      return this.offerPlace(id, at, () => {
-        this.moveAsOwner(id, to, at, note, position);
-      });
-    });
-  }
-
   /** What each move of the owner does, after it is allowed. */
-  private moveAsOwner(
-    id: string,
-    to: Category,
-    at: string,
-    note?: string,
-    position?: number,
-  ): void {
-    this.move(id, to, { kind: 'owner' }, null, at, { note, position });
+  private moveAsOwner(id: string, to: Category, at: string, note?: string): void {
+    this.move(id, to, { kind: 'owner' }, null, at, { note });
     this.endClaim(id, 'moved', at);
-    this.endQuestion(id, null, at);
-    this.countFailedReviews(id, 0);
   }
 
   // Undo (SPEC.md, R-078)
@@ -1834,24 +1474,18 @@ export class Rules {
 
   /** Runs a move or a change of the status, and offers to take it back when this is possible. */
   private offerPlace(id: string, at: string, work: () => void): Undo | null {
-    const { project, category: from, status: oldStatus, holder, question } = this.findRow(id);
-    const valid = this.db
-      .prepare<[string], number>('SELECT number FROM submissions WHERE task = ? AND valid = 1')
-      .pluck()
-      .all(id);
-    const waitsSince = this.time.waitsSince(id);
+    const { project, category: from, status: oldStatus, holder } = this.findRow(id);
     const position = STATE_OF[from] === 'done' ? 0 : listBeside(this.db, id).indexOf(id) + 1;
     const place = this.db
       .prepare<[string], Record<string, unknown>>(
-        'SELECT category, status, since, failed_reviews FROM tasks WHERE id = ?',
+        'SELECT category, status, since, waits FROM tasks WHERE id = ?',
       )
       .get(id);
     work();
     const { category, status, status_name } = this.findRow(id);
     const isSame = category === from && status === oldStatus;
     // A move ended the claim. After a change of the status alone, the agent still has the task.
-    const hasEnded = holder !== null || (category !== from && question !== null);
-    if (isSame || hasEnded || needsComment(from, category)) {
+    if (isSame || holder !== null) {
       return null;
     }
     const mark = this.placeMark(id);
@@ -1875,21 +1509,12 @@ export class Rules {
       this.db
         .prepare(
           `UPDATE tasks SET category = :category, status = :status, since = :since,
-             failed_reviews = :failed_reviews WHERE id = :id`,
+             waits = :waits WHERE id = :id`,
         )
         .run({ ...place, id });
       if (STATE_OF[from] !== 'done') {
         // The same number, also when others changed the order since.
         placeTask(this.db, id, { position });
-      }
-      if (from === 'done') {
-        const restore = 'UPDATE submissions SET valid = 1 WHERE task = ? AND number = ?';
-        for (const number of valid) {
-          this.db.prepare(restore).run(id, number);
-        }
-      }
-      if (waitsSince !== undefined) {
-        this.time.resumeWaiting(id, waitsSince);
       }
       this.db
         .prepare(
@@ -1987,7 +1612,6 @@ export class Rules {
       total: count(condition),
       all: count(place),
       filtered: Object.values(filter).some((value) => value !== undefined),
-      waiting: count(condition, { where: WAITS, values: [] }),
       late: count(condition, { where: LATE, values: [todayOf(moment)] }),
     };
   }
@@ -2208,71 +1832,21 @@ export class Rules {
   }
 
   /**
-   * Puts a task into a column of a board: a category, or a status of its project. The owner can
-   * move to each category except Done (SPEC.md, Table 2). Inside a category, only the status
-   * changes, which is no move.
+   * Puts a task into a column of a board: a category, or a status of its project. Inside a
+   * category, only the status changes, which is no move.
    */
-  moveToColumn(
-    id: string,
-    column: Place['column'],
-    comment?: string,
-    left?: typeof WAITING,
-  ): Undo | null {
+  moveToColumn(id: string, column: Place['column']): Undo | null {
     return this.change((at) => {
       const row = this.findRow(id);
-      const from = row.category;
-      const refuse = (code: 'not_allowed' | 'invalid_input', problem: string): Refusal =>
-        new Refusal(code, problem, '', id);
-      if (column === WAITING) {
-        if (from !== 'done' && row.question === null) {
-          const problem = `${id} cannot be moved to Needs you. Only an agent puts a task there, with a question or with the hand-over that leads to Done.`;
-          throw refuse('not_allowed', problem);
-        }
-        if (comment !== undefined) {
-          throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
-        }
-        return null;
-      }
       const to = this.categoryAt(row, column);
-      if (left === WAITING && to === from && row.question !== null) {
-        const problem = `${id} stays in Needs you until you answer its question.`;
-        throw refuse('not_allowed', problem);
-      }
-      if (entersDone(from, to)) {
-        const problem = `${id} cannot be moved to Done. Only the hand-over of an agent leads there.`;
-        throw refuse('not_allowed', problem);
-      }
-      const isSentBack = needsComment(from, to);
-      if (isSentBack && comment === undefined) {
-        const problem = `comment: is required, because ${id} goes from Done back to Ready.`;
-        throw refuse('invalid_input', problem);
-      }
-      if (!isSentBack && comment !== undefined) {
-        throw refuse('invalid_input', 'comment: only a move from Done back to Ready takes one.');
-      }
       return this.offerPlace(id, at, () => {
-        if (to !== from) {
-          this.moveAsOwner(id, to, at, comment);
+        if (to !== row.category) {
+          this.moveAsOwner(id, to, at);
         }
         if (typeof column === 'number') {
           this.setStatus(this.findRow(id), column, { kind: 'owner' }, null, at);
         }
       });
-    });
-  }
-
-  /**
-   * Moves the task of a silent claim to Ready. The owner decides it for the claim that the page
-   * shows, so another claim and one with a new sign of life stay.
-   */
-  freeClaim(id: string, claim: number): void {
-    this.change((at) => {
-      const row = this.findRow(id);
-      if (row.holder_claim !== claim || !isStale(row.active_at, at)) {
-        const problem = `${id} did not move, because its agent is not silent any more.`;
-        throw new Refusal('conflict', problem, '', id);
-      }
-      this.moveAsOwner(id, 'ready', at);
     });
   }
 
@@ -2290,11 +1864,7 @@ export class Rules {
     const columns = this.listPlaces(one).flatMap((place) => {
       const isThere = (row: TaskColumns): boolean =>
         place.column === (one === undefined ? row.category : row.status);
-      const canGo = (row: TaskColumns): boolean =>
-        isThere(row) || !entersDone(row.category, place.category);
-      return rows.every(isThere) || !rows.every(canGo)
-        ? []
-        : [{ ...place, comment: rows.some((row) => needsComment(row.category, place.category)) }];
+      return rows.every(isThere) ? [] : [place];
     });
     const own = one === undefined ? [] : this.projects.milestones.choices(one);
     const milestones = [
@@ -2310,21 +1880,19 @@ export class Rules {
    */
   changeTasks(
     ids: string[],
-    { column, comment, priority, due, milestone }: BulkChanges,
+    { column, priority, due, milestone }: BulkChanges,
   ): { id: string; isMoved: boolean; isEdited: boolean }[] {
     const changes: TaskChanges = {
       ...(priority === undefined ? {} : { priority }),
       ...(due === undefined ? {} : { due }),
       ...(milestone === undefined ? {} : { milestone }),
     };
-    return this.change(() => {
-      const done = ids.map((id) => {
+    return this.change(() =>
+      ids.map((id) => {
         const before = this.findRow(id);
-        let isSentBack = false;
         try {
           if (column !== undefined) {
-            isSentBack = needsComment(before.category, this.categoryAt(before, column));
-            this.moveToColumn(id, column, isSentBack ? comment : undefined);
+            this.moveToColumn(id, column);
           }
           const moved = this.findRow(id);
           if (Object.keys(changes).length > 0) {
@@ -2333,7 +1901,6 @@ export class Rules {
           const after = this.findRow(id);
           return {
             id,
-            isSentBack,
             isMoved: moved.category !== before.category || moved.status !== before.status,
             isEdited:
               after.priority !== moved.priority ||
@@ -2347,125 +1914,16 @@ export class Rules {
           }
           throw error;
         }
-      });
-      if (comment !== undefined && !done.some(({ isSentBack }) => isSentBack)) {
-        const problem = 'comment: only a move from Done back to Ready takes one.';
-        throw new Refusal('invalid_input', problem, '');
-      }
-      return done;
-    });
+      }),
+    );
   }
 
   private categoryAt({ project }: TaskColumns, column: Category | number): Category {
     return typeof column === 'number' ? this.projects.statuses.categoryOf(project, column) : column;
   }
 
-  // Questions to the owner
-
-  private endQuestion(id: string, answer: OwnerAnswer | null, at: string): void {
-    this.db
-      .prepare(
-        `UPDATE questions SET ended_at = ?, answer = ?, note = ?,
-           last_move = (SELECT max(row) FROM moves WHERE moves.task = questions.task)
-         WHERE task = ? AND ended_at IS NULL`,
-      )
-      .run(at, answer?.text ?? null, answer?.note ?? null, id);
-    this.time.recordWaiting(id, at);
-  }
-
-  private addQuestion(
-    id: string,
-    text: string,
-    options: Suggestion[],
-    doer: Doer,
-    claim: number | null,
-    at: string,
-  ): void {
-    this.db
-      .prepare(
-        `INSERT INTO questions (task, number, text, options, actor, key, claim, at)
-         VALUES (?, (SELECT count(*) + 1 FROM questions WHERE task = ?), ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        id,
-        text,
-        JSON.stringify(options),
-        doer.kind,
-        doer.kind === 'agent' ? doer.key.number : null,
-        claim,
-        at,
-      );
-    this.time.recordWaiting(id, at);
-  }
-
-  /** The number makes sure that the owner answers the question that they read. */
-  answer(id: string, question: number, given: OwnerAnswer): void {
-    this.change((at) => {
-      if (this.findRow(id).question !== question) {
-        throw new Refusal('conflict', 'This question is not open any more.', 'Load it again.', id);
-      }
-      this.endQuestion(id, given, at);
-      this.countFailedReviews(id, 0);
-    });
-  }
-
-  askOwner(input: ToolInput<'ask_owner'>, key: AgentKey): Claim {
-    return this.change((at) => {
-      const claim = this.findClaim(input.claim_id, key);
-      const doer: Doer = { kind: 'agent', key };
-      const options = (input.options ?? []).map((option): Suggestion =>
-        typeof option === 'string'
-          ? { answer: option, result: null }
-          : { answer: option.answer, result: option.result ?? null },
-      );
-      this.addQuestion(claim.task, input.question, options, doer, claim.number, at);
-      this.move(claim.task, 'ready', doer, claim.number, at);
-      this.endClaim(claim.task, 'asked', at);
-      return claim;
-    });
-  }
-
-  private refuseOpenQuestion({ id, question }: TaskColumns): void {
-    if (question !== null) {
-      throw new Refusal(
-        'not_allowed',
-        `${id} waits for an answer of the owner, so only they can move it.`,
-        'Call next_task for another task.',
-        id,
-      );
-    }
-  }
-
-  /** Whether an agent may complete this task now (SPEC.md, R-069). */
-  private refuseCompletion({ id, project, category }: TaskColumns): void {
-    const refuse = (problem: string): Refusal =>
-      new Refusal('not_allowed', problem, 'Leave this step to the owner.', id);
-    // `completed` is a wrong value of `to` for a task that is not Done, as a test of an earlier
-    // slice expects it. Each refusal of a Done task is `not_allowed`.
-    if (category !== 'done') {
-      throw new Refusal(
-        'invalid_input',
-        `to: ${id} is in ${categoryName(category)}, and only a Done task can be completed.`,
-        'Leave this step to the owner.',
-        id,
-      );
-    }
-    if (this.projects.find(project).agents_complete === 0) {
-      throw refuse(`The owner does not let agents complete the tasks of ${project}.`);
-    }
-    const handover = this.findHandover(id) ?? 0;
-    if (this.listLinked(id).length > 0 || this.listSubmitted(id, handover).length > 0) {
-      throw refuse(`${id} has a pull request, so the merge or the owner completes it.`);
-    }
-    const last = this.lastSubmission(id);
-    if (last?.number !== handover || last.valid === 0 || last.outcome !== 'approve') {
-      throw refuse(`The submission that ${id} handed over is not valid and approved any more.`);
-    }
-  }
-
   /**
-   * An agent decides between Backlog and Ready, and reopens a finished task (SPEC.md, Table 2).
+   * An agent moves a task that nobody holds, and reopens a finished one (SPEC.md, Table 2).
    * Returns why nobody can start the task after the move, if there is a reason.
    */
   moveTask(
@@ -2475,26 +1933,23 @@ export class Rules {
     return this.change((at) => {
       const row = this.findRow(task);
       const { category } = row;
-      this.refuseOpenQuestion(row);
-      if (to === 'completed') {
-        if (position !== undefined) {
-          const problem = 'position: is not for completed, where the newest task is first.';
-          throw new Refusal('invalid_input', problem, 'Leave position out.', task);
-        }
-        this.refuseCompletion(row);
-        this.move(task, to, { kind: 'agent', key }, null, at);
-        return undefined;
-      }
-      const isReopening = to === 'ready' && isFinished(category);
-      if (!isReopening && category !== (to === 'ready' ? 'backlog' : 'ready')) {
+      if (row.holder !== null) {
         throw new Refusal(
-          'not_allowed',
-          `${task} is in ${categoryName(category)}, so you cannot move it to ${categoryName(to)}.`,
-          'Call move_task only from Backlog to Ready or back, or to reopen a finished task.',
+          'already_claimed',
+          holderText(row, isStale(row.active_at, at)),
+          'If you are the holder, call release_task. If not, leave the task alone.',
           task,
         );
       }
-      if (isReopening && reason === undefined) {
+      if (category === to) {
+        throw new Refusal(
+          'not_allowed',
+          `${task} is in ${categoryName(category)} already.`,
+          'To change only its place, call update_task with changes.position.',
+          task,
+        );
+      }
+      if (isFinished(category) && reason === undefined) {
         throw new Refusal(
           'invalid_input',
           `reason: is required, because ${task} is in ${categoryName(category)}.`,
@@ -2516,12 +1971,11 @@ export class Rules {
     return this.change((at) => {
       const row = this.findRow(input.task);
       const { id, category, holder } = row;
-      this.refuseOpenQuestion(row);
-      if (!['backlog', 'ready', 'active', 'review'].includes(category)) {
+      if (isFinished(category)) {
         throw new Refusal(
           'not_allowed',
           `${id} is in ${categoryName(category)}, so you cannot cancel it.`,
-          'Leave this decision to the owner.',
+          'Call next_task for another task.',
           id,
         );
       }
@@ -2687,18 +2141,10 @@ export class Rules {
       const row = this.findRow(input.task);
       const { id, category, holder } = row;
       const isWaiting = category === 'backlog' || category === 'ready';
-      if (!isWaiting && category !== 'active' && category !== 'review') {
+      if (isFinished(category)) {
         throw new Refusal(
           'not_startable',
           `${id} is in ${categoryName(category)}, so nobody can start it.`,
-          'Call next_task for another task.',
-          id,
-        );
-      }
-      if (row.question !== null) {
-        throw new Refusal(
-          'not_startable',
-          `${id} waits for an answer of the owner, so nobody can start it.`,
           'Call next_task for another task.',
           id,
         );
@@ -2763,7 +2209,8 @@ export class Rules {
     if (category === 'backlog' || category === 'ready') {
       this.move(id, 'active', { kind: 'agent', key }, claim, at);
     } else {
-      // A takeover changes who works, not where the task is.
+      // Only who works changes. The task does not wait for its merge any more.
+      this.endWait(id);
       this.recordMove(id, category, { kind: 'agent', key }, claim, at);
     }
     return { task: this.getTask(id), claimId, claim };
@@ -2782,15 +2229,18 @@ export class Rules {
   }
 
   private addNote(
-    claim: Claim,
+    { task, number }: { task: string; number: number | null },
     kind: StoredNote['kind'],
     text: string,
     key: AgentKey,
     at: string,
   ): void {
     this.db
-      .prepare('INSERT INTO notes (task, kind, text, key, claim, at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(claim.task, kind, text, key.number, claim.number, at);
+      .prepare(
+        `INSERT INTO notes (task, kind, text, actor, key, claim, at)
+         VALUES (?, ?, ?, 'agent', ?, ?, ?)`,
+      )
+      .run(task, kind, text, key.number, number, at);
   }
 
   logProgress(input: ToolInput<'log_progress'>, key: AgentKey): Claim & { version: number } {
@@ -2813,9 +2263,10 @@ export class Rules {
     return this.change((at) => {
       const claim = this.findClaim(input.claim_id, key);
       this.addNote(claim, 'release', input.note, key, at);
-      this.move(claim.task, 'ready', { kind: 'agent', key }, claim.number, at);
+      const category = input.to ?? 'ready';
+      this.move(claim.task, category, { kind: 'agent', key }, claim.number, at);
       this.endClaim(claim.task, 'released', at);
-      return claim;
+      return { ...claim, category };
     });
   }
 
@@ -2833,10 +2284,8 @@ export class Rules {
           .get(claim.task, claim.number + 1);
         return `${name ?? 'Another agent'} took ${claim.task} over after two hours of silence.`;
       }
-      case 'asked':
-        return `You asked the owner about ${claim.task}, so your claim has ended.`;
-      case 'failed_reviews':
-        return `Three reviews in a row requested changes on ${claim.task}, so your claim has ended.`;
+      case 'finished':
+        return `You finished ${claim.task}, so your claim has ended.`;
       case 'moved':
       case null:
         return `Your claim on ${claim.task} has ended. The task is now in ${categoryName(claim.category)}.`;
@@ -3200,15 +2649,13 @@ export class Rules {
   // Pull requests. Docket reads GitHub before a change and never inside of one. So a change checks
   // again what the read was for.
 
-  /** What GitHub must be asked for before a submission. */
-  listPullsToSubmit(input: ToolInput<'submit_for_review'>, key: AgentKey): string[] {
-    const { task } = this.findClaim(input.claim_id, key);
-    return input.pull_requests ?? this.listLinked(task).map(({ address }) => address);
-  }
-
-  /** What GitHub must be asked for before a hand-over. */
-  listPullsToFinish(input: ToolInput<'finish_task'>, key: AgentKey): string[] {
-    return this.listLinked(this.findClaim(input.claim_id, key).task).map(({ address }) => address);
+  /** What GitHub must be asked for before a task is finished. */
+  prepareFinish(input: ToolInput<'finish_task'>, key: AgentKey): Finish {
+    this.checkFinish(input, key, this.now().toISOString());
+    return {
+      addresses: input.pull_requests ?? this.listLinked(input.task).map(({ address }) => address),
+      before: this.finishMark(input.task),
+    };
   }
 
   /** What GitHub must be asked for before an edit. */
@@ -3216,22 +2663,9 @@ export class Rules {
     { task, changes, claim_id }: Pick<ToolInput<'update_task'>, 'task' | 'changes' | 'claim_id'>,
     doer: Doer,
   ): string[] {
-    const row = this.findRow(task);
+    this.findRow(task);
     this.readClaim(task, claim_id, doer);
-    this.checkPullChange(row, changes, doer);
     return changes.pull_requests ?? [];
-  }
-
-  /** What was handed over stays, so only the owner links another one (SPEC.md, R-064). */
-  private checkPullChange({ id, category }: TaskColumns, changes: TaskChanges, doer: Doer): void {
-    if (changes.pull_requests !== undefined && doer.kind === 'agent' && isFinished(category)) {
-      throw new Refusal(
-        'not_allowed',
-        `${id} is in ${categoryName(category)}, so you cannot change its pull requests.`,
-        'If the work must go on, reopen the task with move_task and a reason.',
-        id,
-      );
-    }
   }
 
   private listLinked(id: string): StoredPull[] {
@@ -3242,69 +2676,26 @@ export class Rules {
       .all(id);
   }
 
-  /** The pull requests of a submission, each with the commit that it hands in. */
-  private listSubmitted(id: string, submission: number): (StoredPull & { commit: string })[] {
-    return this.db
-      .prepare<[string, number], StoredPull & { commit: string }>(
-        `SELECT pulls.*, submission_pulls.head AS "commit"
-         FROM submission_pulls JOIN pulls ON number = pull
-         WHERE task = ? AND submission = ? ORDER BY place`,
-      )
-      .all(id, submission);
-  }
-
-  /** The linked ones, and for a Done task also those that were handed over. */
-  private listPullRequests(
-    { id, category }: TaskColumns,
-    last: Submission | undefined,
-  ): PullRequest[] {
-    const submitted = last === undefined ? [] : this.listSubmitted(id, last.number);
-    const linked = this.listLinked(id);
-    const isLinked = (pull: StoredPull): boolean =>
-      linked.some(({ number }) => number === pull.number);
-    const removed = category === 'done' ? submitted.filter((pull) => !isLinked(pull)) : [];
-    return [...linked, ...removed].map((pull) => {
-      const { number, address, title, state, checks, head, files, added, removed: gone } = pull;
-      const commit = submitted.find((other) => other.number === number)?.commit ?? null;
-      const shown = { state, checks, head, submitted: commit };
+  /** The linked ones. A task that waits for its merge has what could stop it (SPEC.md, R-029). */
+  private listPullRequests({ id, waits }: TaskColumns): PullRequest[] {
+    return this.listLinked(id).map((pull) => {
+      const { address, title, state, checks, head, files, added, removed } = pull;
       return {
         url: address,
         name: pullName(address),
         title,
-        ...shown,
+        state,
+        checks,
+        head,
         size:
-          files === null || added === null || gone === null
-            ? null
-            : { files, added, removed: gone },
-        linked: isLinked(pull),
-        warnings: category === 'done' ? pullWarnings(shown) : [],
+          files === null || added === null || removed === null ? null : { files, added, removed },
+        warnings: waits === null ? [] : pullWarnings(pull),
       };
     });
   }
 
-  /** Refuses the change when somebody linked another pull request after GitHub was asked. */
-  private checkAsked(
-    id: string,
-    pulls: Pick<StoredPull, 'address'>[],
-    reads: Reads | undefined,
-  ): void {
-    if (pulls.some(({ address }) => reads?.pulls.has(address.toLowerCase()) !== true)) {
-      throw new Refusal(
-        'github_unavailable',
-        `The pull requests of ${id} changed while Docket read GitHub.`,
-        'Try again.',
-        id,
-      );
-    }
-  }
-
   /** Refuses the change when GitHub does not show one of them. */
   private checkRead(id: string, addresses: string[], reads: Reads | undefined): void {
-    this.checkAsked(
-      id,
-      addresses.map((address) => ({ address })),
-      reads,
-    );
     for (const address of addresses) {
       if (reads?.pulls.get(address.toLowerCase()) === undefined) {
         throw new Refusal(
@@ -3317,7 +2708,7 @@ export class Rules {
     }
   }
 
-  /** Replaces the whole list. Other pull requests need a new review (SPEC.md, R-023). */
+  /** Replaces the whole list. Another list ends the wait for the merge (SPEC.md, R-025). */
   private linkPulls(
     id: string,
     addresses: string[],
@@ -3366,20 +2757,17 @@ export class Rules {
       new: linked.join('\n'),
     };
     this.recordChange(id, change, doer, claim, at);
-    this.endSubmissions(id);
+    this.endWait(id);
     this.forgetPulls();
   }
 
   /** The title comes from outside, so it goes with the last task that needs it. */
   private forgetPulls(): void {
-    this.db.exec(
-      `DELETE FROM pulls WHERE number NOT IN (
-         SELECT pull FROM task_pulls UNION SELECT pull FROM submission_pulls)`,
-    );
+    this.db.exec('DELETE FROM pulls WHERE number NOT IN (SELECT pull FROM task_pulls)');
   }
 
-  private endSubmissions(id: string): void {
-    this.db.prepare('UPDATE submissions SET valid = 0 WHERE task = ? AND valid = 1').run(id);
+  private endWait(id: string): void {
+    this.db.prepare('UPDATE tasks SET waits = NULL WHERE id = ?').run(id);
   }
 
   /** Saves what GitHub said, except when a read that started later is saved already. */
@@ -3428,43 +2816,40 @@ export class Rules {
     );
   }
 
-  /** The pull requests of the live tasks, those of Done tasks first, and what they can complete. */
-  listWatched(): { addresses: string[]; handovers: WatchedHandover[] } {
-    const handovers = this.db
-      .prepare<[], WatchedHandover>(
-        `SELECT task, max(submission) AS submission FROM handovers JOIN tasks ON id = task
-         WHERE category = 'done' GROUP BY task ORDER BY since, tasks.row`,
+  /** The pull requests of the open tasks, those that a task waits for first. */
+  listWatched(): { addresses: string[]; waits: Wait[] } {
+    const waits = this.db
+      .prepare<[], Wait>(
+        'SELECT id AS task, waits AS wait FROM tasks WHERE waits IS NOT NULL ORDER BY since, row',
       )
       .all();
-    const live = this.db
+    const addresses = this.db
       .prepare<[], string>(
         `SELECT address FROM task_pulls JOIN pulls ON number = pull JOIN tasks ON id = task
          WHERE category NOT IN ('completed', 'cancelled')
-         ORDER BY category <> 'done', since, tasks.row, place`,
+         ORDER BY waits IS NULL, since, tasks.row, place`,
       )
       .pluck()
       .all();
-    const handed = handovers.flatMap(({ task, submission }) =>
-      this.listSubmitted(task, submission).map(({ address }) => address),
-    );
-    return { addresses: [...new Set([...handed, ...live])], handovers };
+    return { addresses: [...new Set(addresses)], waits };
   }
 
   /**
-   * Uses the answers of GitHub. A Done task is Completed when each pull request that it handed over
-   * is merged with that commit, but only for the hand-over that the read was started for.
+   * Uses the answers of GitHub. A task is finished when each of its pull requests is merged, with
+   * any commit, but only if it still waits for the merge that the read was started for.
    */
-  applyReads(reads: Reads, handovers: WatchedHandover[]): string[] {
+  applyReads(reads: Reads, waits: Wait[]): string[] {
     this.saveReads(reads);
-    return handovers.flatMap(({ task, submission }) =>
+    return waits.flatMap(({ task, wait }) =>
       this.change((at) => {
-        const current = this.findHandover(task);
-        const pulls = this.listSubmitted(task, submission);
-        const isMerged = pulls.every(({ address, commit }) => {
-          const read = reads.pulls.get(address.toLowerCase());
-          return read?.state === 'merged' && read.head === commit;
-        });
-        if (current !== submission || pulls.length === 0 || !isMerged) {
+        const current = this.db
+          .prepare<[string], number | null>('SELECT waits FROM tasks WHERE id = ?')
+          .pluck()
+          .get(task);
+        const isMerged = this.listLinked(task).every(
+          ({ address }) => reads.pulls.get(address.toLowerCase())?.state === 'merged',
+        );
+        if (current !== wait || !isMerged) {
           return [];
         }
         this.move(task, 'completed', { kind: 'system' }, null, at);
@@ -3473,221 +2858,113 @@ export class Rules {
     );
   }
 
-  /** The submission that a task handed over, while it is Done. */
-  private findHandover(id: string): number | undefined {
-    return (
+  /** What must not change while Docket reads GitHub for `finish_task`. */
+  private finishMark(id: string): string {
+    return JSON.stringify(
       this.db
-        .prepare<[string], number | null>(
-          `SELECT max(submission) FROM handovers JOIN tasks ON id = task
-           WHERE task = ? AND category = 'done'`,
+        .prepare(
+          `SELECT (SELECT max(row) FROM moves WHERE task = :id) AS move,
+             (SELECT max(row) FROM changes WHERE task = :id AND field = 'pull_requests') AS pulls`,
         )
-        .pluck()
-        .get(id) ?? undefined
+        .get({ id }),
     );
   }
 
-  submitForReview(
-    input: ToolInput<'submit_for_review'>,
+  /** Whether this session can finish the task (SPEC.md, Table 2). Returns its claim. */
+  private checkFinish(
+    { task: id, claim_id }: Pick<ToolInput<'finish_task'>, 'task' | 'claim_id'>,
     key: AgentKey,
-    reads?: Reads,
-  ): { task: string; claim: number; submission: number } {
-    return this.change((at) => {
-      const claim = this.findClaim(input.claim_id, key);
-      const doer: Doer = { kind: 'agent', key };
-      if (input.pull_requests !== undefined) {
-        this.linkPulls(claim.task, input.pull_requests, reads, doer, claim.number, at);
-      }
-      const pulls = this.listLinked(claim.task);
-      this.checkRead(
-        claim.task,
-        pulls.map(({ address }) => address),
-        reads,
+    at: string,
+  ): Claim | undefined {
+    const row = this.findRow(id);
+    const claim = claim_id === undefined ? undefined : this.findClaimOf(id, claim_id, key);
+    if (isFinished(row.category)) {
+      throw new Refusal(
+        'not_allowed',
+        `${id} is in ${categoryName(row.category)} already.`,
+        'If its work must go on, call move_task with a reason.',
+        id,
       );
-      if (pulls.length === 0 && input.revision === undefined) {
-        throw new Refusal(
-          'invalid_input',
-          `revision: is required, because ${claim.task} has no pull request.`,
-          'Send the exact revision, or the addresses in pull_requests.',
-          claim.task,
-          claim.number,
-        );
-      }
-      this.endSubmissions(claim.task);
-
-      const submission =
-        this.db
-          .prepare<[string, string, string, string, number, number, string], number>(
-            `INSERT INTO submissions (task, number, revision, note, key, claim, at)
-             VALUES (?, (SELECT count(*) + 1 FROM submissions WHERE task = ?), ?, ?, ?, ?, ?)
-             RETURNING number`,
-          )
-          .pluck()
-          .get(
-            claim.task,
-            claim.task,
-            input.revision ?? '',
-            input.note ?? '',
-            key.number,
-            claim.number,
-            at,
-          ) ?? 0;
-      pulls.forEach(({ number, head }, place) => {
-        this.db
-          .prepare(
-            `INSERT INTO submission_pulls (task, submission, pull, place, head)
-             VALUES (?, ?, ?, ?, ?)`,
-          )
-          .run(claim.task, submission, number, place, head);
-      });
-      if (claim.category !== 'review') {
-        this.move(claim.task, 'review', doer, claim.number, at, { submission });
-      }
-      this.touch(claim.task, at);
-      return { task: claim.task, claim: claim.number, submission };
-    });
+    }
+    if (claim === undefined && row.holder !== null) {
+      const stale = isStale(row.active_at, at);
+      throw new Refusal(
+        'already_claimed',
+        `${holderText(row, stale)} Only the holder of the claim can finish it.`,
+        `If you are the holder, send your claim_id. If not, ${stale ? 'call start_task with take_over: true first' : 'leave the task alone'}.`,
+        id,
+      );
+    }
+    return claim;
   }
 
-  /** The number of the last submission and the outcome of its review. */
-  private lastSubmission(
-    id: string,
-  ): { number: number; valid: 0 | 1; outcome: Review['outcome'] | null } | undefined {
-    return this.db
-      .prepare<[string], { number: number; valid: 0 | 1; outcome: Review['outcome'] | null }>(
-        `SELECT number, valid, outcome FROM submissions
-         LEFT JOIN reviews ON reviews.task = submissions.task AND submission = number
-         WHERE submissions.task = ? ORDER BY number DESC LIMIT 1`,
-      )
-      .get(id);
-  }
-
-  recordReview(input: ToolInput<'record_review'>, key: AgentKey): Category {
-    return this.change((at) => {
-      const { category, failed_reviews } = this.findRow(input.task);
-      const last = this.lastSubmission(input.task);
-      if (
-        category !== 'review' ||
-        last?.number !== input.submission ||
-        last.valid === 0 ||
-        last.outcome !== null
-      ) {
-        throw new Refusal(
-          'submission_outdated',
-          category !== 'review'
-            ? `${input.task} is not in Review.`
-            : last?.number === input.submission
-              ? last.valid === 0
-                ? `Submission ${input.submission} is not valid any more, because the task was moved or its pull requests changed.`
-                : `Submission ${input.submission} has a review already.`
-              : `The last submission of ${input.task} is ${last?.number ?? 0}, not ${input.submission}.`,
-          'Call get_task to see the last submission. A new review needs a new submit_for_review by the holder of the task.',
-          input.task,
-        );
-      }
-      this.db
-        .prepare(
-          `INSERT INTO reviews (task, submission, reviewer, outcome, findings, key, at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          input.task,
-          input.submission,
-          input.reviewer,
-          input.outcome,
-          JSON.stringify(input.findings ?? []),
-          key.number,
-          at,
-        );
-      this.touch(input.task, at);
-      if (input.outcome === 'approve') {
-        this.countFailedReviews(input.task, 0);
-        return 'review';
-      }
-      this.countFailedReviews(input.task, failed_reviews + 1);
-      const { submission } = input;
-      if (failed_reviews + 1 < FAILED_REVIEWS) {
-        this.move(input.task, 'active', { kind: 'system' }, null, at, { submission });
-        return 'active';
-      }
-      this.move(input.task, 'ready', { kind: 'system' }, null, at, { submission });
-      this.endClaim(input.task, 'failed_reviews', at);
-      this.addQuestion(input.task, THIRD_REVIEW, [], { kind: 'system' }, null, at);
-      return 'ready';
-    });
-  }
-
+  /**
+   * The work on a task is finished (SPEC.md, R-025). With an open pull request, the task waits for
+   * its merge. `before` is what `prepareFinish` saw before Docket asked GitHub.
+   */
   finishTask(
     input: ToolInput<'finish_task'>,
     key: AgentKey,
+    before: string,
     reads?: Reads,
-  ): { task: string; claim: number } {
+  ): { claim: number | undefined; category: Category; waits: boolean; open: number[] } {
     return this.change((at) => {
-      const claim = this.findClaim(input.claim_id, key);
-      const last = this.lastSubmission(claim.task);
-      const missing: string[] = [];
-      const pulls = this.listLinked(claim.task);
-      this.checkAsked(claim.task, pulls, reads);
-      let next = 'Attach an image of the change with prepare_upload.';
-
-      if (input.ui_change && this.listImages(claim.task).length === 0) {
-        missing.push('a UI change needs an image');
-      }
-      const checklist = JSON.parse(this.findRow(claim.task).checklist) as ChecklistItem[];
-      const open = checklist.filter((item) => !item.done).map((item) => item.id);
-      if (open.length > 0) {
-        missing.unshift(`the checklist has open items: ${open.join(', ')}`);
-        next = 'Do the open items, and tick them with log_progress.';
-      }
-      const submitted = last === undefined ? [] : this.listSubmitted(claim.task, last.number);
-      const problems = pulls.flatMap((pull) =>
-        pullProblems(pull, submitted.find(({ number }) => number === pull.number)?.commit),
-      );
-      if (last?.valid === 1 && problems.length > 0) {
-        missing.unshift(...problems);
-        next =
-          'Correct the pull request. Wait for a check that runs. After a new commit, call submit_for_review again.';
-      }
-      if (claim.category !== 'review' || last === undefined) {
-        missing.unshift('the work is not submitted for review');
-        next = 'Call submit_for_review, then let another agent review the work.';
-      } else if (last.valid === 0) {
-        missing.unshift(
-          `submission ${last.number} is not valid any more, because the task was moved or its pull requests changed`,
+      const { task: id, note, pull_requests: named } = input;
+      const claim = this.checkFinish(input, key, at);
+      const number = claim?.number ?? null;
+      if (this.finishMark(id) !== before) {
+        throw new Refusal(
+          'github_unavailable',
+          `${id} changed while Docket read GitHub.`,
+          'Call get_task to see the change. If the work is still finished, try again.',
+          id,
+          claim?.number,
         );
-        next = 'Call submit_for_review again, then let another agent review the work.';
-      } else if (last.outcome !== 'approve') {
-        missing.unshift(`submission ${last.number} has no approval`);
-        next = 'Let another agent review the submission and call record_review.';
       }
-      if (missing.length > 0) {
+      const doer: Doer = { kind: 'agent', key };
+      const addresses = named ?? this.listLinked(id).map(({ address }) => address);
+      this.checkRead(id, addresses, reads);
+      const inState = (...states: PullState[]): string[] =>
+        addresses.filter((address) => {
+          const read = reads?.pulls.get(address.toLowerCase());
+          return read !== undefined && states.includes(read.state);
+        });
+      const closed = inState('closed');
+      if (closed.length > 0) {
         throw new Refusal(
           'not_ready_to_finish',
-          `${claim.task} is not ready: ${missing.join('; ')}.`,
-          next,
-          claim.task,
-          claim.number,
+          `${closed.map(pullName).join(', ')} was closed without a merge.`,
+          'Remove it from the pull requests of the task, or open it again. Then call finish_task.',
+          id,
+          claim?.number,
         );
       }
-      this.db
-        .prepare(
-          `INSERT INTO handovers
-             (task, submission, summary, how_to_check, not_tested, key, claim, at, last_change)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?,
-             (SELECT coalesce(max(row), 0) FROM changes WHERE task = ?))`,
-        )
-        .run(
-          claim.task,
-          last?.number,
-          input.summary,
-          input.how_to_check,
-          input.not_tested ?? null,
-          key.number,
-          claim.number,
-          at,
-          claim.task,
-        );
-      this.move(claim.task, 'done', { kind: 'agent', key }, claim.number, at);
-      this.endClaim(claim.task, 'moved', at);
-      return { task: claim.task, claim: claim.number };
+      if (named !== undefined) {
+        this.linkPulls(id, named, reads, doer, number, at);
+      }
+      if (note !== undefined) {
+        this.addNote({ task: id, number }, 'finish', note, key, at);
+      }
+      const row = this.findRow(id);
+      const waits = inState('open', 'draft').length > 0;
+      const category: Category = waits ? 'active' : 'completed';
+      if (row.category === category) {
+        this.recordMove(id, category, doer, number, at, { waits });
+      } else {
+        this.move(id, category, doer, number, at, { waits });
+      }
+      if (waits) {
+        this.db
+          .prepare(
+            'UPDATE tasks SET waits = (SELECT max(row) FROM moves WHERE task = tasks.id) WHERE id = ?',
+          )
+          .run(id);
+      }
+      this.endClaim(id, 'finished', at);
+      const open = (JSON.parse(row.checklist) as ChecklistItem[])
+        .filter(({ done }) => !done)
+        .map((item) => item.id);
+      return { claim: claim?.number, category, waits, open };
     });
   }
 }

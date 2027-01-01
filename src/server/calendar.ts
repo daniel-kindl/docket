@@ -10,7 +10,7 @@ import type {
 } from '../shared/schemas.ts';
 import type { Db } from './database.ts';
 import type { Days } from './days.ts';
-import { daysLate, listOrder, WAITS, type Condition } from './find.ts';
+import { daysLate, listOrder, type Condition } from './find.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The first and the last day that a date can have. */
@@ -103,14 +103,14 @@ export function readDue(
   return db
     .prepare<(string | number)[], DueRow>(
       `SELECT tasks.id, tasks.title, tasks.project, tasks.due AS day, tasks.category,
-         ${WAITS} AS waits, ${PROJECT_NAME}
+         ${PROJECT_NAME}
        FROM tasks
        WHERE tasks.due >= ? AND tasks.due <= ?
          AND tasks.category NOT IN ('completed', 'cancelled') AND ${chosen.where}
        ORDER BY ${listOrder(order)}`,
     )
     .all(from, to, ...chosen.values)
-    .map(({ id, title, project, project_name, day, category, waits }) => [
+    .map(({ id, title, project, project_name, day, category }) => [
       day,
       {
         kind: 'due',
@@ -119,7 +119,6 @@ export function readDue(
         task: id,
         title,
         category,
-        waiting: waits === 1,
         late: daysLate({ due: day, category }, today),
         actions: ['move'],
       },

@@ -34,10 +34,10 @@ interface StoredEntry {
 }
 
 type Durations = Record<TimeKind, number>;
-const KINDS = ['working', 'review', 'timer', 'waiting'] as const;
+const KINDS = ['working', 'review', 'timer'] as const;
 
 function nothing(): Durations {
-  return { working: 0, review: 0, timer: 0, waiting: 0 };
+  return { working: 0, review: 0, timer: 0 };
 }
 
 function toMinutes(durations: Durations): TimeMinutes {
@@ -45,7 +45,6 @@ function toMinutes(durations: Durations): TimeMinutes {
     working: Math.floor(durations.working / MINUTE),
     review: Math.floor(durations.review / MINUTE),
     timer: Math.floor(durations.timer / MINUTE),
-    waiting: Math.floor(durations.waiting / MINUTE),
   };
 }
 
@@ -84,101 +83,66 @@ export class TimeLog {
   ) {}
 
   /**
-   * An activity of the claim that a task has now. The time since the last one counts for the
-   * category that the task had since then. From now on, `category` counts.
+   * An activity of the claim that a task has now. The time since the last one is time of work.
    */
-  recordActivity(task: string, at: string, category?: string): void {
+  recordActivity(task: string, at: string): void {
     const claim = this.db
-      .prepare<
-        [string],
-        { number: number; key: number; active_at: string; active_category: 'active' | 'review' }
-      >(
-        `SELECT number, key, active_at, active_category FROM claims
-         WHERE task = ? AND ended_at IS NULL`,
+      .prepare<[string], { number: number; key: number; active_at: string }>(
+        'SELECT number, key, active_at FROM claims WHERE task = ? AND ended_at IS NULL',
       )
       .get(task);
     if (claim === undefined) {
       return;
     }
-    const { number, key, active_at, active_category } = claim;
+    const { number, key, active_at } = claim;
     const passed = Date.parse(at) - Date.parse(active_at);
     if (passed > 0 && passed < LONGEST_PAUSE) {
-      const kind: TimeKind = active_category === 'review' ? 'review' : 'working';
       const { changes } = this.db
         .prepare(
           `UPDATE time_entries SET ended_at = ?
-           WHERE task = ? AND claim = ? AND kind = ? AND ended_at = ?`,
+           WHERE task = ? AND claim = ? AND kind = 'working' AND ended_at = ?`,
         )
-        .run(at, task, number, kind, active_at);
+        .run(at, task, number, active_at);
       if (changes === 0) {
         this.db
           .prepare(
             `INSERT INTO time_entries (task, kind, key, claim, started_at, ended_at)
-             VALUES (?, ?, ?, ?, ?, ?)`,
+             VALUES (?, 'working', ?, ?, ?, ?)`,
           )
-          .run(task, kind, key, number, active_at, at);
+          .run(task, key, number, active_at, at);
       }
     }
     this.db
-      .prepare(`UPDATE claims SET active_at = ?, active_category = ? WHERE task = ? AND number = ?`)
-      .run(at, category ?? active_category, task, number);
-  }
-
-  /** A task waits for the owner in Done and while a question is open. */
-  recordWaiting(task: string, at: string): void {
-    const waits =
-      this.db
-        .prepare(
-          `SELECT 1 FROM tasks WHERE id = ? AND (category = 'done' OR EXISTS (
-             SELECT 1 FROM questions WHERE task = tasks.id AND ended_at IS NULL))`,
-        )
-        .get(task) !== undefined;
-    if (!waits) {
-      this.end('waiting', at, task);
-    } else if (this.findOpen('waiting', task) === undefined) {
-      this.begin(task, 'waiting', at);
-    }
-  }
-
-  /** When the wait of a task began that goes on now. */
-  waitsSince(task: string): string | undefined {
-    return this.findOpen('waiting', task)?.started_at;
-  }
-
-  /** The wait that ended last goes on, as if it had not ended. */
-  resumeWaiting(task: string, since: string): void {
-    this.db
-      .prepare(`DELETE FROM time_entries WHERE task = ? AND kind = 'waiting' AND started_at = ?`)
-      .run(task, since);
-    this.begin(task, 'waiting', since);
+      .prepare('UPDATE claims SET active_at = ? WHERE task = ? AND number = ?')
+      .run(at, task, number);
   }
 
   /** One timer runs at most, so this stops the one of another task, and returns that task. */
   startTimer(task: string, at: string): string | null {
-    const before = this.findOpen('timer')?.task ?? null;
+    const before = this.findTimer()?.task ?? null;
     if (before === task) {
       return null;
     }
-    this.end('timer', at);
-    this.begin(task, 'timer', at);
+    this.end(at);
+    this.begin(task, at);
     return before;
   }
 
   stopTimer(task: string, at: string): void {
-    if (this.findOpen('timer', task) === undefined) {
+    if (this.findTimer(task) === undefined) {
       throw new Refusal('conflict', `No timer runs on ${task}.`, 'Load the task again.', task);
     }
-    this.end('timer', at, task);
+    this.end(at, task);
   }
 
-  private begin(task: string, kind: 'timer' | 'waiting', at: string): void {
+  private begin(task: string, at: string): void {
     this.db
-      .prepare('INSERT INTO time_entries (task, kind, started_at) VALUES (?, ?, ?)')
-      .run(task, kind, at);
+      .prepare(`INSERT INTO time_entries (task, kind, started_at) VALUES (?, 'timer', ?)`)
+      .run(task, at);
   }
 
-  private end(kind: 'timer' | 'waiting', at: string, task?: string): void {
-    const open = this.findOpen(kind, task);
+  private end(at: string, task?: string): void {
+    const open = this.findTimer(task);
     if (open === undefined) {
       return;
     }
@@ -189,9 +153,8 @@ export class TimeLog {
     }
   }
 
-  private findOpen(kind: TimeKind, task?: string): StoredEntry | undefined {
-    return this.list('kind = ? AND ended_at IS NULL AND (? IS NULL OR task = ?)', [
-      kind,
+  private findTimer(task?: string): StoredEntry | undefined {
+    return this.list(`kind = 'timer' AND ended_at IS NULL AND (? IS NULL OR task = ?)`, [
       task ?? null,
       task ?? null,
     ])[0];
@@ -292,7 +255,7 @@ export class TimeLog {
   }
 
   runningTimer(now: string): TimerState | null {
-    const open = this.findOpen('timer');
+    const open = this.findTimer();
     if (open === undefined) {
       return null;
     }
@@ -321,7 +284,7 @@ export class TimeLog {
 
   /**
    * The time of each project on each of these days, which follow each other. It is the time that
-   * `report` counts for the one day, without the waiting.
+   * `report` counts for the one day.
    */
   byDay(dates: string[], projects: string[] | null, now: number): Map<string, CalendarTime[]> {
     const days = dates.map((date) => ({
@@ -334,9 +297,7 @@ export class TimeLog {
     if (first === undefined || last === undefined) {
       return new Map();
     }
-    const rows = this.between(first.from, last.to, projects).filter(
-      ({ kind }) => kind !== 'waiting',
-    );
+    const rows = this.between(first.from, last.to, projects);
     for (const row of rows) {
       for (const { from, to, sums } of days) {
         const passed = duration(row, now, from, to);
@@ -456,7 +417,6 @@ export class TimeLog {
     const sums = this.sumsOf(parts, project === undefined ? null : [project], now);
     return {
       ...report,
-      // The waiting has no total here, so a project that only waited says nothing.
       projects: report.projects
         .filter((inProject) => workOf(inProject) > 0)
         .map((inProject) => ({
@@ -465,7 +425,6 @@ export class TimeLog {
         }))
         .sort((one, other) => workOf(other) - workOf(one)),
       agents: this.agentsOf(period, project, now),
-      typical_wait: this.typicalWait(period, project),
       span: isMonth ? 'month' : isPeriod(this.days.weekAround(from)) ? 'week' : 'dates',
       week: this.days.weekAround(shown),
       month: this.days.monthOf(shown, 0),
@@ -520,31 +479,6 @@ export class TimeLog {
         minutes: { working: Math.floor(working / MINUTE), review: Math.floor(review / MINUTE) },
       }))
       .filter(({ minutes }) => minutes.working + minutes.review > 0);
-  }
-
-  private typicalWait(period: Period, project: string | undefined): number | null {
-    const waits = this.db
-      .prepare<
-        [string, string, string | null, string | null],
-        Pick<StoredEntry, 'started_at' | 'ended_at'>
-      >(
-        `SELECT started_at, ended_at FROM time_entries JOIN tasks ON tasks.id = task
-         WHERE kind = 'waiting' AND ended_at >= ? AND ended_at < ?
-           AND (? IS NULL OR project = ?)`,
-      )
-      .all(
-        new Date(this.days.startOf(period.from)).toISOString(),
-        new Date(this.days.startOf(this.days.add(period.to, 1))).toISOString(),
-        project ?? null,
-        project ?? null,
-      )
-      // Each one has ended, so the time of now does not count.
-      .map((row) => duration(row, Infinity))
-      .sort((one, other) => one - other);
-    const middle = waits.slice(Math.ceil(waits.length / 2) - 1, Math.floor(waits.length / 2) + 1);
-    return middle.length === 0
-      ? null
-      : Math.floor(middle.reduce((sum, wait) => sum + wait, 0) / middle.length / MINUTE);
   }
 
   /** The seconds that a bar leaves count in the next one, so the bars together have the total. */

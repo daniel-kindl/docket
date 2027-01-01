@@ -880,8 +880,7 @@ const MIGRATIONS = [
   INSERT INTO new_notes (task, kind, text, actor, key, claim, at)
   SELECT task, kind, text, actor, key, claim, at FROM (
     -- The last two columns decide between texts of the same millisecond.
-    SELECT task, kind, text, 'agent' AS actor, key, claim, at,
-      CASE kind WHEN 'release' THEN 3 ELSE 0 END AS turn, row AS place
+    SELECT task, kind, text, 'agent' AS actor, key, claim, at, 0 AS turn, row AS place
     FROM notes
     UNION ALL
     SELECT task, 'submission',
