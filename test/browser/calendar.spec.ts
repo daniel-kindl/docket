@@ -491,7 +491,7 @@ test('a move waits for an earlier one, also after the page was left', async ({
   });
   await drag(page, 'HARB-1 Open', day(page, '14 Jan 2027'));
   await expect.poll(() => sent).toHaveLength(1);
-  await page.getByRole('link', { name: 'Roadmap', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Roadmap' })).toBeVisible();
   await page.getByRole('link', { name: 'Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Move HARB-1' }).click();

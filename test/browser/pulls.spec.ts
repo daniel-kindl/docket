@@ -76,6 +76,7 @@ test('AC-029: each change shows its warning on the home page', async ({
 }) => {
   const id = await handOver(owner, agent, FIRST);
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   const pulls = page.getByRole('region', { name: id }).getByRole('list', { name: 'Pull requests' });
   const link = pulls.getByRole('link', { name: FIRST });
   await expect(link).toHaveAttribute('href', address(FIRST));
@@ -116,6 +117,7 @@ test('UC-2: a merge on GitHub completes the task on the open page', async ({
 }) => {
   const id = await handOver(owner, agent, SECOND);
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   await expect(page.getByRole('region', { name: id })).toBeVisible();
   github.set(SECOND, { state: 'MERGED' });
   await github.round(docket);

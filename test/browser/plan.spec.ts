@@ -100,7 +100,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await page.emulateMedia({ colorScheme });
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations).toEqual([]);
-      await page.screenshot({ path: `${process.env['SHOTS'] ?? ''}/${size}-${colorScheme}.png` });
     }
     await ferry.getByRole('link', { name: '1 later' }).click();
     await expect(page).toHaveURL(`${docket.origin}/projects/FERR/board`);

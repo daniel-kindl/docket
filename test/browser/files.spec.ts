@@ -91,6 +91,7 @@ test('AC-040 in part: the owner sees the images of a Done task and what agents c
 }) => {
   const id = await handOver(docket, owner, agent, 'Show the depth');
   await login(page, docket);
+  await page.goto(`${docket.origin}/inbox`);
   const decision = page.getByRole('region', { name: id });
   await expect(decision.getByRole('img', { name: 'depth.png' })).toBeVisible();
   await expect.poll(async () => isDrawn(page, 'depth.png')).toBe(true);
@@ -237,6 +238,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const back = await handOver(docket, owner, agent, 'Came back');
       await agent.use('move_task', { task: back, to: 'ready', reason: 'It fails' });
       await login(page, docket);
+      await page.goto(`${docket.origin}/inbox`);
       const check = async (): Promise<void> => {
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

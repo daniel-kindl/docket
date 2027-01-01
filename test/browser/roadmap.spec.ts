@@ -140,7 +140,7 @@ test('AC-039: milestones of three projects are in their places on both scales', 
   await save(agent, 'ANCH', 'Rope', { horizon: 'now' });
   await save(agent, 'BUOY', 'Lamp', { horizon: 'next' });
   await open(page, docket, '/board');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Roadmap' }).click();
   await expect(page).toHaveURL(`${docket.origin}/plan`);
   await expect(page.getByRole('heading', { name: 'Pier, in 42 days', level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'No milestone' }).getByRole('link')).toHaveText([

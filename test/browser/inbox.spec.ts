@@ -315,7 +315,7 @@ test('the owner reopens a task from the list of what agents did', async ({
   await expect(page).toHaveURL(`${docket.origin}/waiting/${id}`);
   await page.getByRole('region', { name: id }).getByRole('button', { name: 'Reopen' }).click();
   await expect(list).toHaveCount(0);
-  await expect(page).toHaveURL(`${docket.origin}/`);
+  await expect(page).toHaveURL(`${docket.origin}/inbox`);
 
   await agent.use('cancel_task', { task: id, reason: 'Still enough rope' });
   await expect(list).toContainText('Still enough rope');

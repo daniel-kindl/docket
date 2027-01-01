@@ -68,6 +68,13 @@ test('React has no warning on any page', async ({ page }) => {
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('region', { name: 'Harbor' })).toBeVisible();
+    await page.getByRole('button', { name: 'Move HARB-1' }).click();
+    await page.getByRole('button', { name: 'Move down' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'HARB-1 is after HARB-2' }),
+    ).toHaveCount(1);
+    await page.goto(`${docket.origin}/inbox`);
     await expect(page.getByRole('region', { name: 'HARB-1' })).toBeVisible();
     for (const path of [
       '/projects',
