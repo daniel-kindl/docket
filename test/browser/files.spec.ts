@@ -32,7 +32,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 async function upload(
@@ -103,7 +103,7 @@ test('AC-040 in part: the owner sees the images of a Done task and what agents c
 
   await agent.use('move_task', { task: id, to: 'ready', reason: 'The unit is wrong' });
   await expect(page.getByRole('list', { name: 'Activity' })).toContainText('The unit is wrong');
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   const reopened = page.getByRole('list', { name: 'Reopened by agents' });
   await reopened.getByRole('link', { name: /Show the depth/ }).click();
   await expect(page.getByRole('region', { name: id })).toContainText('The unit is wrong');

@@ -25,7 +25,7 @@ async function login(page: Page): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 async function checkPage(page: Page, name: string): Promise<void> {
@@ -590,7 +590,7 @@ test('the login page leads on when the browser is logged in', async ({ page }) =
   await page.goto(`${docket.origin}/settings`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/login`);
   await expect(page).toHaveURL(`${docket.origin}/`);
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
@@ -632,7 +632,7 @@ test('a touched control does not keep the look of a pointer', async ({ page }) =
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   // The pages load their styles when they open.
   for (const path of [
     '/board',

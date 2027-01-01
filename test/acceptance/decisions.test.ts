@@ -48,7 +48,7 @@ async function read(path: string): Promise<unknown> {
 }
 
 describe('AC-027: the owner sends a task back', () => {
-  it('needs a comment, and the next agent gets the task first, with the comment', async () => {
+  it('needs a comment, and the agent that gets the task has it', async () => {
     const id = await handOver('Tides');
     const urgent = await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
     expect(await read('/api/home')).toMatchObject({
@@ -76,6 +76,8 @@ describe('AC-027: the owner sends a task back', () => {
         {},
       ],
     });
+    // It is at the end of Ready.
+    expect((await claude.use('next_task')).data.task?.id).toBe(urgent);
     const next = await codex.use('next_task');
     expect(next.data).toMatchObject({
       task: { id },
@@ -83,7 +85,6 @@ describe('AC-027: the owner sends a task back', () => {
       submission: { number: 1 },
       review: { outcome: 'approve' },
     });
-    expect((await claude.use('next_task')).data.task?.id).toBe(urgent);
 
     // The old approval does not count, and a second hand-over is possible.
     const { claim_id: claim } = next.data;
@@ -114,7 +115,7 @@ describe('AC-027: the owner sends a task back', () => {
   });
 });
 
-it('AC-011 in part: returned tasks come first, by priority, until the next claim', async () => {
+it('AC-087 in part: each task that comes back into Ready goes to the end', async () => {
   const low = await handOver('Low');
   const normal = await handOver('Normal');
   const urgent = await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
@@ -125,18 +126,17 @@ it('AC-011 in part: returned tasks come first, by priority, until the next claim
   await owner.post(`/api/tasks/${normal}/send-back`, { comment: 'Later' });
   await owner.post(`/api/tasks/${low}/send-back`, { comment: 'Now' });
 
-  // An agent that moves a returned task away from Ready ends its precedence.
   await codex.use('move_task', { task: low, to: 'backlog' });
   await codex.use('move_task', { task: low, to: 'ready' });
 
   const first = await codex.use('next_task');
-  expect(first.data.task?.id).toBe(asked);
+  expect(first.data.task?.id).toBe(urgent);
   await codex.use('release_task', { claim_id: first.data.claim_id, note: 'Not me' });
   const order: (string | undefined)[] = [];
   for (let count = 0; count < 4; count++) {
     order.push((await codex.use('next_task')).data.task?.id);
   }
-  expect(order).toEqual([normal, urgent, asked, low]);
+  expect(order).toEqual([asked, normal, low, urgent]);
 });
 
 it('AC-012 in part: the last reply is the last one, also at the same time', async () => {

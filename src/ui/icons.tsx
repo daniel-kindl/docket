@@ -5,6 +5,7 @@ import type { BoardColumn } from '../shared/schemas.ts';
 const SHAPES = {
   back: <path d="M12 5l-5 5 5 5" />,
   plus: <path d="M10 4v12M4 10h12" />,
+  grip: <path d="M7.5 5v.1M12.5 5v.1M7.5 10v.1M12.5 10v.1M7.5 15v.1M12.5 15v.1" />,
   warning: <path d="M10 3.2 17.5 16h-15zM10 8.2v3.6M10 13.9v.1" />,
   link: (
     <path d="M8.5 11.5a3 3 0 0 0 4.3 0l2.4-2.4a3 3 0 0 0-4.3-4.3l-1 1M11.5 8.5a3 3 0 0 0-4.3 0l-2.4 2.4a3 3 0 0 0 4.3 4.3l1-1" />

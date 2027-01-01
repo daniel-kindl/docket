@@ -393,11 +393,12 @@ describe('the rules of one move, for several', () => {
     ).toBe(409);
   });
 
-  it('gives sent-back tasks first to the next agents', async () => {
+  it('puts sent-back tasks at the end of Ready, in their order', async () => {
     const first = await taskIn('done');
     const second = await taskIn('done');
-    await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
+    const before = await owner.task('HARB', 'Before');
     await changed([second, first], { column: 'ready', comment: 'Not yet' });
+    expect((await claude.use('next_task')).data.task?.id).toBe(before);
     expect((await claude.use('next_task')).data.task?.id).toBe(first);
     expect((await claude.use('next_task')).data.task?.id).toBe(second);
   });

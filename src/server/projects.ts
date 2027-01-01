@@ -15,6 +15,7 @@ import { Refusal, WrongFields } from './errors.ts';
 import type { Doer } from './rules.ts';
 import { WAITS } from './find.ts';
 import { Milestones, type DescribedMilestone } from './milestones.ts';
+import { placeProject, type Spot } from './order.ts';
 import { addFirstStatuses, placeAt, Statuses, type ListedStatus } from './statuses.ts';
 import { toActor } from './view.ts';
 
@@ -47,6 +48,8 @@ interface StoredProject extends Creator {
   name: string;
   workspace: number;
   workspace_name: string;
+  /** Its place in the order of all projects, also the archived ones. */
+  position: number;
   repository: string | null;
   description: string;
   agents_complete: 0 | 1;
@@ -67,7 +70,7 @@ const WORKSPACES = `
 // In the order of the workspaces, and in each one the archived projects last.
 const PROJECTS = `
   SELECT projects.key, projects.name, projects.workspace, workspaces.name AS workspace_name,
-    repository, description, agents_complete, projects.actor, creator.name AS key_name,
+    projects.position, repository, description, agents_complete, projects.actor, creator.name AS key_name,
     projects.archived_at IS NOT NULL AS archived,
     workspaces.archived_at IS NOT NULL AS workspace_archived,
     (SELECT count(*) FROM tasks
@@ -291,14 +294,16 @@ export class Projects {
   page(key: string): Omit<ProjectPage, 'tasks' | 'ideas'> {
     const project = this.find(key);
     const { name, workspace, workspace_name, repository, description } = project;
-    const siblings = this.listStored().filter((other) => other.workspace === workspace);
+    const before = this.listInOrder().filter(
+      (other) => other.position < project.position && !isArchived(other),
+    );
     return {
       key,
       name,
       workspace: { workspace, name: workspace_name },
       repository,
       description,
-      position: siblings.findIndex((other) => other.key === key) + 1,
+      position: before.length + 1,
       archived: isArchived(project),
       agents_complete: project.agents_complete === 1,
       created_by: toActor(project),
@@ -315,7 +320,7 @@ export class Projects {
       this.findWorkspace(number);
     }
     const isAsked = (workspace: number): boolean => number === undefined || workspace === number;
-    const projects = this.listStored().filter(({ workspace }) => isAsked(workspace));
+    const projects = this.listInOrder().filter(({ workspace }) => isAsked(workspace));
     const used = this.db
       .prepare<[], { project: string; label: string }>(
         `SELECT DISTINCT project, value AS label FROM tasks, json_each(tasks.labels)
@@ -365,12 +370,35 @@ export class Projects {
     return isArchived(this.find(key));
   }
 
-  private placeProject(key: string, workspace: number, position: number): void {
-    const siblings = this.listStored()
-      .filter((project) => project.workspace === workspace)
-      .map((project) => project.key);
-    const update = 'UPDATE projects SET position = ? WHERE key = ?';
-    placeAt(this.db, update, siblings, key, position);
+  /** All projects in the order of the owner. */
+  private listInOrder(): StoredProject[] {
+    return this.listStored().toSorted((a, b) => a.position - b.position);
+  }
+
+  /** A place does not count the archived projects, but they keep theirs (SPEC.md, R-087). */
+  place(key: string, spot: Spot<string>): void {
+    this.change(() => {
+      this.find(key);
+      if (!('position' in spot)) {
+        const other = 'before' in spot ? spot.before : spot.after;
+        this.find(other);
+        if (other === key) {
+          return;
+        }
+      }
+      const all = this.listInOrder().map((project) => ({
+        key: project.key,
+        isCounted: !isArchived(project),
+      }));
+      placeProject(this.db, all, key, spot);
+    });
+  }
+
+  /** The projects that are not archived, in the order of the owner. */
+  listOpen(): { key: string; name: string }[] {
+    return this.listInOrder()
+      .filter((project) => !isArchived(project))
+      .map(({ key, name }) => ({ key, name }));
   }
 
   /** A key is used once, also after its project is gone, when it had a task. */
@@ -415,14 +443,12 @@ export class Projects {
              (key, name, created_at, workspace, position, repository, description, archived_at,
               actor, actor_key)
            VALUES (?, ?, ?, ?,
-             (SELECT coalesce(max(position), 0) + 1 FROM projects WHERE workspace = ?), ?, ?, ?,
-             ?, ?)`,
+             (SELECT coalesce(max(position), 0) + 1 FROM projects), ?, ?, ?, ?, ?)`,
         )
         .run(
           key,
           name,
           at,
-          workspace,
           workspace,
           input.repository ?? null,
           input.description ?? '',
@@ -432,14 +458,14 @@ export class Projects {
         );
       addFirstStatuses(this.db, key);
       if (position !== undefined) {
-        this.placeProject(key, workspace, position);
+        this.place(key, { position });
       }
     });
   }
 
   edit(key: string, edit: ProjectEdit): void {
     this.change((at) => {
-      const { workspace } = this.find(key);
+      this.find(key);
       const { name, repository, description, position, archived, agents_complete } = edit;
       const set = (column: string, value: string | number | null): void => {
         this.db.prepare(`UPDATE projects SET ${column} = ? WHERE key = ?`).run(value, key);
@@ -460,7 +486,7 @@ export class Projects {
         this.setArchived('projects', 'key', key, archived, at);
       }
       if (position !== undefined) {
-        this.placeProject(key, workspace, position);
+        this.place(key, { position });
       }
     });
   }

@@ -1,0 +1,253 @@
+/* The Plan: one row for each project. The values are those of DESIGN.md. */
+
+.plan-rows {
+  padding: 16px 44px 48px;
+}
+
+.plan-project {
+  display: grid;
+  position: relative;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 32px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+}
+
+.plan-project h2 {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.plan-rows a {
+  text-decoration: none;
+}
+
+.plan-goal {
+  grid-column: 1 / -1;
+  color: var(--mid);
+  font-size: var(--small);
+}
+
+.plan-bar {
+  display: block;
+  overflow: hidden;
+  max-width: 160px;
+  height: 4px;
+  margin: 8px 0 4px;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.plan-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--ink);
+}
+
+.plan-task {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+}
+
+.plan-task > a {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-weight: var(--medium);
+  overflow-wrap: anywhere;
+}
+
+.plan-facts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--mid);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.place-menu {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 32px;
+}
+
+.place-menu > button,
+span.place-menu {
+  display: grid;
+  place-items: center;
+}
+
+.place-menu > button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.place-menu .popup > .button {
+  white-space: nowrap;
+}
+
+.plan-name > .place-menu {
+  color: var(--mid);
+}
+
+/* A menu is over the rows below it. */
+:is(.plan-project, .plan-task):has(.popup) {
+  z-index: 2;
+}
+
+.plan-rest {
+  display: flex;
+  gap: 16px;
+  padding: 4px 0 0 36px;
+  color: var(--mid);
+  font-size: var(--small);
+}
+
+.plan-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 32px;
+  padding-left: 36px;
+}
+
+/* Where a drag ends */
+:is(.plan-project, .plan-task).dragged {
+  opacity: 0.4;
+}
+
+:is(.plan-project, .plan-task):is(.before, .after)::after {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--focus);
+  content: '';
+  pointer-events: none;
+}
+
+:is(.plan-project, .plan-task).after::after {
+  top: auto;
+  bottom: -1px;
+}
+
+@media (hover: hover) {
+  .plan-task:hover {
+    background: var(--hover);
+  }
+
+  .place-menu > button:hover {
+    background: var(--hover);
+  }
+
+  .plan-rest > a:hover {
+    color: var(--ink);
+  }
+
+  /* The name of a project is quiet until the owner is there. */
+  .plan-project:not(:hover, :focus-within) .plan-name > .place-menu {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1100px) {
+  .plan-project {
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 800px) {
+  .plan-rows {
+    padding: 4px 16px 32px;
+  }
+
+  .plan-project {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .plan-bar {
+    display: none;
+  }
+
+  .plan-task {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 0;
+    min-height: 48px;
+    padding: 4px 0;
+    margin: 0;
+  }
+
+  .plan-task > a {
+    padding: 10px 0;
+  }
+
+  .place-menu {
+    width: 44px;
+    height: 44px;
+  }
+
+  .plan-task > .place-menu {
+    align-self: start;
+    margin-left: -14px;
+  }
+
+  .plan-facts {
+    flex-wrap: wrap;
+    grid-column: 2;
+    gap: 2px 12px;
+    margin: -8px 0 6px;
+  }
+
+  .plan-facts:empty {
+    display: none;
+  }
+
+  .plan-rest {
+    padding-left: 44px;
+  }
+
+  .plan-rest > a,
+  .plan-quiet a,
+  .plan-project h2 > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .plan-quiet {
+    padding-left: 0;
+  }
+
+  .plan-quiet > li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}

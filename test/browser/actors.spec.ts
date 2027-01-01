@@ -18,7 +18,7 @@ const test = base.extend<{ docket: Docket; owner: Owner; claude: Agent; codex: A
     await page.goto(`${docket.origin}/login`);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await use(owner);
   },
   claude: async ({ docket, owner }, use) => {
@@ -161,7 +161,7 @@ test('AC-067: the pages name who did each part of the work', async ({
     await expect(main.locator(part).locator('.actor .cut'), `${path} ${part}`).toHaveText(actors);
   };
   const seeDecision = async (label: string): Promise<void> => {
-    await page.goto(docket.origin);
+    await page.goto(`${docket.origin}/inbox`);
     await page
       .getByRole('list', { name: `${label} by agents` })
       .getByRole('link', { name: 'Work' })

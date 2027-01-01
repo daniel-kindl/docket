@@ -37,7 +37,7 @@ async function login(page: Page, docket: Docket): Promise<void> {
   await page.goto(docket.origin);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
 /** Brings one task to Done through MCP. */
@@ -198,7 +198,7 @@ test('the owner sets a priority and a due date, and sees them and a stale task',
   docket.advance(120);
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(docket.origin);
+    await page.goto(`${docket.origin}/inbox`);
     await expect(page.getByRole('list', { name: 'At work', exact: true })).toContainText('Stale');
     await page.goto(`${docket.origin}/tasks/HARB-1`);
     await expect(page.getByRole('main').getByText('Stale', { exact: true })).toBeVisible();
@@ -524,7 +524,7 @@ for (const [name, width] of [
       await page.goto(`${docket.origin}/login`);
       await page.getByLabel('Password').fill(PASSWORD);
       await page.getByRole('button', { name: 'Log in' }).click();
-      await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     });
 
     test('from the Dump', async ({ page, docket }) => {
@@ -597,7 +597,7 @@ test('Back finds the place in an entry of the Inbox on the phone', async ({
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(`${docket.origin}/waiting/${id}`);
   // The actions stay at the bottom while the text scrolls.
   const link = page.getByRole('link', { name: 'Open task' });

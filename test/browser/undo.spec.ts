@@ -33,7 +33,7 @@ const offer = (page: Page): Locator => page.locator('[role=status] .undo');
 test('AC-078: Complete has Undo for 8 seconds', async ({ page, docket, owner }) => {
   await handOver(docket, owner);
   await page.clock.install();
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(offer(page)).toContainText('HARB-1 completed');
   await page.clock.runFor(7_000);
@@ -44,7 +44,7 @@ test('AC-078: Complete has Undo for 8 seconds', async ({ page, docket, owner }) 
 
 test('AC-078: Undo brings the task back to the Inbox', async ({ page, docket, owner }) => {
   const id = await handOver(docket, owner);
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Read the sensor' })).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page }).include('.undo').analyze();
@@ -58,7 +58,7 @@ test('AC-078: Undo brings the task back to the Inbox', async ({ page, docket, ow
 
 test('AC-078: a refused Undo says why', async ({ page, docket, owner }) => {
   const id = await handOver(docket, owner);
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(offer(page)).toBeVisible();
   await owner.post(`/api/tasks/${id}/column`, { column: 'backlog' });

@@ -28,7 +28,7 @@ export const InboxContext = createContext<Inbox>({
   isOpened: false,
 });
 
-const isInbox = (path: string): boolean => path === '/' || path.startsWith('/waiting/');
+const isInbox = (path: string): boolean => path === '/inbox' || path.startsWith('/waiting/');
 
 export function useInbox(): Inbox {
   const [path] = useLocation();

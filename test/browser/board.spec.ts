@@ -48,7 +48,7 @@ async function open(page: Page, docket: Docket, path = '/board'): Promise<void> 
   await page.goto(`${docket.origin}/login`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.goto(docket.origin + path);
 }
 
@@ -823,7 +823,7 @@ test('AC-035: the Inbox says which task is late, and one that is due today is no
   await open(page, docket);
   await expect(card(page, 'Needs you', 'Paint the pier')).toContainText('2 days late');
   await expect(card(page, 'Needs you', 'Count the boats')).toContainText('4 Jan 2027');
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   const entry = (title: string): Locator =>
     page.getByRole('main').getByRole('listitem').filter({ hasText: title });
   await expect(entry('Paint the pier')).toContainText('2 days late');

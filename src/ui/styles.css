@@ -1404,7 +1404,7 @@ select:has(> option[value='high']:checked) {
   flex: none;
 }
 
-/* The Inbox before the first task */
+/* The Plan before the first task */
 .first {
   max-width: 1130px;
 }

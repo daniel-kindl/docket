@@ -1,4 +1,4 @@
-// The head of the page "Plan" (DESIGN.md): the roadmap and the calendar, and what each one has.
+// The head of the page "Roadmap" (DESIGN.md): the roadmap and the calendar, and what each one has.
 import type { JSX, ReactNode, RefObject } from 'react';
 import { Link } from 'wouter';
 import { LaterError } from './parts.tsx';
@@ -12,7 +12,7 @@ type PlanLayout = keyof typeof LAYOUTS;
 
 export function PlanHead({
   layout,
-  title = 'Plan',
+  title = 'Roadmap',
   error,
   headingRef,
   children,
@@ -32,7 +32,7 @@ export function PlanHead({
     <>
       <title>{`${LAYOUTS[layout].name} · Docket`}</title>
       <div className="way">
-        <span className="here">Plan</span>
+        <span className="here">Roadmap</span>
         <span className="space" />
         {children}
         <div className="segments" role="group" aria-label="Page">

@@ -526,6 +526,7 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json(rules.getAbout({ version, since, online }));
   });
   app.get('/licenses.txt', (c) => c.text(readLicenses()));
+  app.get('/api/plan', (c) => c.json(rules.getPlan()));
   app.get('/api/startable', (c) => c.json(rules.listStartable()));
   app.post('/api/update', async (c) => {
     const { version } = await readBody(c, webInputs.update);
@@ -556,6 +557,12 @@ export function createWeb(parts: Parts): Hono<Env> {
     rules.projects.edit(key, await readBody(c, webInputs.projectEdit));
     ok('update_project', key);
     return c.json(rules.getProject(key));
+  });
+  app.post('/api/projects/:key/place', async (c) => {
+    const key = c.req.param('key');
+    rules.projects.place(key, await readBody(c, webInputs.placeProject));
+    ok('update_project', key);
+    return c.json({});
   });
   app.delete('/api/projects/:key', async (c) => {
     const key = c.req.param('key');
@@ -872,10 +879,16 @@ export function createWeb(parts: Parts): Hono<Env> {
     return c.json({ undo });
   });
   app.post('/api/tasks/:id/move', async (c) => {
-    const { to } = await readBody(c, webInputs.move);
-    const undo = rules.moveByOwner(c.req.param('id'), to);
+    const { to, position } = await readBody(c, webInputs.move);
+    const undo = rules.moveByOwner(c.req.param('id'), to, position);
     ok('move_task', c.req.param('id'));
     return c.json({ undo });
+  });
+  app.post('/api/tasks/:id/place', async (c) => {
+    const task = c.req.param('id');
+    rules.placeTask(task, await readBody(c, webInputs.placeTask));
+    ok('update_task', task);
+    return c.json({});
   });
   app.post('/api/tasks/:id/column', async (c) => {
     const { column, comment, from } = await readBody(c, webInputs.column);

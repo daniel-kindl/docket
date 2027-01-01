@@ -18,7 +18,7 @@ import type { Db } from './database.ts';
 import type { Days } from './days.ts';
 import { Refusal } from './errors.ts';
 import { MILESTONE_KEYS, MILESTONE_ORDER } from './milestones.ts';
-import { WORK_ORDER } from './order.ts';
+import { PRIORITY_ORDER, WORK_ORDER } from './order.ts';
 import { ARCHIVED_PROJECTS } from './projects.ts';
 
 /** A claim without activity for this long is stale (SPEC.md, R-021). */
@@ -31,6 +31,7 @@ export const fold = (label: string): string => label.toLowerCase();
 export const isStale = (activeAt: string | null, now: string): boolean =>
   activeAt !== null && Date.parse(now) - Date.parse(activeAt) >= STALE_AFTER;
 
+const ENDED = `tasks.category IN ('completed', 'cancelled')`;
 const FINISHED = `tasks.category IN ('done', 'completed', 'cancelled')`;
 
 const HAS_QUESTION = `EXISTS (
@@ -459,13 +460,19 @@ const PROJECT_PLACE = `(
   WHERE project = tasks.project)`;
 
 /**
- * The order of `find` after its first terms: the unfinished in the order of work, then the
- * finished with the newest first.
+ * The order of a list after its first terms: the unfinished in their order, then the finished with
+ * the newest first. `find` has the order of the owner.
  */
-export const listOrder = (first: string | null): string =>
-  `${first === null ? '' : `${first},`} ${FINISHED},
-     CASE WHEN ${FINISHED} THEN tasks.since END DESC,
-     CASE WHEN ${FINISHED} THEN tasks.row END DESC, ${WORK_ORDER}`;
+const listIn = (first: string | null, finished: string, order: string): string =>
+  `${first === null ? '' : `${first},`} ${finished},
+     CASE WHEN ${finished} THEN tasks.since END DESC,
+     CASE WHEN ${finished} THEN tasks.row END DESC, ${order}`;
+
+/** The order of the board and the calendar, on which a Done task is finished. */
+export const listOrder = (first: string | null): string => listIn(first, FINISHED, PRIORITY_ORDER);
+
+/** The order of `find` (SPEC.md, R-087), in which a task that waits for the owner is in Doing. */
+const findOrder = (first: string): string => listIn(first, ENDED, WORK_ORDER);
 
 /** The terms of an ORDER BY. Ties keep the order of `find` or of the board. */
 export function orderOf({ by, descending }: ViewSort): string {
@@ -543,7 +550,7 @@ export function findTasks(
   const ids = db
     .prepare<(string | number)[], string>(
       `SELECT tasks.id FROM tasks WHERE ${where}
-       ORDER BY ${listOrder(sorted ?? 'tasks.id = ? DESC')}`,
+       ORDER BY ${findOrder(sorted ?? 'tasks.id = ? DESC')}`,
     )
     .pluck()
     .all(...values, ...(sorted === null ? [named] : []));

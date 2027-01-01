@@ -467,8 +467,8 @@ describe('the order of the cards', () => {
     const expected = [high, dated, normal, low, returned];
     expect(await ids('Ready')).toEqual(expected);
     expect(await ids('Ready', 'HARB')).toEqual(expected);
-    // An agent gets the returned task first.
-    for (const id of [returned, high, dated, normal, low]) {
+    // An agent gets them in the order of the owner, which is not the one of the board.
+    for (const id of [low, normal, dated, high, returned]) {
       const next = await claude.use('next_task');
       expect(next.data.task?.id).toBe(id);
     }
@@ -638,10 +638,12 @@ describe('the effect of a move on a board', () => {
     });
   });
 
-  it('gives a sent-back task first to the next agent', async () => {
+  it('puts a sent-back task at the end of Ready', async () => {
     const done = await taskIn('done');
-    await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
+    const before = await owner.task('HARB', 'Before');
     await moved(done.id, 'ready', 'The button is missing');
+    await owner.task('HARB', 'Urgent', '', { priority: 'urgent' });
+    expect((await claude.use('next_task')).data.task?.id).toBe(before);
     expect((await claude.use('next_task')).data.task?.id).toBe(done.id);
   });
 

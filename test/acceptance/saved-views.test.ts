@@ -363,18 +363,18 @@ describe('each scope and each filter', () => {
 });
 
 const SORTS = [
-  ['priority', false, [2, 4, 1, 5, 3]],
-  ['priority', true, [3, 1, 5, 4, 2]],
-  ['due', false, [3, 4, 1, 2, 5]],
-  ['due', true, [4, 1, 3, 2, 5]],
+  ['priority', false, [2, 4, 5, 1, 3]],
+  ['priority', true, [3, 5, 1, 4, 2]],
+  ['due', false, [3, 1, 4, 5, 2]],
+  ['due', true, [1, 4, 3, 5, 2]],
   ['created', false, [1, 2, 3, 4, 5]],
   ['created', true, [5, 4, 3, 2, 1]],
   ['since', false, [2, 3, 4, 5, 1]],
   ['since', true, [1, 5, 4, 3, 2]],
   ['title', false, [2, 4, 3, 1, 5]],
   ['title', true, [5, 1, 3, 4, 2]],
-  ['project', false, [1, 5, 3, 2, 4]],
-  ['project', true, [2, 4, 1, 5, 3]],
+  ['project', false, [3, 5, 1, 2, 4]],
+  ['project', true, [2, 4, 3, 5, 1]],
 ] as const;
 
 describe('the sort order', () => {
@@ -414,7 +414,7 @@ describe('the sort order', () => {
   it('is the one of find without a sort', async () => {
     const ids = await prepare();
     const view = await save({});
-    expect(await shown(view)).toEqual(places(ids, [2, 4, 1, 5, 3]));
+    expect(await shown(view)).toEqual(places(ids, [3, 5, 1, 2, 4]));
     expect(await shown(view)).toEqual(idsOf((await find({})).tasks));
   });
 
@@ -764,15 +764,15 @@ describe('find with a view', () => {
 describe('R-011: next_task with a view', () => {
   it('takes only the tasks of the view, in the order of work and not of the view', async () => {
     await structure();
-    const low = await owner.task('HARB', 'zulu', '', { priority: 'low' });
-    const high = await owner.task('HARB', 'alpha', '', { priority: 'high' });
+    const alpha = await owner.task('HARB', 'alpha', '', { priority: 'low' });
+    const zulu = await owner.task('HARB', 'zulu', '', { priority: 'high' });
     const urgent = await owner.task('ANCH', 'urgent elsewhere', '', { priority: 'urgent' });
     const view = await save({
       scope: { projects: ['HARB'] },
       sort: { by: 'title', descending: true },
     });
-    expect((await good(claude.use('next_task', { view })))['task']).toMatchObject({ id: high });
-    expect((await good(claude.use('next_task', { view })))['task']).toMatchObject({ id: low });
+    expect((await good(claude.use('next_task', { view })))['task']).toMatchObject({ id: alpha });
+    expect((await good(claude.use('next_task', { view })))['task']).toMatchObject({ id: zulu });
     const none = await good(claude.use('next_task', { view }));
     expect(none['task']).toBeNull();
     expect(none['next']).toMatch(/selection/i);
@@ -822,7 +822,7 @@ describe('R-011: next_task with a view', () => {
     expect(taken.toSorted()).toEqual(wanted.toSorted());
   });
 
-  it('keeps a blocked task out and a returned one first', async () => {
+  it('keeps a blocked task out, and a returned one in its place', async () => {
     await structure();
     const back = await owner.task('HARB', 'Returned', '', { priority: 'low' });
     const claim = await claimed(claude, back);
@@ -1102,6 +1102,8 @@ describe('a database of version 10', () => {
         .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
         .pluck()
         .all(table)
+        // The one order of version 28 replaces these (SPEC.md, R-087).
+        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
         .map((column) => `"${column}"`)
         .join(', ');
       const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
@@ -1140,6 +1142,8 @@ describe('a database of version 11', () => {
         .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
         .pluck()
         .all(table)
+        // The one order of version 28 replaces these (SPEC.md, R-087).
+        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
         .map((column) => `"${column}"`)
         .join(', ');
       const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;
@@ -1188,6 +1192,8 @@ describe('a database of version 12', () => {
         .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
         .pluck()
         .all(table)
+        // The one order of version 28 replaces these (SPEC.md, R-087).
+        .filter((column) => !['projects.position', 'tasks.returned'].includes(`${table}.${column}`))
         .map((column) => `"${column}"`)
         .join(', ');
       const rows = `SELECT ${columns} FROM ${table} ORDER BY rowid`;

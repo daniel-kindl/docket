@@ -1,3 +1,5 @@
+import { closeSync, fsyncSync, openSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 
 export type Db = Database.Database;
@@ -826,7 +828,30 @@ const MIGRATIONS = [
     FROM json_each(questions.options)
   );
   `,
+  `
+  -- The owner sets the order (SPEC.md, R-087): one of all projects, and one of the open tasks in
+  -- each state of a project. Both begin as the order of 0.3. A returned task came first there.
+  UPDATE projects SET position = ranked.place FROM (
+    SELECT projects.key, row_number() OVER (
+      ORDER BY workspaces.position, workspaces.number, projects.position, projects.key) AS place
+    FROM projects JOIN workspaces ON workspaces.number = projects.workspace) AS ranked
+  WHERE ranked.key = projects.key;
+  ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET position = ranked.place FROM (
+    SELECT id, row_number() OVER (
+      PARTITION BY project, CASE category WHEN 'backlog' THEN 0 WHEN 'ready' THEN 1 ELSE 2 END
+      ORDER BY returned DESC,
+        CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+        due IS NULL, due, created_at, row) AS place
+    FROM tasks WHERE category NOT IN ('completed', 'cancelled')) AS ranked
+  WHERE ranked.id = tasks.id;
+  ALTER TABLE tasks DROP COLUMN returned;
+  `,
 ];
+
+/** The last version of the database that 0.3 wrote. */
+const LAST_OF_0_3 = 27;
+const COPY_OF_0_3 = 'docket-0.3.db';
 
 const BUSY_TIMEOUT = 5_000;
 const CLEAR_AGAIN = 1_000;
@@ -860,7 +885,31 @@ export function clearLog(db: Db): boolean {
   return false;
 }
 
-export function openDatabase(path: string): Db {
+/**
+ * Saves the database of 0.3 before the first change, for what the new one does not have (SPEC.md,
+ * R-090). It gets its name when it is complete. A database that is still of 0.3 writes it again,
+ * because the last update did not happen.
+ */
+function saveOld(db: Db, folder: string): void {
+  const copy = join(folder, COPY_OF_0_3);
+  const unfinished = `${copy}-unfinished`;
+  rmSync(unfinished, { force: true });
+  // The copy has the text of the owner, and only they can read the original.
+  closeSync(openSync(unfinished, 'w', 0o600));
+  db.prepare('VACUUM INTO ?').run(unfinished);
+  sync(unfinished);
+  renameSync(unfinished, copy);
+  sync(folder);
+}
+
+function sync(path: string): void {
+  const file = openSync(path, 'r');
+  fsyncSync(file);
+  closeSync(file);
+}
+
+/** `folder` is where the copy of a database of 0.3 goes. */
+export function openDatabase(path: string, folder = dirname(path)): Db {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   // A confirmed change must survive a crash of the machine (SPEC.md, R-060).
@@ -876,6 +925,9 @@ export function openDatabase(path: string): Db {
     String(title).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(),
   );
   const old = db.pragma('user_version', { simple: true }) as number;
+  if (old > 0 && old <= LAST_OF_0_3) {
+    saveOld(db, folder);
+  }
   if (old > 0 && old < MIGRATIONS.length) {
     // Removes what an earlier version deleted without overwriting it. If this fails, the database
     // keeps its version, and the next start tries it again.

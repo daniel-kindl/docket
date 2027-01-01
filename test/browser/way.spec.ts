@@ -95,7 +95,7 @@ test('AC-085: Back on a task from the Inbox', async ({ page, docket, owner, id }
   const { claim_id: claim } = (await agent.use('start_task', { task: id })).data;
   await agent.use('ask_owner', { claim_id: claim, question: 'Which color?' });
   await agent.close();
-  await page.goto(docket.origin);
+  await page.goto(`${docket.origin}/inbox`);
   await main(page).getByRole('link', { name: 'Open task' }).click();
   await expect(back(page)).toHaveText('Inbox');
   await back(page).click();

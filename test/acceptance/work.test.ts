@@ -152,7 +152,7 @@ it('AC-079 in part: the startable tasks have the order of next_task', async () =
   const returned = await start(claude, 'Returned');
   await claude.use('ask_owner', { claim_id: returned.claim, question: 'Which?' });
   await owner.post(`/api/tasks/${returned.id}/answer`, { question: 1, text: 'This' });
-  const order = [returned.id, urgent, normal];
+  const order = [normal, urgent, returned.id];
   expect(await startable()).toEqual(order);
   for (const id of order) {
     expect((await codex.use('next_task')).data.task?.id).toBe(id);

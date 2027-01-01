@@ -96,16 +96,27 @@ export function settingsPath(home: Marks | undefined): string {
 }
 
 /** The pages that the bar of the phone has no entry for. */
-const IN_MORE = ['more', 'work', 'plan', 'time', 'search', 'settings', 'about', 'views'];
+const IN_MORE = [
+  'more',
+  'inbox',
+  'waiting',
+  'work',
+  'plan',
+  'time',
+  'search',
+  'settings',
+  'about',
+  'views',
+];
 
 /** The entry of a page. In the sidebar, a project and a view have their own. */
 function entryOf(path: string, isPhone: boolean): string {
   const [first = ''] = path.split('/').slice(1);
-  if (first === '' || first === 'waiting') {
-    return 'inbox';
+  if (first === '') {
+    return 'next';
   }
   if (!isPhone) {
-    return first;
+    return first === 'waiting' ? 'inbox' : first;
   }
   if (IN_MORE.includes(first) || path === '/projects') {
     return 'more';
@@ -113,16 +124,17 @@ function entryOf(path: string, isPhone: boolean): string {
   return ['tasks', 'projects'].includes(first) ? 'board' : first;
 }
 
-function InboxLink({
+/** The Inbox, with the number of what waits. */
+export function InboxLink({
   data,
-  isCurrent,
+  isCurrent = false,
 }: {
   data: Home | undefined;
-  isCurrent: boolean;
+  isCurrent?: boolean;
 }): JSX.Element {
   const waiting = data?.waiting ?? 0;
   return (
-    <NavLink href="/" isCurrent={isCurrent}>
+    <NavLink href="/inbox" isCurrent={isCurrent}>
       Inbox
       {waiting > 0 && (
         <>
@@ -140,7 +152,9 @@ function Bar({ data, onNew }: { data: Home | undefined; onNew: () => void }): JS
   const entry = entryOf(path, true);
   return (
     <>
-      <InboxLink data={data} isCurrent={entry === 'inbox'} />
+      <NavLink href="/" isCurrent={entry === 'next'}>
+        Plan
+      </NavLink>
       <NavLink href="/board" isCurrent={entry === 'board'}>
         Board
       </NavLink>
@@ -179,7 +193,7 @@ export function WorkLink({
   );
 }
 
-const ENTRIES = { board: 'Board', plan: 'Plan', dump: 'Dump', time: 'Time' };
+const ENTRIES = { board: 'Board', plan: 'Roadmap', dump: 'Dump', time: 'Time' };
 
 /** All but the end of the sidebar. */
 function Entries({
@@ -210,6 +224,9 @@ function Entries({
         </button>
       </div>
       <section>
+        <NavLink href="/" isCurrent={entry === 'next'}>
+          Plan
+        </NavLink>
         <InboxLink data={data} isCurrent={entry === 'inbox'} />
         <WorkLink data={data} isCurrent={entry === 'work'} />
         {Object.entries(ENTRIES).map(([name, label]) => (
